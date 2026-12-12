@@ -137,7 +137,7 @@ We measured these times on December 13, 2026, on one Windows 11 PC with a Core i
 
 We [compared CPUI and Tauri versions of the same settings screen](docs/records/ui-base-prototypes-2026-12-05.md) when choosing a framework for ASTAROT. ASTAROT uses CPUI for its native interface.
 
-On December 13, 2026, we tested all eight prototypes on the same Linux PC running Wayland. We tested CPUI and Tauri separately from the other six under a different system load.
+On December 13, 2026, we tested all eight prototypes on the same Linux PC running Wayland. We tested CPUI and Tauri separately from the other six under a different system load. You cannot directly compare the CPUI and Tauri results with those of the other six prototypes.
 
 ![First frame and idle PSS · CPUI 0.3.0 (16.5 ms, 20.8 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · Tauri 2.13.0 (301.1 ms, 336.6 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](docs/readmes/images/prototypes-en.svg)
 
