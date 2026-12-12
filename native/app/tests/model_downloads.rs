@@ -850,6 +850,69 @@ fn committed_asr_before_reply(run: &Run) -> ModelDownloads {
 }
 
 #[test]
+fn applying_the_same_job_to_listening_rechecks_the_paused_mic_choice_and_keeps_vad() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (pause, held, release) = pause_point();
+    let armed = Arc::new(AtomicBool::new(false));
+    let hold_next = armed.clone();
+    let run = Run::with_hooks(speech_services(), true, Hooks {
+        line: Some(Arc::new(move |line| {
+            if line.contains("model_download_state") && hold_next.swap(false, Ordering::SeqCst) {
+                pause();
+            }
+        })),
+        ..Hooks::default()
+    });
+    let config = run.link.backend().core().config();
+    let mut downloads = read_catalog(&run);
+    let id = "test-asr";
+    let request = |endpoint| {
+        let key = run.link.request(endpoint, None);
+        assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+        run.link.take_reply(key).unwrap().outcome.unwrap()
+    };
+    let catalog = request("/get/data/model_download_catalog");
+    assert!(downloads.prepare_review(id, Some(config)));
+    downloads.tick_for_test(true, &[]);
+    assert!(downloads.start_reviewed(&run.link, Instant::now()));
+    assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+    // A newer snapshot shows a different page's job holding up the mic apply.
+    eventually("the mic job is ready", || {
+        let mut state = request("/get/data/model_download_state");
+        if state["jobs"][id]["phase"] != "ready" { return false; }
+        state["jobs"]["other"] = json!({"job_id":"busy","phase":"downloading"});
+        downloads.set_for_test(&catalog, &state);
+        true
+    });
+    let original = downloads.job(id).unwrap().job_id.clone();
+    armed.store(true, Ordering::SeqCst);
+    let now = Instant::now() + Duration::from_secs(2);
+    downloads.poll_with(&run.link, Some(config), now);
+    held.recv_timeout(TIMEOUT).unwrap();
+    downloads.poll_with(&run.link, Some(config), now + Duration::from_secs(11));
+    let later = now + Duration::from_secs(22);
+    downloads.poll_with(&run.link, Some(config), later);
+    let sent = downloads.use_model(&run.link, id, true, config, later);
+    release.send(()).unwrap();
+    assert!(sent);
+    eventually("both inputs and the reviewed VAD are saved", || {
+        downloads.poll_with(&run.link, Some(config), Instant::now() + Duration::from_secs(24));
+        !downloads.has_workflow() && downloads.job("test-vad").is_some_and(|job| job.phase == "applied")
+    });
+    let saved = config.get("SPEECH_SERVER_SETTINGS");
+    let asr = &saved["profiles"]["asr"];
+    let path = downloads.downloaded_path(id, "model").unwrap();
+    assert_eq!(asr["listening_model"], path);
+    assert_eq!(asr["model"], path);
+    assert_eq!(asr["vad_model"], downloads.downloaded_path("test-vad", "model").unwrap());
+    assert_ne!(downloads.job(id).unwrap().job_id, original);
+    let received = run.received();
+    assert_eq!(received.iter().filter(|line| line.contains("check_model_download")).count(), 1);
+    assert_eq!(received.iter().filter(|line| line.contains("start_model_download")).count(), 2);
+    assert!(run.link.shutdown(TIMEOUT));
+}
+
+#[test]
 fn a_cancel_that_arrives_after_the_asr_commit_keeps_the_reviewed_vad() {
     let run = speech_run();
     let config = run.link.backend().core().config();
