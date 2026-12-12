@@ -3,13 +3,13 @@
   <text x="224" y="36" font-size="21" font-weight="bold">初回描画までの時間</text>
   <text x="548" y="36" font-size="21" font-weight="bold">待機時のメモリ使用量 · PSS</text>
   <g fill="#c9a6ff" font-weight="700">
-    <text x="24" y="75">CPUI 0.1.3</text>
+    <text x="24" y="75">CPUI 0.3.0</text>
     <rect x="224" y="62" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="224" y="62" width="4.60" height="14" rx="2"/>
-    <text x="529" y="75" text-anchor="end">18.1 ms</text>
+    <rect x="224" y="62" width="4.20" height="14" rx="2"/>
+    <text x="529" y="75" text-anchor="end">16.5 ms</text>
     <rect x="548" y="62" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="62" width="12.89" height="14" rx="2"/>
-    <text x="853" y="75" text-anchor="end">23.0 MiB</text>
+    <rect x="548" y="62" width="12.11" height="14" rx="2"/>
+    <text x="853" y="75" text-anchor="end">20.8 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
     <text x="24" y="114">Slint 1.19.1</text>
@@ -17,7 +17,7 @@
     <rect x="224" y="101" width="23.83" height="14" rx="2"/>
     <text x="529" y="114" text-anchor="end">93.7 ms</text>
     <rect x="548" y="101" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="101" width="63.50" height="14" rx="2"/>
+    <rect x="548" y="101" width="65.97" height="14" rx="2"/>
     <text x="853" y="114" text-anchor="end">113.3 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
@@ -26,7 +26,7 @@
     <rect x="224" y="140" width="41.64" height="14" rx="2"/>
     <text x="529" y="153" text-anchor="end">163.7 ms</text>
     <rect x="548" y="140" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="140" width="89.45" height="14" rx="2"/>
+    <rect x="548" y="140" width="92.93" height="14" rx="2"/>
     <text x="853" y="153" text-anchor="end">159.6 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
@@ -35,7 +35,7 @@
     <rect x="224" y="179" width="43.04" height="14" rx="2"/>
     <text x="529" y="192" text-anchor="end">169.2 ms</text>
     <rect x="548" y="179" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="179" width="87.49" height="14" rx="2"/>
+    <rect x="548" y="179" width="90.90" height="14" rx="2"/>
     <text x="853" y="192" text-anchor="end">156.1 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
@@ -44,7 +44,7 @@
     <rect x="224" y="218" width="44.05" height="14" rx="2"/>
     <text x="529" y="231" text-anchor="end">173.2 ms</text>
     <rect x="548" y="218" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="218" width="117.70" height="14" rx="2"/>
+    <rect x="548" y="218" width="122.28" height="14" rx="2"/>
     <text x="853" y="231" text-anchor="end">210.0 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
@@ -53,17 +53,17 @@
     <rect x="224" y="257" width="45.07" height="14" rx="2"/>
     <text x="529" y="270" text-anchor="end">177.2 ms</text>
     <rect x="548" y="257" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="257" width="90.97" height="14" rx="2"/>
+    <rect x="548" y="257" width="94.51" height="14" rx="2"/>
     <text x="853" y="270" text-anchor="end">162.3 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
-    <text x="24" y="309">Tauri 2.12.5</text>
+    <text x="24" y="309">Tauri 2.13.0</text>
     <rect x="224" y="296" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="224" y="296" width="72.57" height="14" rx="2"/>
-    <text x="529" y="309" text-anchor="end">285.3 ms</text>
+    <rect x="224" y="296" width="76.58" height="14" rx="2"/>
+    <text x="529" y="309" text-anchor="end">301.1 ms</text>
     <rect x="548" y="296" width="196" height="14" rx="2" fill="#40334e"/>
     <rect x="548" y="296" width="196.00" height="14" rx="2"/>
-    <text x="853" y="309" text-anchor="end">349.7 MiB</text>
+    <text x="853" y="309" text-anchor="end">336.6 MiB</text>
   </g>
   <g fill="#c5c1d2" font-weight="400">
     <text x="24" y="348">NativeShell 0.1.12</text>
@@ -71,7 +71,7 @@
     <rect x="224" y="335" width="196.00" height="14" rx="2"/>
     <text x="529" y="348" text-anchor="end">770.6 ms</text>
     <rect x="548" y="335" width="196" height="14" rx="2" fill="#40334e"/>
-    <rect x="548" y="335" width="108.00" height="14" rx="2"/>
+    <rect x="548" y="335" width="112.21" height="14" rx="2"/>
     <text x="853" y="348" text-anchor="end">192.7 MiB</text>
   </g>
 </svg>

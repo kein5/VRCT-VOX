@@ -133,11 +133,11 @@ AURでの配布は予定していますが、まだ登録していません。
 
 ### Linuxでの画面の試作
 
-ASTAROTの画面に使うライブラリを選ぶため、CPUIとTauriで[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。2026年12月5日にLinux（Wayland）のPC1台で測定しました。測定中は同じPCでミューテーションテストも実行していました。ASTAROTのネイティブ版が使うのはCPUIです。
+ASTAROTの画面に使うライブラリを選ぶため、CPUIとTauriで[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。ASTAROTのネイティブ版はCPUIを使っています。
 
-グラフは試作時の測定結果です。CPUIとTauri以外の6種類は12月13日に測定しました。測定日によってPCの負荷が異なるため、両日の結果は単純に比較できません。
+2026年12月13日に、同じLinux PC（Wayland）で8種類の試作を測定しました。CPUIとTauriはほかの6種類とは別の時間帯に測定し、PCの負荷も異なりました。
 
-![初回描画までの時間と待機時のPSS · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](images/prototypes-ja.svg)
+![初回描画までの時間と待機時のPSS · CPUI 0.3.0 (16.5 ms, 20.8 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · Tauri 2.13.0 (301.1 ms, 336.6 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](images/prototypes-ja.svg)
 
 グラフは各測定の中央値を示しています。初回描画までの時間は5回測りました。待機時のメモリ使用量は、起動8秒後に各試作の全プロセスのPSSを合計して求めました。測定回数は3回です。
 
