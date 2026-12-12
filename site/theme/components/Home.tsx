@@ -3,11 +3,11 @@
 //   the default hero draws by itself). An entry with `download: true` is the download button; its
 //   `link` is the install page, which the button's menu points to.
 // - HomeShot: one picture of the app under the hero (front matter `shot`).
-// - HomeShowcase: each feature beside a short loop of what it does (front matter `showcase`).
-//   site/motion renders the loops into public/motion/<lang>/. A loop plays only while it is on
-//   screen; readers who prefer less motion see the finished scene as a still.
+// - HomeShowcase: each feature beside a short video of what it does (front matter `showcase`).
+//   Readers start playback from the poster using the video controls.
 import { useFrontmatter, useLang, withBase } from '@rspress/core/runtime'
-import { useEffect, useRef } from 'react'
+import { renderHtmlOrText } from '@rspress/core/theme-original'
+import { HomeMascot } from './HomeMascot'
 import { DownloadButton } from './DownloadButton'
 import styles from './Home.module.css'
 
@@ -18,7 +18,34 @@ interface Action {
   download?: boolean
 }
 
-export function HomeActions() {
+// Rspress renders the product name in a span. Keep its hero styles on a real heading.
+export function HomeHero() {
+  const { frontmatter } = useFrontmatter()
+  const { hero, releaseNote, betaLink } = frontmatter as {
+    hero: { name: string; text: string; tagline: string }
+    releaseNote: string
+    betaLink: string
+  }
+  const lang = useLang()
+  return (
+    <div className="rp-home-hero">
+      <div className="rp-home-hero__container">
+        <div className="rp-home-hero__content">
+          <h1 className="rp-home-hero__title"><span className="rp-home-hero__title-brand">{hero.name}</span></h1>
+          <div className="rp-home-hero__subtitle" {...renderHtmlOrText(hero.text)} />
+        </div>
+        <p className="rp-home-hero__tagline">{hero.tagline}</p>
+        <HomeActions />
+        <p className={styles.release}>
+          {releaseNote} <a href={withBase(`/${lang}/guide/install`)}>{betaLink}</a>
+        </p>
+      </div>
+      <div className="rp-home-hero__image"><HomeMascot /></div>
+    </div>
+  )
+}
+
+function HomeActions() {
   const { frontmatter } = useFrontmatter()
   const actions = (frontmatter.heroActions as Action[] | undefined) ?? []
   if (!actions.length) return null
@@ -63,41 +90,11 @@ export function HomeShowcase() {
   const folder = useLang() === 'ja' ? 'ja' : 'en'
   const items = (frontmatter.showcase as Item[] | undefined) ?? []
   const note = frontmatter.showcaseNote as { text: string; link: string; linkText: string } | undefined
-  const section = useRef<HTMLElement | null>(null)
   const media = (id: string, ext: string) => withBase(`/motion/${folder}/${id}.${ext}`)
-
-  useEffect(() => {
-    const videos = Array.from(section.current?.querySelectorAll('video') ?? [])
-    const visible = new Set<HTMLVideoElement>()
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-    const sync = () => {
-      for (const video of videos) {
-        if (!reduce.matches && visible.has(video)) video.play().catch(() => {})
-        else video.pause()
-      }
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const video = entry.target as HTMLVideoElement
-          if (entry.isIntersecting) visible.add(video)
-          else visible.delete(video)
-        }
-        sync()
-      },
-      { threshold: 0.35 },
-    )
-    reduce.addEventListener('change', sync)
-    for (const video of videos) observer.observe(video)
-    return () => {
-      observer.disconnect()
-      reduce.removeEventListener('change', sync)
-    }
-  }, [folder, items.length])
 
   if (!items.length) return null
   return (
-    <section ref={section} className={styles.showcase}>
+    <section className={styles.showcase}>
       {items.map((item, index) => (
         <article key={item.id} className={[styles.row, index % 2 === 1 && styles.flip].filter(Boolean).join(' ')}>
           <div className={styles.media}>
@@ -107,12 +104,11 @@ export function HomeShowcase() {
               width={1280}
               height={500}
               muted
-              loop
+              controls
               playsInline
               preload="none"
               disablePictureInPicture
-              aria-hidden="true"
-              tabIndex={-1}
+              aria-label={item.title}
             />
           </div>
           <div className={styles.text}>

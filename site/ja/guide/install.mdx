@@ -2,13 +2,23 @@
 
 配布物は[GitHub Releases](https://github.com/kein5/astarot/releases)にあります。正式版には「Latest」の印が付きます。ベータ版は「Pre-release」として公開しています。対応するOSと、機能ごとに必要なメモリ、GPU、空き容量は[動作環境と必要スペック](requirements)にあります。
 
+以下は安定版0.8.0の手順です。新しい画面（CPUI）への移行は0.9.0の正式公開時を予定しています。
+
+::: info 0.9.0-beta.1を試すには
+0.8.0でどちらの更新チャンネルを選んでも、0.9.0-beta.1は届きません。[GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1)の「Assets」から手動でダウンロードしてください。元に戻せるように[0.8.0のインストーラー](https://github.com/kein5/astarot/releases/tag/v0.8.0)を手元に残してください。
+
+0.9.0-beta.1では設定画面が開きます。送信にはトレイのメニューから開くコントロールパネルか、入力の小窓を使います。メイン画面と会話ログはありません。
+
+このベータ版ではおしゃべりAI、代理会話、SteamVRのVR UIは使えません。VR字幕は使えます。LinuxのWaylandではホットキーとウィンドウ共有も使えません。
+:::
+
 Windowsはこのすぐ下、Linuxは[Linuxの節](#linux)にあります。
 
 ## Windows
 
 1. [GitHub Releases](https://github.com/kein5/astarot/releases)で「Latest」の印が付いた版の「Assets」から、`ASTAROT_setup.exe`をダウンロードします。
 2. ダウンロードしたファイルを開きます。SmartScreenの警告が出たときは、下の注意のとおりに進めます。
-3. インストールが終わったらASTAROTを起動します。0.8.0からはシステムトレイで起動するので、トレイアイコンのメニュー（またはコントロールパネル）からメイン画面を開き、[最初の設定](./first-setup)へ進みます。
+3. インストールが終わったらASTAROTを起動します。0.8.0ではシステムトレイで起動するので、トレイアイコンのメニュー（またはコントロールパネル）からメイン画面を開き、[最初の設定](./first-setup)へ進みます。
 
 ::: warning 初めて起動するときにSmartScreenの警告が出ます
 Windows版はコード署名をしていません。「WindowsによってPCが保護されました」と出たら、「詳細情報」を押してから「実行」を押します。
@@ -69,7 +79,7 @@ tar -xzf ASTAROT-<バージョン>-linux-x64-release.tar.gz
 ./ASTAROT/astarot
 ```
 
-展開した`ASTAROT`フォルダーの中身はばらさずにそのまま置いておいてください（0.6.xまでは`VRCT-VOX`フォルダーの`vrct-vox`）。WebKitGTK 4.1、GTK 3、PipeWire、VulkanなどはOSに入っているものを使います。どのディストリビューションでも動くことを約束するものではありません。
+展開した`ASTAROT`フォルダーの中身はばらさずにそのまま置いておいてください（0.6.xまでは`VRCT-VOX`フォルダーの`vrct-vox`）。0.8.xではOSに入っているWebKitGTK 4.1、GTK 3、PipeWire、Vulkanなどを使います。どのディストリビューションでも動くことを約束するものではありません。
 
 ::: details 設定とデータの場所（Linux）
 | 内容 | 0.6.0から | 0.5.xまで |
@@ -123,7 +133,13 @@ gh attestation verify ASTAROT_setup.exe --repo kein5/astarot
 
 起動時の確認は「アップデート」の「起動時に更新を確認する」で止められます。確認に失敗しても、アプリはそのまま使えます。設定とダウンロードしたモデルは上の場所に残ります。
 
-アプリの中の更新でベータ版も受け取るときは、「設定」→「アップデート」の「アップデートのチャンネル」でBetaを選びます。既定はStable（安定版だけ）です。BetaからStableに戻しても前の版には戻らず、次の安定版が出たときに更新します。
+0.8.0では「設定」→「アップデート」→「アップデートのチャンネル」でStable（既定）かBetaを選べます。
+
+0.8.0でどちらの更新チャンネルを選んでも、0.9.0-beta.1は届きません。[GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1)の「Assets」から手動でダウンロードしてください。元に戻せるように[0.8.0のインストーラー](https://github.com/kein5/astarot/releases/tag/v0.8.0)を手元に残してください。
+
+Stableに切り替えても0.8.0には戻りません。
+
+0.9.0-beta.1でBetaを選んで更新を確認すると、そのチャンネルで配信中の新しいベータ版があれば更新画面に表示されます。起動時に自動で確認するには「起動時に更新を確認する」をオンにしてください。アプリから更新できない場合は[GitHub Releases](https://github.com/kein5/astarot/releases)から取得してください。debとrpmはパッケージマネージャーで更新します。
 
 Windowsのインストーラーは新しいバージョンを展開して確かめてから古いバージョンと置き換え、途中で失敗したときは古いバージョンに戻します。設定、モデル、ログは消しません。
 

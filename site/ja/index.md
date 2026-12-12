@@ -1,12 +1,15 @@
 ---
 pageType: home
+titleSuffix: VRChatの翻訳・字幕・読み上げ
+releaseNote: 安定版は0.8.0です。新画面（CPUI）への移行は0.9.0の正式公開時を予定しています。おしゃべりAIやSteamVRのVR UIを使う方は安定版をお選びください。
+betaLink: 0.9.0-beta.1の手動ダウンロードと制限
 description: VRChat向けの翻訳・音声認識・読み上げ・声の変換・チャット読み取りアプリASTAROTの使い方
 hero:
   name: ASTAROT
   # Each span stays on one line where it fits (custom.css), so the headline breaks between them.
   text: <span class="nb">VRChatの会話を</span><span class="nb">翻訳・字幕・読み上げで支える</span>
   tagline: 翻訳、字幕、読み上げ、声の変換、チャットの読み取りを1つにまとめたデスクトップアプリです。VRCTの非公式な派生版です。
-# The hero's buttons (theme/HomeActions.vue). The download button offers the latest release's
+# The hero's buttons (theme/components/Home.tsx). The download button offers the latest release's
 # file for the reader's OS, with every other file in its menu; `link` is the install page.
 heroActions:
   - download: true
@@ -23,7 +26,7 @@ heroActions:
 shot:
   src: /screenshots/ja/main.webp
   alt: ASTAROTのメイン画面。日本語の発言に英語の訳が、相手の英語の発言に日本語の訳が付いている
-# Each feature beside a short loop of what it does (theme/HomeShowcase.vue). The id names the
+# Each feature beside a short loop of what it does (theme/components/Home.tsx). The id names the
 # loop under public/motion/ja/, rendered by site/motion.
 showcase:
   - id: translate

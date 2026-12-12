@@ -153,6 +153,11 @@ export function DownloadButton({ install }: { install: string }) {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
+  // New downloads can make the menu taller. Keep the reader's current selection.
+  useEffect(() => {
+    if (open) menu.current?.scrollIntoView({ block: 'nearest' })
+  }, [open, release])
+
   function show(focus: 'first' | 'last' = 'first') {
     focusOnOpen.current = focus
     setOpen(true)

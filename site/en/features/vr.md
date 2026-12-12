@@ -2,11 +2,13 @@
 
 You can read translations and captions inside VR or on top of your desktop. The settings are under Settings → "Captions and VR".
 
+These instructions show 0.8.0. In 0.9.0-beta.1 you can read captions in VR, but you cannot use the SteamVR controls or move and resize desktop captions with Ctrl.
+
 | Feature | Use it to | Needs |
 |---|---|---|
 | Caption overlay | show captions in your VR view | SteamVR |
 | Desktop caption overlay | show captions above VRChat when you play without a headset | Windows or Linux (AppImage) |
-| VR UI | control ASTAROT inside VR | SteamVR |
+| VR UI (0.8.0) | control ASTAROT inside VR | SteamVR |
 
 ## What you need
 

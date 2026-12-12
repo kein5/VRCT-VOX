@@ -2,13 +2,23 @@
 
 Downloads are on [GitHub Releases](https://github.com/kein5/astarot/releases). The stable release is marked "Latest"; betas are published as pre-releases. Supported operating systems and the memory, GPU and disk space each feature needs are in [System requirements](requirements).
 
+The steps below cover stable 0.8.0. We plan to switch to the new interface (CPUI) with the stable release of 0.9.0.
+
+::: info Trying 0.9.0-beta.1
+Neither update channel in 0.8.0 offers 0.9.0-beta.1. Download it manually from "Assets" on [GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1). Keep the [0.8.0 installer](https://github.com/kein5/astarot/releases/tag/v0.8.0) in case you want to switch back.
+
+0.9.0-beta.1 opens Settings. To send a message, open the ASTAROT Control Panel from the tray menu or use Quick Chat. This beta has no main window or conversation log.
+
+This beta lacks Talk AI, proxy conversation and the SteamVR controls. VR captions still work. On Linux, Wayland sessions lack hotkeys and window sharing.
+:::
+
 Windows comes first below; Linux is in [its own section](#linux).
 
 ## Windows
 
 1. On [GitHub Releases](https://github.com/kein5/astarot/releases), open the release marked "Latest" and download `ASTAROT_setup.exe` from its "Assets".
 2. Open the file you downloaded. If SmartScreen warns you, continue as the note below says.
-3. When it is installed, start ASTAROT. From 0.8.0 it starts in the system tray: open the main screen from the tray icon's menu (or the control panel) and go on to [First setup](./first-setup).
+3. When it is installed, start ASTAROT. Version 0.8.0 starts in the system tray: open the main screen from the tray icon's menu (or the control panel) and go on to [First setup](./first-setup).
 
 ::: warning SmartScreen warns on first launch
 The Windows build is not code-signed. When "Windows protected your PC" appears, press "More info" and then "Run anyway".
@@ -69,7 +79,7 @@ tar -xzf ASTAROT-<version>-linux-x64-release.tar.gz
 ./ASTAROT/astarot
 ```
 
-Keep the contents of the unpacked `ASTAROT` folder together, as they are (`VRCT-VOX` and `vrct-vox` up to 0.6.x). WebKitGTK 4.1, GTK 3, PipeWire, Vulkan and similar libraries come from your system. It is not promised to work on every distribution.
+Keep the contents of the unpacked `ASTAROT` folder together, as they are (`VRCT-VOX` and `vrct-vox` up to 0.6.x). Version 0.8.x uses WebKitGTK 4.1, GTK 3, PipeWire, Vulkan and similar libraries from your system. It is not promised to work on every distribution.
 
 ::: details Where settings and data are stored (Linux)
 | Content | From 0.6.0 | Up to 0.5.x |
@@ -123,7 +133,13 @@ When a new version is out, the top bar shows an update button with the new versi
 
 "Check for updates at start" in "Updater" turns the check at start off. A failed check does not stop the app. Your settings and downloaded models stay in the locations above.
 
-To get beta versions through the in-app update, choose Beta under "Update channel" in Settings → "Updater". The default is Stable (stable releases only). Going back from Beta to Stable does not return to an earlier version; the app updates when the next stable release is out.
+In 0.8.0, open Settings → "Updater" → "Update channel" to choose Stable (the default) or Beta.
+
+Neither update channel in 0.8.0 offers 0.9.0-beta.1. Download it manually from "Assets" on [GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1). Keep the [0.8.0 installer](https://github.com/kein5/astarot/releases/tag/v0.8.0) in case you want to switch back.
+
+Switching back to Stable does not reinstall 0.8.0.
+
+In 0.9.0-beta.1, check for updates on the Beta channel. If that channel offers a newer beta, you will see it on the "Updater" page. To check automatically at startup, turn on "Check for updates at start". If you cannot install the update in the app, download it from [GitHub Releases](https://github.com/kein5/astarot/releases). For deb and rpm, use your package manager.
 
 The Windows installer unpacks and checks the new version before it replaces the old one. If something fails on the way, it puts the old version back. Your settings, models and logs are kept.
 

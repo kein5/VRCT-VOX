@@ -2,6 +2,10 @@
 
 This page sets up translating text and sending it to the VRChat chatbox. Set up speech or captions afterwards, following the page for each feature.
 
+The screens and steps below show 0.8.0. 0.9.0-beta.1 opens Settings. To send a message, open the ASTAROT Control Panel from the tray menu or use Quick Chat. This beta has no main window or conversation log.
+
+In 0.9.0-beta.1, first-run setup saves your choices. Open each feature's settings, check the model's license and size, then agree to download it.
+
 ![The ASTAROT main screen with Translation on and a conversation in the log](/screenshots/en/main.webp)
 
 The switches and languages are on the left, the conversation log is on the right, and the message box is at the bottom.
@@ -49,7 +53,7 @@ Turn on "Translation" on the left of the main screen. Until the translation mode
 
 - "Open First-run setup" on the first screen lets you choose the speech recognition, translation and text to speech models for each feature and download them in one go.
   - First-run setup picks the most accurate speech recognition model your PC can use. With the screen in Japanese, your own voice uses a Japanese model (Parakeet TDT-CTC 0.6B ja dialogue when your GPU has room for it, otherwise Parakeet TDT-CTC 0.6B ja), and Listening gets a model that tells the language it hears (Qwen3-ASR 1.7B when your GPU has room for it, otherwise Qwen3-ASR 0.6B) too, so that it captions the other side in any language.
-  - First-run setup prepares what your uses need. With Listening alone (Silent, or Captions and reading support), it takes one model that tells the language (Qwen3-ASR 1.7B or 0.6B, as above), so one model is enough. A feature your uses do not need starts with no model chosen, the voice changer and chat reading lead to their own pages, and with Silent, text to speech starts at the model recommended for your language when your PC has the GPU it needs. For Japanese, that is Irodori-TTS v5 Small MF when your GPU has room for it along with the speech recognition models, and Irodori-TTS v4.1 Small MF otherwise.
+  - First-run setup prepares what your uses need. With Listening alone (Silent, or Captions and reading support), it takes one model that tells the language (Qwen3-ASR 1.7B or 0.6B, as above), so one model is enough. A feature your uses do not need starts with no model chosen, the voice changer and chat reading lead to their own pages, and with Silent, text to speech starts at the model recommended for your language when your PC has the GPU it needs. For Japanese, choose Irodori-TTS v4.1 Small MF.
   - A model already on your PC is checked and used, not downloaded.
 - For the translation model alone, the icon beside the Translation switch ("Review the translation model download") downloads it too.
 

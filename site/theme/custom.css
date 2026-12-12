@@ -67,10 +67,8 @@ body {
   outline-offset: 2px;
 }
 
-/* The / page is for no language of its own (rspress.config.ts); it is not one to switch to. */
-.rp-hover-group__item:has(> a[hreflang='mul']),
-.rp-nav-screen-langs-group__item[hreflang='mul'] {
-  display: none;
+.rp-search-button .rp-search-button__hotkey {
+  color: var(--rp-c-text-1);
 }
 
 /* ---------- Reading column ---------- */
@@ -392,13 +390,14 @@ body {
   text-align: left;
 }
 
-/* The default hero's own buttons are not used (front matter `heroActions`, HomeActions.tsx). */
+/* The default hero's own buttons are not used (front matter `heroActions`, Home.tsx). */
 .rp-home-hero__actions:empty {
   display: none;
 }
 
 /* The product name leads in solid text; size and space make it the largest thing on the page. */
 .rp-home-hero .rp-home-hero__title {
+  margin: 0;
   font-size: 52px;
   line-height: 1.1;
 }
@@ -555,4 +554,8 @@ body {
   .rp-home-hero.rp-home-hero:not(.rp-home-hero--no-image) {
     flex-direction: column;
   }
+}
+
+.rp-hover-group__item:empty {
+  display: none;
 }

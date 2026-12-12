@@ -4,16 +4,16 @@
 import { Head, useLang, usePage, withBase } from '@rspress/core/runtime'
 import {
   Layout as BaseLayout,
+  Link as BaseLink,
+  type LinkProps,
   HomeLayout as BaseHomeLayout,
   HomeBackground,
   HomeFeature,
   HomeFooter,
-  HomeHero,
   type HomeLayoutProps,
 } from '@rspress/core/theme-original'
 import { useEffect } from 'react'
-import { HomeActions, HomeShot, HomeShowcase } from './components/Home'
-import { HomeMascot } from './components/HomeMascot'
+import { HomeHero, HomeShot, HomeShowcase } from './components/Home'
 import { RouteStrip } from './components/RouteStrip'
 import { TermTooltip } from './components/TermTooltip'
 import { LOCALE_KEY } from './lib/locale'
@@ -43,6 +43,43 @@ function zoom(image: HTMLImageElement) {
 }
 
 function DocumentListeners() {
+  const lang = useLang()
+  const { page } = usePage()
+  useEffect(() => {
+    const sidebar = document.querySelector('.rp-doc-layout__sidebar')
+    const outline = document.querySelector('.rp-doc-layout__outline')
+    sidebar?.setAttribute('aria-label', lang === 'ja' ? 'ガイドの目次' : 'Guide contents')
+    outline?.setAttribute('aria-label', lang === 'ja' ? 'このページの目次' : 'On this page')
+
+    // Only tables that scroll need an extra Tab stop.
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        if (target.scrollWidth > target.clientWidth) target.setAttribute('tabindex', '0')
+        else target.removeAttribute('tabindex')
+      }
+    })
+    document.querySelectorAll('.rp-table-scroll-container').forEach((table) => observer.observe(table))
+    return () => observer.disconnect()
+  }, [lang, page.routePath])
+
+  // Rspress 2.1.3 hard-codes the button names and uses different menus at the two breakpoints.
+  useEffect(() => {
+    const buttons = document.querySelectorAll('.rp-nav-hamburger')
+    const sync = () => {
+      for (const button of buttons) {
+        const expanded = button.classList.contains('rp-nav-hamburger__sm')
+          ? button.classList.contains('rp-nav-hamburger--active')
+          : !!button.querySelector('.rp-hover-group:not(.rp-hover-group--hidden)')
+        button.setAttribute('aria-label', lang === 'ja' ? 'メニュー' : 'Menu')
+        button.setAttribute('aria-expanded', String(expanded))
+      }
+    }
+    const observer = new MutationObserver(sync)
+    for (const button of buttons) observer.observe(button, { attributes: true, attributeFilter: ['class'], subtree: true })
+    sync()
+    return () => observer.disconnect()
+  }, [lang, page.routePath])
+
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const target = event.target as Element | null
@@ -127,18 +164,18 @@ function PageTitle() {
   )
 }
 
-// The hero's buttons, the download button first (front matter `heroActions`). Rspress 2.1.3's
-// Layout does not pass afterHeroActions on to the home layout, so the home layout takes it here.
 function HomeLayout(props: HomeLayoutProps) {
   if (import.meta.env.SSG_MD) return <BaseHomeLayout {...props} />
   return (
     <>
       <HomeBackground />
-      {props.beforeHero}
-      <HomeHero afterHeroActions={<HomeActions />} image={<HomeMascot />} />
-      {props.afterHero}
-      {props.beforeFeatures}
-      <HomeFeature />
+      <main>
+        {props.beforeHero}
+        <HomeHero />
+        {props.afterHero}
+        {props.beforeFeatures}
+        <HomeFeature />
+      </main>
       {props.afterFeatures}
       <HomeFooter />
     </>
@@ -150,7 +187,7 @@ export function Layout() {
     <BaseLayout
       HomeLayout={HomeLayout}
       afterHero={<HomeShot />}
-      // The features, each beside a short loop of what it does (front matter `showcase`).
+      // The features, each beside a short video of what it does (front matter `showcase`).
       beforeFeatures={<HomeShowcase />}
       afterFeatures={<SiteFooter home />}
       afterDocFooter={<SiteFooter />}
@@ -166,4 +203,9 @@ export function Layout() {
       }
     />
   )
+}
+
+// The language picker needs its own locale for the 404 page, but has no article translations.
+export function Link(props: LinkProps) {
+  return props.hrefLang === 'mul' ? null : <BaseLink {...props} />
 }

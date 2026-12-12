@@ -1,3 +1,7 @@
+---
+description: Licenses and credits for ASTAROT, its models and third-party software.
+---
+
 # License and credits
 
 ## ASTAROT's license

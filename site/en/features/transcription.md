@@ -4,6 +4,8 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
+The steps and screenshots show 0.8.0 unless a section specifies 0.9.0-beta.1. To download either Cohere model in the beta, open Settings → "Speech recognition (ASR)" → "On your PC (speech.cpp)". Verify the size and license before you agree to download.
+
 Turns your voice and other players' voices into text. The settings are under Settings → "Speech recognition (ASR)".
 
 What you and others say appears as text in the conversation log on the main screen, and in the VR caption overlay too. "Multiple lines" shows what you and others say while it is still being recognized; "Single line" shows only the game audio, once a sentence is final (and translated, when translation is on).
@@ -25,7 +27,7 @@ Neither comes with the app: download them, or point to files you have ([Model do
 | ReazonSpeech v2 | Japanese only | 0.62 GiB | Apache-2.0 |
 | Parakeet TDT 0.6B v3 | 25 European languages, detects the language (no Japanese) | 1.17 GiB | CC BY 4.0 |
 | Haas-ja v1.0 | Japanese only | 0.61 GiB | Apache-2.0 |
-| Cohere Transcribe 2.0 / 2.0 Nano | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
+| Cohere Transcribe 2.0 / 2.0 Nano (0.9.0-beta.1) | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
 | Nemotron 3.5 Transcribe 30B-A4B | 40 languages (a large model) | 17.69 GiB | OpenMDW-1.1 |
 | Silero VAD v6.2 · F32 | (finds where speech starts and ends) | about 1.2 MB | MIT |
 
@@ -92,6 +94,10 @@ Names last while this listening session runs and are not saved. When listening s
 
 ### Add words to recognize
 
+Use 0.8.0 to view, edit, import or export your dictionary. In 0.8.0 you can save up to 100 terms, counting both your own terms and built-in terms whose readings you changed.
+
+Version 0.9.0-beta.1 can apply up to 2,000 such entries from a saved dictionary but has no dictionary editor. If you return to 0.8.0 with more than 100 entries, it loads the default dictionary instead.
+
 Under "Term dictionary", add words you want recognized and how to write them. Common VRChat terms are built in. From 0.6.0 you can edit their readings, remove individual terms and restore the defaults. Saved changes survive app updates.
 
 Proper nouns such as world names and your friends' names are worth adding. The dictionary is used beyond speech recognition:
@@ -102,7 +108,7 @@ Proper nouns such as world names and your friends' names are worth adding. The d
 
 A reading that is also an everyday word changes that word too, so choose readings that no other word shares.
 
-The term dictionary is under "Realtime captions" in "More settings". Enter the "Written form" and the readings, then press "Add term". To add many terms, use "Import from a file" to read a text file; importing replaces the current dictionary with the file's content. "Export to a file" keeps the dictionary in a file, to move it to another PC or keep a copy. Changes are saved at once. Your own terms and built-in terms with a changed reading can number 2,000 in all. A term with a short reading, or a reading that is an everyday word, is more likely to be put in place of words it does not mean.
+The term dictionary is under "Realtime captions" in "More settings". Enter the "Written form" and the readings, then press "Add term". To add many terms, use "Import from a file" to read a text file; importing replaces the current dictionary with the file's content. "Export to a file" keeps the dictionary in a file, to move it to another PC or keep a copy. Changes are saved at once. A term with a short reading, or a reading that is an everyday word, is more likely to be put in place of words it does not mean.
 
 ### Paste what you say into an input field
 
