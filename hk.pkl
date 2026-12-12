@@ -5,7 +5,7 @@
 // The pre-commit hook leaves hk's `stash` at its default, "none": every step but gitleaks reads
 // the files as they are in the working tree, not as they are staged.
 // The package version follows hk's pin in mise.toml (tests/devtools/test_toolchain_pins.py).
-amends "package://github.com/jdx/hk/releases/download/v2.11.1/hk@2.11.1#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
 
 // `hk run pre-commit --all` runs these on every file (gitleaks still reads only staged changes;
 // `python tools/dev.py check --scope secrets` reads commits).
