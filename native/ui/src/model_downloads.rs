@@ -427,6 +427,12 @@ struct PendingApply {
     expected: Value,
 }
 
+impl PendingApply {
+    fn destination(&self) -> &str {
+        if self.speaker { "asr_listening" } else { &self.target }
+    }
+}
+
 /// A Silero VAD model reviewed alongside an ASR model to be checked or downloaded and applied once
 /// the ASR model's download finishes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -867,7 +873,7 @@ impl ModelDownloads {
         [wait, workflow_wait, probing, retry_wait, self.fetch.remaining(now), self.cancellation.remaining(now)].into_iter().flatten().min()
     }
 
-    fn track_replacement(&mut self, id: RequestId) {
+    fn track_download(&mut self, id: RequestId) {
         for paused in &mut self.paused {
             paused.replacements.insert(id);
         }
@@ -922,6 +928,7 @@ impl ModelDownloads {
             });
         }
         if self.released_job.is_some() || self.fetch.is_pending() || self.cancellation.is_pending()
+            || self.applying.iter().any(|apply| !apply.expired)
             || self.pending_apply.is_some() || self.companion_vad.is_some() || self.starting_companion.is_some()
         {
             return;
@@ -1279,6 +1286,7 @@ impl ModelDownloads {
     }
 
     fn send_apply(&mut self, link: &CoreLink, pending: PendingApply, job_id: &str, now: Instant) {
+        let destination = pending.destination().to_owned();
         let PendingApply { explicit, id, target, expected, speaker, retry_if_busy, .. } = pending;
         let (id, target) = (id.as_str(), target.as_str());
         self.superseded_starts.remove(id);
@@ -1294,14 +1302,21 @@ impl ModelDownloads {
         let companion = self.companion_vad.take_if(|cv| cv.after_model == id && cv.job_id.as_deref() == Some(job_id));
         self.track_apply(explicit, ApplyRequest {
             id: id.to_owned(), job_id: job_id.to_owned(),
-            destination: if speaker { "asr_listening" } else { target }.to_owned(),
+            destination,
             request_id, slot, sent: now, expired: false, retry_if_busy, companion, expected,
         });
     }
 
     fn track_apply(&mut self, explicit: bool, apply: ApplyRequest) {
         if explicit {
-            self.track_replacement(apply.request_id);
+            // An installed model replaces only the setting it writes. A review
+            // with an already configured mic may have only its VAD left.
+            for paused in &mut self.paused {
+                let destination = paused.pending.as_ref().map_or("vad", PendingApply::destination);
+                if destination == apply.destination {
+                    paused.replacements.insert(apply.request_id);
+                }
+            }
         }
         self.applying.push(apply);
     }
@@ -1577,7 +1592,7 @@ impl ModelDownloads {
         self.refusal = None;
         self.superseded_starts.remove(&model.id);
         let request_id = self.fetch.send(link, "start_model_download", &request, now);
-        self.track_replacement(request_id);
+        self.track_download(request_id);
         self.review = None;
         if let Some(expected) = auto_apply {
             self.pending_apply = Some(PendingApply {
@@ -2490,7 +2505,7 @@ mod tests {
             list.pending_apply = Some(choice("japanese", Some("first")));
             list.abandon_stalled_progress();
             let request = RequestId::for_test(2);
-            list.track_replacement(request);
+            list.track_download(request);
             list.finish_late_command(RequestId::for_test(1), None);
             assert!(!list.paused.is_empty(), "an unrelated reply cannot replace the selection");
             list.late_starts.push(LateStart {
@@ -2511,6 +2526,44 @@ mod tests {
             }
             list.resume_selection();
             assert_eq!(list.pending_apply, (!accepted).then(|| choice("japanese", Some("first"))));
+        }
+    }
+
+    #[test]
+    fn applying_an_installed_model_replaces_only_choices_for_the_same_setting() {
+        for (speaker, destination, replaced) in [
+            (false, "asr_listening", false), (true, "asr", false),
+            (false, "asr", true), (true, "asr_listening", true),
+        ] {
+            let mut list = ModelDownloads::default();
+            let first = PendingApply {
+                explicit: speaker, id: "first".into(), target: "asr".into(), speaker, retry_if_busy: false,
+                job_id: Some("a".into()), expected: json!({"model":""}),
+            };
+            let vad = (!speaker).then(|| CompanionVad {
+                after_model: "first".into(), asr_settled: false, vad_id: "silero".into(),
+                check_only: false, attempts: 0, catalog_version: "v1".into(), job_id: Some("a".into()),
+            });
+            list.apply_state(&json!({"jobs":{"first":{"job_id":"a","phase":"downloading"}}}));
+            list.pending_apply = Some(first.clone());
+            list.companion_vad = vad.clone();
+            list.abandon_stalled_progress();
+            list.track_apply(true, ApplyRequest {
+                destination: destination.into(), request_id: RequestId::for_test(2),
+                id: "second".into(), job_id: "b".into(), slot: RequestSlot::default(),
+                sent: Instant::now(), expired: false, retry_if_busy: false, companion: None,
+                expected: json!({"model":""}),
+            });
+            list.apply_state(&json!({"jobs":{"first":{"job_id":"a","phase":"ready"}}}));
+            list.resume_selection();
+            assert!(list.pending_apply.is_none() && list.companion_vad.is_none());
+            let apply = list.applying.pop().unwrap();
+            list.finish_apply(apply, &json!({"jobs":{
+                "first":{"job_id":"a","phase":"ready"}, "second":{"job_id":"b","phase":"applied"}
+            }}));
+            list.resume_selection();
+            assert_eq!(list.pending_apply, (!replaced).then_some(first));
+            assert_eq!(list.companion_vad, vad.filter(|_| !replaced));
         }
     }
 
@@ -2599,7 +2652,7 @@ mod tests {
             list.abandon_stalled_progress();
             if replaced {
                 let request = RequestId::for_test(8);
-                list.track_replacement(request);
+                list.track_download(request);
                 list.accepted(request);
             } else {
                 list.refused("download_busy".into());
