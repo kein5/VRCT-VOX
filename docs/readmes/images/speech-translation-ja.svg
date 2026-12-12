@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" font-family="system-ui, sans-serif" fill="#faf7ff">
+  <rect width="880" height="390" rx="18" fill="#21172e"/>
+  <path d="M28 240H852" stroke="#534260"/>
+  <text x="30" y="38" font-size="22" font-weight="bold">音声認識 · ウォームアップ後の1発話あたりの中央値</text>
+  <g fill="#c9a6ff" font-size="20" font-weight="700">
+    <text x="30" y="81">ASTAROT 0.9.0-beta.1</text>
+    <rect x="305" y="66" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="66" width="29.78" height="16" rx="4"/>
+    <text x="850" y="81" text-anchor="end">93.8 ms</text>
+  </g>
+  <g fill="#b2afc1" font-size="20" font-weight="400">
+    <text x="30" y="124">TTS Voice Wizard 1.8.0.2</text>
+    <rect x="305" y="109" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="109" width="31.81" height="16" rx="4"/>
+    <text x="850" y="124" text-anchor="end">100.2 ms</text>
+  </g>
+  <g fill="#b2afc1" font-size="20" font-weight="400">
+    <text x="30" y="167">VRCS 0.5.0</text>
+    <rect x="305" y="152" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="152" width="35.05" height="16" rx="4"/>
+    <text x="850" y="167" text-anchor="end">110.4 ms</text>
+  </g>
+  <g fill="#b2afc1" font-size="20" font-weight="400">
+    <text x="30" y="210">VRCT 3.6.1</text>
+    <rect x="305" y="195" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="195" width="395.00" height="16" rx="4"/>
+    <text x="850" y="210" text-anchor="end">1,244.3 ms</text>
+  </g>
+  <text x="30" y="279" font-size="22" font-weight="bold">日英翻訳 · 1文あたりの中央値</text>
+  <g fill="#c9a6ff" font-size="20" font-weight="700">
+    <text x="30" y="322">ASTAROT 0.9.0-beta.1</text>
+    <rect x="305" y="307" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="307" width="211.12" height="16" rx="4"/>
+    <text x="850" y="322" text-anchor="end">366.5 ms</text>
+  </g>
+  <g fill="#b2afc1" font-size="20" font-weight="400">
+    <text x="30" y="365">VRCT 3.6.1</text>
+    <rect x="305" y="350" width="395" height="16" rx="4" fill="#40334e"/>
+    <rect x="305" y="350" width="395.00" height="16" rx="4"/>
+    <text x="850" y="365" text-anchor="end">685.7 ms</text>
+  </g>
+</svg>
