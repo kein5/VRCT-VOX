@@ -947,12 +947,13 @@ impl ModelDownloads {
         while let Some(index) = self.resumable_selection() {
             let paused = self.paused.remove(index);
             let shared_asr = paused.pending.as_ref().is_none_or(|pa| pa.target == "asr");
-            let current = |id: &str, key: Option<&str>| self.jobs.get(id).is_some_and(|job| {
-                Some(job.job_id.as_str()) == key && (matches!(job.phase.as_str(), "queued" | "downloading" | "verifying" | "ready")
-                    || (job.phase == "applied" && shared_asr))
+            let mut current = |id: &str, key: Option<&str>| self.bound_job(id, key).is_some_and(|job| {
+                matches!(job.phase.as_str(), "queued" | "downloading" | "verifying" | "ready")
+                    || (job.phase == "applied" && shared_asr)
             });
-            self.pending_apply = paused.pending.filter(|pa| current(&pa.id, pa.job_id.as_deref()));
+            let pending = paused.pending.filter(|pa| current(&pa.id, pa.job_id.as_deref()));
             self.companion_vad = paused.companion.filter(|cv| current(&cv.after_model, cv.job_id.as_deref()));
+            self.pending_apply = pending;
             if self.pending_apply.is_some() || self.companion_vad.is_some() {
                 return;
             }
@@ -2784,6 +2785,7 @@ mod tests {
                 list.resume_selection();
                 assert_eq!(list.pending_apply, if restore { apply } else { None });
                 assert_eq!(list.companion_vad, restore.then(|| companion.clone()));
+                assert_eq!(list.superseded_starts.contains("asr"), job != "first");
             }
         }
     }
@@ -2905,7 +2907,9 @@ mod tests {
 
     #[test]
     fn progress_recovery_leaves_other_requests_and_terminal_failures_visible() {
+        let _language = astarot_i18n::testing::use_language("en");
         let mut downloads = ModelDownloads::default();
+        downloads.take_catalog(&json!({"models":[{"id":"asr","name":"Test recognizer","target":"asr","total_bytes":1,"license":"MIT"}]}));
         let state = json!({"jobs":{"asr":{"job_id":"a","phase":"ready"}}});
         downloads.apply_state(&json!({"jobs":{"asr":{"job_id":"other","phase":"verifying"}}}));
         downloads.pending_apply = Some(PendingApply {
@@ -2917,13 +2921,18 @@ mod tests {
         downloads.apply_state(&state);
         downloads.resume_selection();
         assert!(downloads.pending_apply.is_none());
-        assert!(downloads.refusal().is_none());
-        downloads.refusal = Some(Refusal::Code("model_progress_unavailable".into()));
-        downloads.apply_state(&state);
-        assert!(downloads.refusal().is_some());
-        downloads.refusal = Some(Refusal::Unconfirmed(RequestId::for_test(3)));
-        downloads.apply_state(&state);
-        assert!(downloads.refusal().is_some());
+        let notice = tr!(text::SUPERSEDED_START, name = "Test recognizer").to_string();
+        assert_eq!(downloads.refusal(), Some(notice.clone()));
+        for (refusal, code) in [
+            (Refusal::Code("model_progress_unavailable".into()), "model_progress_unavailable"),
+            (Refusal::Unconfirmed(RequestId::for_test(3)), fetch_flow::UNCONFIRMED),
+        ] {
+            downloads.refusal = Some(refusal);
+            downloads.apply_state(&state);
+            let messages = downloads.refusal().unwrap();
+            assert!(messages.contains(&error_words(code)));
+            assert_eq!(messages.matches(&notice).count(), 1);
+        }
     }
 
     #[test]
