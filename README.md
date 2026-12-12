@@ -135,13 +135,17 @@ We measured these times on December 13, 2026, on one Windows 11 PC with a Core i
 
 ### UI prototypes on Linux
 
-On December 5, 2026, we compared [prototypes of the same settings screen](docs/records/ui-base-prototypes-2026-12-05.md) on one Linux PC running Wayland. Mutation tests ran on the same PC during the measurements.
+On December 5, 2026, we compared [CPUI and Tauri prototypes of the same settings screen](docs/records/ui-base-prototypes-2026-12-05.md) on one Linux PC running Wayland. Mutation tests ran on that PC during the measurements. ASTAROT uses CPUI for its native interface.
 
-ASTAROT uses CPUI for its native interface. The chart shows results for the prototypes only.
+The chart shows results for the prototypes only. We tested the other six frameworks in the chart on December 13. The system load differed between the two dates, so you cannot compare the two groups directly.
 
-![First frame and idle memory · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB)](docs/readmes/images/prototypes-en.svg)
+![First frame and idle PSS · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](docs/readmes/images/prototypes-en.svg)
 
-We measured the time to the first frame over 5 runs. In 3 runs, we measured idle memory use across all processes (PSS) 8 seconds after launch. The chart shows the median for each measurement. The minimal Tauri prototype used static HTML without React.
+We measured the time to the first frame over 5 runs. In 3 runs, we measured idle memory use across all processes of each prototype (PSS) 8 seconds after launch. The chart shows the median for each measurement.
+
+The minimal Tauri prototype used static HTML without React. We built the NativeShell prototype with Rust, Dart and Flutter 2.5.3. That was the stable Flutter release when NativeShell 0.1.12 came out.
+
+We excluded Rune because it had only prereleases and no stable version.
 
 ### Caption delivery in VRChat
 

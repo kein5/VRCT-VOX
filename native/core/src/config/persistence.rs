@@ -274,6 +274,8 @@ pub(super) struct FileState {
     /// Values a newer version saved that fail this version's check: written back as they were
     /// until the setting is changed here (#560).
     pub(super) newer: Map<String, Value>,
+    /// CPUI deferred migration for an unreadable table, but can record an explicit shortcut edit.
+    pub(super) quick_chat_migration_deferred: bool,
     /// What the next save writes as [`NEWEST_SAVING_VERSION`].
     newest_saving_version: String,
     save_due: Option<Instant>,
@@ -304,6 +306,7 @@ impl FileState {
             saved: Map::new(),
             unknown: Map::new(),
             newer: Map::new(),
+            quick_chat_migration_deferred: false,
             newest_saving_version,
             save_due: None,
             retry_due: None,
@@ -1061,10 +1064,17 @@ impl Config {
         if self.read(super::keys::QUICK_CHAT_HOTKEY_MIGRATED) {
             return;
         }
-        // A newer version's rejected table takes precedence on save. Wait until we can
-        // read it before assigning a key or recording the migration as complete.
-        if self.state.lock().unwrap().file.newer.contains_key("HOTKEYS") {
-            return;
+        // Preserved values take precedence on save. Never assign a shortcut if we cannot
+        // save both the table and the marker. Only a readable marker can record an edit.
+        {
+            let mut state = self.state.lock().unwrap();
+            if state.file.newer.contains_key("QUICK_CHAT_HOTKEY_MIGRATED") {
+                return;
+            }
+            if state.file.newer.contains_key("HOTKEYS") {
+                state.file.quick_chat_migration_deferred = true;
+                return;
+            }
         }
         let keys = self.read(super::keys::HOTKEYS);
         if keys["open_quick_chat"].is_null() && let Some(chord) = default(&keys) {
