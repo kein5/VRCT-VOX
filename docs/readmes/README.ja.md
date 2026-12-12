@@ -102,11 +102,13 @@ RVCには音声モデルのほかに実行環境、HuBERT、RMVPEが必要です
 
 ### Linuxでの画面の試作
 
-ASTAROTの画面に使うライブラリを選ぶため、2026年12月5日にLinux（Wayland）のPC1台で[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。ASTAROTのネイティブ版にはCPUIを採用しました。グラフは試作時の測定結果です。測定中は同じPCでミューテーションテストも実行していました。
+ASTAROTの画面に使うライブラリを選ぶため、2026年12月5日にLinux（Wayland）のPC1台でCPUIとTauriを使い、[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。ASTAROTのネイティブ版にはCPUIを採用しました。グラフは試作時の測定結果です。測定中は同じPCでミューテーションテストも実行していました。残る6種類を測った12月13日はPCの負荷が違うため、測定日をまたいで単純には比較できません。
 
-![初回描画と待機時メモリ · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB)](images/prototypes-ja.svg)
+![初回描画までの時間と待機時のPSS · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](images/prototypes-ja.svg)
 
 初回描画までの時間は5回、起動8秒後の全プロセスのメモリ使用量（PSS）は3回測り、それぞれの中央値を示しました。Tauriの試作にはReactを使わず、静的なHTMLを使いました。
+
+NativeShellの試作にはRustとDartに加え、NativeShell 0.1.12の公開当時の安定版だったFlutter 2.5.3を使いました。Runeにはプレリリース版しかなく、安定版がなかったため測定対象から外しました。
 
 ### VRChatに字幕が届くまでの時間
 
