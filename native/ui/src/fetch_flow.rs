@@ -197,6 +197,13 @@ impl Fetch {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn miss_both_progress_reads(&mut self) {
+        self.missed_state();
+        self.missed_state();
+        assert!(self.progress_unavailable());
+    }
+
     fn missed_state(&mut self) {
         self.state_sent = None;
         self.missed_reads = self.missed_reads.saturating_add(1);

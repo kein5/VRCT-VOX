@@ -534,6 +534,7 @@ const SHOWN_AGAIN: Duration = Duration::from_secs(1);
 /// applying downloaded models.
 #[derive(Default)]
 pub struct ModelDownloads {
+    catalog_visible: bool,
     more_pages: usize,
     catalog_version: String,
     models: Vec<CatalogModel>,
@@ -793,7 +794,7 @@ impl ModelDownloads {
 
     pub(crate) fn reset_for_link(&mut self) {
         let interrupted = self.interrupted || self.has_workflow() || self.review.is_some();
-        *self = Self { interrupted, ..Self::default() };
+        *self = Self { interrupted, catalog_visible: self.catalog_visible, ..Self::default() };
     }
 
     /// Once a frame while the list is shown: reads what is due and takes the answers
@@ -1411,6 +1412,15 @@ impl ModelDownloads {
     #[doc(hidden)]
     pub fn set_hardware_for_test(&mut self, hardware: &Value) {
         self.hardware = Hardware::parse(hardware);
+    }
+
+    /// Reopening Advanced gives a paused selection a fresh progress read.
+    /// Background polls and repeated frames must not restart exhausted retries.
+    pub(crate) fn set_catalog_visible(&mut self, visible: bool) {
+        if visible && !self.catalog_visible {
+            self.read_state_again();
+        }
+        self.catalog_visible = visible;
     }
 
     /// The list is shown again: what is on this PC is read again at the next look, as another
@@ -2772,11 +2782,19 @@ mod tests {
             after_model: "asr".into(), asr_settled: false, vad_id: "silero".into(),
             check_only: false, attempts: 0, catalog_version: "v1".into(), job_id: Some("first".into()),
         });
+        downloads.set_catalog_visible(true);
+        downloads.fetch.miss_both_progress_reads();
         downloads.abandon_stalled_progress();
         assert!(!downloads.is_busy() && downloads.has_workflow());
         assert!(!downloads.restore_followup(Instant::now()));
         assert!(downloads.pending_apply.is_none());
         assert!(downloads.refusal().is_some());
+        for visible in [true, false, false] {
+            downloads.set_catalog_visible(visible);
+            assert!(!downloads.fetch.should_read_progress(true), "no automatic third attempt");
+        }
+        downloads.set_catalog_visible(true);
+        assert!(downloads.fetch.should_read_progress(false), "reopening Advanced requests a fresh snapshot");
         downloads.apply_state(&json!({"jobs":{"asr":{"job_id":"first","phase":"ready"}}}));
         assert!(downloads.refusal().is_none());
         assert!(!downloads.restore_followup(Instant::now()));
