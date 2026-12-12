@@ -133,6 +133,11 @@ impl TabStops {
         let far = |from: usize, to: usize| {
             let a = self.stops[from].rect();
             let b = self.stops[to].rect();
+            // A newly inserted button has no layout yet. Revealing it now can
+            // scroll the focused select away before CPUI knows their distance.
+            if a.h == 0.0 || b.h == 0.0 {
+                return true;
+            }
             // CPUI 0.2.0 Context::reveal_rect leaves 8 logical pixels at each edge.
             const MARGIN: f32 = 8.0;
             (a.y + a.h).max(b.y + b.h) - a.y.min(b.y) + 2.0 * MARGIN > viewport
@@ -145,10 +150,10 @@ impl TabStops {
                 && far(from, to)
             {
                 // request_focus checks for keyboard input before take_key removes it.
+                // It also reveals the target. A second reveal would scroll twice.
                 ui.focus(&self.stops[to]);
                 ui.take_key(Key::Tab);
                 self.dialog_ring = dialog.then(|| self.stops[to].id());
-                ui.scroll_into_view(&self.stops[to]);
                 ui.request_repaint();
                 self.expected = None;
                 return true;

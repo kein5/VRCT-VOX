@@ -3593,7 +3593,7 @@ impl SettingsApp {
                     page.reveal_target(ui, "translation.compute_device", &response);
                     focused = response.focused();
                     if waits {
-                        focused |= restart_offer_row(ui, theme, desc, &mut restart_clicked);
+                        focused |= restart_offer_row(ui, theme, page, desc, &mut restart_clicked);
                     }
                 });
                 focused
@@ -3648,7 +3648,7 @@ impl SettingsApp {
                     page.reveal_target(ui, "display.font", &response);
                     focused = response.focused();
                     if waits {
-                        focused |= restart_offer_row(ui, theme, desc, &mut restart_clicked);
+                        focused |= restart_offer_row(ui, theme, page, desc, &mut restart_clicked);
                     }
                 });
                 focused
@@ -4125,10 +4125,11 @@ impl SettingsApp {
 /// Under a row's control while its change waits for the app to start again: the badge and the
 /// button that restarts now, in the shipping UI's words. Says whether the button has the
 /// keyboard focus, and sets `clicked` when it is pressed.
-fn restart_offer_row(ui: &mut Ui<'_>, theme: &SegalTheme, description: &str, clicked: &mut bool) -> bool {
+fn restart_offer_row(ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, description: &str, clicked: &mut bool) -> bool {
     let badge = tr!(restart_text::BADGE).to_string();
     let restart_now = tr!(restart_text::RESTART_NOW).to_string();
     let response = restart_offer(ui, theme, &badge, &restart_now, Some(description));
+    page.tab_stop(&response);
     if response.clicked() {
         *clicked = true;
     }

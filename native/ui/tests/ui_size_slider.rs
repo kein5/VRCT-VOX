@@ -25,6 +25,53 @@ fn open_temp_config(dir: &Path) -> Arc<Config> {
     Config::open_with(env, MemoryStore::new())
 }
 
+#[test]
+fn tab_reaches_restart_between_the_font_and_size_in_both_directions() {
+    // At 300 px the select and Restart cannot fit together. At 340 px they
+    // fit once the newly added button has its first layout.
+    for height in [300.0, 340.0] {
+        check_restart_order(height);
+    }
+}
+
+fn check_restart_order(height: f32) {
+    use cpui::Key;
+
+    let _language = astarot_i18n::testing::use_language("ja");
+    let dir = tempfile::tempdir().unwrap();
+    let config = open_temp_config(dir.path());
+    config.write(keys::UI_SCALING, 200).unwrap();
+    let platform = Platform::noop("test", true);
+    let commands = Arc::clone(&platform.commands);
+    let fonts = FontConfig::default();
+    let mut target = Offscreen::with_fonts(400.0, height, 1.0, &fonts.to_cpui_font_set()).unwrap();
+    let mut app = SettingsApp::new(config, platform, fonts).with_bench_disabled();
+    let mut ctx = Context::new(app.theme().to_cpui_theme());
+    ctx.set_window_focused(true);
+    assert!(app.settings_frame_mut().open_setting("display.font"));
+    for _ in 0..4 {
+        let _ = ctx.frame(&mut target, &mut app);
+    }
+    ctx.input.push_key(Key::Down);
+    for _ in 0..3 {
+        let _ = ctx.frame(&mut target, &mut app);
+    }
+    assert!(app.font_waits_for_restart());
+    for (back, expected) in [(false, "今すぐ再起動"), (false, "UIサイズ"), (true, "今すぐ再起動"), (true, "使用フォント")] {
+        ctx.input.shift = back;
+        ctx.input.push_key(Key::Tab);
+        for _ in 0..3 {
+            let _ = ctx.frame(&mut target, &mut app);
+        }
+        let tree = ctx.accessibility();
+        let node = &tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap().1;
+        assert_eq!(node.label(), Some(expected));
+        let bounds = node.bounds().unwrap();
+        assert!(bounds.y0 >= 0.0 && bounds.y1 <= f64::from(height), "{expected}: {bounds:?}");
+    }
+    assert!(commands.drain().is_empty(), "moving focus must not restart the app");
+}
+
 /// The UI size slider saves when it is let go (`DESIGN.md`): while the pointer holds it, the
 /// number follows the pointer and neither the setting nor the screen's size changes.
 #[test]
