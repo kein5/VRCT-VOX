@@ -3657,11 +3657,15 @@ impl SettingsApp {
             let label: &str = &tr!(config_page::appearance::ui_size::LABEL).to_string();
             setting_row_with_focus(ui, theme, label, Some(desc), |ui| {
                 let mut focused = false;
-                ui.row()
-                    .w_fill()
-                    .gap(theme.spacing.small)
-                    .items_center()
-                    .children(|ui| {
+                // A sibling can overflow on the first layout pass. Bound the row by the window too.
+                const MIN_TRACK_WITH_VALUE: f32 = 160.0;
+                let room = ui.window_size().0 - sidebar_compact_width(theme) - theme.spacing.small
+                    - 2.0 * (12.0 + theme.spacing.medium);
+                let row = Style::row().w_fill().max_w(room.max(MIN_TRACK_WITH_VALUE)).flex_wrap().gap(theme.spacing.small).items_center();
+                ui.container(row).children(|ui| {
+                    // Keep the track and its value together. Wrap Reset before it squeezes out the track.
+                    let track = Style::row().w_fill().min_w(MIN_TRACK_WITH_VALUE).gap(theme.spacing.small).items_center();
+                    ui.container(track).children(|ui| {
                         let mut slider_val = self
                             .ui_scaling
                             .clamp(UI_SCALING_SLIDER_MIN, UI_SCALING_SLIDER_MAX);
@@ -3692,21 +3696,23 @@ impl SettingsApp {
                         ui.text(held_display.as_deref().unwrap_or(scaling_display))
                             .text_align(Align::End)
                             .text_color(theme.palette.secondary_text);
-                        // The way back from a size too small or too large to work with.
-                        let reset_resp = ui
-                            .button(tr!(text::display::SCALING_RESET))
-                            .small()
-                            .disabled(self.ui_scaling == UI_SCALING_DEFAULT)
-                            .aria_description(desc)
-                            .response();
-                        if reset_resp.clicked() {
-                            self.ui_scaling = UI_SCALING_DEFAULT;
-                        }
-                        if self.ui_scaling != UI_SCALING_DEFAULT {
-                            page.tab_stop(&reset_resp);
-                        }
-                        focused = slider_resp.focused() || reset_resp.focused();
+                        focused = slider_resp.focused();
                     });
+                    // The way back from a size too small or too large to work with.
+                    let reset_resp = ui
+                        .button(tr!(text::display::SCALING_RESET))
+                        .small()
+                        .disabled(self.ui_scaling == UI_SCALING_DEFAULT)
+                        .aria_description(desc)
+                        .response();
+                    if reset_resp.clicked() {
+                        self.ui_scaling = UI_SCALING_DEFAULT;
+                    }
+                    if self.ui_scaling != UI_SCALING_DEFAULT {
+                        page.tab_stop(&reset_resp);
+                    }
+                    focused |= reset_resp.focused();
+                });
                 focused
             });
 
