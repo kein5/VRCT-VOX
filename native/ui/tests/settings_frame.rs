@@ -140,7 +140,8 @@ impl App for Host {
             frame.show(ui, &cx, &mut |ui: &mut Ui<'_>, page: &mut PageUi<'_>| self.page(ui, page));
         };
         if in_scroll {
-            ui.scroll().fill().p(12.0).bg(theme.palette.canvas).children(&mut content);
+            let (_, area) = ui.scroll().fill().p(12.0).bg(theme.palette.canvas).children_with_response(&mut content);
+            frame.end_host_scroll(ui, &area);
         } else {
             ui.column().fill().p(12.0).bg(theme.palette.canvas).children(&mut content);
         }

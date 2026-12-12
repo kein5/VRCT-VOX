@@ -366,7 +366,7 @@ impl FirstRun {
             });
         });
         // Tab goes round every control of the step, also the ones scrolled out of view.
-        self.stops.end(ui);
+        self.stops.end_dialog(ui);
         if close || outcome.open_page.is_some() || outcome.open_virtual_mic_guide {
             self.close();
             ui.close_dialog(SETUP_DIALOG);

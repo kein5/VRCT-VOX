@@ -1783,12 +1783,12 @@ impl App for SettingsApp {
                 // CPUI skips offscreen controls in Tab order. Keep the two voice actions
                 // in view while the heading, notice and settings scroll together.
                 ui.row().w_fill().px(12.0).py(6.0).bg(theme.palette.canvas).children(&mut actions);
-                ui.scroll()
+                let (_, area) = ui.scroll()
                     .fill()
                     .p(12.0)
                     .gap(6.0)
                     .bg(theme.palette.canvas)
-                    .children(|ui| {
+                    .children_with_response(|ui| {
                         render_settings_top_bar(
                             ui,
                             &theme,
@@ -1846,6 +1846,7 @@ impl App for SettingsApp {
                             footer_rect = f_resp.rect();
                         }
                     });
+                frame.end_host_scroll(ui, &area);
             });
             body_rect = body_resp.rect();
         } else {
