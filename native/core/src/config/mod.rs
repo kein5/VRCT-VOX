@@ -250,6 +250,12 @@ impl Config {
         }
         let old = state.values.get(name).unwrap_or(&Value::Null);
         state.file.secrets.note_change(name, old, &value);
+        // Record the user's choice in the same save as the shortcut, even if another
+        // hotkey edit already replaced the newer table during this run.
+        if name == "HOTKEYS" && state.file.quick_chat_migration_deferred && old["open_quick_chat"] != value["open_quick_chat"] {
+            state.values.insert("QUICK_CHAT_HOTKEY_MIGRATED".into(), Value::Bool(true));
+            state.file.quick_chat_migration_deferred = false;
+        }
         state.values.insert(name.to_string(), value);
     }
 
