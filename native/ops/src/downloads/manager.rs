@@ -851,13 +851,15 @@ impl Inner {
             let checked = entry.artifacts.iter().try_for_each(|artifact| self.verify_counted(&destination.join(&artifact.filename), artifact.size, &artifact.sha256, cancel, job_id, &entry.id));
             match checked {
                 Ok(()) => {}
-                // A check only says so: getting them again is a download, with its consent.
-                Err(Stop::Failed(error)) if is_damage(&error) && !fetch => {
-                    return Err(Error::Code("model_files_changed").into());
-                }
-                // Files this app published that are now damaged or missing are moved out of the
-                // way and downloaded again; anything it does not recognize stays, and fails.
                 Err(Stop::Failed(error)) if is_damage(&error) => {
+                    // A failed check excludes the model even if we cannot replace the files.
+                    if action != Action::Verify {
+                        self.state.lock().unwrap().damaged.insert(entry.id.clone());
+                    }
+                    if !fetch {
+                        return Err(Error::Code("model_files_changed").into());
+                    }
+                    // Only a download may replace files published by this app.
                     if !reclaim_published(&self.root, &destination, entry)? {
                         return Err(Stop::Failed(error));
                     }

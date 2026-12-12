@@ -10,9 +10,9 @@ ASTAROT counts its tests in three kinds: unit tests, integration tests and E2E t
 
 | Kind | Tests | What they check | Where they run | When they update |
 |---|---|---|---|---|
-| Unit tests | The tests in the Rust sources (`native/*/src`, `src-tauri/src`) and the Vitest tests of the UI logic (`src-ui/logics/**/*.test.*`) | The behavior of one function, state machine, settings parser, routing calculation and the like | CI (`voice-tests.yml`, `app-tests-windows.yml`, `build-linux.yml`) | Each push to `main` |
-| Integration tests | Rust's `native/*/tests` (`core-integration`, `crates`, and the PipeWire tests in `headless`) and the Vitest tests of UI components and routes (`src-ui/views/**/*.test.*`) | Several parts together: modules, the real core, fake services, PipeWire and UI components | CI (`voice-tests.yml`) | Each push to `main` |
-| E2E tests | The screen tests through the real core and Playwright (`tests/integration/`), the update tests with the real Windows installer (`tests/installer/`), the acceptance tests on the real app (`tools/native_acceptance.py`) and the SERGULATH suite on real hardware (a Windows PC and a Steam Frame) | A whole sequence in the real app, the real installer and a real headset | CI (`voice-tests.yml`, `installer-update-tests.yml`) and real hardware | The CI part on each push and pull request. The acceptance tests on the real app and SERGULATH run at milestones, such as after a beta is published and before a stable release (they do not update on each push) |
+| Unit tests | The tests in the Rust sources (`native/*/src`, `src-tauri/src`) and the Vitest tests of the UI logic (`src-ui/logics/**/*.test.*`) | The behavior of one function, state machine, settings parser, routing calculation and the like | CI (`voice-tests.yml`, `app-tests-windows.yml`, `build-linux.yml`) | Voice tests on pushes to main. Windows Tauri on matching pushes and pull requests. Linux candidates on pull requests after scope checks. Both builds also run manually |
+| Integration tests | Rust's `native/*/tests` (`core-integration`, `crates`, and the PipeWire tests in `headless`) and the Vitest tests of UI components and routes (`src-ui/views/**/*.test.*`, `packages/segal/`) | Several parts together: modules, the real core, fake services, PipeWire and UI components | CI (`voice-tests.yml`) | Each push to `main` |
+| E2E tests | The screen tests through the real core and Playwright (`tests/integration/`), the update tests with the real Windows installer (`tests/installer/`), the acceptance tests on the real app (`tools/native_acceptance.py`) and the SERGULATH suite on real hardware (a Windows PC and a Steam Frame) | A whole sequence in the real app, the real installer and a real headset | CI (`voice-tests.yml`, `installer-update-tests.yml`) and real hardware | Playwright on pushes to main and pull requests. Installer tests on matching pull requests and manual runs. The acceptance tests on the real app and SERGULATH run at milestones, such as after a beta is published and before a stable release (they do not update on each push) |
 | Developer tools and packaging contracts (separate group) | `tests/devtools/`, `tests/voice/`, `tools/i18n_gate/i18n_gate.test.mjs`, `tools/writing_gate/writing_gate.test.mjs` | The developer CLI, the catalogs, the packaging policy, the licenses, and the gates for documents and UI text | CI (`voice-tests.yml`) | Each push to `main` |
 
 ## Counts by kind (as of 2026-11-24, `develop`)
@@ -61,8 +61,10 @@ The shields for test status, line coverage and mutation score add no outside ser
 - **Files**: `coverage-ui.json`, `coverage-rust.json`, `tests-unit.json`, `tests-integration.json`, and `metadata.json`, which records the source and the time.
 - **How they are made and published** (in this order)
   1. On a push to `main` (or a manual run), `.github/workflows/voice-tests.yml` runs `headless` (`npm run test:coverage` and `tools/test_badges.py ui`) and `rust-coverage` (`tools/rust_coverage.py --json` and `tools/test_badges.py rust-coverage`), and uploads the JSON as artifacts.
-  2. When `voice-tests.yml` completes, `.github/workflows/publish-badges.yml` runs. `tools/test_badges.py publish` collects the artifacts, the result of each job and the latest result of `app-tests-windows.yml`, and writes them to the `badges` branch through the GitHub Git Data API. It makes no commit when nothing changed.
+  2. When `voice-tests.yml` completes, `.github/workflows/publish-badges.yml` runs. `tools/test_badges.py publish` collects the artifacts, the result of each job and the latest completed result of `app-tests-windows.yml`, and writes them to the `badges` branch through the GitHub Git Data API. It makes no commit when nothing changed.
 - **Making them again by hand**: the `badges` branch already exists, and each run of `publish-badges.yml` updates its files. To make them again by hand, run `gh workflow run publish-badges.yml --repo kein5/astarot --ref main -f run_id=<run ID of voice-tests>`.
+
+A passing badge requires tests that ran in both UI groups, core JUnit results from both systems and successful jobs on both systems, including the integration job that tests the browser host and runs Playwright. A mixed job failure alone leaves the result incomplete. Only a reported failure in a group marks that group as failing. The unit badge also needs Windows Tauri results for the same commit and shows whether the SHA matches. Missing coverage replaces the old badge with `unavailable`. Rust coverage shows measured crates over target crates and flags test failures.
 
 ### 2. JSON updated by hand at milestones (`docs/testing/badges/`)
 
@@ -85,9 +87,9 @@ ASTAROTのテストは、単体テスト・結合テスト・E2Eテストの3種
 
 | 区分 | 対象 | 確認する範囲 | 実行の場所 | 更新のタイミング |
 |---|---|---|---|---|
-| 単体テスト | Rustのソース内テスト（`native/*/src`、`src-tauri/src`）、画面側ロジックのVitest（`src-ui/logics/**/*.test.*`） | 関数・状態機械・設定パース・ルーティング計算などの単体振る舞い | CI（`voice-tests.yml`、`app-tests-windows.yml`、`build-linux.yml`） | `main`へのpushごと |
-| 結合テスト | Rustの`native/*/tests`（`core-integration`、`crates`、`headless`のPipeWire試験）、画面側部品・経路のVitest（`src-ui/views/**/*.test.*`） | 複数モジュール・実コア・偽サービス・PipeWire・画面部品の組み合わせ | CI（`voice-tests.yml`） | `main`へのpushごと |
-| E2Eテスト | 実コア＋Playwright画面試験（`tests/integration/`）、Windows実インストーラー更新試験（`tests/installer/`）、実アプリ受け入れ試験（`tools/native_acceptance.py`）、SERGULATH実機スイート（Windows PC＋Steam Frame） | 実アプリ・実インストーラー・実ヘッドセットでの一連の動作 | CI（`voice-tests.yml`、`installer-update-tests.yml`）および実機 | CI分はpush・PRごと。実アプリ受け入れとSERGULATHはベータ公開後・安定版前などの節目で実行（pushごとには更新されません） |
+| 単体テスト | Rustのソース内テスト（`native/*/src`、`src-tauri/src`）、画面側ロジックのVitest（`src-ui/logics/**/*.test.*`） | 関数・状態機械・設定パース・ルーティング計算などの単体振る舞い | CI（`voice-tests.yml`、`app-tests-windows.yml`、`build-linux.yml`） | 音声試験はmainへのpushごと。WindowsのTauriは対象のパスを変えたpushとPR、Linux候補は範囲を確認したPRで実行。両方とも手動実行も可能 |
+| 結合テスト | Rustの`native/*/tests`（`core-integration`、`crates`、`headless`のPipeWire試験）、画面側部品・経路のVitest（`src-ui/views/**/*.test.*`、`packages/segal/`） | 複数モジュール・実コア・偽サービス・PipeWire・画面部品の組み合わせ | CI（`voice-tests.yml`） | `main`へのpushごと |
+| E2Eテスト | 実コア＋Playwright画面試験（`tests/integration/`）、Windows実インストーラー更新試験（`tests/installer/`）、実アプリ受け入れ試験（`tools/native_acceptance.py`）、SERGULATH実機スイート（Windows PC＋Steam Frame） | 実アプリ・実インストーラー・実ヘッドセットでの一連の動作 | CI（`voice-tests.yml`、`installer-update-tests.yml`）および実機 | PlaywrightはmainへのpushとPRで実行。インストーラーは対象のパスを変えたPRと手動実行のみ。実アプリ受け入れとSERGULATHはベータ公開後・安定版前などの節目で実行（pushごとには更新されません） |
 | 開発ツール・配布契約（別区分） | `tests/devtools/`、`tests/voice/`、`tools/i18n_gate/i18n_gate.test.mjs`、`tools/writing_gate/writing_gate.test.mjs` | 開発CLI、カタログ、配布物ポリシー、ライセンス、文章・文言ゲート | CI（`voice-tests.yml`） | `main`へのpushごと |
 
 ## 件数の内訳（2026-11-24時点、`develop`）
@@ -138,6 +140,8 @@ E2Eシールドは、SERGULATH実機スイートの結果を記録した時点�
   1. `.github/workflows/voice-tests.yml`が`main`へのpush（または手動実行）で`headless`（`npm run test:coverage`と`tools/test_badges.py ui`）と`rust-coverage`（`tools/rust_coverage.py --json`と`tools/test_badges.py rust-coverage`）を実行し、JSONをアーティファクトとして出力します。
   2. `voice-tests.yml`の完了を受けて`.github/workflows/publish-badges.yml`が動き、`tools/test_badges.py publish`でアーティファクトと各ジョブの合否・`app-tests-windows.yml`の最新結果を集計し、GitHub Git Data APIで`badges`ブランチへ書き込みます（変更が無ければコミットしません）。
 - **手動で作り直す**：`badges`ブランチはすでにあり、`publish-badges.yml`が動くたびにそのファイルを更新します。手動で作り直すときは`gh workflow run publish-badges.yml --repo kein5/astarot --ref main -f run_id=<voice-testsのrun ID>`を実行します。
+
+バッジが合格を示すには、画面のロジックと画面部品の両方で試験が動き、両OSで中核のJUnit結果がそろい、対象のジョブが成功する必要があります。ブラウザー用ホストとPlaywrightを試す結合ジョブも対象です。複数の種類の試験を含むジョブが失敗し、どの種類で失敗したか分からない場合は集計未完了と表示します。単体試験には同じコミットのWindows版Tauriの結果も必要で、SHAが一致するかを表示します。カバレッジを取得できない場合は古い値を消して未取得と表示します。Rustでは測定したクレート数と対象数を示し、試験に失敗した場合はその旨を添えます。
 
 ### 2. 節目・手動更新のJSON（`docs/testing/badges/`）
 

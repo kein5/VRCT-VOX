@@ -1,6 +1,6 @@
 //! A GPU build of ONNX Runtime the user set up, chosen and loaded for the app at start (decision
 //! 2 (c) of docs/internals/core-integration.md). Its own test binary, because the library is
-//! chosen and loaded once per process. Without the variable this test does nothing.
+//! chosen and loaded once per process. Run explicitly with --ignored.
 //!
 //! `ASTAROT_TEST_GPU_BUILD_STATE` names a settings folder whose `vc_runtimes/` holds the build set up
 //! (`onnxruntime-directml/` or `onnxruntime-cuda/`, as the runtime setup leaves it); the test
@@ -8,7 +8,7 @@
 //! With `ASTAROT_TEST_GPU_BUILD_MODEL` a model folder is also translated on the device (device 0)
 //! and on the CPU.
 //!
-//!     ASTAROT_TEST_GPU_BUILD_STATE=<folder> cargo test --manifest-path native/core/Cargo.toml --test gpu_build
+//!     ASTAROT_TEST_GPU_BUILD_STATE=<folder> cargo test --manifest-path native/core/Cargo.toml --test gpu_build -- --ignored
 
 #![cfg(feature = "onnx-translation")]
 
@@ -19,10 +19,9 @@ use astarot_core::shipped_libraries::{onnx_runtime_library, use_libraries, OnnxR
 use astarot_translate_onnx::{Accelerator, Bundle, Provider, Translator};
 
 #[test]
+#[ignore = "requires ASTAROT_TEST_GPU_BUILD_STATE"]
 fn the_build_set_up_is_loaded_and_its_device_listed() {
-    let Some(state) = std::env::var_os("ASTAROT_TEST_GPU_BUILD_STATE").map(PathBuf::from) else {
-        return;
-    };
+    let state = std::env::var_os("ASTAROT_TEST_GPU_BUILD_STATE").map(PathBuf::from).expect("set ASTAROT_TEST_GPU_BUILD_STATE");
     let device = match std::env::var("ASTAROT_TEST_GPU_BUILD_DEVICE").as_deref() {
         Ok("cuda") => "cuda",
         _ => "directml",

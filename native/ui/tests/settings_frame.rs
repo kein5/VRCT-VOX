@@ -1180,10 +1180,9 @@ fn png(width: u32, height: u32, pixels: &[u32]) -> Vec<u8> {
 /// `fonts/NotoSansJP[wght].ttf` alone (no system font behind it), so the pictures are the same on
 /// every PC.
 #[test]
+#[ignore = "requires ASTAROT_CPUI_FRAME_SHOTS_DIR"]
 fn the_frame_is_drawn_for_a_look() {
-    let Ok(folder) = std::env::var("ASTAROT_CPUI_FRAME_SHOTS_DIR") else {
-        return;
-    };
+    let folder = std::env::var("ASTAROT_CPUI_FRAME_SHOTS_DIR").expect("set ASTAROT_CPUI_FRAME_SHOTS_DIR");
     let folder = PathBuf::from(folder);
     std::fs::create_dir_all(&folder).expect("the folder for the pictures");
     let font = repo_root().join("fonts").join("NotoSansJP[wght].ttf");
@@ -1368,9 +1367,16 @@ fn enter_does_not_open_another_setting_when_the_selected_result_disappears() {
     assert!(stage.find(Role::Status, "Start or stop speech recognition").is_some());
     // Now the host removes the voice section before the user presses Enter.
     stage.app.absent_sections = vec![sections::VOICE_ROUTE];
+    stage.frames(2);
     stage.key(Key::Enter);
     assert_eq!(stage.frame().page(), PageId::Translation, "must not open a different setting on stale selection");
     assert!(stage.frame().revealed_setting().is_none());
+    assert_eq!(stage.frame().query(), "start");
+    let remaining = stage.labels(Role::ListBoxOption);
+    stage.key(Key::Down);
+    assert!(stage.find(Role::Status, &remaining[0]).is_some(), "{remaining:?}");
+    stage.key(Key::Enter);
+    assert_eq!(stage.frame().query(), "");
 }
 
 #[test]

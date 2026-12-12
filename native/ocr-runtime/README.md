@@ -63,9 +63,7 @@ pixels; `Debug` output of words, messages and pictures shows sizes only.
 
 ## Verification
 
-`cargo test` runs everything below. The conformance tests compare with the Python
-implementation and report themselves as skipped until the fixtures exist; set
-`OCR_REQUIRE_REFERENCE=1` to make that a failure.
+Run `cargo test -- --include-ignored` for the full reference suite. The default run keeps the committed samples and reports tests that require external data as ignored.
 
 Part of the recorded cases is in the repository, so CI checks them too: `tests/data/cv/`
 holds 180 of the 2,962 cases of the image operations and the box offset, with their
@@ -88,7 +86,7 @@ REF=~/.cache/vrct-vox/ocr-reference
 $REF/venv/bin/python native/ocr-runtime/reference/dump_cv_cases.py
 $REF/venv/bin/python native/ocr-runtime/reference/dump_reference.py
 $REF/venv/bin/python native/ocr-runtime/reference/dump_pipeline_cases.py
-cd native/ocr-runtime && OCR_REQUIRE_REFERENCE=1 cargo test --release -- --nocapture   # METRIC lines
+cd native/ocr-runtime && OCR_REQUIRE_REFERENCE=1 cargo test --release -- --include-ignored --nocapture   # METRIC lines
 ```
 
 `setup_reference.py` fetches the OCR catalog's models at their pinned revisions (checked
@@ -136,7 +134,7 @@ and `ORT_DYLIB_PATH`) it requires everything to be identical.
 
 ```sh
 ORT_DYLIB_PATH=$REF/venv/lib/python3.14/site-packages/onnxruntime/capi/libonnxruntime.so.1.31.1 \
-OCR_EXACT_REFERENCE=1 cargo test --release --features ort/load-dynamic --test engine_conformance
+OCR_EXACT_REFERENCE=1 cargo test --release --features ort/load-dynamic --test engine_conformance -- --ignored
 ```
 
 Two places where the reference itself is not the same on every machine:

@@ -304,11 +304,11 @@ fn a_folder_that_cannot_be_renamed_is_used_where_it_is() {
     use std::os::unix::fs::PermissionsExt;
     let home = Home::new();
     home.lay_out_0_5();
-    // A parent folder the user cannot write to (root could, so this checks nothing as root).
+    // A parent folder the user cannot write to (run this as an unprivileged user).
     fs::set_permissions(home.config_home(), fs::Permissions::from_mode(0o555)).unwrap();
     if fs::write(home.config_home().join("probe"), "").is_ok() {
         fs::set_permissions(home.config_home(), fs::Permissions::from_mode(0o755)).unwrap();
-        return;
+        panic!("run this permission test as an unprivileged user");
     }
     let settled = home.settle(Others::None);
     fs::set_permissions(home.config_home(), fs::Permissions::from_mode(0o755)).unwrap();

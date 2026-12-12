@@ -495,7 +495,11 @@ impl FromRequest for Option<RenderedLayout> {
 /// rules is on one field of one row, so the change is checked over the defaults here; the handler
 /// checks the settings it makes again.
 #[derive(Clone, Debug, PartialEq)]
-pub struct SpeechServerSettingsChange(Map<String, Value>);
+pub struct SpeechServerSettingsChange {
+    rows: Map<String, Value>,
+    /// Only for clearing Listening's override. Compare the exact path shown by the picker.
+    pub(crate) expected_listening_model: Option<String>,
+}
 
 impl FromRequest for Option<SpeechServerSettingsChange> {
     fn from_request(data: &Value) -> Self {
@@ -503,9 +507,14 @@ impl FromRequest for Option<SpeechServerSettingsChange> {
         if let Some(object) = fields.as_object_mut() {
             object.remove("profile_order");
         }
+        let expected_listening_model = match fields.as_object_mut()?.remove("expected_listening_model") {
+            Some(Value::String(path)) if fields["profiles"] == json!({"asr":{"listening_model":""}}) => Some(path),
+            Some(_) => return None,
+            None => None,
+        };
         normalize_settings(&fields).ok()?;
         let rows = fields.get("profiles").and_then(Value::as_object).cloned().unwrap_or_default();
-        Some(SpeechServerSettingsChange(rows))
+        Some(SpeechServerSettingsChange { rows, expected_listening_model })
     }
 }
 
@@ -515,7 +524,7 @@ impl ObjectSetting for SpeechServerSettingsChange {
     fn setting(&self, saved: &Value) -> Value {
         let mut value = saved.clone();
         if let Some(rows) = value.get_mut("profiles").and_then(Value::as_object_mut) {
-            for (profile, given) in &self.0 {
+            for (profile, given) in &self.rows {
                 let (Some(row), Some(given)) = (rows.get_mut(profile).and_then(Value::as_object_mut), given.as_object()) else {
                     continue;
                 };
@@ -1429,6 +1438,9 @@ mod tests {
             json!(null),
             json!("profiles"),
             json!([]),
+            json!({"expected_listening_model": null, "profiles":{"asr":{"listening_model":""}}}),
+            json!({"expected_listening_model": "old", "profiles":{"asr":{"listening_model":"other"}}}),
+            json!({"expected_listening_model": "old", "profiles":{"asr":{"listening_model":"", "model":""}}}),
             json!({ "running": true }),
             json!({ "version": 2 }),
             json!({ "version": 1.0 }),

@@ -591,7 +591,7 @@ impl TtsPage {
                 self.downloads.use_devices(config);
                 let mut action = RowAction::default();
                 if self.downloads.models().is_empty() {
-                    ui.text(tr!(download_text::LOADING)).text_size(theme.typography.description).text_color(theme.palette.secondary_text);
+                    action.merge(self.downloads.show_rows(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), None));
                 } else {
                     action.merge(self.downloads.show_group(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), "japanese", &mut self.japanese_open));
                     action.merge(self.downloads.show_group(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), "multilingual", &mut self.multilingual_open));
@@ -660,14 +660,13 @@ impl TtsPage {
             .and_then(|profile| profile.get("model"))
             .and_then(Value::as_str)
             .unwrap_or_default()
-            .trim()
             .to_owned();
         let downloaded: Vec<(String, String)> = self.downloads.downloaded_models(target).into_iter().map(|model| (model.id.clone(), model.name.clone())).collect();
         let matched = self.downloads.find_by_path(target, &saved_path).map(|model| model.id.clone());
         let mut options: Vec<(String, String)> = Vec::new();
         let value = if let Some(id) = matched {
             id
-        } else if saved_path.is_empty() {
+        } else if saved_path.trim().is_empty() {
             options.push((String::new(), source_models::UNSET.to_string()));
             String::new()
         } else {

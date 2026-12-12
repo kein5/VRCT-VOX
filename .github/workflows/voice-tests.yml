@@ -83,6 +83,9 @@ jobs:
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope lint
       # Realtime recognition reads a microphone and a speaker's monitor through the PipeWire
       # capture of astarot-audio-routing (decision 2 of #733), on a private graph.
+      - name: Select a microphone in the CPUI beta on a private PipeWire graph
+        if: runner.os == 'Linux'
+        run: cargo test --locked --manifest-path native/app/Cargo.toml --features pipewire --test realtime_pipeline private_graph_mic_is_selectable_without_recording -- --ignored --exact
       - name: Realtime recognition's capture on a private PipeWire graph
         if: runner.os == 'Linux'
         run: cargo test --locked --manifest-path native/transcription/Cargo.toml --features pipewire --test pipewire_capture_private -- --ignored
@@ -194,10 +197,12 @@ jobs:
         run: |
           bash tools/ci/apt_install.sh --no-install-recommends gnome-keyring dbus
           dbus-run-session -- bash tools/ci/with_unlocked_keyring.sh bash -c 'cargo test --locked --manifest-path native/core/Cargo.toml --lib secret_service -- --ignored && cargo test --locked --manifest-path native/core/Cargo.toml --test secret_store -- --ignored && cargo test --locked --manifest-path native/core/Cargo.toml --test storage_linux -- --ignored'
-      - if: runner.os == 'Windows'
-        run: |
-          cargo test --locked --manifest-path native/core/Cargo.toml --lib credential_manager -- --ignored
-          cargo test --locked --manifest-path native/core/Cargo.toml --test secret_store -- --ignored
+      - name: Test Windows Credential Manager
+        if: runner.os == 'Windows'
+        run: cargo test --locked --manifest-path native/core/Cargo.toml --lib credential_manager -- --ignored
+      - name: Test the Windows secret store
+        if: runner.os == 'Windows'
+        run: cargo test --locked --manifest-path native/core/Cargo.toml --test secret_store -- --ignored
       - run: cargo test --locked --manifest-path native/openvr-client/Cargo.toml
       # The ONNX Runtime library and environment chat reading, translation and the RVC worker share.
       - run: cargo test --locked --manifest-path native/onnx-runtime/Cargo.toml
@@ -256,7 +261,7 @@ jobs:
       # builds only with its feature. Its tests with the official VOICEVOX files stay ignored.
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml --features worker --bin astarot-voicevox-worker
-      # CPUI migration foundation crates (disconnected from the shipping Tauri shell, ADR-020 D5).
+      # CPUI crates for the 0.9 beta. Stable 0.8 packages use Tauri.
       - run: cargo test --locked --manifest-path native/segal-cpui/Cargo.toml
       - run: cargo test --locked --manifest-path native/platform/Cargo.toml
       # The CPUI text: every text of locales/*.yml converted to Fluent and shown as i18next shows it.

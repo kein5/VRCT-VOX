@@ -54,13 +54,12 @@ fn engine_for<'a>(language: &str, threads: usize, engines: &'a mut HashMap<Strin
 }
 
 #[test]
+#[ignore = "requires OCR reference fixtures"]
 fn engine_matches_the_python_implementation() {
     let mut engines = HashMap::new();
     let mut all = Tally::default();
-    let mut ran = false;
     for set in SETS {
-        let Some(data) = fixture(&format!("engine/{set}.json")) else { continue };
-        ran = true;
+        let data = fixture(&format!("engine/{set}.json")).expect("prepare the OCR reference fixtures");
         let threads = data["threads"].as_u64().unwrap_or(4) as usize;
         let mut tally = Tally::default();
         for picture in data["pictures"].as_array().unwrap() {
@@ -151,9 +150,7 @@ fn engine_matches_the_python_implementation() {
         all.identical_texts += tally.identical_texts;
         all.differing.extend(tally.differing);
     }
-    if !ran {
-        return;
-    }
+    assert!(all.pictures > 0, "empty OCR reference set");
     println!(
         "METRIC all ({}): pictures {}/{} as required, texts {}/{} identical",
         if exact() { "exact" } else { "scores within 1e-5" },

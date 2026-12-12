@@ -323,7 +323,10 @@ fn a_switch_of_the_vrchat_page_is_saved_by_the_core_and_a_refusal_is_said() {
     assert!(!words.is_empty() && !words.contains("VRC_MIC_MUTE_SYNC_OSC_DISABLED"), "in words, not by its code: {words}");
     // Another row's refusal is not this one's.
     assert_eq!(page.writes_mut().refusal(row), None);
-    assert!(link.shutdown(TIMEOUT));
+    let restarted = run.restart();
+    let saved = restarted.link.backend().core().config();
+    assert!(saved.read(keys::SEND_ONLY_TRANSLATED_MESSAGES));
+    assert!(!saved.read(keys::VRC_MIC_MUTE_SYNC));
 }
 
 #[test]
@@ -2055,7 +2058,13 @@ fn the_transcription_page_saves_the_word_filter_the_timeouts_the_address_and_the
     stage.frames_until("the core saves the engine", |stage| stage.app.config().transcription().engine.as_deref() == Some("Deepgram"));
     assert!(!stage.app.transcription.engine_not_chosen());
     assert!(!stage.says("Deepgram: Register its API key"), "a usable engine is not listed as one that needs something");
-    assert!(run.link.shutdown(TIMEOUT));
+    drop(stage);
+    let restarted = run.restart();
+    let saved = restarted.link.backend().core().config().transcription();
+    assert_eq!(saved.mic_word_filter, ["ham"]);
+    assert_eq!((saved.mic_record_timeout, saved.mic_phrase_timeout), (4, 4));
+    assert_eq!(saved.custom_url, "http://127.0.0.1:8000/v1");
+    assert_eq!(saved.engine.as_deref(), Some("Deepgram"));
 }
 // ------------------------------------------------------------------------- the TTS page
 
@@ -2458,5 +2467,50 @@ fn the_recognition_server_can_be_changed_by_keyboard_without_starting_a_download
     stage.frames_until("the core saves the new server", |stage| {
         stage.app.config().read(keys::REALTIME_ASR_SETTINGS).bundled() != was_bundled
     });
+    let received = run.received();
+    assert!(received.iter().any(|line| line.contains("/set/data/realtime_asr_settings")), "{received:?}");
+    assert!(!received.iter().any(|line| line.contains("start_model_download")), "{received:?}");
     assert!(run.read("model_download_state")["jobs"].as_object().is_none_or(serde_json::Map::is_empty));
+}
+
+#[test]
+fn listening_can_clear_a_whitespace_only_override_with_the_keyboard() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    run.ready();
+    let config = run.link.backend().core().config();
+    config.update("SPEECH_SERVER_SETTINGS", |saved| {
+        let mut next = saved.clone();
+        next["profiles"]["asr"]["model"] = serde_json::json!("mic.gguf");
+        next["profiles"]["asr"]["listening_model"] = serde_json::json!(" ");
+        next
+    });
+    let path = || config.get("SPEECH_SERVER_SETTINGS")["profiles"]["asr"]["listening_model"].clone();
+    assert_eq!(path(), " ");
+    let mut stage = stage_on(&run, PageId::Transcription);
+    assert!(stage.app.frame.open_setting("transcription.listening_model"));
+    stage.frames_until("Listening's model has focus", |stage| {
+        stage.focused() == Some((Role::ComboBox, "Listening's model".to_owned()))
+    });
+    stage.key(Key::Up);
+    stage.frames_until("Listening shares the mic model", |_| path() == "");
+    assert!(run.link.shutdown(TIMEOUT));
+}
+
+#[test]
+fn listening_shows_why_it_cannot_share_an_unset_mic_model() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    run.ready();
+    let config = run.link.backend().core().config();
+    config.update("SPEECH_SERVER_SETTINGS", |saved| {
+        let mut next = saved.clone();
+        next["profiles"]["asr"]["model"] = serde_json::json!("  ");
+        next["profiles"]["asr"]["listening_model"] = serde_json::json!("listening.gguf");
+        next
+    });
+    let stage = stage_on(&run, PageId::Transcription);
+    assert!(stage.node(Role::ComboBox, "Listening's model").is_disabled());
+    assert!(stage.says("Choose a model for Mic input before sharing it with Listening."));
+    assert!(run.link.shutdown(TIMEOUT));
 }

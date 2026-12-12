@@ -1,11 +1,14 @@
 """Tests for tools/test_badges.py: shields.io endpoint JSON builders and branch publication."""
 from __future__ import annotations
 
+import argparse
 import base64
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -103,8 +106,8 @@ class TestBadgesTests(unittest.TestCase):
         self.assertEqual(badge, {
             "schemaVersion": 1,
             "label": "rust coverage",
-            "message": "79.9%",
-            "color": "green",
+            "message": "79.9% (1/2 crates)",
+            "color": "lightgrey",
         })
         self.assertEqual(summary["measured_crates"], 1)
 
@@ -130,12 +133,64 @@ class TestBadgesTests(unittest.TestCase):
             "crates (ubuntu-latest)": "success",
         }
         unit_badge, int_badge, _ = subject.combine_status(ui_split, jobs, src_tauri_passed=True)
-        self.assertEqual(unit_badge["message"], "passing")
+        self.assertEqual(unit_badge["message"], "incomplete")
         self.assertEqual(int_badge["message"], "failing")
 
         unit_badge2, int_badge2, _ = subject.combine_status(ui_split, jobs, src_tauri_passed=False)
         self.assertEqual(unit_badge2["message"], "failing")
         self.assertEqual(int_badge2["message"], "failing")
+
+    def test_pending_and_kit_only_are_not_evidence_for_views(self):
+        for paths in [("src-ui/logics/", "src-ui/views/"), ("src-ui/logics/", "packages/segal/")]:
+            suites = [{"name": path + "a.ts", "assertionResults": [{"status": "pending" if "views" in path else "passed"}]} for path in paths]
+            with self.assertRaises(subject.TestBadgesError):
+                subject.parse_ui_metrics({"total": {"lines": {"pct": 90}}}, {"testResults": suites})
+
+    def test_no_crate_was_measured(self):
+        badge, summary = subject.parse_rust_coverage({"crates": {"a": {"error": "build failed"}}})
+        self.assertEqual(badge["message"], "unavailable (0/1 crates)")
+        self.assertIsNone(summary["pct"])
+
+    def test_a_failed_run_cannot_make_full_coverage_green(self):
+        badge, summary = subject.parse_rust_coverage({
+            "crates": {"a": {"tests_failed": True}, "b": {"error": "missing"}},
+            "total": {"lines": {"covered": 10, "count": 10}},
+        })
+        self.assertEqual(badge["color"], "red")
+        self.assertEqual(summary["target_crates"], 2)
+        self.assertIn("1/2 crates", badge["message"])
+
+    def test_both_platforms_and_both_reports_are_needed(self):
+        split = {kind: {"tests": 1, "passed": True} for kind in ("unit", "integration")}
+        jobs = {f"{group} ({os})": "success" for os in ("ubuntu-latest", "windows-latest")
+                for group in ("headless", "core-integration", "crates", "integration")}
+        for available, reports, tauri, expected in [
+            ({}, [], None, ["incomplete", "incomplete"]),
+            (jobs, [split], True, ["incomplete", "incomplete"]),
+            (jobs, [split, split], None, ["incomplete", "passing"]),
+            (jobs, [split, split], True, ["passing", "passing"]),
+            (dict(jobs, **{"integration (windows-latest)": "failure"}), [split, split], True, ["incomplete", "incomplete"]),
+        ]:
+            badges = subject.combine_status(split, available, reports, tauri)
+            self.assertEqual([badge["message"] for badge in badges[:2]], expected)
+
+    def test_publication_replaces_missing_coverage_and_rejects_an_old_tauri_run(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(subject, "GitHub") as client, \
+                patch.object(subject, "publish_files") as publish:
+            client.return_value.api.side_effect = [
+                {"head_sha": "new"}, {"jobs": []}, {"default_branch": "main"},
+                {"workflow_runs": [{"head_sha": "old", "conclusion": "success"}]},
+            ]
+            args = argparse.Namespace(repository="o/r", run_id="42", artifacts_dir=folder, commit="", dry_run=True)
+            subject._cmd_publish(args)
+            files = publish.call_args.args[1]
+            for key in ("coverage-ui.json", "coverage-rust.json"):
+                self.assertEqual(json.loads(files[key])["message"], "unavailable")
+            self.assertIn("different SHA", json.loads(files["tests-unit.json"])["message"])
+            metadata = json.loads(files["metadata.json"])
+            self.assertEqual(metadata["commit"], "new")
+            self.assertIs(metadata["status"]["tauri_same_sha"], False)
+            self.assertIsNone(metadata["status"]["src_tauri_passed"])
 
     def test_publish_files_creates_branch_and_skips_unchanged(self):
         files = {"coverage-ui.json": '{"schemaVersion": 1}\n'}
@@ -174,19 +229,20 @@ class TestBadgesTests(unittest.TestCase):
                 calls.append(path)
                 if path == "repos/o/r":
                     return {"default_branch": self.default_branch}
-                return {"workflow_runs": [{"conclusion": self.conclusion}]}
+                return {"workflow_runs": [{"conclusion": self.conclusion, "head_sha": "abc"}]}
 
-        self.assertIs(subject._latest_src_tauri_passed(StubGitHub("main", "success"), "o/r"), True)
+        self.assertEqual(subject._latest_src_tauri_passed(StubGitHub("main", "success"), "o/r", "def"), (None, "abc"))
+        self.assertEqual(subject._latest_src_tauri_passed(StubGitHub("main", "success"), "o/r", "abc"), (True, "abc"))
         self.assertEqual(
             calls[-1],
             "repos/o/r/actions/workflows/app-tests-windows.yml/runs?branch=main&status=completed&per_page=1",
         )
-        self.assertIs(subject._latest_src_tauri_passed(StubGitHub("develop", "failure"), "o/r"), False)
+        self.assertEqual(subject._latest_src_tauri_passed(StubGitHub("develop", "failure"), "o/r", "abc"), (False, "abc"))
         self.assertEqual(
             calls[-1],
             "repos/o/r/actions/workflows/app-tests-windows.yml/runs?branch=develop&status=completed&per_page=1",
         )
-        self.assertIs(subject._latest_src_tauri_passed(StubGitHub("release&stable", "success"), "o/r"), True)
+        self.assertEqual(subject._latest_src_tauri_passed(StubGitHub("release&stable", "success"), "o/r", "abc"), (True, "abc"))
         self.assertEqual(
             calls[-1],
             "repos/o/r/actions/workflows/app-tests-windows.yml/runs?branch=release%26stable&status=completed&per_page=1",

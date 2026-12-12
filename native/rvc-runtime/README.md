@@ -106,10 +106,10 @@ default is one thread per physical core and ignores the process's CPU affinity);
   voice models with random weights, the reference's output for them and a small FAISS
   index (written by `reference/make_test_data.py`; no trained weights, no recordings).
 - **Conformance tests** (`tests/conformance.rs`) compare against the reference
-  implementation and report themselves as skipped until the fixtures exist.
+  implementation and require `--include-ignored` and all fixtures.
 - **Streaming conformance tests** (`tests/streaming.rs`) compare block by block against
   the reference's real-time engine, with fixtures from `reference/dump_streaming.py`, and
-  are skipped the same way.
+  require the same option.
 
 To reproduce the conformance run (about 2.6 GB under `~/.cache/vrct-vox/rvc-reference`,
 or `RVC_REFERENCE_DIR`; needs `uv`):
@@ -120,7 +120,7 @@ REF=~/.cache/vrct-vox/rvc-reference
 $REF/venv/bin/python native/rvc-runtime/reference/export_hubert_onnx.py
 $REF/venv/bin/python native/rvc-runtime/reference/dump_reference.py
 $REF/venv/bin/python native/rvc-runtime/reference/dump_streaming.py   # after dump_reference.py
-cd native/rvc-runtime && RVC_REQUIRE_REFERENCE=1 cargo test -- --nocapture   # METRIC lines
+cd native/rvc-runtime && RVC_REQUIRE_REFERENCE=1 cargo test -- --include-ignored --nocapture   # METRIC lines
 ```
 
 What is downloaded, all pinned by SHA-256:

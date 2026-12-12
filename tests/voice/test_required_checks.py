@@ -39,3 +39,12 @@ def test_the_two_candidates_name_their_platform():
     names = check_names()
     assert "candidate" not in names
     assert {"Linux candidate (not a release)", "Windows candidate (not a release)"} <= names
+
+
+def test_windows_credential_commands_have_independent_exit_codes():
+    workflow = ROOT / ".github/workflows/voice-tests.yml"
+    steps = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]["core-integration"]["steps"]
+    commands = [step.get("run", "").strip() for step in steps
+                if step.get("if") == "runner.os == 'Windows'" and step.get("continue-on-error", "false") == "false"]
+    for target in ("--lib credential_manager", "--test secret_store"):
+        assert commands.count(f"cargo test --locked --manifest-path native/core/Cargo.toml {target} -- --ignored") == 1

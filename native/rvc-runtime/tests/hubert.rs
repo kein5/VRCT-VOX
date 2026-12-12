@@ -13,14 +13,11 @@ fn relative_error(found: &[f32], wanted: &[f32]) -> f64 {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn graph_built_from_the_checkpoint_matches_the_exported_graph() {
     let folder = common::reference_dir().join("assets").join("hubert_base");
     if !folder.join("hubert.onnx").is_file() || !folder.join("pytorch_model.bin").is_file() {
-        if std::env::var_os("RVC_REQUIRE_REFERENCE").is_some() {
-            panic!("reference HuBERT assets are missing");
-        }
-        eprintln!("SKIPPED: reference HuBERT assets are missing (see native/rvc-runtime/README.md)");
-        return;
+        panic!("reference HuBERT assets are missing");
     }
     let mut built = FeatureExtractor::from_checkpoint(&folder, Device::Cpu).unwrap();
     let mut exported = FeatureExtractor::load(&folder.join("hubert.onnx"), Device::Cpu).unwrap();

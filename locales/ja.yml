@@ -2054,6 +2054,7 @@ realtime:
 
 # #1308 ★1: each input's speech recognition model on the bundled server, side by side.
 source_models:
+  mic_required: "聞き取りでマイク入力と同じモデルを使うには、先にマイク入力のモデルを選んでください。"
   title: "入力ごとの音声認識モデル"
   mic: "マイク入力のモデル"
   help: "取得済みのモデルから選びます。ほかのモデルは下の一覧から取得できます。"
@@ -2866,6 +2867,7 @@ model_downloads:
         model_download_restriction_unacknowledged: "このモデルのライセンスには利用の制限があります。取得内容の確認をもう一度開き、その制限のチェックも入れてください。"
         stale_job: "この取得要求は古くなっています。状態を再確認してください。"
         downloads_closed: "ASTAROTの処理部分が終了の途中のため取得できません。"
+        model_progress_refresh: "取得状況を確認できませんでした。この画面を開き直すと、状態を再確認します。保留中のモデルの適用が再開する場合があります。"
         model_progress_waiting: "取得状況の更新を待っています。ほかの操作は引き続き使えます。"
         model_progress_unavailable: "取得状況を確認できませんでした。モデルの状態を確認してから、もう一度選んでください。"
         engine_selection_failed: "モデルを保存しました。「音声認識（ASR）」でエンジンを選んで設定を完了してください。"

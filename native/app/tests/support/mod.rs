@@ -143,7 +143,7 @@ fn services() -> Services {
 /// A core started through a link, with its settings in a folder of its own.
 pub struct Run {
     pub link: Arc<CoreLink>,
-    _dir: tempfile::TempDir,
+    dir: Option<tempfile::TempDir>,
 }
 
 impl Run {
@@ -165,6 +165,10 @@ impl Run {
         let mut services = services();
         change(&mut settings, &mut services);
         std::fs::write(dir.path().join("config.json"), settings.to_string()).expect("write config.json");
+        Self::open(dir, services)
+    }
+
+    fn open(dir: tempfile::TempDir, services: Services) -> Self {
         let mut options = Options::new(Environment {
             version: "0.8.0-cpui-test".to_string(),
             state_dir: dir.path().to_path_buf(),
@@ -178,13 +182,34 @@ impl Run {
         options.watchdog = None;
         options.services = services;
         let link = CoreLink::start(options, Hooks::default());
-        Self { link, _dir: dir }
+        Self { link, dir: Some(dir) }
+    }
+
+    pub fn restart(mut self) -> Self {
+        assert!(self.link.shutdown(TIMEOUT));
+        let dir = self.dir.take().unwrap();
+        drop(self);
+        let reopened = Self::open(dir, services());
+        reopened.ready();
+        reopened
     }
 
     pub fn ready(&self) {
         assert!(self.link.backend().wait_ready(Duration::from_secs(60)), "the core did not finish its start-up");
         eventually("the link hears that the core is ready", || self.link.is_ready());
         assert!(self.link.backend().dispatcher().wait_idle(TIMEOUT));
+    }
+
+    /// The endpoints received by the core, including requests that were refused.
+    pub fn received(&self) -> Vec<String> {
+        assert!(self.link.backend().dispatcher().wait_idle(TIMEOUT));
+        assert!(self.link.backend().core().log().flush(TIMEOUT));
+        let log = std::fs::read_to_string(self.dir.as_ref().unwrap().path().join("logs/process.log")).unwrap();
+        log.lines()
+            .filter_map(|line| serde_json::from_str::<Value>(&line[line.find('{')?..]).ok())
+            .filter(|record| record["data"].get("receive_data").is_some())
+            .map(|record| record["log"].as_str().expect("a received endpoint").to_owned())
+            .collect()
     }
 
     /// The answer to a read of `name`, waited for.

@@ -491,8 +491,8 @@ fn read_lines_reach_the_message_pipeline_and_settings_reach_the_running_reader()
     assert_eq!(answer["result"]["details"], json!({ "requested_language": "Korean", "previous_language": "auto" }));
     assert_eq!(ui.ok("/get/data/ocr_source_language", None), "auto");
     install(&ui.dir, "ppocrv5-korean");
-    *fake.lines.lock().unwrap() = vec!["line-two"];
     assert_eq!(ui.ok("/set/data/ocr_source_language", Some(json!("Korean"))), "Korean");
+    *fake.lines.lock().unwrap() = vec!["line-two"];
     wait_until("the second line", || fake.delivered.lock().unwrap().len() >= 2);
     assert_eq!(fake.delivered.lock().unwrap()[1].1.as_deref(), Some("Korean"));
 
@@ -501,16 +501,22 @@ fn read_lines_reach_the_message_pipeline_and_settings_reach_the_running_reader()
     assert_eq!(ui.wait_endpoint(mark, "/set/disable/ocr_capture")["result"], false);
     let status = ui.ok("/get/data/ocr_capture_status", None);
     assert_eq!((status["active"].clone(), status["state"].clone()), (json!(false), json!("stopped")));
+    wait_until("all captures closed", || fake.closed.load(Ordering::SeqCst) == fake.opened.lock().unwrap().len());
+    let previous = Arc::clone(fake.guards.lock().unwrap().last().unwrap());
+    assert!(!previous(), "the last line must no longer be deliverable");
     let (reads, delivered) = (fake.read_count(), fake.delivered.lock().unwrap().len());
-    std::thread::sleep(Duration::from_millis(400));
-    assert_eq!((fake.read_count(), fake.delivered.lock().unwrap().len()), (reads, delivered));
+    *fake.lines.lock().unwrap() = vec!["after-stop"];
     assert_eq!(ui.ok("/set/disable/ocr_capture", None), false, "off twice is fine");
+
+    assert_eq!((fake.read_count(), fake.delivered.lock().unwrap().len()), (reads, delivered));
 
     // On again: a new worker with the stored settings.
     *fake.lines.lock().unwrap() = vec!["line-three"];
     assert_eq!(enable(&ui).0["result"], true);
     assert_eq!(fake.opened.lock().unwrap().last().map(String::as_str), Some("VRChat Beta"));
     wait_until("the third line", || fake.delivered_texts().contains(&"line-three".to_string()));
+    assert!(!previous());
+    assert!(!fake.delivered_texts().iter().any(|line| line == "after-stop"));
     ui.ok("/run/shutdown", None);
 
     // Recognised text never reaches the logs.

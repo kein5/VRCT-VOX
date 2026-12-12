@@ -478,9 +478,8 @@ impl SettingsFrame {
                 self.selected = None;
             }
         }
-        if self.selected.is_some_and(|id| !results.iter().any(|entry| entry.id == id)) {
-            self.selected = None;
-        }
+        // Keep a missing selection across repaints. Enter consumes it without opening
+        // the first result, and a new query or arrow key replaces it.
         (region.rect(), Some(results))
     }
 

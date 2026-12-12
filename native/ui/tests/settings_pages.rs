@@ -1682,6 +1682,34 @@ fn the_transcription_page_lists_what_each_engine_needs_and_never_a_saved_key() {
 // ------------------------------------------------------------------------- the TTS page
 
 #[test]
+fn tts_model_choices_preserve_spaces_in_saved_paths() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::on(PageId::Tts);
+    stage.app.tts.downloads_mut().set_for_test(
+        &serde_json::json!({"models":[
+            {"id":"ja","name":"Japanese voice","target":"japanese","total_bytes":1,"license":"MIT"},
+            {"id":"multi","name":"Multilingual voice","target":"multilingual","total_bytes":1,"license":"MIT"}
+        ]}),
+        &serde_json::json!({"downloaded":{"ja":{"model":"ja.gguf"},"multi":{"model":"multi.gguf"}}}),
+    );
+    for (ja, multi, ja_label, multi_label) in [
+        ("ja.gguf ", " multi.gguf", "A file of your own", "A file of your own"),
+        ("ja.gguf", "multi.gguf", "Japanese voice", "Multilingual voice"),
+        ("  ", " ", "Not set", "Not set"),
+    ] {
+        stage.app.config.update("SPEECH_SERVER_SETTINGS", |saved| {
+            let mut next = saved.clone();
+            next["profiles"]["japanese"]["model"] = serde_json::json!(ja);
+            next["profiles"]["multilingual"]["model"] = serde_json::json!(multi);
+            next
+        });
+        stage.frames(2);
+        assert_eq!(stage.node(Role::ComboBox, "Japanese model").value(), Some(ja_label));
+        assert_eq!(stage.node(Role::ComboBox, "Multilingual model").value(), Some(multi_label));
+    }
+}
+
+#[test]
 fn the_tts_page_shows_what_is_saved_and_reaches_no_engine_by_being_shown() {
     let _language = astarot_i18n::testing::use_language("en");
     let mut stage = Stage::on(PageId::Tts);
@@ -1727,6 +1755,10 @@ fn the_tts_page_shows_what_is_saved_and_reaches_no_engine_by_being_shown() {
     assert!(stage.node(Role::Button, "VOICEVOX: Check again").is_disabled());
     stage.click(Role::Button, "VOICEVOX website");
     assert_eq!(stage.app.urls.opened(), ["https://voicevox.hiroshiba.jp/"]);
+
+    stage.app.tts.downloads_mut().set_for_test(&serde_json::json!({"models":[]}), &serde_json::json!({}));
+    stage.frames(2);
+    assert!(stage.says("No models available."));
 
     // The models listed are the ones that read aloud.
     stage.app.tts.downloads_mut().set_for_test(
@@ -1881,14 +1913,25 @@ fn the_voice_changer_page_says_what_it_does_and_what_start_waits_for() {
 
 #[test]
 fn warning_text_uses_the_failed_state_color() {
-    for source in [
-        include_str!("../src/setting_rows.rs"),
-        include_str!("../src/settings.rs"),
-        include_str!("../src/transcription_page.rs"),
-        include_str!("../src/translation_page.rs"),
-    ] {
-        assert!(!source.contains("theme.palette.danger"));
-    }
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::on(PageId::Vrchat);
+    stage.open_more();
+    let warning = "The core refused this setting.";
+    stage.app.vrchat.writes_mut().refuse_for_test("vrchat.notification_vrc_sfx", warning);
+    stage.frames(3);
+    let bounds = stage.nodes().into_iter().find_map(|(_, node)| {
+        (node.label() == Some(warning) || node.value() == Some(warning)).then(|| node.bounds()).flatten()
+    }).expect("the refusal has visible text");
+    let color = stage.app.theme.palette.state_failed;
+    let rgb = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u32);
+    let shot = stage.target.snapshot();
+    let ink = (bounds.y0 as usize..bounds.y1 as usize).any(|y| {
+        (bounds.x0 as usize..bounds.x1 as usize).any(|x| {
+            let pixel = shot.pixels[y * shot.width as usize + x];
+            [16, 8, 0].into_iter().zip(rgb).all(|(shift, expected)| ((pixel >> shift) & 255u32).abs_diff(expected) <= 4)
+        })
+    });
+    assert!(ink, "no failed-state text in {bounds:?}");
 }
 
 #[test]

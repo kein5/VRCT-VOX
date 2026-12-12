@@ -36,8 +36,9 @@ fn each_language_s_models_are_catalog_entries_with_the_files_chat_reading_reads(
 
 /// The character lists read from inference.yml match what PyYAML gave the Python code.
 #[test]
+#[ignore = "requires OCR reference fixtures"]
 fn characters_match_pyyaml() {
-    let Some(lists) = fixture("engine/characters.json") else { return };
+    let lists = fixture("engine/characters.json").expect("prepare the OCR reference fixtures");
     let root = reference_dir().join("downloaded_models");
     for (model_id, expected) in lists.as_object().unwrap() {
         let path = resolve_artifact(&root, model_id, "dict").unwrap();

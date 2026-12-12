@@ -1,9 +1,8 @@
 //! Streaming conformance (specification sections 9.3, 12 and 13).
 //!
 //! The `window_*` and `stream_*` fixtures come from `reference/dump_streaming.py`, which
-//! runs the reference's real-time engine block by block. Without them the tests report
-//! themselves as skipped; `RVC_REQUIRE_REFERENCE=1` turns a missing fixture into a
-//! failure. Measured values are printed (`--nocapture`) as `METRIC` lines, numbers only.
+//! runs the reference's real-time engine block by block. Run with --include-ignored to require all fixtures.
+//! Measured values are printed (`--nocapture`) as `METRIC` lines, numbers only.
 mod common;
 
 use std::path::Path;
@@ -47,10 +46,11 @@ const WINDOW_CASES: [&str; 8] = [
 ];
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn synthesizer_window_matches_the_reference() {
     let _guard = serial();
     for name in WINDOW_CASES {
-        let Some(folder) = case(name) else { continue };
+        let folder = case(name).expect("prepare the RVC reference fixtures");
         let json = case_json(&folder);
         let source = common::reference_dir().join("fixtures").join(json["source"].as_str().unwrap());
         let model = VoiceModel::load(Path::new(json["model"].as_str().unwrap())).unwrap();
@@ -85,10 +85,11 @@ fn stream_options(json: &serde_json::Value) -> StreamOptions {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn streaming_matches_the_reference_block_by_block() {
     let _guard = serial();
     for name in STREAM_CASES {
-        let Some(folder) = case(name) else { continue };
+        let folder = case(name).expect("prepare the RVC reference fixtures");
         let json = case_json(&folder);
         let array = |kind: &str, block: usize| npy(&folder.join(format!("{kind}_{block}.npy")));
         let options = stream_options(&json);
@@ -152,9 +153,10 @@ fn streaming_matches_the_reference_block_by_block() {
 /// spectrum, so the number is read against the reference's own real-time output (its
 /// per-block synthesizer output, joined with the same crossfade) compared the same way.
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn streaming_stays_close_to_offline_conversion() {
     let _guard = serial();
-    let Some(folder) = case("stream_saisho_48k") else { return };
+    let folder = case("stream_saisho_48k").expect("prepare the RVC reference fixtures");
     let json = case_json(&folder);
     let input = npy(&folder.join("input_16k.npy")).f32();
     let model_path = Path::new(json["model"].as_str().unwrap());
@@ -208,9 +210,10 @@ fn streaming_stays_close_to_offline_conversion() {
 /// the phase by about a radian at 500 Hz, so the waveforms do not line up (an SNR near
 /// 0 dB) while the spectra stay close.
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn causal_input_filter_is_close_to_the_zero_phase_one() {
     let _guard = serial();
-    let Some(folder) = case("stream_saisho_48k") else { return };
+    let folder = case("stream_saisho_48k").expect("prepare the RVC reference fixtures");
     let input: Vec<f64> = npy(&folder.join("input_16k.npy")).f64();
     let zero_phase: Vec<f32> = astarot_rvc_runtime::filter::filtfilt(&astarot_rvc_runtime::filter::input_highpass(), &input).iter().map(|&x| x as f32).collect();
     let mut causal = input.clone();

@@ -499,7 +499,19 @@ fn set_settings(core: &Core, change: Option<SpeechServerSettingsChange>) -> Repl
         let vad = core.vad_available();
         // The change goes over the settings saved now, under the lock a model's apply writes them
         // under: what it put in meanwhile stays (AR-07 in `docs/spec/atomicity.md`).
-        let Some(settings) = change.settings(&core.config().read(SETTINGS_KEY)) else {
+        let saved = core.config().read(SETTINGS_KEY);
+        if let Some(expected) = change.expected_listening_model.as_deref() {
+            if saved.profile(Profile::Asr).listening_model != expected {
+                return refused(409, UiErrorCode::SettingsChanged.as_str());
+            }
+            if saved.profile(Profile::Asr).model.trim().is_empty() {
+                return refused(409, UiErrorCode::RealtimeAsrModelMissing.as_str());
+            }
+            if core.listening_model_busy() {
+                return refused(409, UiErrorCode::ModelTargetBusy.as_str());
+            }
+        }
+        let Some(settings) = change.settings(&saved) else {
             return refused(400, Code::SpeechServerSettingsInvalid.as_str());
         };
         if core.config().write(SETTINGS_KEY, settings).is_err() {
@@ -647,6 +659,34 @@ mod tests {
 
         save.join().unwrap();
         assert_eq!(told.of("/get/data/vad_available").last(), Some(&json!(core.vad_available())), "the UI is told what the save left");
+    }
+
+    #[test]
+    fn listening_starts_wait_for_the_settings_save_before_reading_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Arc::new(Told::default()));
+        for launch in [false, true] {
+            let held = core.speech.settings_guard();
+            let worker = std::thread::spawn({
+                let core = Arc::clone(&core);
+                move || {
+                    let profile = Profile::AsrListening;
+                    if launch {
+                        assert!(core.start_asr_server_at_launch(profile).is_err());
+                    } else {
+                        let _ = start(&core, Some(SpeechServerStart { profile, generation: 0 }));
+                    }
+                }
+            });
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while core.speech.settings_waiting() == 0 {
+                assert!(!worker.is_finished(), "Listening read the empty settings before the save finished");
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            drop(held);
+            worker.join().unwrap();
+        }
     }
 
     #[test]

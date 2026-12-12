@@ -30,8 +30,9 @@ fn words_of(set: &str, file: &str) -> Vec<Word> {
 }
 
 #[test]
+#[ignore = "requires OCR reference fixtures"]
 fn grouping_style_check_and_merging_match_python() {
-    let Some(cases) = fixture("pipeline/blocks.json") else { return };
+    let cases = fixture("pipeline/blocks.json").expect("prepare the OCR reference fixtures");
     let (mut pictures, mut blocks, mut chatboxes) = (0, 0, 0);
     for case in cases.as_array().unwrap() {
         let (set, file) = (case["set"].as_str().unwrap(), case["file"].as_str().unwrap());
@@ -67,8 +68,9 @@ fn grouping_style_check_and_merging_match_python() {
 }
 
 #[test]
+#[ignore = "requires OCR reference fixtures"]
 fn near_duplicates_and_case_insensitive_keys_match_python() {
-    let Some(pairs) = fixture("pipeline/text.json") else { return };
+    let pairs = fixture("pipeline/text.json").expect("prepare the OCR reference fixtures");
     let pairs = pairs.as_array().unwrap();
     for (index, pair) in pairs.iter().enumerate() {
         let (a, b) = (pair["a"].as_str().unwrap(), pair["b"].as_str().unwrap());
@@ -79,8 +81,9 @@ fn near_duplicates_and_case_insensitive_keys_match_python() {
 }
 
 #[test]
+#[ignore = "requires OCR reference fixtures"]
 fn chatbox_detector_matches_python() {
-    let Some(cases) = fixture("pipeline/detector.json") else { return };
+    let cases = fixture("pipeline/detector.json").expect("prepare the OCR reference fixtures");
     let path = resolve_artifact(&reference_dir().join("downloaded_models"), DETECTOR_MODEL_ID, "detector").unwrap();
     let mut detector = ChatboxDetector::new(path, 4).unwrap();
     let (mut frames, mut identical, mut boxes, mut max_diff) = (0, 0, 0, 0i64);

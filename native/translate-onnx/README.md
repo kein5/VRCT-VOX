@@ -135,13 +135,13 @@ DirectML の int8 と int4 は 2026-11-19 から一覧に出します（`core-in
 cargo test --locked --manifest-path native/translate-onnx/Cargo.toml
 ```
 
-ビーム探索、実行プロバイダの選び方と CPU への切り替え（偽の読み込みで）、計算型と形の対応、マニフェストの検査、デコードは、モデルも ONNX Runtime もなしで試験します。実際のモデルで試すときは、`export.py` で作ったフォルダを環境変数で指定し、ONNX Runtime のライブラリを `ORT_DYLIB_PATH` で渡します。指定がなければ、その試験は何もせずに通ります。
+ビーム探索、実行プロバイダの選び方と CPU への切り替え（偽の読み込みで）、計算型と形の対応、マニフェストの検査、デコードは、モデルも ONNX Runtime もなしで試験します。実際のモデルで試すときは、`export.py` で作ったフォルダを環境変数で指定し、ONNX Runtime のライブラリを `ORT_DYLIB_PATH` で渡します。通常の実行では実モデルの試験を未実施と表示します。`--ignored` で対象の試験を選んだときは、必要な環境変数がなければ失敗します。
 
 ```sh
 ORT_DYLIB_PATH=<onnxruntime のライブラリ> \
 ASTAROT_TRANSLATE_M2M100=<m2m100_418M-onnx-int8 のフォルダ> \
 ASTAROT_TRANSLATE_NLLB=<nllb-200-distilled-600M-onnx-int8 のフォルダ> \
-cargo test --manifest-path native/translate-onnx/Cargo.toml
+cargo test --manifest-path native/translate-onnx/Cargo.toml --test real translates_both_ways -- --ignored
 ```
 
 GPU の実行プロバイダで CPU と同じ訳になるかは、`a_device_decodes_as_the_cpu_does` で確かめます。フォルダは実際のモデルでも、`tools/translation_onnx/tiny.py` が作る乱数の小さなモデルでもかまいません。小さなモデルは取得が要らないので、どの PC でも確かめられます。ライブラリにはその実行プロバイダが要ります。DirectML 版では、`DirectML.dll` のあるフォルダも `PATH` に足します。
@@ -150,7 +150,7 @@ GPU の実行プロバイダで CPU と同じ訳になるかは、`a_device_deco
 ORT_DYLIB_PATH=<DirectML 版の onnxruntime.dll> \
 ASTAROT_TRANSLATE_DEVICE=directml:0 \
 ASTAROT_TRANSLATE_DEVICE_MODEL=<tiny-nllb-onnx-float32 のフォルダ> \
-cargo test --manifest-path native/translate-onnx/Cargo.toml --test real a_device
+cargo test --manifest-path native/translate-onnx/Cargo.toml --test real a_device -- --ignored
 ```
 
 旧バックエンドの CTranslate2 との訳文の比較は `tools/translation_onnx/compare.py` で行います。手順は同じフォルダの README にあります。

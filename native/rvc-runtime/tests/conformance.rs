@@ -1,8 +1,6 @@
 //! Conformance against the reference implementation (specification section 13).
 //!
-//! Every test compares against values recorded by `reference/dump_reference.py`. Without
-//! those fixtures the tests report themselves as skipped; `RVC_REQUIRE_REFERENCE=1` turns
-//! a missing fixture into a failure. Measured values are printed (`--nocapture`) as lines
+//! Every test compares against values recorded by `reference/dump_reference.py`. Run with --include-ignored to require all fixtures. Measured values are printed (`--nocapture`) as lines
 //! starting with `METRIC`; they are numbers only, never audio or text.
 mod common;
 
@@ -109,9 +107,10 @@ const ZERO_NOISE_CASES: [&str; 8] = [
 ];
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn input_filter_and_padding_match() {
     let _guard = serial();
-    let Some(case) = Case::open("saisho_48k_zero") else { return };
+    let case = Case::open("saisho_48k_zero").expect("prepare the RVC reference fixtures");
     let input = case.array("input_16k").f32();
     let expected = case.array("f0_input").f64();
     let signal: Vec<f64> = input.iter().map(|&x| x as f64).collect();
@@ -123,11 +122,12 @@ fn input_filter_and_padding_match() {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn hubert_features_match() {
     let _guard = serial();
-    let Some(mut extractor) = hubert() else { return };
+    let mut extractor = hubert().expect("prepare the RVC reference fixtures");
     for (name, version) in [("saisho_48k_zero", Version::V2), ("random_v1_f0_40k_zero", Version::V1)] {
-        let Some(case) = Case::open(name) else { continue };
+        let case = Case::open(name).expect("prepare the RVC reference fixtures");
         let found = extractor.extract(&case.array("hubert_input_0").f32(), version).unwrap();
         let expected = case.array("hubert_0").f32();
         let (mean, lowest) = cosine(&found, &expected, version.feature_dim());
@@ -148,11 +148,12 @@ fn f0_agreement(found: &[f32], expected: &[f32]) -> (f64, f64, f64) {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn rmvpe_f0_and_quantised_pitch_match() {
     let _guard = serial();
-    let Some(mut estimator) = rmvpe() else { return };
+    let mut estimator = rmvpe().expect("prepare the RVC reference fixtures");
     for name in ["saisho_48k_zero", "saisho_48k_noindex_zero", "saisho_48k_long_zero"] {
-        let Some(case) = Case::open(name) else { continue };
+        let case = Case::open(name).expect("prepare the RVC reference fixtures");
         let input: Vec<f32> = case.array("f0_input").f64().into_iter().map(|x| x as f32).collect();
         let expected = case.array("f0_raw").f32();
         let found = estimator.estimate(&input).unwrap();
@@ -179,9 +180,10 @@ fn rmvpe_f0_and_quantised_pitch_match() {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn index_neighbours_and_blend_match() {
     let _guard = serial();
-    let Some(case) = Case::open("saisho_48k_zero") else { return };
+    let case = Case::open("saisho_48k_zero").expect("prepare the RVC reference fixtures");
     let index = FeatureIndex::load(Path::new(case.json["index"].as_str().unwrap())).unwrap();
     let queries = case.array("search_queries_0").f32();
     let (ids, scores) = (case.array("search_ids_0").i64(), case.array("search_scores_0").f32());
@@ -219,10 +221,11 @@ fn index_neighbours_and_blend_match() {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn synthesizer_matches_for_every_model_variant() {
     let _guard = serial();
     for name in ZERO_NOISE_CASES {
-        let Some(case) = Case::open(name) else { continue };
+        let case = Case::open(name).expect("prepare the RVC reference fixtures");
         let model = case.model();
         let mut synthesizer = Synthesizer::new(&model, Device::Cpu).unwrap();
         let features = case.array("synth_feats_0").f32();
@@ -256,10 +259,11 @@ fn run(case: &Case, trace: Option<&mut Trace>) -> (Vec<f32>, Vec<f32>, u32) {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn whole_pipeline_matches_without_noise() {
     let _guard = serial();
     for name in ZERO_NOISE_CASES {
-        let Some(case) = Case::open(name) else { continue };
+        let case = Case::open(name).expect("prepare the RVC reference fixtures");
         let mut trace = Trace::default();
         let (ours, expected, _) = run(&case, Some(&mut trace));
         assert_eq!(ours.len(), expected.len(), "{name}: output length");
@@ -293,9 +297,10 @@ fn whole_pipeline_matches_without_noise() {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn long_input_is_cut_like_the_reference() {
     let _guard = serial();
-    let Some(case) = Case::open("saisho_48k_long_zero") else { return };
+    let case = Case::open("saisho_48k_long_zero").expect("prepare the RVC reference fixtures");
     let mut trace = Trace::default();
     let (ours, expected, _) = run(&case, Some(&mut trace));
     let segments = case.json["segments"].as_u64().unwrap() as usize;
@@ -312,9 +317,10 @@ fn long_input_is_cut_like_the_reference() {
 }
 
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn loudness_mix_and_resampling_match() {
     let _guard = serial();
-    let Some(case) = Case::open("saisho_48k_post") else { return };
+    let case = Case::open("saisho_48k_post").expect("prepare the RVC reference fixtures");
     let options = case.options();
     let model_rate = case.json["sample_rate"].as_u64().unwrap() as u32;
     // Post-process the reference's own synthesizer output and compare with its final output.
@@ -343,11 +349,12 @@ fn loudness_mix_and_resampling_match() {
 /// Mean log-spectral distance in dB between two signals (1024-point frames, hop 256),
 /// over frames where the reference is not silent.
 #[test]
+#[ignore = "requires RVC reference fixtures"]
 fn seeded_noise_is_reproducible_and_close_to_the_reference() {
     let _guard = serial();
-    let Some(mut estimator) = rmvpe() else { return };
+    let mut estimator = rmvpe().expect("prepare the RVC reference fixtures");
     for name in ["saisho_48k_seeded", "pretrained_40k_seeded"] {
-        let Some(case) = Case::open(name) else { continue };
+        let case = Case::open(name).expect("prepare the RVC reference fixtures");
         let (first, expected, rate) = run(&case, None);
         let (second, _, _) = run(&case, None);
         assert_eq!(first, second, "{name}: the same seed must give the same samples");
@@ -360,7 +367,7 @@ fn seeded_noise_is_reproducible_and_close_to_the_reference() {
         let (ours, reference) = (scale(&first), scale(&expected));
         // Two different noise draws never match sample by sample. The yardstick is how far
         // apart two draws of the reference itself are (the same case with another seed).
-        let Some(other) = Case::open(&format!("{name}_b")) else { continue };
+        let other = Case::open(&format!("{name}_b")).expect("prepare the RVC reference fixtures");
         let other = scale(&other.array("output").f32());
         let (distance, baseline) = (log_spectral_distance(&ours, &reference), log_spectral_distance(&other, &reference));
         let track = |signal: &[f32], estimator: &mut Rmvpe| estimator.estimate(&audio::resample(signal, rate, 16_000)).unwrap();

@@ -529,6 +529,25 @@ fn a_file_speech_cpp_cannot_read_is_listed_until_its_files_are_verified_again() 
 }
 
 #[test]
+fn a_download_marks_an_unowned_corrupt_file_without_replacing_it() {
+    let s = setup();
+    start(&s.manager).unwrap();
+    let path = model_path(&finish(&s.manager));
+    fs::remove_file(path.with_file_name("owner.json")).unwrap();
+    let corrupt = vec![b'x'; CONTENT.len()];
+    fs::write(&path, &corrupt).unwrap();
+    start(&s.manager).unwrap();
+    assert_eq!(text(&finish(&s.manager), "error_code"), "hash_mismatch");
+    assert_eq!(fs::read(&path).unwrap(), corrupt);
+    assert_eq!(s.opened.lock().unwrap().len(), 1);
+    assert_eq!(unreadable(&s.manager), ["test-model"]);
+    fs::write(&path, CONTENT).unwrap();
+    start(&s.manager).unwrap();
+    assert_eq!(phase(&finish(&s.manager)), "ready");
+    assert!(unreadable(&s.manager).is_empty());
+}
+
+#[test]
 fn a_damaged_cache_holding_anything_else_is_kept_and_fails() {
     let s = setup();
     start(&s.manager).unwrap();

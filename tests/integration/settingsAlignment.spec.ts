@@ -159,27 +159,52 @@ test("settings controls of every kind share one right edge and keep selects comp
 
     // Sweep every settings page in the sidebar (including rows inside folds) so no control kind is missed.
     await app.openSettings("Advanced");
-    await app.page.waitForTimeout(300);
+    const rows: Record<string, string> = {
+        Translation: "Engine used for translation",
+        "Speech recognition": "Transcription engine used for speech recognition",
+        VRChat: "Send message to VRChat",
+        "Captions and VR": "Show captions (single line)",
+        "Talk AI": "Where the answer plays",
+        "Text to speech": "Output device",
+        "Voice changer": "Direct voice conversion",
+        "Chat reading": "Source language",
+        Device: "Microphone device",
+        Appearance: "UI language",
+        Hotkeys: "Stop speech",
+        Advanced: "Auto save message logs",
+        Experimental: "Saved phrases",
+    };
+    const measure = async (name: string) => {
+        const expected = rows[name];
+        expect(expected, `Missing representative row for ${name}`).toBeTruthy();
+        let items: RowControlMeasurement[] = [];
+        await expect.poll(async () => {
+            items = await measureRowControls(app.page);
+            return items.map(item => item.label);
+        }, { message: name }).toContain(expected);
+        return items;
+    };
     const tabs = app.page.locator("nav button");
     const tabCount = await tabs.count();
-    expect(tabCount).toBeGreaterThan(10);
+    expect((await tabs.allInnerTexts()).map(name => name.trim()).sort()).toEqual([...Object.keys(rows), "Updater", "About ASTAROT"].sort());
 
     const seenKinds = new Set<string>();
     for (let i = 0; i < tabCount; i++) {
         const name = (await tabs.nth(i).innerText()).trim();
         await tabs.nth(i).click();
-        await app.page.waitForTimeout(200);
+        if (name === "About ASTAROT" || name === "Updater") {
+            const text = name === "Updater" ? /This build does not use in-app updates/ : /^In-app VOICEVOX uses VOICEVOX CORE/;
+            await expect(app.page.getByText(text).first()).toBeVisible();
+            continue;
+        }
         await app.page.evaluate(() => {
             for (const fold of document.querySelectorAll<HTMLDetailsElement>("details:not([data-asks-on-open])")) {
                 fold.open = true;
             }
         });
-        await app.page.waitForTimeout(100);
-        const items = await measureRowControls(app.page);
+        const items = await measure(name);
         for (const item of items) seenKinds.add(item.kind);
-        if (items.length > 0) {
-            assertPageRightAligned(name, items, 1);
-        }
+        assertPageRightAligned(name, items, 1);
     }
 
     for (const requiredKind of ["switch", "icon-button", "entry", "color", "select", "radio", "slider", "hotkey", "button"]) {
@@ -188,8 +213,7 @@ test("settings controls of every kind share one right edge and keep selects comp
 
     // Advanced: check all expected kinds are present together on one page.
     await app.page.getByRole("button", { name: "Advanced", exact: true }).click();
-    await app.page.waitForTimeout(250);
-    const advancedItems = await measureRowControls(app.page);
+    const advancedItems = await measure("Advanced");
     assertPageRightAligned("Advanced", advancedItems, 20);
     for (const requiredKind of ["switch", "icon-button", "entry", "color", "select"]) {
         expect(advancedItems.some(item => item.kind === requiredKind), `Advanced includes right-aligned ${requiredKind}`).toBe(true);
@@ -198,11 +222,9 @@ test("settings controls of every kind share one right edge and keep selects comp
     // Voice changer (RVC): FormRow buttons (audio route, RVC switch), numeric inputs,
     // compact input select + refresh button, Start/Stop buttons, and the disabled-start reason share one right edge.
     await app.page.getByRole("button", { name: "Voice changer (RVC)", exact: true }).click();
-    await app.page.waitForTimeout(250);
     // The paths of one's own files are folded after the downloads (#1266 ★5): opened, so their
     // fields are measured too.
     await app.page.locator('details[data-own-model="rvc"]').evaluate(node => { (node as HTMLDetailsElement).open = true; });
-    await app.page.waitForTimeout(100);
     const rvcRight = assertPageRightAligned("RVC", await measureRowControls(app.page), 6);
     const stopButtonRight = await app.page.getByRole("button", { name: "Stop input forwarding" }).evaluate(el => Math.round(el.getBoundingClientRect().right));
     expect(Math.abs(stopButtonRight - rvcRight), `RVC Stop button right=${stopButtonRight}, expected ${rvcRight}`).toBeLessThanOrEqual(2);
@@ -221,7 +243,7 @@ test("settings controls of every kind share one right edge and keep selects comp
 
     // Device: Auto select switches and compact selects align flush at the row's right end.
     await app.page.getByRole("button", { name: "Device", exact: true }).click();
-    await app.page.waitForTimeout(250);
+    await measure("Device");
     const deviceRows = await app.page.locator('[data-setting-id="mic_host_device"], [data-setting-id="speaker_device"]').evaluateAll(rows =>
         rows.map(row => {
             const label = row.querySelector<HTMLElement>('[data-slot="switch"]')?.closest<HTMLElement>("label");

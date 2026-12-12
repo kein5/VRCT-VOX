@@ -2232,6 +2232,7 @@ impl App for SettingsApp {
         // Closing the window leaves the field too: what is typed is saved, as on leaving it.
         // So is what is typed on the advanced page, also when the app stays in the tray.
         self.save_llm_instructions_on_leaving();
+        self.downloads.set_catalog_visible(false);
         self.advanced.left(&self.config, self.core_link.as_deref());
         self.ocr.left(&self.config, self.core_link.as_deref());
         self.translation_page.left(&self.config, self.core_link.as_deref());
@@ -2291,6 +2292,7 @@ impl App for SettingsApp {
         // bound again once it is answered; a volume check that was being started as the window
         // went is stopped from here once it is answered.
         if self.hidden_in_tray || self.closed_to_tray || self.window_minimized() {
+            self.downloads.set_catalog_visible(false);
             self.hotkeys_page.left(&self.config, self.core_link.as_deref(), self.platform.hotkeys.as_ref());
             self.device.left(&self.config, self.core_link.as_deref());
             // A phrase typed on the Saved phrases page is saved as on leaving it: no frame of the
@@ -3983,6 +3985,9 @@ impl SettingsApp {
 
         // The models offered for download, on the advanced page. The list only reads the catalog
         // and the state: a download starts from its review alone, after the consent.
+        self.downloads.set_catalog_visible(
+            page.id() == PageId::AdvancedSettings && !self.hidden_in_tray && !self.closed_to_tray && !self.window_minimized(),
+        );
         if page.id() == PageId::AdvancedSettings {
             page.section(ui, sections::MODEL_DOWNLOADS, |ui, page| {
                 setting_group(ui, theme, &tr!(model_text::TITLE).to_string(), |ui| {
@@ -4016,9 +4021,6 @@ impl SettingsApp {
                     self.runtimes.show(ui, theme, link.as_deref(), self.platform.urls.as_ref(), now, &mut |control| page.tab_stop(control));
                 });
             });
-        } else if !self.downloads.has_workflow() {
-            // A feature page may download another model before this catalog reopens.
-            self.downloads.read_state_again();
         }
 
         // The Experimental features page: each feature's switch, and the avatar link's parts

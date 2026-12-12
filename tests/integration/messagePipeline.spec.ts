@@ -52,8 +52,8 @@ test("a typed message is translated, sent to the chatbox and read aloud once eac
         await expect.poll(() => speech.speeches().length).toBe(1);
         expect((speech.speeches()[0].body as Record<string, unknown>).input).toBe(MESSAGE);
 
-        // Nothing more arrives later.
-        await page.waitForTimeout(1_000);
+        // Keep the receivers open until the host has finished its work and exited.
+        expect(await app.core.stop(), "the host shut down normally").toBe(0);
         expect([translation.translations().length, osc.chatbox().length, speech.speeches().length]).toEqual([1, 1, 1]);
     } finally {
         await Promise.all([translation.stop(), speech.stop(), osc.stop()]);

@@ -241,7 +241,7 @@ impl RuntimeSetup {
     }
 
     /// The start or the stop was accepted: it is no longer unconfirmed.
-    fn accepted(&mut self) {
+    fn accepted(&mut self, _request: crate::core_link::RequestId) {
         if self.refusal.as_ref().is_some_and(|(code, _)| code == UNCONFIRMED) {
             self.refusal = None;
         }

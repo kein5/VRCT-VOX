@@ -2057,6 +2057,7 @@ realtime:
 
 # #1308 ★1: each input's speech recognition model on the bundled server, side by side.
 source_models:
+  mic_required: "Choose a model for Mic input before sharing it with Listening."
   title: "Each input's speech recognition model"
   mic: "Mic input's model"
   help: "Choose a downloaded model. You can get more from the list below."
@@ -2873,6 +2874,7 @@ model_downloads:
         model_download_restriction_unacknowledged: "This model's license restricts its use. Open the download review again and tick the checkbox for that restriction as well."
         stale_job: "This download request is no longer current. Refresh and retry."
         downloads_closed: "The ASTAROT engine is shutting down. Downloading is unavailable."
+        model_progress_refresh: "Could not confirm download progress. Reopen this page to check the status. A pending selection may resume."
         model_progress_waiting: "Waiting for a download progress update. You can keep using the other controls."
         model_progress_unavailable: "Could not confirm download progress. Check the model status and select the model again."
         engine_selection_failed: "The model was saved. Select an engine in Speech recognition (ASR) to finish setup."

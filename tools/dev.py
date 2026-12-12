@@ -314,7 +314,7 @@ def checks_plan(args, root):
                 # cargo-nextest runs each test in a process of its own; it does not run doctests,
                 # so a crate with a library runs them with cargo test --doc as before.
                 steps.append(Step(f"Cargo nextest {crate}", ["cargo", "nextest", "run", "--locked", "--offline",
-                    "--manifest-path", f"{crate}/Cargo.toml", "--no-tests", "pass"]))
+                    "--manifest-path", f"{crate}/Cargo.toml"]))
                 # That run skips a binary that needs features, so its tests run on their own with
                 # the features (the RVC worker, #1270). CI runs them the same way (voice-tests.yml).
                 for binary, features in feature_binaries(root, crate):

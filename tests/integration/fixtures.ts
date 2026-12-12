@@ -48,12 +48,14 @@ class Core {
     async stop() {
         const child = this.process;
         this.process = null;
-        if (!child || child.exitCode !== null) return;
-        const ended = new Promise(resolve => child.once("exit", resolve));
+        if (!child) return;
+        if (child.exitCode !== null || child.signalCode !== null) return child.exitCode;
+        const ended = new Promise<number | null>(resolve => child.once("exit", resolve));
         child.stdin?.end();
         const late = setTimeout(() => child.kill(), 20_000);
-        await ended;
+        const code = await ended;
         clearTimeout(late);
+        return code;
     }
 }
 

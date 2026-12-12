@@ -84,8 +84,7 @@ impl Writes {
         if !link.is_ready() || self.is_pending(id) {
             return false;
         }
-        self.refusals.remove(id);
-        self.codes.remove(id);
+        self.clear_refusal(id);
         let mut slot = RequestSlot::new();
         slot.send(link, endpoint, data);
         self.pending.push((id, slot));
@@ -112,6 +111,12 @@ impl Writes {
         self.pending.iter().any(|(row, _)| *row == id)
     }
 
+    /// A different control has accepted a new choice for this row.
+    pub(crate) fn clear_refusal(&mut self, id: &str) {
+        self.refusals.remove(id);
+        self.codes.remove(id);
+    }
+
     /// Why the row's last change was refused, until its next change.
     pub fn refusal(&self, id: &str) -> Option<&str> {
         self.refusals.get(id).map(String::as_str)
@@ -132,8 +137,7 @@ impl Writes {
     /// As [`Self::send`] does, it takes away the row's last refusal.
     #[doc(hidden)]
     pub fn hold_for_test(&mut self, id: &'static str) {
-        self.refusals.remove(id);
-        self.codes.remove(id);
+        self.clear_refusal(id);
         self.pending.push((id, RequestSlot::new()));
     }
 
@@ -828,6 +832,11 @@ mod tests {
         writes.refuse_for_test("a", "No.");
         assert_eq!(writes.refusal("a"), Some("No."));
         assert_eq!(writes.refusal("b"), None, "a refusal is its row's alone");
+        writes.codes.insert("a", "settings_changed".into());
+        writes.refuse_for_test("b", "Keep this.");
+        writes.clear_refusal("a");
+        assert!(writes.refusal("a").is_none() && writes.refusal_code("a").is_none());
+        assert_eq!(writes.refusal("b"), Some("Keep this."));
     }
 
     #[test]

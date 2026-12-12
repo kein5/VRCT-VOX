@@ -86,6 +86,9 @@
     "@joshwooding/vite-plugin-react-docgen-typescript": {
       "glob": "14.0.6"
     },
+    "@vanilla-extract/css": {
+      "css-what": "8.1.0"
+    },
     "i18next": {
       "typescript": "$typescript"
     },

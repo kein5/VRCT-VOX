@@ -9,6 +9,7 @@ import * as shapes from "../../../logics/voice/virtualMic.ts";
 
 interface GuideSetup {
     notice?: boolean;
+    language?: string;
     // The cables and the TTS output; null before they are read.
     current?: object | null;
     opened?: boolean;
@@ -25,13 +26,15 @@ const IDLE = { phase: "idle", playback: null, level: 0, result: null, error: nul
 const status = (extra: object = {}) => ({ supported: true, cables: [], error: null, tts_output: null, tts_output_is_cable: false, ...extra });
 
 async function setup(context: TestContext, { notice = true, current = status(), opened = true, check = IDLE, tauri = false,
-    openUrl = async () => assert.fail("no link opens in this test") }: GuideSetup = {}) {
+    language, openUrl = async () => assert.fail("no link opens in this test") }: GuideSetup = {}) {
     const runtime = hooks(), calls: unknown[] = [];
     const state = { notice, status: current, check, opened,
         refreshStatus: () => calls.push("refresh"), startCheck: (playback: unknown) => calls.push(["check", playback]),
         resetCheck: () => calls.push("reset"),
         closeGuide: () => { calls.push("close"); state.opened = false; } };
+    const strings = language ? readLocale(language) : null;
     const { VirtualMicGuideController, VB_CABLE_URL } = await loadModule<typeof import("./VirtualMicGuideController.tsx")>(new URL("./VirtualMicGuideController.tsx", import.meta.url), runtime, {
+        ...(strings ? { "@useI18n": { useI18n: () => ({ t: (key: string) => localeAt(strings, key) }) } } : {}),
         "@tauri-apps/api/core": { isTauri: () => tauri },
         "@tauri-apps/plugin-opener": { openUrl },
         "@store": {
@@ -188,16 +191,28 @@ for (const language of ["en", "ja"]) test(`${language}: the line about the outpu
     assert.doesNotMatch(line, language === "ja" ? /設定の「/ : /settings/i);
 });
 
-test("every text the guide shows exists in English and Japanese", () => {
+test("static guide and entry texts exist in English and Japanese", () => {
     const keys = new Set<string>();
     const source = readFileSync(new URL("./VirtualMicGuideController.tsx", import.meta.url), "utf8")
         + readFileSync(new URL("../config_page/setting_section/setting_box/tts/VirtualMicEntry.tsx", import.meta.url), "utf8");
-    for (const [, key] of source.matchAll(/"(virtual_mic\.[a-z_.]+)"/g)) keys.add(key);
-    for (const code of [...source.matchAll(/"(virtual_mic_[a-z_]+|audio_devices_unavailable)"/g)].map(match => match[1]).concat("other"))
-        keys.add(`virtual_mic.test.error.${code}`);
+    for (const [, key] of source.matchAll(/"(virtual_mic\.[a-z0-9_.]+)"/g)) keys.add(key);
+    assert.ok(keys.has("virtual_mic.done"));
     for (const language of ["en", "ja"]) {
         const strings = readLocale(language);
         for (const key of keys) assert.equal(typeof localeAt(strings, key), "string", `${language}: ${key}`);
+    }
+});
+
+for (const language of ["en", "ja"]) test(`${language}: failed cable checks show localized alerts`, async context => {
+    const strings = readLocale(language);
+    const guide = await setup(context, { language, notice: false, current: status({ cables: [CABLE] }) });
+    const outcome = findIn(guide.render(), node => componentName(node) === "CheckOutcome", "check outcome");
+    for (const code of ["virtual_mic_voice_muted", "virtual_mic_recording_unavailable", "virtual_mic_playback_unavailable",
+        "virtual_mic_missing", "virtual_mic_check_busy", "audio_devices_unavailable", "unknown_42"]) {
+        const alert = draw(outcome, { ...outcome.props, check: { ...IDLE, phase: "failed", error: code } });
+        const expected = localeAt(strings, `virtual_mic.test.error.${code === "unknown_42" ? "other" : code}`);
+        assert.ok(typeof expected === "string" && expected.trim(), code);
+        assert.deepEqual([alert.props.role, text(alert)], ["alert", expected], code);
     }
 });
 

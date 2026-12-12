@@ -43,7 +43,7 @@ test("a model file damaged without its size changing is found by its card's chec
     await expect(onPc.getByText("The files did not pass the check.", { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(onPc.getByRole("alert")).toHaveText(
         "This model's files on your PC do not match the catalog. They may be damaged. Review the download to get them again.");
-    // The file is left as it was, and nothing was applied: the card still reads as on the PC.
+    // A standalone verification reports damage but leaves the file and its downloaded status intact.
     expect(readFileSync(model).equals(damaged)).toBe(true);
     await expect(onPc).toHaveAttribute("data-status", "downloaded");
 

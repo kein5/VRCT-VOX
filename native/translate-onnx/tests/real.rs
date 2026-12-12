@@ -1,5 +1,5 @@
 //! Real models, on a PC that has them. Each variable names a folder that
-//! tools/translation_onnx/export.py wrote; the test is skipped without it.
+//! tools/translation_onnx/export.py wrote; run with --test real -- --ignored.
 //!
 //!     ASTAROT_TRANSLATE_M2M100=.../m2m100_418M-onnx-int8
 //!     ASTAROT_TRANSLATE_NLLB=.../nllb-200-distilled-600M-onnx-int8
@@ -39,8 +39,9 @@ fn check(translator: &mut Translator, english: &str, japanese: &str) {
 }
 
 #[test]
+#[ignore = "requires a real translation model and the listed environment variables"]
 fn m2m100_translates_both_ways() {
-    let Some(mut translator) = translator("ASTAROT_TRANSLATE_M2M100") else { return };
+    let mut translator = translator("ASTAROT_TRANSLATE_M2M100").expect("set ASTAROT_TRANSLATE_M2M100");
     check(&mut translator, "en", "ja");
     // A character SentencePiece does not know keeps the id the app's tokenizer gives it
     // through vocab.json ("跻" is one), not the unknown token.
@@ -49,8 +50,9 @@ fn m2m100_translates_both_ways() {
 }
 
 #[test]
+#[ignore = "requires a real translation model and the listed environment variables"]
 fn nllb_translates_both_ways() {
-    let Some(mut translator) = translator("ASTAROT_TRANSLATE_NLLB") else { return };
+    let mut translator = translator("ASTAROT_TRANSLATE_NLLB").expect("set ASTAROT_TRANSLATE_NLLB");
     check(&mut translator, "eng_Latn", "jpn_Jpan");
 }
 
@@ -63,10 +65,10 @@ fn device() -> Option<Accelerator> {
 /// The provider loads the graphs, the short translation after loading fails on it, and the
 /// model runs on the CPU, saying why (decision 76). It then translates as the CPU does.
 #[test]
+#[ignore = "requires a real translation model and the listed environment variables"]
 fn a_folder_the_device_cannot_run_falls_back_to_the_cpu() {
-    let (Some(at), Some(folder)) = (device(), std::env::var_os("ASTAROT_TRANSLATE_UNRUNNABLE_MODEL")) else {
-        return;
-    };
+    let at = device().expect("set ASTAROT_TRANSLATE_DEVICE");
+    let folder = std::env::var_os("ASTAROT_TRANSLATE_UNRUNNABLE_MODEL").expect("set ASTAROT_TRANSLATE_UNRUNNABLE_MODEL");
     let bundle = Bundle::open(folder).unwrap();
     bundle.verify().unwrap();
     let mut translator = Translator::load(&bundle, at).unwrap();
@@ -82,15 +84,10 @@ fn a_folder_the_device_cannot_run_falls_back_to_the_cpu() {
 /// the CPU's ids, over a sentence long enough for the cached steps to matter. float16 is
 /// compared on its first ids only: its rounding can turn a near tie the other way.
 #[test]
+#[ignore = "requires a real translation model and the listed environment variables"]
 fn a_device_decodes_as_the_cpu_does() {
-    let (Some(device), Some(folder)) =
-        (std::env::var("ASTAROT_TRANSLATE_DEVICE").ok(), std::env::var_os("ASTAROT_TRANSLATE_DEVICE_MODEL"))
-    else {
-        return;
-    };
-    let (name, index) = device.split_once(':').unwrap_or((&device, "0"));
-    let at =
-        Accelerator::new(Provider::from_name(name).expect("a provider name"), index.parse().expect("a device index"));
+    let at = device().expect("set ASTAROT_TRANSLATE_DEVICE");
+    let folder = std::env::var_os("ASTAROT_TRANSLATE_DEVICE_MODEL").expect("set ASTAROT_TRANSLATE_DEVICE_MODEL");
     let bundle = Bundle::open(folder).unwrap();
     bundle.verify().unwrap();
     let mut cpu = Translator::load(&bundle, Accelerator::CPU).unwrap();
@@ -107,9 +104,9 @@ fn a_device_decodes_as_the_cpu_does() {
         let want = cpu.translate_ids(&ids, target).unwrap();
         let got = gpu.translate_ids(&ids, target).unwrap();
         if manifest.variant.as_deref() == Some("float16") {
-            assert_eq!(got[..2], want[..2], "{device}");
+            assert_eq!(got[..2], want[..2], "{at:?}");
         } else {
-            assert_eq!(got, want, "{device}");
+            assert_eq!(got, want, "{at:?}");
         }
     }
 }

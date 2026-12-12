@@ -503,7 +503,7 @@ impl TranscriptionPage {
                 self.downloads.use_devices(config);
                 let mut action = RowAction::default();
                 if self.downloads.models().is_empty() {
-                    ui.text(tr!(download_text::LOADING)).text_size(theme.typography.description).text_color(theme.palette.secondary_text);
+                    action.merge(self.downloads.show_rows(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), None));
                 } else {
                     // Silero VAD sits first so it is always visible without scrolling past the
                     // recognition model list; diarization is optional and folded by default.
@@ -589,7 +589,12 @@ impl TranscriptionPage {
             self.link_failed = urls.open(url).is_err().then(|| url.to_owned());
             ui.request_repaint();
         }
-        let pressed = std::mem::take(&mut self.pressed);
+        let mut pressed = std::mem::take(&mut self.pressed);
+        if let Some((id, _)) = pressed.apply.take_if(|(_, speaker)| *speaker)
+            && let Some(link) = link
+        {
+            self.choose_listening_model(link, &id, config, now);
+        }
         self.downloads.after_rows(ui, theme, Some(config), link, urls, now, pressed);
     }
 
@@ -617,19 +622,21 @@ impl TranscriptionPage {
         }
         let speech = config.get("SPEECH_SERVER_SETTINGS");
         let asr = &speech["profiles"]["asr"];
-        let mic_path = asr.get("model").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
-        let listening_path = asr.get("listening_model").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+        let mic_path = asr.get("model").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let saved_listening = asr.get("listening_model").and_then(Value::as_str).unwrap_or_default();
+        let listening_path = saved_listening.to_owned();
         let vad_path = asr.get("vad_model").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
         let downloaded: Vec<(String, String)> = self.downloads.downloaded_models("asr").into_iter().map(|model| (model.id.clone(), model.name.clone())).collect();
         let mic_match = self.downloads.find_by_path("asr", &mic_path).map(|model| (model.id.clone(), model.name.clone()));
         let listening_match = self.downloads.find_by_path("asr", &listening_path).map(|model| (model.id.clone(), model.name.clone()));
-        let busy = self.downloads.is_busy() || link.is_some_and(|link| link.backend().core().recognition_models_busy());
+        let applying = self.downloads.is_busy();
+        let servers_busy = link.is_some_and(|link| link.backend().core().recognition_models_busy());
 
         // Mic input's model: unset, own file (if saved outside catalog), and downloaded catalog models.
         let mut mic_options: Vec<(String, String)> = Vec::new();
         let mic_value = if let Some((id, _)) = &mic_match {
             id.clone()
-        } else if mic_path.is_empty() {
+        } else if mic_path.trim().is_empty() {
             mic_options.push((String::new(), source_models::UNSET.to_string()));
             String::new()
         } else {
@@ -637,7 +644,7 @@ impl TranscriptionPage {
             mic_path.clone()
         };
         mic_options.extend(downloaded.iter().cloned());
-        let mic_disabled = !ready || busy || downloaded.is_empty();
+        let mic_disabled = !ready || applying || servers_busy || downloaded.is_empty();
         let mic_row = ChoiceRow {
             id: rows::MIC_MODEL,
             label: source_models::MIC,
@@ -661,7 +668,11 @@ impl TranscriptionPage {
             None => realtime_text::LISTENING_SAME.to_string(),
         };
         let listening_apart = !listening_path.is_empty();
-        let mut listening_options: Vec<(String, String)> = vec![(String::new(), same_label)];
+        let missing_mic = listening_apart && mic_path.trim().is_empty();
+        let mut listening_options = Vec::new();
+        if !missing_mic {
+            listening_options.push((String::new(), same_label));
+        }
         let listening_value = if !listening_apart {
             String::new()
         } else if let Some((id, _)) = &listening_match {
@@ -676,8 +687,18 @@ impl TranscriptionPage {
             }
         }
         let listening_pending = self.writes.is_pending(rows::LISTENING_MODEL);
-        let listening_refusal = self.writes.refusal(rows::LISTENING_MODEL).map(str::to_owned);
-        let listening_disabled = !ready || busy || listening_pending || (downloaded.is_empty() && !listening_apart);
+        let listening_refusal = match self.writes.refusal_code(rows::LISTENING_MODEL) {
+            Some("realtime_asr_model_missing") => Some(source_models::MIC_REQUIRED.to_string()),
+            Some(code @ ("settings_changed" | "model_target_busy")) => Some(crate::model_downloads::error_words(code)),
+            _ => self.writes.refusal(rows::LISTENING_MODEL).map(str::to_owned),
+        };
+        // A running mic prevents a new apply, but does not use Listening's override.
+        if servers_busy {
+            listening_options.retain(|(id, _)| id.is_empty() || id == &listening_value);
+        }
+        let listening_busy = link.is_some_and(|link| link.backend().core().listening_model_busy());
+        let listening_disabled = !ready || applying || listening_pending || listening_busy
+            || listening_options.len() < 2;
         let listening_row = ChoiceRow {
             id: rows::LISTENING_MODEL,
             label: realtime_text::LISTENING_MODEL,
@@ -695,19 +716,31 @@ impl TranscriptionPage {
                     link,
                     rows::LISTENING_MODEL,
                     &endpoint::set_data("speech_server_settings"),
-                    Some(&json!({ "profiles": { "asr": { "listening_model": "" } } })),
+                    Some(&json!({
+                        "profiles": { "asr": { "listening_model": "" } },
+                        "expected_listening_model": saved_listening,
+                    })),
                 );
-            } else if downloaded.iter().any(|(id, _)| *id == chosen) {
-                self.downloads.use_model(link, &chosen, true, config, now);
+            } else if !servers_busy && downloaded.iter().any(|(id, _)| *id == chosen) {
+                self.choose_listening_model(link, &chosen, config, now);
             }
             ui.request_repaint();
         }
 
+        if missing_mic && listening_refusal.is_none() {
+            status_readout(ui, theme, ReadoutTone::Info, &source_models::MIC_REQUIRED.to_string());
+        }
         if downloaded.is_empty() && !self.downloads.models().is_empty() {
             describe(ui, theme, &source_models::NONE_ON_PC.to_string());
         }
         if vad_path.is_empty() {
             status_readout(ui, theme, ReadoutTone::Warning, &own_text::VAD_MISSING_NOTE.to_string());
+        }
+    }
+
+    fn choose_listening_model(&mut self, link: &CoreLink, id: &str, config: &Config, now: Instant) {
+        if self.downloads.use_model(link, id, true, config, now) {
+            self.writes.clear_refusal(rows::LISTENING_MODEL);
         }
     }
 

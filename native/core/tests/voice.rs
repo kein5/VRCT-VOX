@@ -1880,7 +1880,11 @@ fn a_resume_waits_for_the_gate_and_keeps_tts_and_the_conversion_on() {
     let monitor_bytes = || run.voice.played().iter().filter(|p| p.device == monitor).map(|p| p.bytes.len()).sum::<usize>();
     assert_eq!(start_direct(&run, json!({ "source": mic, "mode": "converted", "options": options }))["status"], 200);
     eventually("the conversion is verified", || run.ui.ok("/get/data/direct_voice_state", None)["conversion_verified"] == true);
-    std::thread::sleep(Duration::from_millis(300));
+    let next_conversion = || {
+        let bytes = run.played_on(MANAGED_VC);
+        eventually("another converted block reaches the managed route", || run.played_on(MANAGED_VC) > bytes);
+    };
+    next_conversion();
     assert_eq!(monitor_bytes(), 0, "the monitor was heard while the route was muted");
     assert!(*gate.source_muted.lock().unwrap());
     let generation = run.ui.ok("/get/data/direct_voice_state", None)["generation"].clone();
@@ -1895,9 +1899,9 @@ fn a_resume_waits_for_the_gate_and_keeps_tts_and_the_conversion_on() {
     run.ui.ok("/run/mute_voice", None);
     route_settled(&run);
     assert!(*gate.source_muted.lock().unwrap());
-    std::thread::sleep(Duration::from_millis(700));
+    next_conversion();
     let heard = monitor_bytes();
-    std::thread::sleep(Duration::from_millis(300));
+    next_conversion();
     assert_eq!(monitor_bytes(), heard, "the monitor went on while muted");
     assert_eq!(run.status()["tts_enabled"], true, "a mute is not OFF");
     let state = run.ui.ok("/get/data/direct_voice_state", None);
@@ -1908,7 +1912,7 @@ fn a_resume_waits_for_the_gate_and_keeps_tts_and_the_conversion_on() {
     gate.resuming.store(false, Ordering::SeqCst);
     run.ui.ok("/run/resume_voice", None);
     eventually("the resume reaches the gate", || gate.resuming.load(Ordering::SeqCst));
-    std::thread::sleep(Duration::from_millis(300));
+    next_conversion();
     assert_eq!(monitor_bytes(), heard, "the monitor opened before the gate confirmed");
     assert_eq!(run.status()["muted"], true);
     gate.hold_resume.store(false, Ordering::SeqCst);

@@ -334,6 +334,7 @@ class DeveloperCLITests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("cargo nextest run --locked --offline --manifest-path native/core/Cargo.toml", output)
         self.assertNotIn("cargo test --locked", output)
+        self.assertNotIn("--no-tests pass", output)
         # nextest does not run doctests: a crate with a library runs them with cargo test --doc.
         self.assertIn("cargo test --doc --locked --offline --manifest-path native/core/Cargo.toml", output)
         self.assertNotIn("--doc --locked --offline --manifest-path native/tts/Cargo.toml", output)
