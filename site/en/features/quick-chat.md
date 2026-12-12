@@ -40,14 +40,14 @@ Saved phrases are still being tested. Turn on "Saved phrases" under Settings →
 
 - Under Settings → "Saved phrases", write the phrase in the fields "Saved phrase 1" to "Saved phrase 8". It is saved when you leave the field or press Enter. All are empty at first.
 - Assign a key in the field under it, such as "Key for saved phrase 1", and that key sends the phrase. No key is assigned at first.
-- A phrase you send works the same as text sent from the input box. It appears in the conversation log, and it is translated, sent to the chatbox and read aloud by the switches and settings you use then. It is read aloud only while "Text to speech (TTS)" is on. It is read in the changed voice while "Voice changer (RVC)" is on and "Speak through voice conversion" under Settings → "Text to speech (TTS)" → "More settings" is "On". A phrase with audio plays the audio instead (see the next section).
+- A phrase you send works the same as text sent from the input box. In 0.8.0 it appears in the conversation log. Your settings control whether ASTAROT translates the phrase, sends it to the chatbox or reads it aloud. It is read aloud only while "Text to speech (TTS)" is on. It is read in the changed voice while "Voice changer (RVC)" is on and "Speak through voice conversion" under Settings → "Text to speech (TTS)" → "More settings" is "On". A phrase with audio plays the audio instead (see the next section).
 - A phrase is one line of up to 500 characters. VRChat's chatbox shows up to 144 characters.
 - Pressing the key of a slot with neither a phrase nor audio sends nothing, and a notice says which slot is empty.
 - In the tray's control panel (and with "Show the hexagram at the screen edge" on under Settings → "Appearance" → "Hexagram overlay"), the saved phrases with text or audio in them are also listed under the switches. Pressing one sends it.
 
 ### Add audio to a saved phrase
 
-A saved phrase can have a WAV file, or a recording of the phrase read aloud by text to speech. The audio then plays instead of reading the phrase aloud. The phrase's words still appear in the conversation log and go to translation and the chatbox as before.
+A saved phrase can have a WAV file, or a recording of the phrase read aloud by text to speech. The audio then plays instead of reading the phrase aloud. The words still go to translation and the chatbox. In 0.8.0 they also appear in the conversation log.
 
 On Settings → "Saved phrases", the row "Audio for saved phrase 1" under the first phrase says what plays, and so on for each phrase. Without audio it says "No audio file. The phrase is read aloud." Choosing another file or recording again replaces the audio. "Remove" deletes it, and the phrase is read aloud again.
 
@@ -106,6 +106,8 @@ Hotkeys are paused while the "Hotkeys" or "Saved phrases" page of the settings i
 On Wayland, a window minimized with the visibility hotkey comes back with the same key. Only KDE (KWin) can bring it in front of other windows.
 
 ## Check that it works
+
+The checks below use the conversation log in 0.8.0. Version 0.9.0-beta.1 has no conversation log. If you send text to VRChat, check its chatbox for your message instead.
 
 Open Quick Chat and send a test message. Check that it appears in the conversation log. For a saved phrase, press its key and check that it appears in the conversation log. For a phrase with audio, turn on "Text to speech (TTS)", press its key and check that you hear the audio where you hear text to speech.
 

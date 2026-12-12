@@ -4,6 +4,8 @@ route: chat-reading
 
 # Chat reading (OCR)
 
+These steps use the main window and conversation log in 0.8.0. In 0.9.0-beta.1, you can start chat reading from the ASTAROT Control Panel. Use 0.8.0 if you need to check the results in the conversation log.
+
 Reads the text of chatboxes shown on the VRChat screen, so it can be logged or translated. The settings are under Settings → "Chat reading (OCR)".
 
 A new installation starts with "Translation" under "Used for", which hides the switch and the settings page of chat reading. Pick "Silent (text and TTS)" or "Captions and reading support" under "Used for" (or in First-run setup's first step), or show them with "Other features (N)" on the main screen. Hidden pages can also be opened from the settings search ([First setup](../guide/first-setup)).
