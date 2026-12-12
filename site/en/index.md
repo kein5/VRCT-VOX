@@ -1,11 +1,14 @@
 ---
 pageType: home
+titleSuffix: Translation, captions and speech for VRChat
+releaseNote: The stable release is 0.8.0. We plan to switch to the new interface (CPUI) in 0.9.0. Stay on 0.8.0 if you use Talk AI or the SteamVR controls.
+betaLink: Manual download and limits of 0.9.0-beta.1
 description: How to use ASTAROT, a translation, speech recognition, text-to-speech, voice conversion and chat-reading app for VRChat
 hero:
   name: ASTAROT
   text: Translation, captions and speech for your VRChat conversations
   tagline: One desktop app for translation, captions, speech, a voice changer and chat reading. It is an unofficial derivative of VRCT.
-# The hero's buttons (theme/HomeActions.vue). The download button offers the latest release's
+# The hero's buttons (theme/components/Home.tsx). The download button offers the latest release's
 # file for the reader's OS, with every other file in its menu; `link` is the install page.
 heroActions:
   - download: true
@@ -22,7 +25,7 @@ heroActions:
 shot:
   src: /screenshots/en/main.webp
   alt: The ASTAROT main window. A message sent in Japanese has its English translation, and the other player's English reply has its Japanese translation
-# Each feature beside a short loop of what it does (theme/HomeShowcase.vue). The id names the
+# Each feature beside a short loop of what it does (theme/components/Home.tsx). The id names the
 # loop under public/motion/en/, rendered by site/motion.
 showcase:
   - id: translate

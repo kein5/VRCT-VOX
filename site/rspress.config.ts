@@ -12,7 +12,7 @@ const component = (name: string) => fileURLToPath(new URL(`./theme/components/${
 
 // Pages live under /ja/ and /en/, which released apps, the READMEs and SUPPORT.md open. Rspress
 // serves its default language without a prefix, so the default language is `mul` and owns only /,
-// the language picker (ADR-016). Its entry in the language menu is hidden (theme/custom.css).
+// the language picker (ADR-016). Only the two guide languages belong in the menu.
 const DEFAULT_LANG = 'mul'
 
 // / only picks a language. Its head sends the reader on before the page is drawn, so the picker
@@ -194,6 +194,16 @@ export default defineConfig({
     ['link', { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` }],
     (route) => (route.routePath === '/' ? `<script>${pickLanguage('/')}</script>` : undefined),
     (route) => xDefault(route.routePath),
+    (route) => {
+      const path = route.routePath
+      if (path === '/' || /^\/(en|ja)\//.test(path)) {
+        return ['link', { rel: 'canonical', href: site + path.slice(1) }]
+      }
+    },
+    (route) => {
+      const lang = route.routePath.match(/^\/(en|ja)\//)?.[1]
+      if (lang) return ['meta', { property: 'og:image', content: site + 'screenshots/' + lang + '/main.webp' }]
+    },
     // The manual's pages send the reader on to the guide (theme/lib/manualRedirects.mjs). Their
     // HTML was Japanese, so readers without scripts go to the Japanese page.
     (route) => {

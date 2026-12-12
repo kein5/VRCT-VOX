@@ -145,13 +145,14 @@ export function DownloadButton({ install }: { install: string }) {
     const list = items()
     const recommended = list.find((item) => item.dataset.recommended === 'true')
     ;(focusOnOpen.current === 'last' ? list[list.length - 1] : (recommended ?? list[0]))?.focus()
+    menu.current?.scrollIntoView({ block: 'nearest' })
     // A press anywhere else closes it.
     const onPointerDown = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+  }, [open, release])
 
   function show(focus: 'first' | 'last' = 'first') {
     focusOnOpen.current = focus

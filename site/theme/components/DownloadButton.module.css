@@ -1,4 +1,4 @@
-/* The button and its menu sit in the hero's row of buttons (HomeActions.tsx); the note takes a
+/* The button and its menu sit in the hero's row of buttons (Home.tsx); the note takes a
    line of its own under the whole row, so a long one does not push the other buttons aside. */
 .download {
   display: contents;
@@ -87,7 +87,8 @@
 .version {
   padding: 1px 7px;
   border-radius: var(--a-radius-small);
-  background: color-mix(in srgb, var(--a-on-primary) 14%, transparent);
+  background: var(--a-on-primary);
+  color: var(--a-primary);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -109,6 +110,10 @@
 .menu {
   position: absolute;
   top: 52px;
+  max-height: calc(100vh - 160px);
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+  scroll-margin-bottom: 12px;
   left: 0;
   text-align: left;
   z-index: 30;

@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "rspress dev",
-    "build": "rspress build",
+    "build": "rspress build && node --test theme/guide.test.mjs",
     "preview": "rspress preview"
   },
   "dependencies": {

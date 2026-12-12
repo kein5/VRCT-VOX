@@ -1,6 +1,7 @@
 ---
 pageType: blank
 title: ASTAROT
+description: Choose English or Japanese for the ASTAROT guide. ASTAROTガイドの言語を選んでください。
 ---
 
 <!-- / only picks a language. A script in this page's head (rspress.config.ts) sends the reader on
