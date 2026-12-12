@@ -4,29 +4,61 @@
 //!
 //! The requests reaching a running core are covered in `native/app/tests/model_downloads.rs`.
 
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use astarot_core::config::secrets::MemoryStore;
+use astarot_core::config::{Config, Environment as CoreEnvironment, Platform as CorePlatform, keys};
 use astarot_i18n::keys::{model_catalog, model_downloads as text};
 use astarot_i18n::tr;
 use astarot_platform::RecordingUrlOpener;
 use astarot_ui::model_downloads::ModelDownloads;
+use astarot_ui::tab_stops::TabStops;
 use cpui::accesskit::{Node, NodeId, Role, Toggled};
 use cpui::{App, Context, Key, Offscreen, Rect, Ui};
 use segal_cpui::SegalTheme;
 use serde_json::{Value, json};
 
+fn open_config(dir: &Path) -> Arc<Config> {
+    let env = CoreEnvironment {
+        version: "0.8.0-cpui-test".to_string(),
+        state_dir: dir.to_path_buf(),
+        app_dir: dir.to_path_buf(),
+        data_dir: dir.to_path_buf(),
+        platform: CorePlatform::current(),
+        compute_devices: vec![CoreEnvironment::cpu_device()],
+        devices: None,
+        websocket_token: Some("test-token".to_string()),
+    };
+    Config::open_with(env, MemoryStore::new())
+}
+
 struct Host {
+    config: Option<Arc<Config>>,
     downloads: ModelDownloads,
     theme: SegalTheme,
     urls: RecordingUrlOpener,
+    stops: TabStops,
+    group: Option<bool>,
 }
 
 impl App for Host {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         let theme = self.theme;
-        ui.scroll().fill().p(12.0).bg(theme.palette.canvas).children(|ui| {
-            self.downloads.show(ui, &theme, None, &self.urls, Instant::now(), &mut |_| {});
+        self.stops.begin();
+        let (_, area) = ui.scroll().fill().p(12.0).bg(theme.palette.canvas).children_with_response(|ui| {
+            let mut stops = |button: &cpui::Response| self.stops.add(button);
+            if let Some(open) = &mut self.group {
+                if let Some(config) = &self.config {
+                    ModelDownloads::layout_switch(ui, &theme, config, &mut stops);
+                }
+                self.downloads.show_group(ui, &theme, self.config.as_deref(), None, &mut stops, "asr", open);
+            } else {
+                self.downloads.show_with_config(ui, &theme, self.config.as_deref(), None, &self.urls, Instant::now(), &mut stops);
+            }
         });
+        self.stops.end_in(ui, &area);
     }
 }
 
@@ -64,12 +96,17 @@ fn catalog() -> Value {
     })
 }
 
+fn voices(count: usize) -> Value {
+    let models: Vec<_> = (1..=count).map(|i| json!({"id": i.to_string(), "name": format!("Voice {i}")})).collect();
+    json!({"models": models})
+}
+
 impl Stage {
     fn new(state: Value) -> Self {
         let theme = SegalTheme::dark_studio().with_reduced_motion(true);
         let mut downloads = ModelDownloads::new();
         downloads.set_for_test(&catalog(), &state);
-        let app = Host { downloads, theme, urls: RecordingUrlOpener::default() };
+        let app = Host { config: None, downloads, theme, urls: RecordingUrlOpener::default(), stops: TabStops::new(), group: None };
         let mut ctx = Context::new(theme.to_cpui_theme());
         ctx.set_window_focused(true);
         let target = Offscreen::new(640.0, 900.0, 1.0).expect("offscreen");
@@ -299,9 +336,9 @@ fn a_long_catalog_expands_without_hiding_an_active_download_or_starting_a_review
     let _language = astarot_i18n::testing::use_language("en");
     let mut stage = Stage::new(json!({}));
     stage.target = Offscreen::new(640.0, 2600.0, 1.0).expect("offscreen");
-    let models: Vec<_> = (1..=14).map(|i| json!({"id": i.to_string(), "name": format!("Voice {i}")})).collect();
+    let catalog = voices(14);
     let state = json!({"jobs": {"14": {"job_id": "j1", "action": "download", "phase": "downloading"}}});
-    stage.app.downloads.set_for_test(&json!({"models": models}), &state);
+    stage.app.downloads.set_for_test(&catalog, &state);
     stage.frames(3);
     let cancel = tr!(text::CANCEL_NAMED, name = "Voice 14").to_string();
     assert!(stage.says("Voice 12"));
@@ -312,4 +349,180 @@ fn a_long_catalog_expands_without_hiding_an_active_download_or_starting_a_review
     assert_eq!(stage.named(Role::Button, &cancel).len(), 1);
     assert!(!stage.says("Show more models"));
     assert!(stage.app.downloads.reviewed().is_none());
+}
+
+#[test]
+fn cards_reflow_and_keep_the_focused_model_in_view() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::new(json!({}));
+    let catalog = voices(12);
+    stage.app.downloads.set_for_test(&catalog, &json!({}));
+    let review = |i| tr!(model_catalog::REVIEW_NAMED, name = format!("Voice {i}")).to_string();
+    let bounds = |stage: &Stage, i| stage.node(Role::Button, &review(i)).bounds().unwrap();
+    stage.target = Offscreen::new(980.0, 400.0, 1.0).unwrap();
+    stage.frames(4);
+    assert!(bounds(&stage, 1).x1 < bounds(&stage, 3).x0);
+    assert_eq!(bounds(&stage, 1).y0, bounds(&stage, 3).y0);
+    for i in 1..=8 {
+        stage.key(Key::Tab);
+        assert_eq!(stage.focused(), Some((Role::Button, review(i))));
+    }
+    stage.target = Offscreen::new(380.0, 400.0, 1.0).unwrap();
+    stage.frames(5);
+    assert_eq!(stage.focused(), Some((Role::Button, review(8))));
+    let current = bounds(&stage, 8);
+    assert!(current.y0 >= 0.0 && current.y1 <= 400.0, "{current:?}");
+    stage.key(Key::Tab);
+    assert_eq!(stage.focused(), Some((Role::Button, review(9))));
+    assert!(bounds(&stage, 9).y0 > bounds(&stage, 8).y1);
+}
+
+#[test]
+fn a_download_beyond_the_first_page_stays_visible_at_double_size() {
+    let _language = astarot_i18n::testing::use_language("ja");
+    let mut stage = Stage::new(json!({}));
+    let catalog = voices(14);
+    let state = |bytes| json!({"jobs": {"14": {
+        "job_id": "j1", "action": "download", "phase": "downloading", "received_bytes": bytes, "total_bytes": 1000,
+    }}});
+    stage.app.downloads.set_for_test(&catalog, &state(100));
+    stage.target = Offscreen::new(1020.0, 540.0, 1.0).unwrap();
+    stage.frames(5);
+    let cancel = tr!(text::CANCEL_NAMED, name = "Voice 14").to_string();
+    let check = |stage: &Stage, width| {
+        let b = stage.node(Role::Button, &cancel).bounds().unwrap();
+        assert!(b.x0 >= 0.0 && b.x1 <= width && b.y0 >= 0.0 && b.y1 <= 540.0, "{b:?}");
+        b
+    };
+    check(&stage, 1020.0);
+    stage.app.theme = stage.app.theme.with_ui_scaling(200);
+    stage.ctx.set_theme(stage.app.theme.to_cpui_theme());
+    stage.target = Offscreen::new(600.0, 540.0, 1.0).unwrap();
+    stage.frames(5);
+    let before = check(&stage, 600.0);
+    stage.app.downloads.set_for_test(&catalog, &state(500));
+    stage.frames(4);
+    assert_eq!(check(&stage, 600.0), before);
+    assert!(stage.nodes().iter().any(|(_, n)| n.role() == Role::ProgressIndicator));
+}
+
+#[test]
+fn a_group_keeps_its_cards_under_its_heading_and_excludes_other_targets() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::new(json!({}));
+    let mut models = catalog();
+    for i in [0, 2] {
+        models["models"][i]["target"] = json!("asr");
+    }
+    stage.app.downloads.set_for_test(&models, &json!({}));
+    stage.app.group = Some(true);
+    stage.target = Offscreen::new(840.0, 600.0, 1.0).unwrap();
+    stage.frames(4);
+    let heading = model_catalog::group::ASR.to_string();
+    let nodes = stage.nodes();
+    let title = nodes.iter().find(|(_, n)| n.label().is_some_and(|label| label.starts_with(&heading))).unwrap().1.bounds().unwrap();
+    let button = |name: &str| stage.node(Role::Button, &tr!(model_catalog::REVIEW_NAMED, name = name).to_string()).bounds().unwrap();
+    let left = button("Free Voice");
+    let right = button("Odd Terms");
+    assert!(title.y1 < left.y0 && left.y0 == right.y0 && left.x1 < right.x0);
+    assert!(!stage.says("NC Translator"));
+}
+
+#[test]
+fn tab_reaches_a_review_below_the_viewport_at_double_size() {
+    let _language = astarot_i18n::testing::use_language("ja");
+    let mut stage = Stage::new(json!({}));
+    stage.app.theme = stage.app.theme.with_ui_scaling(200);
+    stage.ctx.set_theme(stage.app.theme.to_cpui_theme());
+    stage.target = Offscreen::new(540.0, 440.0, 1.0).unwrap();
+    stage.frames(4);
+    for name in ["Free Voice", "NC Translator", "Odd Terms"] {
+        stage.key(Key::Tab);
+        let review = tr!(model_catalog::REVIEW_NAMED, name = name).to_string();
+        assert_eq!(stage.focused(), Some((Role::Button, review.clone())));
+        let b = stage.node(Role::Button, &review).bounds().unwrap();
+        assert!(b.x0 >= 0.0 && b.x1 <= 540.0 && b.y0 >= 0.0 && b.y1 <= 440.0, "{b:?}");
+    }
+    stage.key(Key::Enter);
+    assert_eq!(stage.app.downloads.reviewed(), Some("odd"));
+}
+
+#[test]
+fn expanding_with_the_keyboard_reaches_the_new_cards_in_order() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::new(json!({}));
+    stage.target = Offscreen::new(700.0, 360.0, 1.0).unwrap();
+    let catalog = voices(14);
+    stage.app.downloads.set_for_test(&catalog, &json!({}));
+    stage.frames(4);
+    for _ in 0..13 {
+        stage.key(Key::Tab);
+    }
+    assert_eq!(stage.focused(), Some((Role::Button, "Show more models".to_owned())));
+    stage.key(Key::Enter);
+    assert_eq!(stage.focused(), Some((Role::Button, tr!(model_catalog::REVIEW_NAMED, name = "Voice 13").to_string())));
+    stage.key(Key::Tab);
+    assert_eq!(stage.focused(), Some((Role::Button, tr!(model_catalog::REVIEW_NAMED, name = "Voice 14").to_string())));
+}
+
+#[test]
+fn the_catalog_switch_reflows_now_and_reopens_with_the_same_choice_in_a_group() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let dir = tempfile::tempdir().unwrap();
+    let mut stage = Stage::new(json!({}));
+    stage.target = Offscreen::new(980.0, 720.0, 1.0).unwrap();
+    let mut models = catalog();
+    for model in models["models"].as_array_mut().unwrap() {
+        model["target"] = json!("asr");
+    }
+    stage.app.downloads.set_for_test(&models, &json!({}));
+    stage.app.config = Some(open_config(dir.path()));
+    stage.frames(4);
+    let bounds = |stage: &Stage, name: &str| {
+        stage.node(Role::Button, &tr!(model_catalog::REVIEW_NAMED, name = name).to_string()).bounds().unwrap()
+    };
+    assert_eq!(stage.node(Role::Button, "Grid").toggled(), Some(Toggled::True));
+    assert_eq!(bounds(&stage, "Free Voice").y0, bounds(&stage, "NC Translator").y0);
+    stage.key(Key::Tab);
+    assert_eq!(stage.focused(), Some((Role::Button, "Grid".to_owned())));
+    stage.key(Key::Right);
+    stage.key(Key::Enter);
+    assert!(bounds(&stage, "Free Voice").y1 < bounds(&stage, "NC Translator").y0);
+    assert_eq!(stage.node(Role::Button, "List").toggled(), Some(Toggled::True));
+    stage.key(Key::Enter);
+    assert_eq!(stage.node(Role::Button, "List").toggled(), Some(Toggled::True));
+    stage.app.config.take().unwrap().close();
+    stage.app.config = Some(open_config(dir.path()));
+    stage.app.group = Some(true);
+    stage.frames(4);
+    assert_eq!(stage.app.config.as_ref().unwrap().read(keys::CATALOG_LAYOUT), "list");
+    assert!(bounds(&stage, "Free Voice").y1 < bounds(&stage, "NC Translator").y0);
+    stage.click(Role::Button, "Grid");
+    assert_eq!(bounds(&stage, "Free Voice").y0, bounds(&stage, "NC Translator").y0);
+    assert_eq!(stage.app.config.as_ref().unwrap().read(keys::CATALOG_LAYOUT), "grid");
+    assert!(stage.app.downloads.reviewed().is_none());
+    stage.app.config.take().unwrap().close();
+}
+
+#[test]
+fn switching_layout_keeps_progress_and_cancel_at_double_size() {
+    let _language = astarot_i18n::testing::use_language("ja");
+    let dir = tempfile::tempdir().unwrap();
+    let mut stage = Stage::new(json!({"jobs":{"nc":{
+        "job_id":"j1", "action":"download", "phase":"downloading", "received_bytes":500, "total_bytes":1000,
+    }}}));
+    stage.app.config = Some(open_config(dir.path()));
+    stage.app.theme = stage.app.theme.with_ui_scaling(200);
+    stage.ctx.set_theme(stage.app.theme.to_cpui_theme());
+    stage.target = Offscreen::new(600.0, 1050.0, 1.0).unwrap();
+    stage.frames(4);
+    let cancel = tr!(text::CANCEL_NAMED, name = "NC Translator").to_string();
+    for choice in [model_catalog::layout::LIST, model_catalog::layout::GRID] {
+        stage.click(Role::Button, &choice.to_string());
+        assert_eq!(stage.node(Role::Button, &choice.to_string()).toggled(), Some(Toggled::True));
+        let b = stage.node(Role::Button, &cancel).bounds().unwrap();
+        assert!(b.x0 >= 0.0 && b.x1 <= 600.0 && b.y0 >= 0.0 && b.y1 <= 1050.0, "{b:?}");
+        assert_eq!(stage.nodes().iter().filter(|(_, n)| n.role() == Role::ProgressIndicator).count(), 1);
+    }
+    stage.app.config.take().unwrap().close();
 }

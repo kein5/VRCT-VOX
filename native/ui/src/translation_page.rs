@@ -516,7 +516,10 @@ impl TranslationPage {
                     status_readout(ui, theme, ReadoutTone::Failed, &refusal);
                 }
                 self.downloads.use_devices(config);
-                let pressed = self.downloads.show_rows(ui, theme, None, link, &mut |control| page.tab_stop(control), Some(&ids));
+                if !ids.is_empty() {
+                    ModelDownloads::layout_switch(ui, theme, config, &mut |control| page.tab_stop(control));
+                }
+                let pressed = self.downloads.show_rows(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), Some(&ids));
                 self.pressed = pressed;
             });
         });

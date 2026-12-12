@@ -593,6 +593,7 @@ impl TtsPage {
                 if self.downloads.models().is_empty() {
                     action.merge(self.downloads.show_rows(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), None));
                 } else {
+                    ModelDownloads::layout_switch(ui, theme, config, &mut |control| page.tab_stop(control));
                     action.merge(self.downloads.show_group(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), "japanese", &mut self.japanese_open));
                     action.merge(self.downloads.show_group(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), "multilingual", &mut self.multilingual_open));
                 }

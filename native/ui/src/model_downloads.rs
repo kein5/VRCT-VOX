@@ -34,7 +34,7 @@ use cpui::{FontWeight, Ui};
 use segal_cpui::{ReadoutTone, SegalTheme, dialog, fold, progress, separator, status_readout};
 use serde_json::{Value, json};
 
-use astarot_core::config::Config;
+use astarot_core::config::{Config, keys};
 
 use crate::core_link::{CoreLink, RequestId, RequestSlot, endpoint};
 use crate::model_hardware::{self, Hardware, Needs, Reason, Warning};
@@ -1727,6 +1727,29 @@ impl ModelDownloads {
         });
     }
 
+    /// One saved choice for the whole catalog, above the groups that share it.
+    pub fn layout_switch(ui: &mut Ui<'_>, theme: &SegalTheme, config: &Config, stops: &mut dyn FnMut(&cpui::Response)) {
+        use model_catalog::layout;
+        let saved = config.read(keys::CATALOG_LAYOUT);
+        let mut selected = Some(saved.as_str());
+        let label = layout::LABEL.to_string();
+        ui.flow().w_fill().gap(theme.spacing.small).items_center().children(|ui| {
+            ui.text(&label).text_size(theme.typography.description).text_color(theme.palette.secondary_text);
+            ui.toggle_group(&mut selected).small().outline().aria_label(&label).children(|group| {
+                let grid = group.item("grid", layout::GRID.to_string()).response();
+                let list = group.item("list", layout::LIST.to_string()).response();
+                // Arrow keys move inside the group. Tab enters once, on the current choice.
+                stops(if list.focused() || (!grid.focused() && saved == "list") { &list } else { &grid });
+            });
+        });
+        // Pressing the selected toggle must not leave the catalog with no layout.
+        if let Some(next) = selected.filter(|next| *next != saved)
+            && config.write(keys::CATALOG_LAYOUT, next.to_owned()).is_ok()
+        {
+            ui.request_repaint();
+        }
+    }
+
     /// Draws the list of models: each with its license and size, what its download is doing,
     /// its downloaded/in-use status, and the buttons to review, cancel or apply it.
     pub fn show(
@@ -1761,6 +1784,9 @@ impl ModelDownloads {
         ui.text(tr!(text::HELP)).text_size(theme.typography.description).text_color(theme.palette.description_text);
         if let Some(refusal) = self.refusal() {
             status_readout(ui, theme, ReadoutTone::Failed, &refusal);
+        }
+        if let Some(config) = config {
+            Self::layout_switch(ui, theme, config, stops);
         }
         self.show_hardware_refresh(ui, theme, link, stops);
         let pressed = self.show_rows(ui, theme, config, link, stops, None);
@@ -1828,8 +1854,8 @@ impl ModelDownloads {
         action
     }
 
-    /// Draws the rows of the models whose ids are in `only`, or of every model: what a page that
-    /// needs some of the models shows of them. Draws no review: the page calls
+    /// Draws the selected models or a paged catalog in the saved layout.
+    /// The page draws the review by calling
     /// [`Self::after_rows`] once a frame with what its rows answered, after all of them.
     pub fn show_rows(
         &mut self,
@@ -1864,7 +1890,25 @@ impl ModelDownloads {
         let visible = self.models.iter().take(limit).filter(|model| only.is_none_or(|ids| ids.contains(&model.id)));
         let active = self.jobs.iter().filter(|(_, job)| job.is_active())
             .filter_map(|(id, _)| self.models.iter().skip(limit).find(|model| &model.id == id));
-        for model in visible.chain(active) {
+        // Keep every loaded control in the page's TabStops, including those below the viewport.
+        // CPUI reflows the same keyed children when the available width changes.
+        let list = config.is_some_and(|config| config.read(keys::CATALOG_LAYOUT) == "list");
+        let min_width = 300.0 * theme.ui_scaling_percent as f32 / 100.0;
+        let mut focused = None;
+        let mut cancel = None;
+        // The More button moves or disappears. Continue at the first enabled new action.
+        let mut first_new = None;
+        let focus_from = only.is_none().then(|| ui.local_mut("catalog-more", || None::<usize>, Option::take)).flatten();
+        let mut card = |ui: &mut Ui<'_>, model: &CatalogModel, index: usize| {
+            let mut stops = |button: &cpui::Response| {
+                if button.focused() {
+                    focused = Some(button.clone());
+                }
+                if first_new.is_none() && focus_from.is_some_and(|start| index >= start) {
+                    first_new = Some(button.clone());
+                }
+                stops(button);
+            };
             let job = self.jobs.get(&model.id);
             let status = self.status_of(model, config);
             let warning = self.warning_of(model);
@@ -1872,9 +1916,14 @@ impl ModelDownloads {
             let files_changed = job.is_some_and(|job| {
                 job.phase == "failed" && matches!(job.error_code.as_deref(), Some("model_files_changed" | "model_not_downloaded"))
             });
-            let style = cpui::Style::column().w_fill().gap(theme.spacing.xsmall).py(theme.spacing.small);
+            let style = cpui::Style::column().w_fill().gap(theme.spacing.xsmall);
+            let style = if list {
+                style.py(theme.spacing.small)
+            } else {
+                style.p(theme.spacing.medium).border(1.0, theme.palette.border).rounded(theme.radii.group).bg(theme.palette.surface)
+            };
             ui.container(style).children(|ui| {
-                ui.text(&model.name).font_weight(FontWeight::SEMIBOLD);
+                ui.text(&model.name).w_fill().font_weight(FontWeight::SEMIBOLD);
                 if self.companion_error.as_ref().is_some_and(|(id, _)| id == &model.id)
                     && let Some(error) = self.companion_error()
                 {
@@ -1885,7 +1934,7 @@ impl ModelDownloads {
                     status_readout(ui, theme, ReadoutTone::Failed, &error_words(code));
                 }
                 let facts = [model.license.clone(), file_size(model.total_bytes)].join(" · ");
-                ui.text(facts).text_size(theme.typography.description).text_color(theme.palette.secondary_text);
+                ui.text(facts).w_fill().text_size(theme.typography.description).text_color(theme.palette.secondary_text);
                 if let Some(warning) = &warning {
                     show_warning(ui, theme, warning);
                 }
@@ -1931,7 +1980,12 @@ impl ModelDownloads {
                     let cancelling = job.is_some_and(|job| job.phase == "cancelling");
                     let off = link.is_none() || cancelling || self.cancellation.is_pending();
                     let label = tr!(text::CANCEL_NAMED, name = &model.name).to_string();
-                    let stop = ui.button(tr!(text::CANCEL)).small().outline().disabled(off).aria_label(&label).response();
+                    // Disabled buttons have no reveal target in CPUI. Keep an anchor even
+                    // while cancellation is pending or the core is disconnected.
+                    let (stop, anchor) = ui.row().children_with_response(|ui| {
+                        ui.button(tr!(text::CANCEL)).small().outline().disabled(off).aria_label(&label).response()
+                    });
+                    cancel = Some(anchor);
                     if !off {
                         stops(&stop);
                     }
@@ -1958,7 +2012,7 @@ impl ModelDownloads {
                             if target_busy {
                                 status_readout(ui, theme, ReadoutTone::Info, &error_words("model_target_busy"));
                             }
-                            ui.row().gap(theme.spacing.small).children(|ui| {
+                            ui.flow().w_fill().gap(theme.spacing.small).children(|ui| {
                                 if need_mic {
                                     let label = tr!(model_catalog::use_for::MIC_NAMED, name = &model.name).to_string();
                                     let button = ui.button(tr!(model_catalog::use_for::MIC)).small().primary().disabled(!can_apply).aria_label(&label).response();
@@ -1998,12 +2052,38 @@ impl ModelDownloads {
                     }
                 }
             });
-            separator(ui, theme);
+        };
+        let catalog = if list {
+            ui.column().w_fill()
+        } else {
+            ui.grid(min_width).items_stretch().gap(theme.spacing.small)
+        };
+        let (_, area) = catalog.children_with_response(|ui| {
+            for (index, model) in visible.chain(active).enumerate() {
+                ui.key(("model-card", &model.id), |ui| {
+                    card(ui, model, index);
+                    if list {
+                        separator(ui, theme);
+                    }
+                });
+            }
+        });
+        // Restore the reading position after reflow, without pulling the user back on every
+        // progress update. The response width is from the last completed layout.
+        let layout = (area.rect().w, list, min_width, limit, cancel.as_ref().map(cpui::Response::id));
+        let changed = ui.local_mut(("catalog-layout", area.id()), || layout, |last| std::mem::replace(last, layout) != layout);
+        if let Some(button) = first_new {
+            ui.focus(&button);
+        } else if changed && let Some(button) = focused.or(cancel) {
+            ui.scroll_into_view(&button);
         }
         if limit < self.models.len() {
             let more = ui.button(astarot_i18n::keys::cpui::MORE_MODELS.to_string()).outline().response();
             stops(&more);
             if more.clicked() {
+                if more.focused() {
+                    ui.local_mut("catalog-more", || None, |start| *start = Some(limit));
+                }
                 self.more_pages += 1;
                 ui.request_repaint();
             }
