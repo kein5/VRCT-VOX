@@ -113,7 +113,7 @@ jobs:
       - name: Set up Python
         uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
-          version: 2026.11.8
+          version: 2026.11.14
           install_args: python
           # A manual run builds the release candidate, without caches.
           cache: ${{ github.event_name == 'pull_request' }}

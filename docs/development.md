@@ -66,26 +66,26 @@ Install mise with [the official instructions](https://mise.jdx.dev/getting-start
 | Tool | Version | Notes |
 | --- | --- | --- |
 | Node.js | 26.13.1 | npm is the one that comes with Node |
-| Rust | 1.100.0 | Installed through rustup (profile minimal, with clippy and rustfmt added). There is no `rust-toolchain.toml` |
+| Rust | 1.100.1 | Installed through rustup (profile minimal, with clippy and rustfmt added). There is no `rust-toolchain.toml` |
 | Python | 3.14.10 | Used for the build tools and the tests. `requires-python` in `pyproject.toml` gives the same minor version (3.14). From 0.5.0 the release package contains no Python |
-| uv | 0.13.5 | |
+| uv | 0.13.10 | |
 | Cocogitto | 7.0.0 | The command is `cog` |
-| Biome | 2.6.6 | Lint and formatting for the UI's TypeScript and JavaScript ([UI lint and formatting](#ui-lint-and-formatting-biome)) |
+| Biome | 2.6.9 | Lint and formatting for the UI's TypeScript and JavaScript ([UI lint and formatting](#ui-lint-and-formatting-biome)) |
 | actionlint | 1.7.12 | Checks how workflows are written |
 | shellcheck | 0.11.0 | Checks the shell scripts in workflow `run:` steps (called from actionlint) |
-| zizmor | 1.32.0 | Checks workflows for security problems |
-| cargo-deny | 0.20.2 | Checks the licenses, banned crates and sources of Rust crates (known vulnerabilities are osv-scanner's) |
-| cargo-nextest | 0.9.151 | Runs the Rust tests. The command is `cargo nextest`. It is not in mise's registry, so `[tool_alias]` in `mise.toml` takes it from the GitHub releases |
-| cargo-llvm-cov | 0.9.1 | Measures the coverage of the Rust crates. `mise.toml` names it `cargo:cargo-llvm-cov`, and cargo builds it from source ([Rust coverage and mutation testing](#rust-coverage-and-mutation-testing)). The coverage job in CI runs it; `check` does not |
+| zizmor | 1.33.1 | Checks workflows for security problems |
+| cargo-deny | 0.22.2 | Checks the licenses, banned crates and sources of Rust crates (known vulnerabilities are osv-scanner's) |
+| cargo-nextest | 0.9.152 | Runs the Rust tests. The command is `cargo nextest`. It is not in mise's registry, so `[tool_alias]` in `mise.toml` takes it from the GitHub releases |
+| cargo-llvm-cov | 0.9.2 | Measures the coverage of the Rust crates. `mise.toml` names it `cargo:cargo-llvm-cov`, and cargo builds it from source ([Rust coverage and mutation testing](#rust-coverage-and-mutation-testing)). The coverage job in CI runs it; `check` does not |
 | cargo-mutants | 27.1.0 | Runs mutation testing on the Rust crates. `mise.toml` names it `cargo:cargo-mutants`, and cargo builds it from source. Run by hand and not part of `check` |
 | gitleaks | 8.30.1 | Checks the history and the files for keys and tokens |
-| osv-scanner | 2.7.0 | Checks the dependencies in the lock files for known vulnerabilities |
+| osv-scanner | 2.7.1 | Checks the dependencies in the lock files for known vulnerabilities |
 | lychee | 0.24.2 | Checks the links in the documents and the guide |
-| hk | 2.11.1 | Runs the Git hooks |
-| ast-grep | 0.51.1 | Searches and rewrites by syntax. Used for migration work and not part of `check` |
-| syft | 1.57.0 | Creates the software bill of materials (SBOM) for a release. Not part of `check` |
+| hk | 2.14.0 | Runs the Git hooks |
+| ast-grep | 0.51.3 | Searches and rewrites by syntax. Used for migration work and not part of `check` |
+| syft | 1.57.2 | Creates the software bill of materials (SBOM) for a release. Not part of `check` |
 
-`mise.toml` is the source of truth for the versions. The table above is a copy for explanation; if the two disagree, `mise.toml` is right. `mise.lock` records the download URL and SHA-256 of each tool other than Rust, for Linux and for Windows. To change a version, edit `mise.toml` and rebuild `mise.lock` with `mise lock --platform linux-x64,windows-x64`. CI installs the same versions from these two files (see below). `tests/devtools/test_toolchain_pins.py` checks that the versions are fully pinned, that they match `mise.lock` and that no workflow decides a version outside mise.
+`mise.toml` is the source of truth for the versions. The table above is a copy for explanation; if the two disagree, `mise.toml` is right. `mise.lock` records the download URL and SHA-256 of each prebuilt tool for Linux and Windows. Rust comes through rustup. For cargo-llvm-cov and cargo-mutants, the lock file pins the versions and Cargo verifies the crates. To change a version, edit `mise.toml` and rebuild `mise.lock` with `mise lock --platform linux-x64,windows-x64`. CI installs the same versions from these two files (see below). `tests/devtools/test_toolchain_pins.py` checks that the versions are fully pinned, that they match `mise.lock` and that no workflow decides a version outside mise.
 
 Pick the latest version of a tool that has been public for at least 14 days (two weeks). This applies to the tools pinned in `mise.toml` (Biome included) and to development tools installed through npm or other means, both when you add a tool and when you upgrade one. The reason is to stay out of trouble when a fresh release is withdrawn, or hijacked and replaced. The rule was decided on 2026-11-20 in #828 (originally #582) and written here on 2026-11-21 in #832. Dependabot's version update proposals also wait until a release has been public for 14 days (`cooldown` in `.github/dependabot.yml`, decided on 2026-11-21 in #833). Security updates come out without waiting.
 
@@ -400,7 +400,7 @@ Rust coverage is measured with [cargo-llvm-cov](https://github.com/taiki-e/cargo
 
 ```sh
 mise install cargo:cargo-llvm-cov cargo:cargo-mutants
-rustup component add llvm-tools --toolchain 1.100.0
+rustup component add llvm-tools --toolchain 1.100.1
 
 # coverage (every crate, or narrow with --crate; the same table as the CI job)
 python tools/rust_coverage.py
@@ -771,26 +771,26 @@ miseを[公式の手順](https://mise.jdx.dev/getting-started.html)で入れ、�
 | ツール | 版 | 補足 |
 | --- | --- | --- |
 | Node.js | 26.13.1 | npmはNodeに付属するもの |
-| Rust | 1.100.0 | rustupを通して入れる（profileはminimal、clippyとrustfmtを追加）。`rust-toolchain.toml` は置かない |
+| Rust | 1.100.1 | rustupを通して入れる（profileはminimal、clippyとrustfmtを追加）。`rust-toolchain.toml` は置かない |
 | Python | 3.14.10 | ビルドの道具と試験に使う。`pyproject.toml` の `requires-python` には同じマイナー版（3.14）を書く。0.5.0から配布物にPythonは入らない |
-| uv | 0.13.5 | |
+| uv | 0.13.10 | |
 | Cocogitto | 7.0.0 | コマンド名は `cog` |
-| Biome | 2.6.6 | UIのTypeScriptとJavaScriptのlintと整形（[UIのlintと整形](#uiのlintと整形biome)） |
+| Biome | 2.6.9 | UIのTypeScriptとJavaScriptのlintと整形（[UIのlintと整形](#uiのlintと整形biome)） |
 | actionlint | 1.7.12 | ワークフローの書き方を確かめる |
 | shellcheck | 0.11.0 | ワークフローの `run:` のシェルのスクリプトを確かめる（actionlintから呼ばれる） |
-| zizmor | 1.32.0 | ワークフローの安全の問題を確かめる |
-| cargo-deny | 0.20.2 | Rustのクレートのライセンス、禁止したクレート、取得元を確かめる（既知の脆弱性はosv-scannerが見る） |
-| cargo-nextest | 0.9.151 | Rustの試験を流す。コマンドは `cargo nextest`。miseのレジストリにないので、`mise.toml` の `[tool_alias]` でGitHubのリリースから取る |
-| cargo-llvm-cov | 0.9.1 | Rustのクレートのカバレッジを測る。`mise.toml` では `cargo:cargo-llvm-cov` と書き、cargo がソースから組む（[Rustのカバレッジとミューテーションテスト](#rustのカバレッジとミューテーションテスト)）。CIのカバレッジのジョブが使い、`check` には入れない |
+| zizmor | 1.33.1 | ワークフローの安全の問題を確かめる |
+| cargo-deny | 0.22.2 | Rustのクレートのライセンス、禁止したクレート、取得元を確かめる（既知の脆弱性はosv-scannerが見る） |
+| cargo-nextest | 0.9.152 | Rustの試験を流す。コマンドは `cargo nextest`。miseのレジストリにないので、`mise.toml` の `[tool_alias]` でGitHubのリリースから取る |
+| cargo-llvm-cov | 0.9.2 | Rustのクレートのカバレッジを測る。`mise.toml` では `cargo:cargo-llvm-cov` と書き、cargo がソースから組む（[Rustのカバレッジとミューテーションテスト](#rustのカバレッジとミューテーションテスト)）。CIのカバレッジのジョブが使い、`check` には入れない |
 | cargo-mutants | 27.1.0 | Rustのクレートのミューテーションテストを回す。`mise.toml` では `cargo:cargo-mutants` と書き、cargo がソースから組む。手で回し、`check` には入れない |
 | gitleaks | 8.30.1 | 履歴とファイルに鍵やトークンが入っていないかを確かめる |
-| osv-scanner | 2.7.0 | ロックファイルの依存に既知の脆弱性がないかを確かめる |
+| osv-scanner | 2.7.1 | ロックファイルの依存に既知の脆弱性がないかを確かめる |
 | lychee | 0.24.2 | 文書とガイドのリンクを確かめる |
-| hk | 2.11.1 | Gitのフックを動かす |
-| ast-grep | 0.51.1 | 構文で探して書き換える。移行の作業に使い、`check` には入れない |
-| syft | 1.57.0 | リリースの部品表（SBOM）を作る。`check` には入れない |
+| hk | 2.14.0 | Gitのフックを動かす |
+| ast-grep | 0.51.3 | 構文で探して書き換える。移行の作業に使い、`check` には入れない |
+| syft | 1.57.2 | リリースの部品表（SBOM）を作る。`check` には入れない |
 
-版の正本は `mise.toml` です。上の表は説明のために写したもので、食い違ったら `mise.toml` が正しいです。`mise.lock` はRust以外のツールの取得元のURLとSHA-256を、LinuxとWindowsのそれぞれについて記録しています。版を変えるときは `mise.toml` を書き換え、`mise lock --platform linux-x64,windows-x64` で `mise.lock` を作り直します。CIはこの2つのファイルから同じ版を入れます（後述）。`tests/devtools/test_toolchain_pins.py` は、版が完全に固定されていること、`mise.lock` と一致すること、ワークフローがmiseの外で版を決めていないことを確かめます。
+版の正本は `mise.toml` です。上の表は説明のために写したもので、食い違ったら `mise.toml` が正しいです。`mise.lock` はビルド済みのツールの取得元のURLとSHA-256をLinuxとWindowsのそれぞれについて記録しています。Rustはrustupで入れます。cargo-llvm-covとcargo-mutantsはロックファイルで版を固定し、Cargoがクレートを検証します。版を変えるときは `mise.toml` を書き換え、`mise lock --platform linux-x64,windows-x64` で `mise.lock` を作り直します。CIはこの2つのファイルから同じ版を入れます（後述）。`tests/devtools/test_toolchain_pins.py` は、版が完全に固定されていること、`mise.lock` と一致すること、ワークフローがmiseの外で版を決めていないことを確かめます。
 
 道具の版は、公開から14日（2週間）以上たった最新の版から選びます。`mise.toml` で固定する道具（Biomeを含む）も、npmなどで入れる開発の道具も同じで、足すときも、版を上げるときも同じです。出たばかりの版が取り下げられたり、乗っ取られて差し替えられたりしたときに、巻き込まれないためです。この決まりは2026-11-20に #828 で決めたもので（元は #582）、2026-11-21に #832 で、ここに書きました。Dependabotの版の更新の提案も、公開から14日たつまで待ちます（`.github/dependabot.yml` の `cooldown`。2026-11-21に #833 で決めました）。セキュリティの更新は待たずに出ます。
 
@@ -1105,7 +1105,7 @@ Rustのカバレッジは [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm
 
 ```sh
 mise install cargo:cargo-llvm-cov cargo:cargo-mutants
-rustup component add llvm-tools --toolchain 1.100.0
+rustup component add llvm-tools --toolchain 1.100.1
 
 # カバレッジ（全部のクレート、または --crate で絞る。CIのジョブと同じ表）
 python tools/rust_coverage.py
