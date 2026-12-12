@@ -45,6 +45,8 @@ struct Last {
     stop: Id,
     back: bool,
     neighbour: Option<Id>,
+    /// Retry the reveal once the newly added neighbour has a measured rectangle.
+    awaiting_layout: bool,
 }
 
 /// Where a Tab is to land.
@@ -130,12 +132,13 @@ impl TabStops {
         // When the other download buttons become disabled, the stop after Cancel can
         // be several screens away. Never scroll Cancel away to prepare for a possible
         // Tab. Cross that gap only on Tab itself, even if CPUI cannot see the target.
+        let measured = |i: usize| self.stops[i].rect().h > 0.0;
         let far = |from: usize, to: usize| {
             let a = self.stops[from].rect();
             let b = self.stops[to].rect();
             // A newly inserted button has no layout yet. Revealing it now can
             // scroll the focused select away before CPUI knows their distance.
-            if a.h == 0.0 || b.h == 0.0 {
+            if !measured(from) || !measured(to) {
                 return true;
             }
             // CPUI 0.2.0 Context::reveal_rect leaves 8 logical pixels at each edge.
@@ -147,7 +150,11 @@ impl TabStops {
             let back = ui.input().shift;
             if let Some(from) = at
                 && let Some(to) = step(from, back, count, false)
-                && far(from, to)
+                // The first measured rectangle can still be outside the viewport:
+                // CPUI has not yet applied the reveal requested below.
+                && (far(from, to) || self.last.is_some_and(|last| {
+                    last.awaiting_layout && last.stop == self.stops[from].id() && last.neighbour == Some(self.stops[to].id())
+                }))
             {
                 // request_focus checks for keyboard input before take_key removes it.
                 // It also reveals the target. A second reveal would scroll twice.
@@ -182,10 +189,15 @@ impl TabStops {
         // neighbour's place (a button that appeared under the control).
         let arrived = self.last.is_none_or(|last| last.stop != stop);
         let replaced = self.last.is_some_and(|last| last.neighbour != neighbour_id);
-        if let Some(index) = neighbour.filter(|_| arrived || replaced) {
+        let awaiting_layout = neighbour.is_some_and(|i| !measured(at) || !measured(i));
+        let measured_now = self.last.is_some_and(|last| last.awaiting_layout) && !awaiting_layout;
+        if let Some(index) = neighbour.filter(|_| arrived || replaced || measured_now) {
+            if awaiting_layout {
+                ui.request_repaint();
+            }
             ui.scroll_into_view(&self.stops[if far(at, index) { at } else { index }]);
         }
-        self.last = Some(Last { at, stop, back, neighbour: neighbour_id });
+        self.last = Some(Last { at, stop, back, neighbour: neighbour_id, awaiting_layout });
         true
     }
 }
@@ -240,6 +252,72 @@ mod tests {
         assert_eq!(step(0, false, 1, true), None, "a single stop has no other to go to");
         assert_eq!(step(0, true, 1, true), None);
         assert_eq!(step(0, false, 0, true), None);
+    }
+
+    #[test]
+    fn restart_below_the_viewport_is_revealed_after_layout_and_reachable_even_on_an_early_tab() {
+        use cpui::{App, Context, Key, Offscreen, Ui};
+
+        #[derive(Default)]
+        struct Page {
+            stops: super::TabStops,
+            focus_font: bool,
+            restart: bool,
+        }
+
+        impl App for Page {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                ui.column().fill().children(|ui| {
+                    self.stops.begin();
+                    let (_, area) = ui.scroll().w_fill().h(200).children_with_response(|ui| {
+                        ui.column().h(156).children(|_| {});
+                        let font = ui.button("Font").response();
+                        if std::mem::take(&mut self.focus_font) {
+                            ui.focus(&font);
+                        }
+                        self.stops.add(&font);
+                        if self.restart {
+                            ui.column().h(20).children(|_| {});
+                            self.stops.add(&ui.button("Restart").response());
+                        }
+                        ui.column().h(300).children(|_| {});
+                    });
+                    self.stops.end_in(ui, &area);
+                    // A visible control outside this page would otherwise take Tab.
+                    let _ = ui.button("Outside").response();
+                });
+            }
+        }
+
+        for frames_before_tab in [0, 1, 2, 4] {
+            let mut page = Page { focus_font: true, ..Page::default() };
+            let mut ctx = Context::new(cpui::Theme::dark());
+            ctx.set_window_focused(true);
+            let mut target = Offscreen::new(400.0, 300.0, 1.0).unwrap();
+            for _ in 0..3 {
+                let _ = ctx.frame(&mut target, &mut page);
+            }
+            page.restart = true;
+            for _ in 0..frames_before_tab {
+                let _ = ctx.frame(&mut target, &mut page);
+            }
+            if frames_before_tab == 4 {
+                let tree = ctx.accessibility();
+                for name in ["Font", "Restart"] {
+                    let (id, node) = tree.nodes.iter().find(|(_, n)| n.label() == Some(name)).unwrap();
+                    assert_eq!(*id == tree.focus, name == "Font");
+                    let rect = node.bounds().unwrap();
+                    assert!(rect.y0 >= 8.0 && rect.y1 <= 192.0, "{name}: {rect:?}");
+                }
+            }
+            ctx.input.push_key(Key::Tab);
+            for _ in 0..3 {
+                let _ = ctx.frame(&mut target, &mut page);
+            }
+            let tree = ctx.accessibility();
+            let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+            assert_eq!(node.label(), Some("Restart"), "frames before Tab: {frames_before_tab}");
+        }
     }
 
     #[test]
