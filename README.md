@@ -33,19 +33,19 @@
 
 ASTAROT (formerly VRCT-VOX) is a desktop app for VRChat. It combines speech recognition (ASR), text to speech (TTS), voice conversion (RVC), chat reading (OCR) and translation.
 
-ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT). [kein5](https://github.com/kein5) maintains it. **It is not an official VRCT release and is not endorsed by the VRCT authors or VRChat.**
+ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT) and maintained by [kein5](https://github.com/kein5). **It is not an official VRCT release and is not endorsed by the VRCT authors or VRChat.**
 
 ## Features
 
-- **Realtime captions.** The bundled speech.cpp ASR servers transcribe your voice from the microphone and the voices of other players.
-- **Translated speech.** [speech.cpp](https://github.com/nyosegawa/speech.cpp) reads your chat input and confirmed translations aloud through a virtual microphone in VRChat. It uses Irodori-TTS for Japanese and Qwen3-TTS for other languages. You can set up voice output and OSC chat text separately. For example, you can keep your own voice and add the translation as both speech and text.
-- **Voice conversion.** RVC converts the voice picked up by your microphone. On Windows and Linux, ASTAROT shows the runtime's license and size before downloading it.
+- **Realtime captions.** The bundled speech.cpp ASR servers transcribe what you say into your microphone and what other players say.
+- **Translated speech.** [speech.cpp](https://github.com/nyosegawa/speech.cpp) reads your chat input and confirmed translations aloud through a virtual microphone in VRChat. It uses Irodori-TTS for Japanese and Qwen3-TTS for other languages. You control voice output and OSC chat text separately. For example, you can keep speaking in your own voice while ASTAROT sends the translation as speech and text.
+- **Voice conversion.** Use RVC to change how your voice sounds through the microphone. On Windows and Linux, ASTAROT shows the runtime's license and size before downloading it.
 
   For CUDA, you need an NVIDIA GeForce GTX 16 series or RTX 20 series GPU or newer and driver 580 or later. Since 0.6.0, you can also use DirectML on Windows with a DirectX 12 GPU. CPU conversion adds more delay and needs a CPU fast enough to process live audio.
 
   ASTAROT dropped Seed-VC in 0.5.0. If you saved Seed-VC as your setting, the app switches it to RVC.
-- **Translation with TranslateGemma.** Add your own TranslateGemma GGUF file to translate on your PC. Before you add it, a checkbox asks you to confirm the Gemma terms of use. ASTAROT downloads the Vulkan build of the llama.cpp server after you agree.
-- **Talk AI.** Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose an external service (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
+- **Translation with TranslateGemma.** Add your own TranslateGemma GGUF file to translate on your PC. Before adding the file, check the box to confirm the Gemma terms of use. ASTAROT uses the Vulkan build of the llama.cpp server for translation and downloads it only with your consent.
+- **Talk AI.** Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose a service outside ASTAROT (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
 
 <details>
 <summary>Voice engines, model downloads and Linux support</summary>
@@ -54,8 +54,8 @@ ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT). [kein5](https:/
 
   Under "External servers and engines", you can also connect to VOICEVOX, AivisSpeech, SHAREVOX or COEIROINK running on your PC. Credit each voice as its terms require.
 - **Hear yourself.** Optionally play the same speech on your own speakers or headphones.
-- **Bundled servers.** The speech.cpp servers start automatically when you turn on the main switches or press "Play sample" in the settings.
-- **Model downloads.** You can download fixed versions of Irodori-TTS, Qwen3-TTS and RVC models from Hugging Face. Translation models (M2M100 and NLLB-200) and all speech recognition models that speech.cpp supports are also available there. Examples of speech recognition models include Qwen3-ASR, ReazonSpeech and Haas-ja.
+- **Bundled servers.** The speech.cpp servers start automatically when you turn on the corresponding switches on the main screen or press "Play sample" in the settings.
+- **Model downloads.** You can download fixed versions of Irodori-TTS, Qwen3-TTS and RVC models from Hugging Face. Hugging Face also provides M2M100 and NLLB-200 for translation. For speech recognition, you can download any model that speech.cpp supports, including Qwen3-ASR, ReazonSpeech and Haas-ja.
 
   ASTAROT suggests standard or lighter models based on your GPU and VRAM. These suggestions do not guarantee that a model will run. Before each download, the app shows the license and size and asks for your consent.
 
@@ -66,7 +66,7 @@ ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT). [kein5](https:/
   - The saved path stayed the same throughout the download.
   - For speech recognition models, Mic input has no model selected yet.
 
-  If ASTAROT skips this step, it will not try again automatically. On the model card, choose "Apply model path" or "Use this model". If Mic input already has a speech recognition model, choose "Use this model" to select the input.
+  If ASTAROT skips applying the model, it will not try again automatically. To apply it yourself, open the model card and choose "Apply model path" or "Use this model". If Mic input already has a speech recognition model, choose "Use this model" to select the input.
 - **Linux desktop.** On Wayland you can use global shortcuts through the XDG portal. With PipeWire, ASTAROT manages a virtual microphone and lets you select a microphone. The AppImage supports Japanese input with fcitx/Mozc or ibus.
 
   You can also use the VR UI, share a native Wayland window for chat reading and paste into X11/XWayland windows in Voice Typing Mode.
@@ -83,31 +83,33 @@ RVC also needs its runtime, HuBERT and RMVPE. See [model downloads](/docs/intern
 
 ## Status and downloads
 
-Download the latest release from **[GitHub Releases](https://github.com/kein5/astarot/releases/latest)**. The release badge above shows the version number. ASTAROT versions start at 0.1.0, independently of upstream VRCT 3.x. Betas, stable releases and patches come from `release/X.Y` branches cut from `main`.
+Download the latest release from **[GitHub Releases](https://github.com/kein5/astarot/releases/latest)**. The release badge above shows the version number. ASTAROT has its own version history starting at 0.1.0, separate from upstream VRCT 3.x.
+
+Betas, stable releases and patches come from `release/X.Y` branches cut from `main`.
 
 - **Linux:** AppImage, tar.gz, deb and rpm (x64, Vulkan). Versions before 0.5 were tested with real models on CachyOS (KDE Plasma Wayland).
-- **Windows:** All PCs use the same installer and zip. The 0.5 releases also offer a CUDA zip with identical files. Versions before 0.5 were tested with real models on Windows 11 ([record](/docs/records/windows-voice-report.md)). Windows packages lack a code signature, so SmartScreen warns you on first launch.
+- **Windows:** We offer the same installer and zip for all PCs. The 0.5 releases also offer a CUDA zip with identical files. Versions before 0.5 were tested with real models on Windows 11 ([record](/docs/records/windows-voice-report.md)). Windows packages lack a code signature, so SmartScreen warns you on first launch.
 
 **[Platform support](https://kein5.github.io/astarot/en/guide/support)** lists the checks for each package and feature in the current version. It shows which checks ran in CI and which ran on a real PC.
 
 `SHA256SUMS-*` lists the SHA-256 checksum for every download. Windows ZIP packages also include a separate `.sha256` file for the installer. These checksums are not signatures.
 
-How you update ASTAROT depends on the package.
+Updates depend on which package you installed.
 
 - Installer and AppImage versions check the update's signature before installing it.
 - ZIP and tar.gz versions notify you when a new version is available.
 - For deb and rpm, use your package manager.
 
-An AUR package is planned but has yet to be submitted.
+We plan to offer an AUR package but have not submitted it yet.
 
 The **[Code signing policy](https://kein5.github.io/astarot/en/guide/code-signing)** lists the release files submitted for signing and explains who approves each signing.
 
-The following limitations apply.
+Known limitations
 
 - Chat reading (OCR) requires models that are not bundled. Go to Settings → Chat reading (OCR) → Recognition models and accept the terms to download them.
 
   On Linux, ASTAROT reads the VRChat window through XWayland. To read a native Wayland window, such as VRChat running inside gamescope, share it first. Choose Settings → Chat reading (OCR) → "Share a window…" to open your desktop's window picker.
-- On Linux, the VR UI and chat reading from the headset view have been checked only with a stand-in for SteamVR, not with a real headset. Linux builds have been checked on KDE Plasma (Wayland) only.
+- We tested Linux builds only on KDE Plasma (Wayland). For the VR UI and chat reading from the headset view, we used a stand-in for SteamVR. We have not tested either feature on Linux with a real headset.
 - The Google, Bing and Papago web translators are unavailable (see License).
 
 ## Documentation
@@ -139,7 +141,7 @@ ASTAROT uses CPUI for its native interface. The chart shows results for the prot
 
 ![First frame and idle memory · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB)](docs/readmes/images/prototypes-en.svg)
 
-The chart shows the median time to the first frame over 5 runs. It also shows median idle memory use across all processes (PSS). We measured memory 8 seconds after launch in each of 3 runs. The minimal Tauri prototype used static HTML without React.
+We measured the time to the first frame over 5 runs. In 3 runs, we measured idle memory use across all processes (PSS) 8 seconds after launch. The chart shows the median for each measurement. The minimal Tauri prototype used static HTML without React.
 
 ### Caption delivery in VRChat
 
@@ -154,15 +156,15 @@ Since 0.7.0, the executable, packages and release files have used the ASTAROT na
 - Release files: `ASTAROT.zip`, `ASTAROT_setup.exe` and `ASTAROT-<version>-linux-x64-release.*`
 - Application ID: `io.github.kein5.astarot`
 
-Through 0.6.x, the names were `vrct-vox`, `VRCT-VOX` and `io.github.kein5.vrct-vox`. The 0.7.x releases also included copies of the release files under the old names. This stopped in 0.8.0.
+Through 0.6.x, the names were `vrct-vox`, `VRCT-VOX` and `io.github.kein5.vrct-vox`. We included copies of the release files under the old names throughout 0.7.x and stopped in 0.8.0.
 
-Updates move existing installations to the new names. The Windows installer replaces `vrct-vox.exe` and moves the installation from `%LOCALAPPDATA%\VRCT-VOX` to `%LOCALAPPDATA%\ASTAROT`. For deb and rpm, the `astarot` package replaces `vrct-vox`.
+When you update on Windows, the installer replaces `vrct-vox.exe` and moves the installation from `%LOCALAPPDATA%\VRCT-VOX` to `%LOCALAPPDATA%\ASTAROT`. For deb and rpm, the `astarot` package replaces `vrct-vox`.
 
-On Linux, ASTAROT has stored settings and data in `astarot` directories since 0.6.0 (`~/.config/astarot` and `~/.local/share/astarot`). The first time you run 0.6.0 or later, the app moves the `vrct-vox` directories from 0.5.x to these locations. It leaves links under the old names. See [names and identifiers](/docs/internals/project-rename.md).
+Since 0.6.0, ASTAROT has stored its settings and data on Linux in two `astarot` directories, `~/.config/astarot` and `~/.local/share/astarot`. The first time you run 0.6.0 or later, the app moves the `vrct-vox` directories from 0.5.x to these locations. It leaves links under the old names. See [names and identifiers](/docs/internals/project-rename.md).
 
 ## Privacy and models
 
-ASTAROT sends no usage data until you respond to a one-time notice. Unless you turn off Settings → Advanced → "Send usage data", ASTAROT sends two kinds of events to its own server.
+ASTAROT sends no usage data until you respond to a one-time notice. After that, ASTAROT reports two kinds of events to its own server unless you turn off "Send usage data" in Settings → Advanced.
 
 - App startup, once a day.
 - The fixed code for each error, once a day per code.
@@ -177,15 +179,15 @@ ASTAROT ships without models. You can supply your own TTS, ASR and RVC models or
 
 Forks may not distribute the upstream chat-bubble detector in their releases. We removed it from the repository in 0.2.0. Commits through 0.1.0 still contain it under its own [terms](https://github.com/kein5/astarot/blob/250cec9681752c2f897d9a15a38e647c38561842/src-python/models/ocr/onnx/LICENSE.en.txt), so do not package an entire old checkout.
 
-The Mia2026 voice is for local testing only. We never distribute it. The bundled speech.cpp binaries carry their own notices. Each model has its own license.
+We use the Mia2026 voice only for local testing and never distribute it. The bundled speech.cpp binaries carry their own notices. Each model has its own license.
 
 ## Contributing
 
-Use **[Issues](https://github.com/kein5/astarot/issues)** to report bugs or ask questions. Include your OS, version, steps and redacted logs. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not send ASTAROT support requests to the VRCT maintainers.
+Use **[Issues](https://github.com/kein5/astarot/issues)** to report bugs or ask questions. Include your OS, ASTAROT version, steps to reproduce the issue and redacted logs. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not send ASTAROT support requests to the VRCT maintainers.
 
 ## Development
 
-With [mise](https://mise.jdx.dev/), run `mise install` to install the versions of Node, Rust, Python, uv and Cocogitto pinned in `mise.toml`. Use `mise tasks` to list routine tasks.
+Use [mise](https://mise.jdx.dev/) to set up your development environment. Run `mise install` to get the versions of Node, Rust, Python, uv and Cocogitto pinned in `mise.toml`. The command `mise tasks` lists the available tasks.
 
 1. Check your environment with `mise run doctor`.
 2. Install the headless check dependencies with `mise run setup:headless`.
@@ -253,10 +255,7 @@ ASTAROT is under the [MIT License](/LICENSE), and the original VRCT copyright an
 
 [NOTICE](/NOTICE.md#lgpl-and-gpl-components-in-vrct-vox-builds) lists the LGPL and GPL components bundled through 0.4.x, including the Seed-VC integration. It gives their sources and explains how to replace them.
 
-ASTAROT leaves out two upstream components.
-
-- PyAV wheels bundle the GPL x264/x265 encoders.
-- Upstream licenses `translator_engines` only for official VRCT. This is why the Google, Bing and Papago web translators are unavailable.
+We exclude PyAV because its wheels bundle the GPL x264/x265 encoders. We also exclude `translator_engines` because its license covers only official VRCT releases. Without it, the Google, Bing and Papago web translators are unavailable.
 
 Our thanks go to the VRCT team, including **みしゃ / misyaguziya** (main development), **しいな / Shiina_12siy** (UI/UX and localization), **レラ / soumt-r** (technical advice), **どね / done_vrc** (logo), and [all VRCT contributors](https://github.com/misyaguziya/VRCT/graphs/contributors). ASTAROT builds on their work.
 
