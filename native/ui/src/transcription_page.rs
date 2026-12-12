@@ -505,6 +505,7 @@ impl TranscriptionPage {
                 if self.downloads.models().is_empty() {
                     action.merge(self.downloads.show_rows(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), None));
                 } else {
+                    ModelDownloads::layout_switch(ui, theme, config, &mut |control| page.tab_stop(control));
                     // Silero VAD sits first so it is always visible without scrolling past the
                     // recognition model list; diarization is optional and folded by default.
                     action.merge(self.downloads.show_group(ui, theme, Some(config), link, &mut |control| page.tab_stop(control), "vad", &mut self.vad_open));

@@ -31,10 +31,10 @@ use astarot_i18n::keys::{model_catalog, model_downloads as text};
 use astarot_i18n::{Key, tr};
 use astarot_platform::UrlOpener;
 use cpui::{FontWeight, Ui};
-use segal_cpui::{ReadoutTone, SegalTheme, dialog, fold, progress, status_readout};
+use segal_cpui::{ReadoutTone, SegalTheme, dialog, fold, progress, separator, status_readout};
 use serde_json::{Value, json};
 
-use astarot_core::config::Config;
+use astarot_core::config::{Config, keys};
 
 use crate::core_link::{CoreLink, RequestId, RequestSlot, endpoint};
 use crate::model_hardware::{self, Hardware, Needs, Reason, Warning};
@@ -1727,6 +1727,29 @@ impl ModelDownloads {
         });
     }
 
+    /// One saved choice for the whole catalog, above the groups that share it.
+    pub fn layout_switch(ui: &mut Ui<'_>, theme: &SegalTheme, config: &Config, stops: &mut dyn FnMut(&cpui::Response)) {
+        use model_catalog::layout;
+        let saved = config.read(keys::CATALOG_LAYOUT);
+        let mut selected = Some(saved.as_str());
+        let label = layout::LABEL.to_string();
+        ui.flow().w_fill().gap(theme.spacing.small).items_center().children(|ui| {
+            ui.text(&label).text_size(theme.typography.description).text_color(theme.palette.secondary_text);
+            ui.toggle_group(&mut selected).small().outline().aria_label(&label).children(|group| {
+                let grid = group.item("grid", layout::GRID.to_string()).response();
+                let list = group.item("list", layout::LIST.to_string()).response();
+                // Arrow keys move inside the group. Tab enters once, on the current choice.
+                stops(if list.focused() || (!grid.focused() && saved == "list") { &list } else { &grid });
+            });
+        });
+        // Pressing the selected toggle must not leave the catalog with no layout.
+        if let Some(next) = selected.filter(|next| *next != saved)
+            && config.write(keys::CATALOG_LAYOUT, next.to_owned()).is_ok()
+        {
+            ui.request_repaint();
+        }
+    }
+
     /// Draws the list of models: each with its license and size, what its download is doing,
     /// its downloaded/in-use status, and the buttons to review, cancel or apply it.
     pub fn show(
@@ -1761,6 +1784,9 @@ impl ModelDownloads {
         ui.text(tr!(text::HELP)).text_size(theme.typography.description).text_color(theme.palette.description_text);
         if let Some(refusal) = self.refusal() {
             status_readout(ui, theme, ReadoutTone::Failed, &refusal);
+        }
+        if let Some(config) = config {
+            Self::layout_switch(ui, theme, config, stops);
         }
         self.show_hardware_refresh(ui, theme, link, stops);
         let pressed = self.show_rows(ui, theme, config, link, stops, None);
@@ -1828,7 +1854,7 @@ impl ModelDownloads {
         action
     }
 
-    /// Draws a grid of cards for the models in `only`, or a paged grid of all models.
+    /// Draws the selected models or a paged catalog in the saved layout.
     /// The page draws the review by calling
     /// [`Self::after_rows`] once a frame with what its rows answered, after all of them.
     pub fn show_rows(
@@ -1866,6 +1892,7 @@ impl ModelDownloads {
             .filter_map(|(id, _)| self.models.iter().skip(limit).find(|model| &model.id == id));
         // Keep every loaded control in the page's TabStops, including those below the viewport.
         // CPUI reflows the same keyed children when the available width changes.
+        let list = config.is_some_and(|config| config.read(keys::CATALOG_LAYOUT) == "list");
         let min_width = 300.0 * theme.ui_scaling_percent as f32 / 100.0;
         let mut focused = None;
         let mut cancel = None;
@@ -1889,13 +1916,12 @@ impl ModelDownloads {
             let files_changed = job.is_some_and(|job| {
                 job.phase == "failed" && matches!(job.error_code.as_deref(), Some("model_files_changed" | "model_not_downloaded"))
             });
-            let style = cpui::Style::column()
-                .w_fill()
-                .gap(theme.spacing.xsmall)
-                .p(theme.spacing.medium)
-                .border(1.0, theme.palette.border)
-                .rounded(theme.radii.group)
-                .bg(theme.palette.surface);
+            let style = cpui::Style::column().w_fill().gap(theme.spacing.xsmall);
+            let style = if list {
+                style.py(theme.spacing.small)
+            } else {
+                style.p(theme.spacing.medium).border(1.0, theme.palette.border).rounded(theme.radii.group).bg(theme.palette.surface)
+            };
             ui.container(style).children(|ui| {
                 ui.text(&model.name).w_fill().font_weight(FontWeight::SEMIBOLD);
                 if self.companion_error.as_ref().is_some_and(|(id, _)| id == &model.id)
@@ -2027,15 +2053,25 @@ impl ModelDownloads {
                 }
             });
         };
-        let (_, grid) = ui.grid(min_width).w_fill().items_stretch().gap(theme.spacing.small).children_with_response(|ui| {
+        let catalog = if list {
+            ui.column().w_fill()
+        } else {
+            ui.grid(min_width).items_stretch().gap(theme.spacing.small)
+        };
+        let (_, area) = catalog.children_with_response(|ui| {
             for (index, model) in visible.chain(active).enumerate() {
-                ui.key(("model-card", &model.id), |ui| card(ui, model, index));
+                ui.key(("model-card", &model.id), |ui| {
+                    card(ui, model, index);
+                    if list {
+                        separator(ui, theme);
+                    }
+                });
             }
         });
         // Restore the reading position after reflow, without pulling the user back on every
         // progress update. The response width is from the last completed layout.
-        let layout = (grid.rect().w, min_width, limit, cancel.as_ref().map(cpui::Response::id));
-        let changed = ui.local_mut(("catalog-layout", grid.id()), || layout, |last| std::mem::replace(last, layout) != layout);
+        let layout = (area.rect().w, list, min_width, limit, cancel.as_ref().map(cpui::Response::id));
+        let changed = ui.local_mut(("catalog-layout", area.id()), || layout, |last| std::mem::replace(last, layout) != layout);
         if let Some(button) = first_new {
             ui.focus(&button);
         } else if changed && let Some(button) = focused.or(cancel) {
