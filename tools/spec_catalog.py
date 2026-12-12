@@ -442,6 +442,8 @@ CONFIG_WORDS = {
             "are shown as placeholders (`<app>` is the app's folder, `<data>` the folder for models and other "
             "data, `<state>` the folder for settings and logs, `<token>` a value made at the first start). The "
             "compute devices for translation are those of a PC with a CPU only.",
+            "The shared core and Tauri start with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` "
+            "once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.",
         ],
         "regions": (
             "For chat reading, `OCR_CAPTURE_REGION` is the region for the desktop window and "
@@ -473,6 +475,8 @@ CONFIG_WORDS = {
             "既定値: 中核が`config.json`に書くJSON。Windowsのもの。PCで決まるものは仮の値で示す"
             "（`<app>`はアプリのフォルダー、`<data>`はモデルなどのデータのフォルダー、`<state>`は設定とログのフォルダー、"
             "`<token>`は最初の起動で作る値）。翻訳の計算機器はCPUだけの場合。",
+            "共有の中核とTauriでは既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば"
+            "`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。",
         ],
         "regions": (
             "チャット読み取りの`OCR_CAPTURE_REGION`はデスクトップウィンドウ用、`OCR_VR_CAPTURE_REGION`はSteamVRの"

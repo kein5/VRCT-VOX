@@ -4713,6 +4713,11 @@
       }
     },
     {
+      "key": "QUICK_CHAT_HOTKEY_MIGRATED",
+      "kind": "immediate",
+      "default": false
+    },
+    {
       "key": "SAVED_PHRASES",
       "kind": "immediate",
       "default": {

@@ -416,6 +416,16 @@ fn an_unreadable_settings_file_is_kept_aside_and_reported_after_start_up() {
     ui.stop();
 }
 
+// CT-13 (docs/spec/contracts.md): Tauri leaves the shortcut and migration for CPUI.
+#[test]
+fn tauri_leaves_quick_chat_unassigned_and_the_native_migration_pending() {
+    let ui = Ui::with(Setup::default());
+    let snapshot = ui.ready();
+    assert_eq!(snapshot["/get/data/hotkeys"].get("open_quick_chat"), Some(&Value::Null));
+    assert_eq!(ui.saved()["QUICK_CHAT_HOTKEY_MIGRATED"], json!(false));
+    ui.stop();
+}
+
 // CT-13 (docs/spec/contracts.md): new hotkey actions are added unassigned.
 #[test]
 fn settings_of_an_older_version_are_migrated_and_the_user_is_told() {

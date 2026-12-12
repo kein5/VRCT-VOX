@@ -177,6 +177,14 @@ impl Config {
 
     /// [`Config::open`] with the keys in `store`.
     pub fn open_with(env: Environment, store: Arc<dyn secrets::SecretStore>) -> Arc<Config> {
+        Self::open_for_host(env, store, None)
+    }
+
+    pub(crate) fn open_for_host(
+        env: Environment,
+        store: Arc<dyn secrets::SecretStore>,
+        quick_chat_default: Option<fn(&Value) -> Option<Value>>,
+    ) -> Arc<Config> {
         let keys = schema::keys();
         let values = schema::defaults(&env);
         let version = env.version.clone();
@@ -191,7 +199,7 @@ impl Config {
             store_lock: Mutex::new(()),
         });
         let _ = fs::create_dir_all(config.env.state_dir.join("logs"));
-        config.load();
+        config.load(quick_chat_default);
         let saver = Arc::downgrade(&config);
         std::thread::Builder::new()
             .name("config_saver".into())

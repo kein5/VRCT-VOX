@@ -6,7 +6,9 @@ Quick Chat is a small window for sending text while you stay in your game, and h
 
 ## What you need
 
-To open the small window with a key, set a hotkey under Settings → "Hotkeys". You can also open the window with the button on the main screen.
+In the 0.9 CPUI beta, press Ctrl+Shift+Q to open Quick Chat. If you already chose a shortcut, keep using it. In 0.8, Quick Chat starts without a shortcut.
+
+When you upgrade, ASTAROT assigns Ctrl+Shift+Q once, even if you cleared the shortcut in an earlier version. If another action uses those keys, the Hotkeys page shows which one and leaves Quick Chat unassigned. If you clear the shortcut after the upgrade, it stays cleared.
 
 ## Steps
 
@@ -14,13 +16,15 @@ To open the small window with a key, set a hotkey under Settings → "Hotkeys". 
 
 You can send text from the Quick Chat window without bringing ASTAROT's main window forward. It works even while the main window is minimized. While Quick Chat is open, it stays in front of other windows.
 
-- To open it, assign a key to "Open quick chat" under Settings → "Hotkeys" → "More settings". No key is assigned at first. The "Open input window" button opens it too.
+- To check or change the shortcut, find "Open quick chat" under Settings → "Hotkeys" → "More settings". You can also press "Open input window" there.
 - Enter sends the text, and Shift+Enter adds a line break. With "Message send button" under Settings → "Appearance" set to "Show and disable sending using the Enter key.", Enter adds a line break.
 - Esc closes it. Your draft is kept.
 
 Translation, sending to the chatbox and speech work the same as when you send from the main window.
 
 #### Linux (Wayland) notes
+
+The 0.9 CPUI beta does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
 
 On native Wayland, keys are registered through the desktop's shortcut service (GlobalShortcuts portal). The first time, the desktop asks you to confirm when you close the settings.
 
@@ -80,7 +84,7 @@ On Settings → "Saved phrases", the row "Audio for saved phrase 1" under the fi
 
 ### Hotkeys
 
-Under Settings → "Hotkeys" you can assign keys to the actions below. "Stop speech" and "Mute or unmute ASTAROT's audio output" are at the top of the page; the others are in "More settings". None has a key assigned at first.
+Under Settings → "Hotkeys" you can assign keys to the actions below. "Stop speech" and "Mute or unmute ASTAROT's audio output" are at the top of the page; the others are in "More settings".
 
 | Action | What it does |
 |---|---|

@@ -58,6 +58,16 @@ pub fn served_actions(config: &Config) -> Vec<&'static str> {
 const STOP: [&str; 2] = ["stop_voice", "toggle_voice_mute"];
 /// The action of the "Quick Chat" part, in the page's "More settings" fold.
 const QUICK_CHAT: &str = "open_quick_chat";
+const QUICK_CHAT_KEYS: [&str; 3] = ["Ctrl", "Shift", "Q"];
+
+fn quick_chat_conflict(saved: &Value) -> Option<String> {
+    let chord = Chord::from_keys(&QUICK_CHAT_KEYS).expect("valid Quick Chat default");
+    taken_by(saved, QUICK_CHAT, &chord)
+}
+
+pub(crate) fn quick_chat_default(saved: &Value) -> Option<Value> {
+    quick_chat_conflict(saved).is_none().then(|| json!(QUICK_CHAT_KEYS))
+}
 /// The actions of the "Window and feature toggles" part, in the page's "More settings" fold.
 const TOGGLES: [&str; 6] = ["toggle_vrct_visibility", "toggle_translation", "toggle_transcription_send", "toggle_transcription_receive", "toggle_tts", "toggle_rvc"];
 
@@ -103,6 +113,10 @@ pub fn action_label(action: &str) -> String {
         "stop_voice" => text::stop_voice::LABEL.to_string(),
         "toggle_voice_mute" => text::toggle_voice_mute::LABEL.to_string(),
         "open_quick_chat" => quick_chat::LABEL.to_string(),
+        "talk_ai_stop" => text::talk_ai_stop::LABEL.to_string(),
+        "talk_ai_interrupt" => text::talk_ai_interrupt::LABEL.to_string(),
+        "talk_ai_end_turn" => text::talk_ai_end_turn::LABEL.to_string(),
+        "talk_ai_resume" => text::talk_ai_resume::LABEL.to_string(),
         "toggle_vrct_visibility" => text::toggle_vrct_visibility::LABEL.to_string(),
         "toggle_translation" => tr!(text::toggle_translation::LABEL, translation = main_page::TRANSLATION.to_string()).to_string(),
         "toggle_transcription_send" => {
@@ -445,7 +459,6 @@ impl HotkeysPage {
         let id = row_id(action);
         let recording = self.recording == Some(action);
         let disabled = !ready || busy;
-        // Quick Chat's row says that no key is set at first and that Esc keeps the draft.
         let description = (action == QUICK_CHAT).then(|| quick_chat::SHORTCUT_HINT.to_string());
         setting_row_with_focus(ui, theme, &label, description.as_deref(), |ui| {
             let mut focused = false;
@@ -499,6 +512,10 @@ impl HotkeysPage {
                     _ => None,
                 };
                 said_under(ui, theme, refused, self.writes.refusal(id));
+                if action == QUICK_CHAT && keys.is_none() && let Some(owner) = quick_chat_conflict(saved) {
+                    let words = tr!(own_text::QUICK_CHAT_CONFLICT, action = action_label(&owner)).to_string();
+                    status_readout(ui, theme, ReadoutTone::Info, &words);
+                }
                 if let Some((_, keys)) = self.unbound.iter().find(|(unbound, _)| unbound == action) {
                     let words = tr!(text::ERROR_FAILED_TO_REGISTER_AT_LAUNCH, action_name = &label, hotkey = keys).to_string();
                     status_readout(ui, theme, ReadoutTone::Warning, &words);

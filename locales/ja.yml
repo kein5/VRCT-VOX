@@ -2564,7 +2564,7 @@ quick_chat:
     hint: "Shift+Enter: 改行 · Esc: 閉じる"
     hint_enter_newline: "Enter: 改行 · Esc: 閉じる"
     open: "入力の小窓を開く"
-    shortcut_hint: "小窓を開くキーを設定できます。初期状態では未割り当てです。Escで閉じても下書きは残ります。"
+    shortcut_hint: "小窓を開くキーを設定できます。Escで閉じても下書きは残ります。"
     clear_shortcut: "ショートカットを解除: {{action}}"
     wayland_portal: "ネイティブWaylandではデスクトップのショートカット機能（GlobalShortcuts portal）で登録します。初回は設定を閉じるとデスクトップの確認画面が開きます。KDEでは、ここで設定したキーがデスクトップ側にも反映されます。"
     portal_failed: "デスクトップにショートカットを登録できませんでした（{{code}}）。ボタンから小窓を開けます。"
@@ -4484,6 +4484,7 @@ cpui:
             # アプリがキーを受け取れないセッション（いまは Wayland のセッション）。
             unsupported: "このセッションでは、まだホットキーが使えません。ここで決めたキーは保存されます。"
             # キーを待っている間のボタン。
+            quick_chat_conflict: "Ctrl+Shift+Qは「{{action}}」に割り当て済みです。小窓を開くには別のキーを選んでください。"
             recording_hint: "使うキーを押してください。Esc で取りやめます。"
             # メディアキーなど、アプリが受け取れないキー。
             key_unusable: "このキーはホットキーに使えません。ほかのキーを選んでください。"

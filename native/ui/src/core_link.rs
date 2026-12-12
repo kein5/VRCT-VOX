@@ -754,6 +754,7 @@ impl CoreLink {
                 }
             }),
         };
+        options.quick_chat_default = Some(crate::hotkeys_page::quick_chat_default);
         let backend = Backend::start(options, sink);
         // The settings as saved, until the first change says more. Only the typed slices: the
         // reads of every setting are not made here.

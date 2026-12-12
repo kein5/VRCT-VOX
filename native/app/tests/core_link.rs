@@ -272,6 +272,83 @@ fn eventually(what: &str, mut condition: impl FnMut() -> bool, explain: impl FnO
 
 // ------------------------------------------------------------------------- the state
 
+// CT-13 (docs/spec/contracts.md): migrate only when the saved hotkeys can be read and updated.
+#[test]
+fn cpui_defers_quick_chat_while_preserving_newer_hotkeys() {
+    let original = json!({"open_quick_chat": null, "future_action": ["Ctrl", "Shift", "Q"]});
+    let mut settings = json!({"NEWEST_SAVING_VERSION": "9.0.0", "HOTKEYS": original});
+    for _ in 0..2 {
+        let run = Run::start(settings);
+        run.ready();
+        let live = run.link.backend().core().config().hotkeys();
+        assert_eq!(live.hotkeys.get("open_quick_chat"), Some(&Value::Null));
+        assert!(!live.quick_chat_hotkey_migrated);
+        assert!(run.link.shutdown(TIMEOUT));
+        settings = run.saved();
+        assert_eq!(settings["HOTKEYS"], original);
+        assert_eq!(settings["QUICK_CHAT_HOTKEY_MIGRATED"], false);
+    }
+
+    // A newer version can save a compatible table without changing its version stamp.
+    settings["HOTKEYS"] = json!({"open_quick_chat": null});
+    let run = Run::start(settings);
+    run.ready();
+    let saved = run.saved();
+    assert_eq!(saved["HOTKEYS"]["open_quick_chat"], json!(["Ctrl", "Shift", "Q"]));
+    assert_eq!(saved["QUICK_CHAT_HOTKEY_MIGRATED"], true);
+    assert!(run.link.shutdown(TIMEOUT));
+}
+
+// CT-13 (docs/spec/contracts.md): a shortcut cleared after migration stays unassigned.
+#[test]
+fn cpui_assigns_quick_chat_once_and_keeps_a_later_clear() {
+    for settings in [json!({}), json!({"HOTKEYS": {}}), json!({"HOTKEYS": {"open_quick_chat": null}})] {
+        let run = Run::start(settings);
+        run.ready();
+        let first = run.saved();
+        assert_eq!(first["QUICK_CHAT_HOTKEY_MIGRATED"], true);
+        assert_eq!(first["HOTKEYS"]["open_quick_chat"], json!(["Ctrl", "Shift", "Q"]));
+        assert!(first["HOTKEYS"].as_object().unwrap().iter().all(|(action, keys)| action == "open_quick_chat" || keys.is_null()));
+        let clear = run.link.request(&endpoint::set_data("hotkeys"), Some(&json!({"open_quick_chat": null})));
+        assert!(run.reply(clear).outcome.is_ok());
+        assert!(run.link.shutdown(TIMEOUT));
+        let again = Run::start(run.saved());
+        again.ready();
+        assert_eq!(again.saved()["HOTKEYS"].get("open_quick_chat"), Some(&Value::Null));
+        assert!(again.link.shutdown(TIMEOUT));
+    }
+}
+
+// CT-13 (docs/spec/contracts.md): existing bindings take priority over the Quick Chat default.
+#[test]
+fn cpui_keeps_custom_shortcuts_and_never_takes_another_actions_chord() {
+    for keys in [
+        json!({"open_quick_chat": ["Alt", "Q"]}),
+        json!({"toggle_translation": ["Ctrl", "Shift", "Q"]}),
+        json!({"open_quick_chat": null, "talk_ai_resume": ["Shift", "Control", "q"]}),
+        json!({"saved_phrase_8": ["Shift", "Ctrl", "Q"]}),
+    ] {
+        let run = Run::start(json!({"HOTKEYS": keys}));
+        run.ready();
+        let saved = run.saved();
+        assert_eq!(saved["QUICK_CHAT_HOTKEY_MIGRATED"], true);
+        assert_eq!(saved["HOTKEYS"].get("open_quick_chat"), Some(&keys["open_quick_chat"]), "{keys}");
+        for (action, chord) in keys.as_object().unwrap() {
+            assert_eq!(saved["HOTKEYS"][action], *chord);
+        }
+        // Freeing the chord later does not give CPUI another chance to take it.
+        let clear = run.link.request(&endpoint::set_data("hotkeys"), Some(&json!({
+            "open_quick_chat": null, "toggle_translation": null, "talk_ai_resume": null, "saved_phrase_8": null
+        })));
+        assert!(run.reply(clear).outcome.is_ok());
+        assert!(run.link.shutdown(TIMEOUT));
+        let again = Run::start(run.saved());
+        again.ready();
+        assert_eq!(again.saved()["HOTKEYS"].get("open_quick_chat"), Some(&Value::Null));
+        assert!(again.link.shutdown(TIMEOUT));
+    }
+}
+
 #[test]
 fn a_setting_written_reaches_a_screen_as_a_numbered_change_of_its_slice() {
     let run = Run::start(json!({ "UI_LANGUAGE": "ja", "UI_SCALING": 110 }));

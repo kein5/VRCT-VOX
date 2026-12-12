@@ -1002,6 +1002,7 @@ pub fn keys() -> Vec<Key> {
         key("MIC_AVG_LOGPROB", num_in(-2.0, 0.0)),
         key("MIC_NO_SPEECH_PROB", num_in(0.0, 1.0)),
         immediate("HOTKEYS", hotkeys()),
+        immediate("QUICK_CHAT_HOTKEY_MIGRATED", b()),
         immediate("SAVED_PHRASES", saved_phrases()),
         immediate("EXPERIMENTAL_FEATURES", experimental_features()),
         // Core only (#382): the avatar parameters the app sends to VRChat and hears from it.
@@ -1348,6 +1349,7 @@ pub fn defaults(env: &Environment) -> Map<String, Value> {
         ("MIC_AVG_LOGPROB", json!(-0.8)),
         ("MIC_NO_SPEECH_PROB", json!(0.6)),
         ("HOTKEYS", hotkeys_default()),
+        ("QUICK_CHAT_HOTKEY_MIGRATED", json!(false)),
         ("SAVED_PHRASES", saved_phrases_default()),
         ("EXPERIMENTAL_FEATURES", experimental_features_default()),
         ("AVATAR_PARAMETERS", avatar_parameters_default()),

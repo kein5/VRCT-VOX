@@ -83,7 +83,7 @@ An item that concerns several pages is placed on every page it concerns (VRC mic
 | Chat reading (OCR) | Source language, recognition models, area to read, capture target (window sharing on Wayland) | Choices at once, model downloads through the consent step |
 | Captions and VR | The caption overlay's position and look, the caption typeface, showing captions and inputs and outputs on the desktop, VR UI, starting with SteamVR (Windows) | At once |
 | VRChat | Sending to the chatbox (sending, translation only, notification sound, received messages, VRC mic mute sync, VRChat presence check), message formats, OSC, audio route, TTS output destination | Choices at once, text fields on Enter or when focus leaves them |
-| Hotkeys | Keys for Quick Chat, showing and hiding the window, the main switches, Stop speech and Mute, Talk AI, and a link to Saved phrases when enabled (unassigned by default) | When entered |
+| Hotkeys | Keys for Quick Chat, showing and hiding the window, the main switches, Stop speech and Mute, Talk AI, and a link to Saved phrases when enabled (only Quick Chat has a default in CPUI, Ctrl+Shift+Q) | When entered |
 | Advanced | Saving the conversation log, the settings file, GPU report, WebSocket, OBS browser source | Text fields on Enter or when focus leaves them, switches at once |
 | Experimental | Switches and descriptions for features that passed checks on real hardware and are under trial before graduating to the regular settings (all off by default). When there are no items, the page says so | At once |
 | Updater | Version, update check, update channel (Stable or Beta, #1537) and release policy | Choices at once |
@@ -185,7 +185,7 @@ flowchart LR
 | チャット読み取り（OCR） | 読み取り言語、認識モデル、読み取る範囲、キャプチャの対象（Waylandのウィンドウ共有） | 選択は即時、モデルの取得は同意の操作 |
 | 字幕とVR | 字幕オーバーレイの位置と見た目、字幕の書体、デスクトップの字幕と入力と出力の表示、VR UI、SteamVRと一緒の起動（Windows） | 即時 |
 | VRChat | チャットボックスへの送信（送信、訳だけ、通知音、受信したメッセージ、VRCマイクミュート同期、VRChatの在席確認）、メッセージフォーマット、OSC、音声経路、読み上げの出力先 | 選択は即時、文字の欄はEnterか欄を離れたとき |
-| ホットキー | Quick Chat、ウィンドウの表示と非表示、メインスイッチ、読み上げ停止とミュート、おしゃべりAIのキー、有効化時の定型文への案内（既定は未割り当て） | 入力した時点 |
+| ホットキー | Quick Chat、ウィンドウの表示と非表示、メインスイッチ、読み上げ停止とミュート、おしゃべりAIのキー、有効化時の定型文への案内（CPUIでは既定でQuick ChatにだけCtrl+Shift+Qを割り当てる） | 入力した時点 |
 | 高度な設定 | 会話ログの保存、設定ファイル、GPUの動作の報告、WebSocket、OBSブラウザソース | 文字の欄はEnterか欄を離れたとき、スイッチは即時 |
 | 実験的機能 | 実機の確認を通って通常の設定へ卒業する前の機能のスイッチと説明（既定はすべてオフ）。項目がないときはその旨を出す | 即時 |
 | アップデート | 版、更新の確認、更新のチャンネル（安定版・ベータ版、#1537）、配布の方針 | 選択は即時 |

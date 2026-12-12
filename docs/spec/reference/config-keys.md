@@ -8,10 +8,11 @@ This list is generated from the core's table of keys (`keys()` in `native/core/s
 
 - Type and validation: common forms (`int_in`, `one_of` and others) are put into words. Any other form shows the name of the function that validates the value, or "custom validation". The details are in `schema.rs`.
 - Default: the JSON that the core writes to `config.json`, as on Windows. Values that depend on the PC are shown as placeholders (`<app>` is the app's folder, `<data>` the folder for models and other data, `<state>` the folder for settings and logs, `<token>` a value made at the first start). The compute devices for translation are those of a PC with a CPU only.
+- The shared core and Tauri start with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.
 
 For chat reading, `OCR_CAPTURE_REGION` is the region for the desktop window and `OCR_VR_CAPTURE_REGION` the region for the left-eye image of SteamVR. The single region of older versions is kept for the window, and the whole image fills in for a VR region that was never saved. See [the shape of the regions and the migration](../data-and-persistence.md#chat-reading-regions).
 
-## Keys saved in config.json (184)
+## Keys saved in config.json (185)
 
 | Key | Type and validation | Default | Saving |
 |---|---|---|---|
@@ -38,6 +39,7 @@ For chat reading, `OCR_CAPTURE_REGION` is the region for the desktop window and 
 | `MIC_AVG_LOGPROB` | number (-2.0 to 0.0) | `-0.8` | batched after 2 seconds |
 | `MIC_NO_SPEECH_PROB` | number (0.0 to 1.0) | `0.6` | batched after 2 seconds |
 | `HOTKEYS` | validated by `hotkeys` | `{"open_quick_chat": null, "toggle_vrct_visibility": null, "toggle_translation": null, "toggle_transcription_send": null, "toggle_transcription_receive": null, "stop_voice": null, "toggle_voice_mute": null, "toggle_tts": null, "toggle_rvc": null, "talk_ai_stop": null, "talk_ai_interrupt": null, "talk_ai_end_turn": null, "talk_ai_resume": null, "saved_phrase_1": null, "saved_phrase_2": null, "saved_phrase_3": null, "saved_phrase_4": null, "saved_phrase_5": null, "saved_phrase_6": null, "saved_phrase_7": null, "saved_phrase_8": null}` | immediately |
+| `QUICK_CHAT_HOTKEY_MIGRATED` | bool | `false` | immediately |
 | `SAVED_PHRASES` | validated by `saved_phrases` | `{"saved_phrase_1": {"text": ""}, "saved_phrase_2": {"text": ""}, "saved_phrase_3": {"text": ""}, "saved_phrase_4": {"text": ""}, "saved_phrase_5": {"text": ""}, "saved_phrase_6": {"text": ""}, "saved_phrase_7": {"text": ""}, "saved_phrase_8": {"text": ""}}` | immediately |
 | `EXPERIMENTAL_FEATURES` | validated by `experimental_features` | `{"saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false}` | immediately |
 | `AVATAR_PARAMETERS` | validated by `avatar_parameters` | `{"state": true, "controls": true, "proxy": true, "names": {"speaking": "ASTAROT/Speaking", "translating": "ASTAROT/Translating", "rvc": "ASTAROT/RVC", "toggle_translation": "ASTAROT/Toggle/Translation", "toggle_tts": "ASTAROT/Toggle/TTS", "toggle_captions": "ASTAROT/Toggle/Captions", "your_language": "ASTAROT/Lang/Mine", "target_language": "ASTAROT/Lang/Theirs", "proxy": "ASTAROT/Proxy"}}` | immediately |
@@ -262,10 +264,11 @@ State that exists only while the app runs, lists of choices and read-only values
 
 - 型・検証: よく使う形（`int_in`、`one_of`など）は言葉にした。それ以外は、検証に使う関数の名前か「独自の検証」で、中身は`schema.rs`にある。
 - 既定値: 中核が`config.json`に書くJSON。Windowsのもの。PCで決まるものは仮の値で示す（`<app>`はアプリのフォルダー、`<data>`はモデルなどのデータのフォルダー、`<state>`は設定とログのフォルダー、`<token>`は最初の起動で作る値）。翻訳の計算機器はCPUだけの場合。
+- 共有の中核とTauriでは既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。
 
 チャット読み取りの`OCR_CAPTURE_REGION`はデスクトップウィンドウ用、`OCR_VR_CAPTURE_REGION`はSteamVRの左目側の映像用。旧版の単一範囲はウィンドウ用に保持し、未保存のVR側には全体を補う。[範囲の形と移行](../data-and-persistence.md#チャット読み取りの範囲)を参照。
 
-## config.jsonに保存するキー（184件）
+## config.jsonに保存するキー（185件）
 
 | キー | 型・検証 | 既定値 | 保存 |
 |---|---|---|---|
@@ -292,6 +295,7 @@ State that exists only while the app runs, lists of choices and read-only values
 | `MIC_AVG_LOGPROB` | number（-2.0〜0.0） | `-0.8` | 2秒後にまとめて |
 | `MIC_NO_SPEECH_PROB` | number（0.0〜1.0） | `0.6` | 2秒後にまとめて |
 | `HOTKEYS` | 検証 `hotkeys` | `{"open_quick_chat": null, "toggle_vrct_visibility": null, "toggle_translation": null, "toggle_transcription_send": null, "toggle_transcription_receive": null, "stop_voice": null, "toggle_voice_mute": null, "toggle_tts": null, "toggle_rvc": null, "talk_ai_stop": null, "talk_ai_interrupt": null, "talk_ai_end_turn": null, "talk_ai_resume": null, "saved_phrase_1": null, "saved_phrase_2": null, "saved_phrase_3": null, "saved_phrase_4": null, "saved_phrase_5": null, "saved_phrase_6": null, "saved_phrase_7": null, "saved_phrase_8": null}` | 即時 |
+| `QUICK_CHAT_HOTKEY_MIGRATED` | bool | `false` | 即時 |
 | `SAVED_PHRASES` | 検証 `saved_phrases` | `{"saved_phrase_1": {"text": ""}, "saved_phrase_2": {"text": ""}, "saved_phrase_3": {"text": ""}, "saved_phrase_4": {"text": ""}, "saved_phrase_5": {"text": ""}, "saved_phrase_6": {"text": ""}, "saved_phrase_7": {"text": ""}, "saved_phrase_8": {"text": ""}}` | 即時 |
 | `EXPERIMENTAL_FEATURES` | 検証 `experimental_features` | `{"saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false}` | 即時 |
 | `AVATAR_PARAMETERS` | 検証 `avatar_parameters` | `{"state": true, "controls": true, "proxy": true, "names": {"speaking": "ASTAROT/Speaking", "translating": "ASTAROT/Translating", "rvc": "ASTAROT/RVC", "toggle_translation": "ASTAROT/Toggle/Translation", "toggle_tts": "ASTAROT/Toggle/TTS", "toggle_captions": "ASTAROT/Toggle/Captions", "your_language": "ASTAROT/Lang/Mine", "target_language": "ASTAROT/Lang/Theirs", "proxy": "ASTAROT/Proxy"}}` | 即時 |

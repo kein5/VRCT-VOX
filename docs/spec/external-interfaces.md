@@ -488,7 +488,7 @@ Sharing ends on `RunEvent::Exit`. The helper also stops when its parent disappea
 
 ### Hotkeys
 
-- There are 17 actions: open the small window, minimize and restore ASTAROT, turn translation, the microphone and the speaker on or off, stop speech, mute and resume audio, turn TTS and RVC on or off, and send each of the 8 saved phrases (#445). None is assigned by default.
+- There are 17 actions: open the small window, minimize and restore ASTAROT, turn translation, the microphone and the speaker on or off, stop speech, mute and resume audio, turn TTS and RVC on or off, and send each of the 8 saved phrases (#445). CPUI assigns Ctrl+Shift+Q once to an unassigned Quick Chat. If another action uses it, the Hotkeys page names that action and leaves Quick Chat unassigned. Tauri 0.8.x keeps saved shortcuts and assigns none by default.
 - A saved phrase's key sends the slot's phrase as text typed in the main window is sent ([UC-21](use-cases.md#uc-21-send-a-saved-phrase-with-one-key)); a slot with audio plays it instead of reading the phrase aloud, and a slot with only audio plays it (#1746). The saved phrases are the experimental feature `saved_phrases`: their keys are bound only while it is on. Its key is set beside the phrase on the Saved phrases page, not on the Hotkeys page, which leads there. On Wayland the desktop's confirmation dialog names the action "Send saved phrase 1" to "Send saved phrase 8".
 - The hotkeys for stopping speech, muting, TTS and RVC go through the same code as pressing the same buttons and switches on the main screen. They act on the state at the moment of the press, and show the same confirmations and notices. While audio is muted, if the route is not ready, it does not resume.
 - The 0.9.0 CPUI beta disables global hotkeys in Wayland sessions, even with XWayland. The following registration rules apply to 0.8.x Tauri.
@@ -1004,7 +1004,7 @@ VRパネルで会話ログを閉じている間も、状態の受信とログの
 
 ### ホットキー
 
-- 動作は17: 小窓を開く、ASTAROTの最小化と再表示、翻訳・マイク・スピーカーのオンオフ、読み上げの停止、音声のミュートと再開、TTSとRVCのオンオフ、8つの定型文をそれぞれ送る（#445）。既定ではどれも割り当てない。
+- 動作は17: 小窓を開く、ASTAROTの最小化と再表示、翻訳・マイク・スピーカーのオンオフ、読み上げの停止、音声のミュートと再開、TTSとRVCのオンオフ、8つの定型文をそれぞれ送る（#445）。CPUIでは初回に限り、キーがない小窓にCtrl+Shift+Qを割り当てる。ほかの操作が使っていれば、ホットキーの設定にその操作名を表示し、小窓は未割り当てのままにする。Tauri版の0.8.xでは保存済みのキーを維持し、既定ではどれも割り当てない。
 - 定型文のキーは、その枠の文をメイン画面の入力と同じように送る（[UC-21](use-cases.md#uc-21-定型文をキー1つで送る)）。音声のある枠は読み上げの代わりにそれを流し、音声だけの枠はそれだけを流す（#1746）。定型文は実験的機能`saved_phrases`で、そのキーはオンの間だけ登録する。キーはホットキーのページではなく、定型文のページで文のそばに設定する。ホットキーのページからはそこへ案内する。Waylandでは、デスクトップの確認画面が動作を「Send saved phrase 1」〜「Send saved phrase 8」と出す。
 - 読み上げの停止、ミュート、TTS、RVCのホットキーは、メイン画面の同じボタンとスイッチを押したのと同じ処理を通る。押した時点の状態で判断し、同じ確認とお知らせが出る。ミュート中に経路の準備ができていなければ、再開はしない。
 - 0.9.0ベータのCPUI版はWaylandセッションではXWaylandがあってもグローバルホットキーを無効にする。以下の登録方法は0.8.xのTauri版に限る。

@@ -403,6 +403,8 @@ groups! {
     Saved HotkeyConfig, fn hotkeys {
         /// Each action's key combination, or `null`.
         hotkeys: Value = HOTKEYS,
+        /// CPUI has offered its default once, even if another action already had the keys.
+        quick_chat_hotkey_migrated: bool = QUICK_CHAT_HOTKEY_MIGRATED,
         /// `{slot: {"text": phrase}}` for the eight slots (#445).
         saved_phrases: Value = SAVED_PHRASES,
     }

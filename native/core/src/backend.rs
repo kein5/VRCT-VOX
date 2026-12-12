@@ -41,6 +41,9 @@ pub struct Sink {
 
 pub struct Options {
     pub env: Environment,
+    /// A host may supply a Quick Chat shortcut if the saved bindings leave it free.
+    /// Tauri leaves this unset, so only CPUI consumes the one-time migration.
+    pub quick_chat_default: Option<fn(&Value) -> Option<Value>>,
     pub workers: usize,
     /// The watchdog's timeout and check interval; `None` runs without it.
     pub watchdog: Option<(Duration, Duration)>,
@@ -66,6 +69,7 @@ impl Options {
     pub fn new(env: Environment) -> Self {
         Self {
             env,
+            quick_chat_default: None,
             workers: dispatch::DEFAULT_WORKER_COUNT,
             watchdog: Some((astarot_ops::watchdog::TIMEOUT, astarot_ops::watchdog::INTERVAL)),
             grace: Duration::from_secs(30),
@@ -162,7 +166,7 @@ impl Backend {
         log.step("Start Initialization", None);
         log.step(&crate::shipped_libraries::use_libraries(&options.env.app_dir, &options.env.state_dir), None);
         let store = (options.services.secret_store)(&options.env);
-        let config = Config::open_with(options.env.clone(), store);
+        let config = Config::open_for_host(options.env.clone(), store, options.quick_chat_default);
         let feed = Arc::new(Feed::new(Arc::clone(&config), options.ui_observer, options.first_generation));
         let output = Arc::new(LineOutput { sink: sink.clone(), log: Arc::clone(&log), feed: Arc::clone(&feed), readiness: std::sync::OnceLock::new() });
         let core = Core::new(config, Arc::clone(&log), output.clone(), options.services);

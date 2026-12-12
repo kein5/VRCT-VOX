@@ -2,6 +2,8 @@
 
 [日本語版](#チャット入力の小窓日本語版)
 
+This design describes Tauri 0.8.x. CPUI 0.9.x assigns Ctrl+Shift+Q once if both Quick Chat and the shortcut are free (see [CT-13](../spec/contracts.md)).
+
 A key you set opens an input-only window without bringing the main window to the front. By default no key is
 assigned. The "Open input window" button in the hotkey settings also opens it.
 Each time it opens, the window is set to always-on-top and then shown, unminimized and given focus.
@@ -92,6 +94,8 @@ The AppImage's SHA-256 is `11c9d3e8cd34836223e9b48fb42c78754fee59aa5f8b26aa55d9f
 ---
 
 # チャット入力の小窓（日本語版）
+
+この設計はTauri版の0.8.xを対象とする。CPUI版の0.9.xでは、小窓にキーがなく、ほかの操作もCtrl+Shift+Qを使っていなければ、初回に限り小窓にCtrl+Shift+Qを割り当てる（[CT-13](../spec/contracts.md)）。
 
 本体を前面へ戻さず、設定したキーで入力専用のウィンドウを開く。初期状態ではキーを
 割り当てない。ホットキー設定の「入力の小窓を開く」ボタンでも開ける。
