@@ -6,9 +6,9 @@ Quick Chat is a small window for sending text while you stay in your game, and h
 
 ## What you need
 
-In the 0.9 CPUI beta, press Ctrl+Shift+Q to open Quick Chat. If you already chose a shortcut, keep using it. In 0.8, Quick Chat starts without a shortcut.
+In 0.8.0 and 0.9.0-beta.1, Quick Chat has no default shortcut. Go to Settings → "Hotkeys" and press "Open input window" or use a shortcut you assigned.
 
-When you upgrade, ASTAROT assigns Ctrl+Shift+Q once, even if you cleared the shortcut in an earlier version. If another action uses those keys, the Hotkeys page shows which one and leaves Quick Chat unassigned. If you clear the shortcut after the upgrade, it stays cleared.
+In development builds after 0.9.0-beta.1, ASTAROT assigns Ctrl+Shift+Q once, even if you cleared the shortcut in an earlier version. If another action uses those keys, the Hotkeys page shows which one and leaves Quick Chat unassigned. If you clear the shortcut after the upgrade, it stays cleared.
 
 ## Steps
 
@@ -24,7 +24,7 @@ Translation, sending to the chatbox and speech work the same as when you send fr
 
 #### Linux (Wayland) notes
 
-The 0.9 CPUI beta does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
+Version 0.9.0-beta.1 does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
 
 On native Wayland, keys are registered through the desktop's shortcut service (GlobalShortcuts portal). The first time, the desktop asks you to confirm when you close the settings.
 

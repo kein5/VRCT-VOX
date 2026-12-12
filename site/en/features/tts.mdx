@@ -4,6 +4,8 @@ route: tts
 
 # Text to speech (TTS)
 
+The steps and screenshots show 0.8.0 unless a section specifies 0.9.0-beta.1.
+
 Speaks your text or its translation into VRChat's microphone, through a virtual microphone. The settings are under Settings → "Text to speech (TTS)".
 
 You can turn speech on and off separately from sending text to the chatbox.
@@ -91,21 +93,11 @@ Why a virtual microphone is needed is in [How voice and text flow](../guide/how-
 
 While nothing is being spoken, it keeps running short calculations on the GPU so that speech can start right away. That uses more power and can compete with the game for the GPU.
 
-### Describe the voice and the way of speaking (Japanese, Irodori-TTS v5)
+### Use tags in Japanese speech (Irodori-TTS v5)
 
-With Irodori-TTS v5, you can describe the voice and the way of speaking in words. The fields are in "More settings" under Settings → "Text to speech (TTS)", in "Japanese TTS · Generation".
+In 0.9.0-beta.1, open Settings → "Text to speech (TTS)" → "On your PC (speech.cpp)" and download Irodori-TTS v5 Small or Small MF. Neither model is available in 0.8.0. The beta has no "Voice description" or "Tag before each text" field.
 
-| Field | What it does |
-|---|---|
-| "Instruction" | The way of speaking, such as "Speak calmly and a little slowly". Other models take it too, and Irodori-TTS v4 takes the voice from it as well |
-| "Voice description" | The voice itself, such as "A calm, low-voiced middle-aged man". It is used while the voice is "No reference recording". While another voice is chosen, it is kept and not used |
-| "Tag before each text" | A tag in square brackets put before every text read aloud, such as `calm, measured narration`. Write it in a few English words. A text without any tag tends to be read flatly |
-
-Irodori-TTS v5 Small MF takes the instruction and the tags, but no voice description. "Voice description" and "Tag before each text" appear once the running model takes them, or while one of them holds a value. Before you change to another model, clear them: a model that does not take them reads nothing, and says which field to clear.
-
-A message can hold tags as well, where they should apply: a free tag in square brackets, such as `[soft breathy giggle]` or `[pause]`, and a tag around the words it applies to, `<whisper>`, `<emphasis>`, `<soft>`, `<fast>`, `<slow>`, `<stress>` or `<forceful>`, closed as `</whisper>`. `明日は晴れです。<whisper>ここだけの話ですが、</whisper>午後は暑くなります。` whispers the middle part. The tags are part of the message: the chatbox shows them, and the translation gets them too, which may not keep them. Models other than Irodori-TTS v5 read them aloud. The readings of the "Term dictionary" are not applied to the words of a tag.
-
-When a voice description, an instruction or a message is longer than the model takes, the model refuses it, and the "Text to speech (TTS)" page says which one to shorten. Irodori-TTS v5 counts the length in tokens, so a voice description with many kanji can be too long under 500 characters.
+Type tags directly in your message where you want them to apply. Use a free tag in square brackets, such as `[soft breathy giggle]` or `[pause]`, and a tag around the words it applies to, `<whisper>`, `<emphasis>`, `<soft>`, `<fast>`, `<slow>`, `<stress>` or `<forceful>`, closed as `</whisper>`. `明日は晴れです。<whisper>ここだけの話ですが、</whisper>午後は暑くなります。` whispers the middle part. The tags are part of the message: the chatbox shows them, and the translation gets them too, which may not keep them. Models other than Irodori-TTS v5 read them aloud. The readings of the "Term dictionary" are not applied to the words of a tag.
 
 ### Stop
 

@@ -4,6 +4,8 @@ The load figures on this page were measured by running ASTAROT 0.8.0. They show 
 
 ## Operating systems
 
+The table covers 0.8.x. Version 0.9.0-beta.1 draws its own interface without WebView2 or WebKitGTK. The release team verified startup only on Linux.
+
 | OS | Requirements |
 |---|---|
 | Windows | Tested on 64-bit Windows 11. Not tested on Windows 10. Needs the WebView2 Runtime; the installer fetches it if it is missing. |
@@ -25,7 +27,7 @@ On Linux, the audio route the app manages needs Linux 6.9 or later, PipeWire and
 
 From 0.4.0, converting RVC with CUDA needs NVIDIA driver 580 or later, because RVC now uses CUDA 13. If CUDA is unavailable, RVC can convert on the CPU. The voice then comes about 1.3 s late instead of about 0.2 s. On a CPU too slow to keep up, the app tells you when you start and does not convert.
 
-| | Requirement |
+| Item | Requirement |
 |---|---|
 | Driver | 580 or later, on Windows and on Linux |
 | GPUs supported by CUDA 13 | GeForce GTX 16 series, RTX 20 series and newer |
@@ -136,11 +138,13 @@ The following have not been measured yet. This page will be updated as the figur
 
 ## Checking usage in the app
 
-To see what ASTAROT uses on your PC now, look at the foot of the main window's left column, above the settings button. It shows how much GPU memory (VRAM) and main memory (RAM) ASTAROT uses and its share of the CPU. Press it to see each part of ASTAROT, the other apps and the limit that leaves room for VRChat. The limit is the size of each memory less "Memory to leave for VRChat and the rest of the PC" under Settings → "Advanced" (4 GB by default). Once ASTAROT passes the limit, the stripe at its left changes color and it says "Using VRChat's share". Once the GPU memory or the main memory of the whole PC is nearly full, it says "Memory nearly full". When the column is narrowed to icons, only the color changes. The CPU figure there is a share of the whole processor (100% = every core busy), not a count of cores as in the tables on this page. In VR, open "More windows" → "PC usage". With the hexagram on, its two rings change color at the same points, and pointing at its middle shows the GPU memory figure (the main memory on a PC with no separate GPU).
+In 0.8.0, look above the settings button at the bottom left of the main window. It shows how much GPU memory (VRAM) and main memory (RAM) ASTAROT uses and its share of the CPU. Press it to see each part of ASTAROT, the other apps and the limit that leaves room for VRChat. The limit is the size of each memory less "Memory to leave for VRChat and the rest of the PC" under Settings → "Advanced" (4 GB by default). Once ASTAROT passes the limit, the stripe at its left changes color and it says "Using VRChat's share". Once the GPU memory or the main memory of the whole PC is nearly full, it says "Memory nearly full". When the column is narrowed to icons, only the color changes. The CPU figure there is a share of the whole processor (100% = every core busy), not a count of cores as in the tables on this page. In VR, open "More windows" → "PC usage". With the hexagram on, its two rings change color at the same points, and pointing at its middle shows the GPU memory figure (the main memory on a PC with no separate GPU).
 
-Before you turn on a feature, point at its switch, or move to it with the keyboard, to see what turning it on is expected to add. One bar for the GPU memory and one for the main memory show what is in use now, with what this feature adds striped on top. The part past the limit that leaves room for VRChat is amber, and the part past the whole memory is red. The figures are written under each bar, then the CPU load as light, medium or heavy. Used together with chat reading, the CPU load can be more than the two added up, and the switch says so. The figures come from measuring each model on one PC, so what your PC uses can differ. A model that has not been measured yet is not counted, and the switch says so. When safe mode keeps a switch off, pressing it shows the same bars.
+Before you turn on a feature, point at its switch, or move to it with the keyboard, to see what turning it on is expected to add. One bar for the GPU memory and one for the main memory show what is in use now, with what this feature adds striped on top. The part past the limit that leaves room for VRChat is amber, and the part past the whole memory is red. The figures are written under each bar, then the CPU load as light, medium or heavy. Used together with chat reading, the CPU load can be more than the two added up, and the switch says so. The figures come from measuring each model on one PC, so what your PC uses can differ. A model that has not been measured yet is not counted, and the switch says so.
 
-What is in use now is the memory of the features that are on. It can also include in-app VOICEVOX after it stops. When you turn off text to speech, for example, its program can take a while to end, and its memory counts as in use until it does, even with every feature off. Safe mode counts it too, so a switch that safe mode keeps off may become available once that program ends.
+What is in use now is the memory of the features that are on. It can also include in-app VOICEVOX after it stops. When you turn off text to speech, for example, its program can take a while to end, and its memory counts as in use until it does, even with every feature off.
+
+Version 0.9.0-beta.1 adds safe mode under Settings → "Advanced". It starts on and blocks a feature from starting if the estimated memory use exceeds the limit. The estimate excludes models with no measurements.
 
 ## Free disk space
 
@@ -149,10 +153,10 @@ What is in use now is the memory of the features that are on. It can also includ
 | App (Windows) | ZIP about 0.17 GB, about 0.46 GB unpacked (0.6.0) |
 | App (Linux) | tar.gz about 0.19 GB (AppImage about 0.24 GB), about 0.51 GB unpacked (0.6.0) |
 | Translation model (one) | 0.5–1.4 GB |
-| Speech models (one for Japanese, one for other languages) | 0.8–1.8 GiB each |
-| Speech recognition model | 0.6–0.8 GiB |
+| Text to speech (Q8_0 examples) | Irodori-TTS v4 Large 3.61 GiB / Qwen3-TTS 1.7B 2.13 GiB |
+| Speech recognition (Q8_0 examples) | Qwen3-ASR 0.6B 0.78 GiB / Qwen3-ASR 1.7B 2.03 GiB |
 | RVC runtime | needs about 2.7 GB free on Windows, 3.3 GB on Linux (the CPU runtime of a PC without an NVIDIA driver about 0.8 GB) |
 | Runtime for translating on the GPU (only if used) | ONNX Runtime's CUDA build about 2.2 GB on Windows, 2.8 GB on Linux; the DirectML build (Windows) about 0.3 GB |
 | llama.cpp's server for translation LLMs (only if used) | about 0.14 GB |
 
-For every feature on Windows, plan for about 11 GB free. The models and their sizes are listed in [Getting models](models).
+Add the sizes of the models you choose in [Getting models](models) to the space for the app and the runtimes you need.

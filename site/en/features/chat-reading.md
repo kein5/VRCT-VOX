@@ -15,12 +15,13 @@ A new installation starts with "Translation" under "Used for", which hides the s
 
 ### Supported environments
 
+- Window sharing on Wayland requires 0.8.0. It is unavailable in 0.9.0-beta.1.
 - On Linux it captures the VRChat window through X11/XWayland. With Proton's defaults VRChat runs under XWayland, so this works as is. A native Wayland window is read after you share it (see below). While SteamVR runs, what the headset shows is read as well. This has only been checked against a simulated SteamVR, not with a real headset.
 - On Windows it captures the VRChat window and reads it. While SteamVR runs, it switches by itself to what the headset shows as well. The headset's reading area is set under "SteamVR headset reading area" and kept apart from the window's.
 
 ### Share a native Wayland window (Linux)
 
-When VRChat runs as a native Wayland window (inside gamescope, or with Wine's Wayland driver), it cannot be found by its name. On a Wayland desktop, the Chat reading (OCR) page then offers "Share a window (Wayland)" under "Capture target".
+In 0.8.0, when VRChat runs as a native Wayland window (inside gamescope, or with Wine's Wayland driver), it cannot be found by its name. On a Wayland desktop, the Chat reading (OCR) page then offers "Share a window (Wayland)" under "Capture target".
 
 1. Press "Share a window…". Your desktop opens its own dialog; pick the VRChat window there.
 2. Turn on Chat reading (OCR). It reads the shared window instead of looking for one by name.

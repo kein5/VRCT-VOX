@@ -4,6 +4,8 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
+The steps and screenshots show 0.8.0 unless a section specifies 0.9.0-beta.1. To download either Cohere model in the beta, open Settings → "Speech recognition (ASR)" → "On your PC (speech.cpp)". Verify the size and license before you agree to download.
+
 Turns your voice and other players' voices into text. The settings are under Settings → "Speech recognition (ASR)".
 
 What you and others say appears as text in the conversation log on the main screen, and in the VR caption overlay too. "Multiple lines" shows what you and others say while it is still being recognized; "Single line" shows only the game audio, once a sentence is final (and translated, when translation is on).
@@ -25,7 +27,7 @@ Neither comes with the app: download them, or point to files you have ([Model do
 | ReazonSpeech v2 | Japanese only | 0.62 GiB | Apache-2.0 |
 | Parakeet TDT 0.6B v3 | 25 European languages, detects the language (no Japanese) | 1.17 GiB | CC BY 4.0 |
 | Haas-ja v1.0 | Japanese only | 0.61 GiB | Apache-2.0 |
-| Cohere Transcribe 2.0 / 2.0 Nano | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
+| Cohere Transcribe 2.0 / 2.0 Nano (0.9.0-beta.1) | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
 | Nemotron 3.5 Transcribe 30B-A4B | 40 languages (a large model) | 17.69 GiB | OpenMDW-1.1 |
 | Silero VAD v6.2 · F32 | (finds where speech starts and ends) | about 1.2 MB | MIT |
 
@@ -91,6 +93,8 @@ Press "Speaker A" in the conversation log to give that voice a name. The name sh
 Names last while this listening session runs and are not saved. When listening starts again, the letters are handed out again, so name the voices again too. The VR UI's conversation log cannot name voices.
 
 ### Add words to recognize
+
+Use 0.8.0 to view, edit, import or export your dictionary. Version 0.9.0-beta.1 applies your saved dictionary but has no dictionary editor.
 
 Under "Term dictionary", add words you want recognized and how to write them. Common VRChat terms are built in. From 0.6.0 you can edit their readings, remove individual terms and restore the defaults. Saved changes survive app updates.
 
