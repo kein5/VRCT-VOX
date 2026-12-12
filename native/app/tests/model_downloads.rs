@@ -758,7 +758,7 @@ fn check_voice_again(run: &Run, elapsed: Duration) -> ModelDownloads {
 }
 
 #[test]
-fn a_check_that_answers_after_timeout_refreshes_the_job_without_applying() {
+fn a_standalone_voice_check_after_timeout_refreshes_the_job_without_applying() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let (pause_check, held, release) = pause_point();
     let (pause_state, refreshing, resume) = pause_point();
@@ -1092,6 +1092,110 @@ fn each_recognition_input_keeps_its_catalog_choice_after_restart() {
         assert_eq!(catalog.status_of(model, Some(saved)), status);
         assert!(reopened.link.shutdown(TIMEOUT));
     }
+}
+
+#[test]
+fn a_late_companion_recheck_applies_only_the_reviewed_local_vad() {
+    late_companion_recheck(VadCheck::Delayed);
+}
+
+#[test]
+fn a_late_companion_recheck_queued_before_the_next_frame_still_applies() {
+    late_companion_recheck(VadCheck::Queued);
+}
+
+#[test]
+fn a_late_companion_recheck_never_applies_over_an_edit() {
+    late_companion_recheck(VadCheck::Edited);
+}
+
+#[test]
+fn a_late_companion_recheck_does_not_authorize_a_replacement_job() {
+    late_companion_recheck(VadCheck::Replaced);
+}
+
+#[test]
+fn a_late_companion_recheck_waits_for_other_downloads() {
+    late_companion_recheck(VadCheck::Busy);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VadCheck { Delayed, Queued, Edited, Replaced, Busy }
+
+fn late_companion_recheck(case: VadCheck) {
+    let (run, held, release) = hold_reply("/run/check_model_download", 1);
+    let config = run.link.backend().core().config();
+    // Install the file without selecting it. The ASR review covers only a local check.
+    let mut downloads = read_catalog(&run);
+    downloads.review_for_test("test-vad", None);
+    downloads.tick_for_test(true, &[]);
+    assert!(downloads.start_reviewed(&run.link, Instant::now()));
+    eventually("the VAD file is available", || {
+        downloads.poll(&run.link, Instant::now());
+        !downloads.is_busy() && downloads.is_downloaded("test-vad")
+    });
+    let original = downloads.job("test-vad").unwrap().job_id.clone();
+    let mut downloads = committed_asr_before_reply(&run);
+    assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+    let sent = Instant::now() - Duration::from_secs(11);
+    downloads.poll_with(&run.link, Some(config), sent);
+    held.recv_timeout(TIMEOUT).unwrap();
+    if case != VadCheck::Queued {
+        downloads.poll_with(&run.link, Some(config), Instant::now());
+        assert!(downloads.refusal().is_some());
+    }
+    if case == VadCheck::Edited {
+        config.update("SPEECH_SERVER_SETTINGS", |saved| {
+            let mut next = saved.clone();
+            next["profiles"]["asr"]["vad_model"] = json!("edited.onnx");
+            next
+        });
+    }
+    release.send(()).unwrap();
+    assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+    if matches!(case, VadCheck::Replaced | VadCheck::Busy) {
+        // Another page observed a newer snapshot before this page read its reply.
+        let mut state = Value::Null;
+        eventually("the core finished checking the file", || {
+            let id = run.link.request("/get/data/model_download_state", None);
+            assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+            state = run.link.take_reply(id).unwrap().outcome.unwrap();
+            state["jobs"]["test-vad"]["phase"] == "ready"
+        });
+        if case == VadCheck::Replaced {
+            state["jobs"]["test-vad"]["job_id"] = json!("replacement");
+        } else {
+            state["jobs"]["other"] = json!({"job_id":"other", "phase":"downloading"});
+        }
+        downloads.set_for_test(&json!({}), &state);
+        downloads.poll_with(&run.link, Some(config), Instant::now());
+        assert!(!downloads.is_applying("test-vad"));
+        if case == VadCheck::Replaced {
+            assert_eq!(downloads.job("test-vad").unwrap().job_id, "replacement");
+            assert!(downloads.refusal().is_some());
+            assert!(!downloads.has_workflow());
+            assert_eq!(config.get("SPEECH_SERVER_SETTINGS")["profiles"]["asr"]["vad_model"], "");
+            assert!(run.link.shutdown(TIMEOUT));
+            return;
+        }
+        state["jobs"]["other"]["phase"] = json!("ready");
+        downloads.set_for_test(&json!({}), &state);
+    }
+    eventually("the checked VAD settles", || {
+        downloads.poll_with(&run.link, Some(config), Instant::now());
+        !downloads.has_workflow() && downloads.job("test-vad").is_some_and(|job| {
+            job.action == "check" && job.job_id != original && !job.is_active()
+        })
+    });
+    let vad = downloads.downloaded_path("test-vad", "model").unwrap();
+    assert_eq!(config.get("SPEECH_SERVER_SETTINGS")["profiles"]["asr"]["vad_model"], if case == VadCheck::Edited { "edited.onnx" } else { vad });
+    assert_eq!(downloads.job("test-vad").unwrap().phase, if case == VadCheck::Edited { "ready" } else { "applied" });
+    assert!(downloads.refusal().is_none());
+    assert!(downloads.companion_error().is_none());
+    let lines = run.received();
+    assert_eq!(lines.iter().filter(|line| line.contains("start_model_download")).count(), 2);
+    assert_eq!(lines.iter().filter(|line| line.contains("apply_model_download")).count(), if case == VadCheck::Edited { 1 } else { 2 });
+    assert!(run.link.shutdown(TIMEOUT));
 }
 
 #[test]
