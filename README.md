@@ -101,11 +101,13 @@ We measured these times on December 13, 2026, on one Windows 11 PC with a Core i
 
 ### UI prototypes on Linux
 
-We compared [prototypes of the same settings screen](docs/records/ui-base-prototypes-2026-12-05.md) on one Linux PC running Wayland on December 5, 2026. ASTAROT uses CPUI for its native interface. These figures describe only the prototypes. Mutation tests ran on the same PC during the measurements.
+We tested eight settings screen prototypes on Linux (Wayland). ASTAROT uses CPUI for its native interface. During the [CPUI and Tauri tests on December 5, 2026](docs/records/ui-base-prototypes-2026-12-05.md), mutation tests ran on the same PC. The system load differed when we tested the other six frameworks on December 13, so the two groups are not directly comparable.
 
-![First frame and idle memory · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB)](docs/readmes/images/prototypes-en.svg)
+![First frame and idle PSS · CPUI 0.1.3 (18.1 ms, 23.0 MiB) · Tauri 2.12.5 (285.3 ms, 349.7 MiB) · Slint 1.19.1 (93.7 ms, 113.3 MiB) · egui 0.37.0 (163.7 ms, 159.6 MiB) · iced 0.14.0 (169.2 ms, 156.1 MiB) · GPUI 0.2.2 (173.2 ms, 210.0 MiB) · zgui 0.1.0 (177.2 ms, 162.3 MiB) · NativeShell 0.1.12 (770.6 ms, 192.7 MiB)](docs/readmes/images/prototypes-en.svg)
 
-The chart shows medians for time to the first frame (5 runs) and idle memory across all processes (PSS, 3 runs, 8 seconds after launch). The minimal Tauri prototype used static HTML without React.
+The chart shows medians for time to the first frame (5 runs) and idle memory across all processes (PSS, 3 runs, 8 seconds after launch).
+
+The Tauri prototype used static HTML without React. The NativeShell prototype used Rust, Dart and Flutter 2.5.3, the stable Flutter release at the time of NativeShell 0.1.12. We excluded Rune because it had only prereleases and no stable version.
 
 ### Caption delivery in VRChat
 
