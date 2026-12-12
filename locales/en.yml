@@ -2801,7 +2801,8 @@ model_downloads:
     apply_after_download: "The model will be selected after verification. This will not start the server."
     with_vad: "The bundled ASR server needs a VAD model too, so it is downloaded together with this one."
     # #517: the VAD taken with a recognition model could not be started; its reason comes from model_downloads.errors.
-    superseded_start: "A newer request replaced the download of {{name}}. The original setup stopped. Check which models are in use and select any missing ones."
+    superseded_start: "A new request for {{name}} interrupted the original setup. Check which models are in use and select any missing ones."
+    waiting_for_check: "Still waiting for confirmation that the file check for {{name}} started."
     waiting_for_start: "Still waiting for confirmation that the download of {{name}} started."
     with_vad_failed: "The VAD model was not downloaded with this one. {{reason}} Download it from its card under \"{{section}}\"."
     asr_choice: "The models are the ones speech.cpp offers. Each recognizes different languages, listed under the choice. If other players speak languages other than Japanese, choose one that recognizes them, such as Qwen3-ASR. Smaller file types (Q4_K and so on) take less space and memory and may make a few more mistakes; the default is the file speech.cpp itself fetches. Choose which model each input uses under \"Mic input's model\" and \"Listening's model\" above; two different models run on two servers and use more memory. While Mic input has no model, one downloaded here becomes its model."

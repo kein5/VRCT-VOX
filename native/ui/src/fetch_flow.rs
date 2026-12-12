@@ -61,7 +61,7 @@ pub(crate) struct Fetch {
     /// The start or the stop on its way, and when it was sent.
     request: RequestSlot,
     request_sent: Option<(Instant, RequestId)>,
-    download_start: bool,
+    resumable_start: bool,
     // Late replies refresh the list but cannot authorize an automatic apply.
     late: Vec<(RequestId, RequestSlot)>,
     // Only the command reply identifies the job we asked for. A newer state read
@@ -77,7 +77,7 @@ impl Fetch {
         self.request.is_pending()
     }
 
-    // A model command must be acknowledged in time to authorize follow-up work.
+    // Release the controls while retaining the original request for a late reply.
     // Runtime installation keeps its own existing wait policy.
     pub fn expire_model_command(&mut self, now: Instant, pending: impl FnOnce(RequestId) -> bool) -> Option<RequestId> {
         let (sent, id) = self.request_sent?;
@@ -92,9 +92,9 @@ impl Fetch {
         Some(id)
     }
 
-    /// Only a consented download start may resume after a timeout.
-    pub fn take_expired_download(&mut self) -> Option<RequestSlot> {
-        if self.download_start { self.late.pop().map(|(_, slot)| slot) } else { None }
+    /// A reviewed download or its companion VAD check can resume after a timeout.
+    pub fn take_expired_start(&mut self) -> Option<RequestSlot> {
+        if self.resumable_start { self.late.pop().map(|(_, slot)| slot) } else { None }
     }
 
     pub fn remaining(&self, now: Instant) -> Option<Duration> {
@@ -156,10 +156,10 @@ impl Fetch {
         if let Some((received, reply)) = self.request.poll_timed(link) {
             let sent = self.request_sent.take();
             match reply.outcome {
-                Ok(state) if reply.endpoint == "/run/check_model_download"
+                Ok(state) if !self.resumable_start && reply.endpoint == "/run/check_model_download"
                     && sent.is_some_and(|(at, _)| received.saturating_duration_since(at) >= REQUEST_WAIT) =>
                 {
-                    // A late check can update the catalog, but cannot authorize a save.
+                    // A late standalone check can update the catalog, but cannot authorize a save.
                     self.requested_model = None;
                     answers.refused = Some(Some("model_check_timeout".into()));
                     states.push(state);
@@ -287,12 +287,18 @@ impl Fetch {
 
     /// Sends a start or a stop (`/run/<name>`).
     pub fn send(&mut self, link: &CoreLink, name: &str, request: &Value, now: Instant) -> RequestId {
-        self.download_start = name == "start_model_download";
+        self.resumable_start = name == "start_model_download";
         self.accepted_job = None;
         self.requested_model = request.get("id").and_then(Value::as_str).map(str::to_owned);
         let id = self.request.send(link, &endpoint::run(name), Some(request));
         self.request_sent = Some((now, id));
         id
+    }
+
+    /// The ASR review also covered this local check. Standalone checks still expire.
+    pub fn check_companion_vad(&mut self, link: &CoreLink, request: &Value, now: Instant) {
+        self.send(link, "check_model_download", request, now);
+        self.resumable_start = true;
     }
 
     pub fn tracks_request(&self, id: RequestId) -> bool {

@@ -9,7 +9,7 @@
 //! - The review lists each file with its license and size, what the license restricts, what
 //!   the download connects to, and in a fold the provider, the pages, where it is saved and
 //!   each file's exact size. Downloading a speech recognition model while no VAD model is set
-//!   reviews Silero VAD under the same consent and fetches it afterwards.
+//!   reviews Silero VAD under the same consent and checks local files or downloads it afterwards.
 //! - It starts only once the consent is ticked, and one more box for each restriction of the
 //!   license. A restriction this screen has no words for can never be acknowledged, so such a
 //!   model cannot be downloaded here.
@@ -455,7 +455,7 @@ struct PausedSelection {
     companion: Option<CompanionVad>,
 }
 
-// A previously consented download, distinct from a local file check.
+// A reviewed download or a local VAD check covered by the same ASR consent.
 struct LateStart {
     request: RequestId,
     slot: RequestSlot,
@@ -736,7 +736,12 @@ impl ModelDownloads {
         let model_name = |id: &str| self.models.iter().find(|model| model.id == id).map(|model| model.name.as_str());
         for late in &self.late_starts {
             let name = model_name(&late.model).unwrap_or(&late.model);
-            messages.push(tr!(text::WAITING_FOR_START, name = name).to_string());
+            let checking = late.companion.as_ref().is_some_and(|cv| cv.check_only && cv.vad_id == late.model);
+            messages.push(if checking {
+                tr!(text::WAITING_FOR_CHECK, name = name).to_string()
+            } else {
+                tr!(text::WAITING_FOR_START, name = name).to_string()
+            });
         }
         for id in &self.superseded_starts {
             let name = model_name(id).unwrap_or(id);
@@ -816,13 +821,13 @@ impl ModelDownloads {
             // authorize a companion VAD after this specific ASR job.
             let model = self.pending_apply.as_ref().map(|pa| pa.id.clone())
                 .or_else(|| self.companion_vad.as_ref().map(|cv| cv.after_model.clone()));
-            if let Some(model) = model && let Some(slot) = self.fetch.take_expired_download() {
+            if let Some(model) = model && let Some(slot) = self.fetch.take_expired_start() {
                 let companion = self.starting_companion.take().or_else(|| self.companion_vad.take());
                 self.late_starts.push(LateStart { request: id, slot, model, pending: self.pending_apply.take(), companion });
             } else {
                 self.start_error = Some(fetch_flow::UNCONFIRMED.into());
             }
-            // Only a local check can still have an apply waiting here.
+            // Only a standalone check can still have an apply waiting here.
             // Its late reply updates the list but cannot authorize a save.
             self.refusal = Some(if self.pending_apply.is_some() {
                 Refusal::Code("model_check_timeout".into())
@@ -971,9 +976,9 @@ impl ModelDownloads {
         }
     }
 
-    // A late start may resume only the reviewed download identified by its
+    // A late start or companion check may resume only the job identified by its
     // own reply. Never bind consent to the latest job from a state read.
-    fn poll_late_start(&mut self, link: &CoreLink, config: Option<&Config>) {
+    fn poll_late_start(&mut self, link: &CoreLink) {
         if self.apply_read.is_some() || self.pending_apply.is_some() || self.starting_companion.is_some() || self.companion_vad.is_some()
             || self.fetch.is_pending() || self.applying.iter().any(|a| !a.expired)
         {
@@ -983,14 +988,14 @@ impl ModelDownloads {
             if self.pending_apply.is_some() || self.companion_vad.is_some() || self.starting_companion.is_some() {
                 self.late_starts.push(late);
             } else if let Some(reply) = late.slot.poll(link) {
-                self.finish_late_start(late, reply.outcome.map_err(|e| e.error_code().unwrap_or("download_failed").to_owned()), config);
+                self.finish_late_start(late, reply.outcome.map_err(|e| e.error_code().unwrap_or("download_failed").to_owned()));
             } else if late.slot.is_pending() {
                 self.late_starts.push(late);
             }
         }
     }
 
-    fn finish_late_start(&mut self, late: LateStart, outcome: Result<Value, String>, config: Option<&Config>) {
+    fn finish_late_start(&mut self, late: LateStart, outcome: Result<Value, String>) {
         let own_notice = matches!(self.refusal, Some(Refusal::Unconfirmed(request)) if request == late.request);
         if own_notice {
             self.refusal = None;
@@ -1024,9 +1029,6 @@ impl ModelDownloads {
             self.companion_vad = Some(cv);
         }
         if let Some(mut pending) = late.pending {
-            if pending.target == "vad" && config.is_some_and(|c| !asr_field_empty(c, "vad_model")) {
-                return;
-            }
             pending.job_id = Some(job_id);
             self.pending_apply = Some(pending);
         }
@@ -1089,7 +1091,7 @@ impl ModelDownloads {
     /// Advances check-then-apply, download-then-apply and companion Silero VAD steps.
     fn advance_workflow(&mut self, link: &CoreLink, config: Option<&Config>, now: Instant) -> Option<Duration> {
         self.poll_applies(link, now);
-        self.poll_late_start(link, config);
+        self.poll_late_start(link);
 
         // Track an in-flight companion VAD start/check request.
         if let Some(reply) = self.retry_read.poll(link) {
@@ -1125,7 +1127,9 @@ impl ModelDownloads {
             }
             if let Some(job) = self.bound_job(&pa.id, pa.job_id.as_deref()) {
                 let recheck = job.phase == "applied" && pa.target == "asr";
-                if job.is_active() || ((job.phase == "ready" || recheck) && !self.can_advance()) {
+                let auto_vad = !pa.explicit && pa.target == "vad";
+                let awaiting_reply = auto_vad && (!self.applying.is_empty() || self.cancellation.awaiting_late_reply());
+                if job.is_active() || ((job.phase == "ready" || recheck) && (!self.can_advance() || awaiting_reply)) {
                     self.pending_apply = Some(pa);
                     return Some(POLL_EVERY);
                 }
@@ -1135,7 +1139,8 @@ impl ModelDownloads {
                     self.check_before_apply(link, pa, now);
                     return Some(POLL_EVERY);
                 }
-                if job.phase == "ready" {
+                // The user may have selected a VAD while the check or another job ran.
+                if job.phase == "ready" && (!auto_vad || asr_field_empty(config.unwrap_or_else(|| link.backend().core().config()), "vad_model")) {
                     self.send_apply(link, pa, &job.job_id, now);
                     return Some(POLL_EVERY);
                 }
@@ -1160,7 +1165,7 @@ impl ModelDownloads {
                         cv.check_only |= self.is_downloaded(&cv.vad_id) && !self.unusable(&cv.vad_id);
                         if cv.check_only {
                             let req = json!({ "id": cv.vad_id, "catalog_version": cv.catalog_version });
-                            self.fetch.send(link, "check_model_download", &req, now);
+                            self.fetch.check_companion_vad(link, &req, now);
                         } else {
                             let req = json!({ "id": cv.vad_id, "consent": true, "catalog_version": cv.catalog_version });
                             self.fetch.send(link, "start_model_download", &req, now);
@@ -2337,7 +2342,7 @@ mod tests {
                     check_only: false, attempts, catalog_version: "v1".into(), job_id: Some("a".into()),
                 }),
             };
-            downloads.finish_late_start(late, Err("download_busy".into()), None);
+            downloads.finish_late_start(late, Err("download_busy".into()));
             assert_eq!(downloads.needs_retry_read(now), attempts < 3);
             if attempts < 3 {
                 assert_eq!(downloads.retry_sent, Some(now));
@@ -2551,7 +2556,7 @@ mod tests {
             // Only a start for the same setting can supersede the paused choice.
             assert_eq!(list.pending_apply.take(), (target != "japanese").then(|| choice("japanese", Some("first"))));
             let late = list.late_starts.pop().unwrap();
-            list.finish_late_start(late, if accepted { Ok(state) } else { Err("download_busy".into()) }, None);
+            list.finish_late_start(late, if accepted { Ok(state) } else { Err("download_busy".into()) });
             if accepted {
                 assert_eq!(list.pending_apply.take().unwrap().job_id.as_deref(), Some("second"));
             }
@@ -2596,7 +2601,7 @@ mod tests {
         list.resume_selection();
         assert!(list.pending_apply.is_none());
         let late = list.late_starts.pop().unwrap();
-        list.finish_late_start(late, Err("download_busy".into()), None);
+        list.finish_late_start(late, Err("download_busy".into()));
         list.resume_selection();
         assert_eq!(list.pending_apply, Some(voice));
     }
@@ -3083,7 +3088,7 @@ mod tests {
             };
             downloads.finish_late_start(late, Ok(json!({
                 "observation_id":"19","jobs":{"recognizer":{"job_id":"original","phase":"ready"}}
-            })), None);
+            })));
             assert_eq!(downloads.job("recognizer").unwrap().job_id, "replacement");
             assert!(downloads.pending_apply.is_none() && downloads.companion_vad.is_none());
             assert!(!downloads.has_workflow());
