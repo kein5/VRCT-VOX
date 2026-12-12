@@ -199,11 +199,11 @@ export const useMessage = () => {
         }
     };
 
-    const stopTyping = () => {
+    const stopTyping = async () => {
         // A best-effort indicator reset must not prevent sending or settling a row.
         try {
-            Promise.resolve(sendCommand("/run/stop_typing_message_box")).catch(() => {});
-        } catch { /* The transport can also fail before returning a promise. */ }
+            await sendCommand("/run/stop_typing_message_box");
+        } catch { /* Ignore both synchronous errors and rejected promises. */ }
     };
 
     return {
