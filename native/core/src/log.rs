@@ -48,8 +48,9 @@ pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 /// `speaker_names`: the names a user gives the voices that speaker diarization tells apart
 /// (#447, core only), `saved_phrases`: the phrases a user saves to speak and send (#445,
 /// core only), and `proxy_names` and `proxy_transcript`: the user's call names and what proxy
-/// conversation heard and answered (#1563, core only).
-pub const SENSITIVE_ENDPOINT_MARKERS: [&str; 16] = [
+/// conversation heard and answered (#1563, core only). `listening_model` covers both the
+/// saved path and the previous path sent in `expected_listening_model` when clearing it.
+pub const SENSITIVE_ENDPOINT_MARKERS: [&str; 17] = [
     "auth_key",
     "api_key",
     "password",
@@ -66,6 +67,7 @@ pub const SENSITIVE_ENDPOINT_MARKERS: [&str; 16] = [
     "saved_phrases",
     "proxy_names",
     "proxy_transcript",
+    "listening_model",
 ];
 
 /// Notifications that are never written to the log.
@@ -820,6 +822,25 @@ mod tests {
         assert!(!process.contains("taro") && !errors.contains("taro"), "{process}\n{errors}");
         assert!(process.contains("~/.local/share/vrct-vox/translation-models"), "{process}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_refused_listening_change_does_not_log_the_previous_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = Log::new(dir.path());
+        let endpoint = "/set/data/speech_server_settings";
+        let path = "D:/private-session/recognizer.gguf";
+        log.step(endpoint, Some(&json!({"receive_data": {
+            "profiles": {"asr": {"listening_model": ""}},
+            "expected_listening_model": path,
+        }})));
+        log.response(409, Some(endpoint), &json!({"error_code":"settings_changed"}));
+        log.response(200, Some("/get/data/speech_server_settings"), &json!({"profiles":{"asr":{"listening_model":path}}}));
+        assert!(log.flush(TIMEOUT));
+        let process = std::fs::read_to_string(dir.path().join("process.log")).unwrap();
+        assert!(process.contains("expected_listening_model") && process.contains("settings_changed"));
+        assert!(!process.contains("private-session") && !process.contains("recognizer.gguf"));
+        assert_eq!(process.matches("***MASKED***").count(), 2);
     }
 
     #[test]

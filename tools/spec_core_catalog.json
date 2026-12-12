@@ -3425,7 +3425,8 @@
     "speaker_names",
     "saved_phrases",
     "proxy_names",
-    "proxy_transcript"
+    "proxy_transcript",
+    "listening_model"
   ],
   "errors": [
     {

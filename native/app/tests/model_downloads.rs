@@ -849,16 +849,36 @@ fn committed_asr_before_reply(run: &Run) -> ModelDownloads {
     downloads
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MicCheck { Accepted, Refused, Late }
+
 #[test]
 fn applying_the_same_job_to_listening_rechecks_the_paused_mic_choice_and_keeps_vad() {
+    shared_job_with_mic_check(MicCheck::Accepted);
+}
+
+#[test]
+fn a_refused_mic_recheck_keeps_the_vad_reviewed_for_the_shared_model() {
+    shared_job_with_mic_check(MicCheck::Refused);
+}
+
+#[test]
+fn a_late_mic_recheck_keeps_the_vad_without_saving_the_mic_model() {
+    shared_job_with_mic_check(MicCheck::Late);
+}
+
+fn shared_job_with_mic_check(check: MicCheck) {
     use std::sync::atomic::{AtomicBool, Ordering};
     let (pause, held, release) = pause_point();
+    let (pause_check, checking, release_check) = pause_point();
     let armed = Arc::new(AtomicBool::new(false));
     let hold_next = armed.clone();
     let run = Run::with_hooks(speech_services(), true, Hooks {
         line: Some(Arc::new(move |line| {
             if line.contains("model_download_state") && hold_next.swap(false, Ordering::SeqCst) {
                 pause();
+            } else if check == MicCheck::Late && line.contains("/run/check_model_download") {
+                pause_check();
             }
         })),
         ..Hooks::default()
@@ -895,17 +915,34 @@ fn applying_the_same_job_to_listening_rechecks_the_paused_mic_choice_and_keeps_v
     let sent = downloads.use_model(&run.link, id, true, config, later);
     release.send(()).unwrap();
     assert!(sent);
-    eventually("both inputs and the reviewed VAD are saved", || {
-        downloads.poll_with(&run.link, Some(config), Instant::now() + Duration::from_secs(24));
-        !downloads.has_workflow() && downloads.job("test-vad").is_some_and(|job| job.phase == "applied")
+    if check == MicCheck::Refused {
+        // Only the mic recheck sees the stale catalog. VAD keeps its reviewed version.
+        let mut stale = catalog.clone();
+        stale["catalog_version"] = json!("old");
+        downloads.set_for_test(&stale, &json!({}));
+    }
+    let mut offset = Duration::from_secs(24);
+    if check == MicCheck::Late {
+        eventually("the mic recheck reply is held", || {
+            downloads.poll_with(&run.link, Some(config), Instant::now() + offset);
+            checking.try_recv().is_ok()
+        });
+        offset += Duration::from_secs(11);
+        downloads.poll_with(&run.link, Some(config), Instant::now() + offset);
+        release_check.send(()).unwrap();
+    }
+    eventually("the mic recheck and reviewed VAD settle", || {
+        downloads.poll_with(&run.link, Some(config), Instant::now() + offset);
+        !downloads.has_workflow()
     });
+    assert!(downloads.job("test-vad").is_some_and(|job| job.phase == "applied"));
     let saved = config.get("SPEECH_SERVER_SETTINGS");
     let asr = &saved["profiles"]["asr"];
     let path = downloads.downloaded_path(id, "model").unwrap();
     assert_eq!(asr["listening_model"], path);
-    assert_eq!(asr["model"], path);
+    assert_eq!(asr["model"], if check == MicCheck::Accepted { path } else { "" });
     assert_eq!(asr["vad_model"], downloads.downloaded_path("test-vad", "model").unwrap());
-    assert_ne!(downloads.job(id).unwrap().job_id, original);
+    assert_eq!(downloads.job(id).unwrap().job_id == original, check == MicCheck::Refused);
     let received = run.received();
     assert_eq!(received.iter().filter(|line| line.contains("check_model_download")).count(), 1);
     assert_eq!(received.iter().filter(|line| line.contains("start_model_download")).count(), 2);

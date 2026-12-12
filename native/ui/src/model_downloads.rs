@@ -1351,10 +1351,11 @@ impl ModelDownloads {
         let req = json!({ "id": pa.id, "catalog_version": self.catalog_version });
         self.superseded_starts.remove(&pa.id);
         self.fetch.send(link, "check_model_download", &req, now);
-        if let Some(cv) = &mut self.companion_vad
-            && cv.after_model == pa.id && cv.job_id == pa.job_id
-        {
-            cv.job_id = None;
+        // The other input already committed the reviewed ASR job. Its VAD
+        // does not depend on the new check being accepted or answered in time.
+        if pa.job_id.is_some() {
+            let companion = self.companion_vad.take_if(|cv| cv.after_model == pa.id && cv.job_id == pa.job_id);
+            self.resume_companion(companion);
         }
         pa.job_id = None;
         self.pending_apply = Some(pa);
