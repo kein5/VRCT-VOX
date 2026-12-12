@@ -529,7 +529,7 @@ impl Core {
     pub fn listening_model_busy(&self) -> bool {
         let listening = {
             let state = self.realtime().state();
-            state.settings.bundled() && state.requested[index(Source::Speaker)]
+            state.settings.bundled() && Self::realtime_active(&state, Source::Speaker)
         };
         listening || self.speech_servers().is_running(Profile::AsrListening)
     }
@@ -2477,6 +2477,20 @@ mod tests {
         let owner = Owner { id: 0, session: session.clone(), delivery, device: "mic".into(), endpoint: "mic".into() };
         state.owners[i] = Some(owner);
         session
+    }
+
+    #[test]
+    fn an_ended_listening_session_releases_the_model_while_the_mic_stays_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        let mic = place_session(&core, Source::Mic);
+        let listening = place_session(&core, Source::Speaker);
+        assert!(core.listening_model_busy());
+        assert!(listening.close(std::time::Duration::from_secs(3)));
+        assert!(core.realtime().state().requested[index(Source::Speaker)]);
+        assert!(core.recognition_models_busy());
+        assert!(!core.listening_model_busy());
+        assert!(mic.close(std::time::Duration::from_secs(3)));
     }
 
     // RR-05 (#1999): a start places its session and delivery as the source's owner under the
