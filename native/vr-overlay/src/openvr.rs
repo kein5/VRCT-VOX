@@ -58,6 +58,8 @@ const WORN_LEVELS: [i32; 3] = [-1, 1, 2];
 mod system {
     astarot_openvr_client::fn_table! {
         pub TABLE = "IVRSystem_023";
+        #[cfg(windows)]
+        DXGI_OUTPUT_INFO = 7 => "getDXGIOutputInfo",
         DEVICE_TO_ABSOLUTE_TRACKING_POSE = 11 => "getDeviceToAbsoluteTrackingPose",
         ACTIVITY_LEVEL = 15 => "getTrackedDeviceActivityLevel",
         INDEX_FOR_CONTROLLER_ROLE = 17 => "getTrackedDeviceIndexForControllerRole",
@@ -209,7 +211,12 @@ impl Vr for OpenVr {
         // Only the laser's tip needs the render models; without them it points from the
         // controller's body.
         let render_models = table(&render_models::TABLE).ok();
-        Ok(Box::new(OpenVrSession { system, overlay, applications, render_models, textures: [None, None], lease }))
+        Ok(Box::new(OpenVrSession {
+            system, overlay, applications, render_models, textures: [None, None],
+            #[cfg(windows)]
+            captions: Default::default(),
+            lease,
+        }))
     }
 }
 
@@ -221,6 +228,8 @@ struct OpenVrSession {
     render_models: Option<*const *const c_void>,
     /// The page's texture and the resize frame's ([`TextureSlot`]).
     textures: [Option<d3d::SharedTexture>; 2],
+    #[cfg(windows)]
+    captions: std::collections::HashMap<Handle, d3d::SharedTexture>,
     /// The hold on the process's connection; released after the textures (field order).
     lease: astarot_openvr_client::Lease,
 }
@@ -278,13 +287,43 @@ impl Session for OpenVrSession {
 
     fn destroy_overlay(&mut self, handle: Handle) -> Result<(), VrError> {
         let error = call!(self.overlay, overlay::DESTROY, fn(u64) -> i32, handle);
-        self.check(error, "destroyOverlay")
+        self.check(error, "destroyOverlay")?;
+        #[cfg(windows)]
+        self.captions.remove(&handle);
+        Ok(())
     }
 
     fn set_raw(&mut self, handle: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
         let error = call!(self.overlay, overlay::SET_RAW, fn(u64, *mut c_void, u32, u32, u32) -> i32,
             handle, rgba.as_ptr() as *mut c_void, width, height, 4);
         self.check(error, "setOverlayRaw")
+    }
+
+    #[cfg(windows)]
+    fn set_caption(&mut self, handle: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
+        let size = (width, height);
+        let bgra = caption_bgra(rgba, width, height)?;
+        let held = self.captions.get(&handle);
+        let replacement = match held {
+            Some(previous) if previous.size == size => None,
+            Some(previous) => Some(previous.resized(size)?),
+            None => {
+                let mut index = -1;
+                call!(self.system, system::DXGI_OUTPUT_INFO, fn(*mut i32) -> (), &mut index);
+                Some(d3d::SharedTexture::caption(size, index)?)
+            }
+        };
+        let shared = replacement.as_ref().or(held).expect("created or retained");
+        shared.upload_caption(&bgra)?;
+        // OpenVR borrows the ID3D11Texture2D pointer. Keep the old COM reference until
+        // SteamVR has accepted the new size, including the transparent 1x1 clear.
+        let texture = Texture { handle: shared.raw(), kind: TEXTURE_DIRECTX, color_space: COLOR_SPACE_AUTO };
+        let error = call!(self.overlay, overlay::SET_TEXTURE, fn(u64, *const Texture) -> i32, handle, &texture);
+        self.check(error, "setOverlayTexture (caption)")?;
+        if let Some(new) = replacement {
+            self.captions.insert(handle, new);
+        }
+        Ok(())
     }
 
     fn set_shared_texture(&mut self, slot: TextureSlot, overlays: &[Handle], bgra: &[u8], width: u32, height: u32, texture: (u32, u32))
@@ -580,12 +619,26 @@ fn error_name(text: *const c_char) -> String {
     if text.is_null() { String::new() } else { unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned() }
 }
 
+#[cfg(any(windows, test))]
+fn caption_bgra(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, VrError> {
+    let bytes = width.checked_mul(height).and_then(|n| n.checked_mul(4));
+    if rgba.is_empty() || bytes.map(|n| n as usize) != Some(rgba.len()) {
+        return Err(VrError("invalid subtitle image size".into()));
+    }
+    let mut bgra = rgba.to_vec();
+    for pixel in bgra.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    Ok(bgra)
+}
+
 #[cfg(windows)]
 mod d3d {
     use super::VrError;
     use std::ffi::c_void;
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+    use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory, IDXGIAdapter, IDXGIFactory};
     use windows::Win32::Graphics::Direct3D11::{
         D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         D3D11_RESOURCE_MISC_SHARED, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11CreateDevice,
@@ -594,11 +647,9 @@ mod d3d {
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::core::Interface;
 
-    /// One BGRA texture the VR panel's overlays share (the Python overlay used OpenGL; Direct3D
-    /// needs no window here). It is made big enough for the largest layout and then kept: SteamVR
-    /// keeps the first size it was given (`newPanelTexture`).
+    /// A shared BGRA texture. The panel reserves its largest layout, captions use exact sizes.
     pub struct SharedTexture {
-        _device: ID3D11Device,
+        device: ID3D11Device,
         context: ID3D11DeviceContext,
         texture: ID3D11Texture2D,
         pub size: (u32, u32),
@@ -606,15 +657,35 @@ mod d3d {
 
     impl SharedTexture {
         pub fn new(size: (u32, u32)) -> Result<Self, VrError> {
+            Self::create(size, None)
+        }
+
+        pub fn caption(size: (u32, u32), index: i32) -> Result<Self, VrError> {
+            let index = u32::try_from(index).map_err(|_| VrError("SteamVR returned no DXGI adapter".into()))?;
+            let factory: IDXGIFactory = unsafe { CreateDXGIFactory() }.map_err(|e| VrError(format!("CreateDXGIFactory: {e}")))?;
+            let adapter = unsafe { factory.EnumAdapters(index) }.map_err(|e| VrError(format!("EnumAdapters({index}): {e}")))?;
+            Self::create(size, Some(&adapter))
+        }
+
+        fn create(size: (u32, u32), adapter: Option<&IDXGIAdapter>) -> Result<Self, VrError> {
+            let driver = if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE };
             let fail = |what: &str| VrError(format!("d3d11 {what}"));
             let mut device = None;
             let mut context = None;
             unsafe {
-                D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None,
+                D3D11CreateDevice(adapter, driver, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None,
                     D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))
-                    .map_err(|_| fail("device"))?;
+                    .map_err(|e| VrError(format!("D3D11CreateDevice: {e}")))?;
             }
             let (device, context): (ID3D11Device, ID3D11DeviceContext) = (device.ok_or_else(|| fail("device"))?, context.ok_or_else(|| fail("context"))?);
+            Self::allocate(device, context, size)
+        }
+
+        pub fn resized(&self, size: (u32, u32)) -> Result<Self, VrError> {
+            Self::allocate(self.device.clone(), self.context.clone(), size)
+        }
+
+        fn allocate(device: ID3D11Device, context: ID3D11DeviceContext, size: (u32, u32)) -> Result<Self, VrError> {
             let description = D3D11_TEXTURE2D_DESC {
                 Width: size.0,
                 Height: size.1,
@@ -628,8 +699,15 @@ mod d3d {
                 MiscFlags: D3D11_RESOURCE_MISC_SHARED.0 as u32,
             };
             let mut texture = None;
-            unsafe { device.CreateTexture2D(&description, None, Some(&mut texture)) }.map_err(|_| fail("texture"))?;
-            Ok(Self { _device: device, context, texture: texture.ok_or_else(|| fail("texture"))?, size })
+            unsafe { device.CreateTexture2D(&description, None, Some(&mut texture)) }.map_err(|e| VrError(format!("CreateTexture2D {size:?}: {e}")))?;
+            let texture = texture.ok_or_else(|| VrError("D3D11 returned no texture".into()))?;
+            Ok(Self { device, context, texture, size })
+        }
+
+        pub fn upload_caption(&self, bgra: &[u8]) -> Result<(), VrError> {
+            self.upload(bgra, self.size.0, self.size.1)?;
+            // UpdateSubresource and Flush do not return a status.
+            unsafe { self.device.GetDeviceRemovedReason() }.map_err(|e| VrError(format!("D3D11 caption device lost: {e}")))
         }
 
         pub fn upload(&self, bgra: &[u8], width: u32, height: u32) -> Result<(), VrError> {
@@ -658,6 +736,15 @@ mod d3d {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn captions_keep_alpha_and_reject_invalid_buffers_before_upload() {
+        let pixels = [10, 20, 30, 40, 50, 60, 70, 0];
+        assert_eq!(caption_bgra(&pixels, 2, 1).unwrap(), [30, 20, 10, 40, 70, 60, 50, 0]);
+        assert!(caption_bgra(&pixels, 2, 2).is_err());
+        assert!(caption_bgra(&[], 0, 1).is_err());
+        assert!(caption_bgra(&pixels, u32::MAX, 2).is_err());
+    }
 
     /// The names of `interface`'s functions in table order, from pyopenvr 2.12.1401.
     fn reference(interface: &str) -> Vec<String> {

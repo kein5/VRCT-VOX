@@ -109,6 +109,10 @@ pub trait Session: Send {
     fn destroy_overlay(&mut self, overlay: Handle) -> Result<(), VrError>;
     /// An RGBA picture (`SetOverlayRaw`, 4 bytes per pixel).
     fn set_raw(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError>;
+    /// A subtitle image. Windows retains a texture for each subtitle overlay.
+    fn set_caption(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
+        self.set_raw(overlay, rgba, width, height)
+    }
     /// Shows a BGRA picture of `width` x `height` on every overlay of `overlays` through one
     /// GPU texture made at least `texture` big (the VR panel; `SetOverlayTexture`). Returns
     /// the texture's size: the picture fills its top left.
@@ -236,6 +240,7 @@ pub mod fake {
         pub colors: HashMap<Handle, [f32; 3]>,
         /// (uMin, vMin, uMax, vMax).
         pub bounds: HashMap<Handle, [f32; 4]>,
+        pub captions: Vec<(Handle, u32, u32)>,
         /// The texture each overlay shows and its size.
         pub textures: HashMap<Handle, (TextureSlot, (u32, u32))>,
         /// Set to an empty buffer to inspect the last page upload after cropping masks and opacity.
@@ -422,6 +427,10 @@ pub mod fake {
             s.destroyed.push(overlay);
             s.visible.remove(&overlay);
             Ok(())
+        }
+        fn set_caption(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
+            self.state.lock().unwrap().captions.push((overlay, width, height));
+            self.set_raw(overlay, rgba, width, height)
         }
         fn set_raw(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
             let slow = {
