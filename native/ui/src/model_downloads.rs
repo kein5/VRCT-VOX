@@ -428,6 +428,10 @@ struct PendingApply {
 }
 
 impl PendingApply {
+    fn automatic_vad(&self) -> bool {
+        !self.explicit && self.target == "vad"
+    }
+
     fn destination(&self) -> &str {
         if self.speaker { "asr_listening" } else { &self.target }
     }
@@ -926,13 +930,21 @@ impl ModelDownloads {
         }
     }
 
+    fn vad_waits_for_reply(&self) -> bool {
+        !self.applying.is_empty() || self.cancellation.awaiting_late_reply()
+            || self.fetch.awaiting_late_reply() || !self.late_starts.is_empty()
+    }
+
     fn resumable_selection(&self) -> Option<usize> {
-        // Apply replies settle before any automatic resume. A late download
-        // start only blocks choices it could replace, even below a newer choice.
+        // A late start blocks only choices it could replace, except that
+        // automatic VAD selection waits for all model commands to settle.
         if self.released_job.is_some() || !self.applying.is_empty() {
             return None;
         }
-        self.paused.iter().rposition(|p| p.refreshed && p.replacements.is_empty())
+        self.paused.iter().rposition(|p| {
+            p.refreshed && p.replacements.is_empty()
+                && !(p.pending.as_ref().is_some_and(PendingApply::automatic_vad) && self.vad_waits_for_reply())
+        })
     }
 
     fn resume_selection(&mut self) {
@@ -1088,6 +1100,27 @@ impl ModelDownloads {
         !self.fetch.is_pending() && !self.cancellation.is_pending() && !self.jobs.values().any(Job::is_active)
     }
 
+    fn take_bound_apply(&mut self) -> Option<(PendingApply, Job)> {
+        let mut pending = self.pending_apply.take()?;
+        if pending.job_id.is_none() {
+            if self.fetch.is_pending() {
+                self.pending_apply = Some(pending);
+                return None;
+            }
+            pending.job_id = self.fetch.accepted_job().map(str::to_owned);
+        }
+        let job = self.bound_job(&pending.id, pending.job_id.as_deref())?;
+        if pending.automatic_vad() && self.vad_waits_for_reply() && (job.is_active() || job.phase == "ready") {
+            // Retain the original job without occupying the manual controls or
+            // preventing poll_late_start from consuming the other replies.
+            self.paused.push(PausedSelection {
+                pending: Some(pending), companion: None, refreshed: true, replacements: BTreeSet::new(),
+            });
+            return None;
+        }
+        Some((pending, job))
+    }
+
     /// Advances check-then-apply, download-then-apply and companion Silero VAD steps.
     fn advance_workflow(&mut self, link: &CoreLink, config: Option<&Config>, now: Instant) -> Option<Duration> {
         self.poll_applies(link, now);
@@ -1117,33 +1150,22 @@ impl ModelDownloads {
         }
 
         // Advance a pending check or download waiting to apply once its job reaches `ready`.
-        if let Some(mut pa) = self.pending_apply.take() {
-            if pa.job_id.is_none() {
-                if self.fetch.is_pending() {
-                    self.pending_apply = Some(pa);
-                    return Some(POLL_EVERY);
-                }
-                pa.job_id = self.fetch.accepted_job().map(str::to_owned);
+        if let Some((pa, job)) = self.take_bound_apply() {
+            let recheck = job.phase == "applied" && pa.target == "asr";
+            if job.is_active() || ((job.phase == "ready" || recheck) && !self.can_advance()) {
+                self.pending_apply = Some(pa);
+                return Some(POLL_EVERY);
             }
-            if let Some(job) = self.bound_job(&pa.id, pa.job_id.as_deref()) {
-                let recheck = job.phase == "applied" && pa.target == "asr";
-                let auto_vad = !pa.explicit && pa.target == "vad";
-                let awaiting_reply = auto_vad && (!self.applying.is_empty() || self.cancellation.awaiting_late_reply());
-                if job.is_active() || ((job.phase == "ready" || recheck) && (!self.can_advance() || awaiting_reply)) {
-                    self.pending_apply = Some(pa);
-                    return Some(POLL_EVERY);
-                }
-                if recheck {
-                    // The other input consumed this job. Only a fresh local check
-                    // can authorize another apply with the original expectation.
-                    self.check_before_apply(link, pa, now);
-                    return Some(POLL_EVERY);
-                }
-                // The user may have selected a VAD while the check or another job ran.
-                if job.phase == "ready" && (!auto_vad || asr_field_empty(config.unwrap_or_else(|| link.backend().core().config()), "vad_model")) {
-                    self.send_apply(link, pa, &job.job_id, now);
-                    return Some(POLL_EVERY);
-                }
+            if recheck {
+                // The other input consumed this job. Only a fresh local check
+                // can authorize another apply with the original expectation.
+                self.check_before_apply(link, pa, now);
+                return Some(POLL_EVERY);
+            }
+            // The user may have selected a VAD while the check or another job ran.
+            if job.phase == "ready" && (!pa.automatic_vad() || asr_field_empty(config.unwrap_or_else(|| link.backend().core().config()), "vad_model")) {
+                self.send_apply(link, pa, &job.job_id, now);
+                return Some(POLL_EVERY);
             }
         }
 
@@ -2971,6 +2993,38 @@ mod tests {
         assert!(!downloads.restore_followup(Instant::now()));
         assert_eq!(downloads.pending_apply.unwrap().job_id.as_deref(), Some("first"));
         assert_eq!(downloads.companion_vad.unwrap().job_id.as_deref(), Some("first"));
+    }
+
+    #[test]
+    fn a_ready_vad_releases_the_controls_until_other_late_replies_arrive() {
+        let mut list = ModelDownloads::default();
+        list.apply_state(&json!({"jobs":{"vad":{"job_id":"original","phase":"ready"}}}));
+        let vad = PendingApply {
+            explicit: false, id: "vad".into(), target: "vad".into(), speaker: false,
+            retry_if_busy: true, job_id: Some("original".into()), expected: json!({"model":""}),
+        };
+        list.pending_apply = Some(vad.clone());
+        list.applying.push(ApplyRequest {
+            destination: "japanese".into(), request_id: RequestId::for_test(2),
+            id: "voice".into(), job_id: "b".into(), slot: RequestSlot::default(),
+            sent: Instant::now(), expired: true, retry_if_busy: false, companion: None,
+            expected: json!({"model":""}),
+        });
+        assert!(list.take_bound_apply().is_none());
+        list.resume_selection();
+        assert!(!list.is_busy() && list.has_workflow());
+        list.applying.clear();
+        list.late_starts.push(LateStart {
+            request: RequestId::for_test(3), slot: RequestSlot::default(), model: "other".into(),
+            pending: None, companion: None,
+        });
+        list.resume_selection();
+        assert!(!list.is_busy() && list.has_workflow());
+        let late = list.late_starts.pop().unwrap();
+        list.finish_late_start(late, Err("download_busy".into()));
+        list.resume_selection();
+        assert_eq!(list.take_bound_apply().unwrap().0, vad);
+        assert!(!list.has_workflow());
     }
 
     #[test]
