@@ -657,7 +657,11 @@ impl Overlay {
         for surface in Surface::ALL {
             let handle = state.handles[&surface];
             let session = state.session.as_mut().expect("connected");
-            session.set_raw(handle, &[0, 0, 0, 0], 1, 1)?;
+            if surface.region().is_none() {
+                session.set_caption(handle, &[0; 4], 1, 1)?;
+            } else {
+                session.set_raw(handle, &[0; 4], 1, 1)?;
+            }
             session.set_color(handle, [1.0, 1.0, 1.0])?;
             input::remember_image(state, surface, &[0, 0, 0, 0], 1, 1);
             let opacity = Self::overlay_opacity(state, surface);
@@ -932,7 +936,7 @@ impl Overlay {
                     return Ok(false);
                 }
                 let handle = state.handles[&surface];
-                let result = state.session.as_mut().expect("initialized").set_raw(handle, rgba, width, height);
+                let result = state.session.as_mut().expect("initialized").set_caption(handle, rgba, width, height);
                 match result {
                     Ok(()) => {
                         input::remember_image(&mut state, surface, rgba, width, height);
@@ -944,6 +948,7 @@ impl Overlay {
                         return Ok(valid(&state));
                     }
                     Err(error) => {
+                        self.log(&format!("overlay: uploading {} subtitle {width}x{height} failed: {error}", surface.key()));
                         if !valid(&state) {
                             return Ok(false);
                         }
@@ -980,9 +985,9 @@ impl Overlay {
         input::forget_image(&mut state, surface);
         if state.initialized {
             let handle = state.handles[&surface];
-            let cleared = state.session.as_mut().expect("initialized").set_raw(handle, &[0, 0, 0, 0], 1, 1);
-            if cleared.is_err() {
-                self.log("overlay: clearing a subtitle failed");
+            let cleared = state.session.as_mut().expect("initialized").set_caption(handle, &[0; 4], 1, 1);
+            if let Err(error) = cleared {
+                self.log(&format!("overlay: clearing {} subtitle failed: {error}", surface.key()));
                 self.report_failure(&mut state, "runtime");
             }
         }
@@ -2038,6 +2043,10 @@ mod tests {
         overlay.clear_image(Surface::Small);
         assert_eq!(overlay.update_image(Surface::Small, &[0; 16], 2, 2, token, &|| true), Ok(false), "stale after a clear");
         assert_eq!(vr.with(|s| s.raw[&small]), (1, 1));
+        let large = vr.handle("ASTAROT1").unwrap();
+        assert_eq!(vr.with(|s| s.captions.clone()), [
+            (small, 1, 1), (large, 1, 1), (small, 2, 2), (small, 1, 1),
+        ]);
         overlay.shutdown();
     }
 

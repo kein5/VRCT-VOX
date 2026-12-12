@@ -88,6 +88,9 @@ impl Session for SharedSession {
     fn set_raw(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
         self.with(|s| s.set_raw(overlay, rgba, width, height))
     }
+    fn set_caption(&mut self, overlay: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
+        self.with(|s| s.set_caption(overlay, rgba, width, height))
+    }
     fn set_shared_texture(&mut self, slot: TextureSlot, overlays: &[Handle], bgra: &[u8], width: u32, height: u32, texture: (u32, u32))
     -> Result<(u32, u32), VrError> {
         self.with(|s| s.set_shared_texture(slot, overlays, bgra, width, height, texture))
