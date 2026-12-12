@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use astarot_core::config::{Config, keys};
 use astarot_i18n::keys::config_page::{hotkeys as hotkeys_text, saved_phrases as text};
-use astarot_i18n::keys::cpui::settings::saved_phrases as own_text;
+use astarot_i18n::keys::cpui::settings::{hotkeys, saved_phrases as own_text};
 use astarot_i18n::keys::path_picker;
 use astarot_i18n::{Key, tr};
 use astarot_platform::{DialogKey, DialogOutcome, DialogService, FileFilter, HotkeyService, PickKind, PickRequest};
@@ -415,7 +415,11 @@ impl SavedPhrasesPage {
                         .text_size(theme.typography.description)
                         .text_color(theme.palette.description_text);
                 }
-                status_readout(ui, theme, ReadoutTone::Info, &hotkeys_text::DISABLED_NOTICE.to_string());
+                if hotkeys.is_supported() {
+                    status_readout(ui, theme, ReadoutTone::Info, &hotkeys_text::DISABLED_NOTICE.to_string());
+                } else {
+                    status_readout(ui, theme, ReadoutTone::Warning, &hotkeys::UNSUPPORTED.to_string());
+                }
                 if self.picker_missing {
                     status_readout(ui, theme, ReadoutTone::Warning, &path_picker::FILE_PICKER_UNAVAILABLE.to_string());
                 }
