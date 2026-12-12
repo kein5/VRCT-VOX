@@ -10,7 +10,7 @@ min_version = "2026.11.0"
 node = "26.13.1"
 # Installed through rustup. Cargo.toml's rust-version (1.92) is the oldest that builds;
 # this is the version development and CI use.
-rust = { version = "1.100.0", profile = "minimal", components = "clippy,rustfmt" }
+rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt" }
 # The one place the Python version is set: the build tools and the tests (the packages carry no
 # Python since 0.5.0, and the Python backend went in 0.6.0).
 # pyproject.toml's requires-python names the same minor version (tests/devtools/test_toolchain_pins.py),

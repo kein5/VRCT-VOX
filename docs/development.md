@@ -66,7 +66,7 @@ Install mise with [the official instructions](https://mise.jdx.dev/getting-start
 | Tool | Version | Notes |
 | --- | --- | --- |
 | Node.js | 26.13.1 | npm is the one that comes with Node |
-| Rust | 1.100.0 | Installed through rustup (profile minimal, with clippy and rustfmt added). There is no `rust-toolchain.toml` |
+| Rust | 1.100.1 | Installed through rustup (profile minimal, with clippy and rustfmt added). There is no `rust-toolchain.toml` |
 | Python | 3.14.10 | Used for the build tools and the tests. `requires-python` in `pyproject.toml` gives the same minor version (3.14). From 0.5.0 the release package contains no Python |
 | uv | 0.13.5 | |
 | Cocogitto | 7.0.0 | The command is `cog` |
@@ -400,7 +400,7 @@ Rust coverage is measured with [cargo-llvm-cov](https://github.com/taiki-e/cargo
 
 ```sh
 mise install cargo:cargo-llvm-cov cargo:cargo-mutants
-rustup component add llvm-tools --toolchain 1.100.0
+rustup component add llvm-tools --toolchain 1.100.1
 
 # coverage (every crate, or narrow with --crate; the same table as the CI job)
 python tools/rust_coverage.py
@@ -771,7 +771,7 @@ miseを[公式の手順](https://mise.jdx.dev/getting-started.html)で入れ、�
 | ツール | 版 | 補足 |
 | --- | --- | --- |
 | Node.js | 26.13.1 | npmはNodeに付属するもの |
-| Rust | 1.100.0 | rustupを通して入れる（profileはminimal、clippyとrustfmtを追加）。`rust-toolchain.toml` は置かない |
+| Rust | 1.100.1 | rustupを通して入れる（profileはminimal、clippyとrustfmtを追加）。`rust-toolchain.toml` は置かない |
 | Python | 3.14.10 | ビルドの道具と試験に使う。`pyproject.toml` の `requires-python` には同じマイナー版（3.14）を書く。0.5.0から配布物にPythonは入らない |
 | uv | 0.13.5 | |
 | Cocogitto | 7.0.0 | コマンド名は `cog` |
@@ -1105,7 +1105,7 @@ Rustのカバレッジは [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm
 
 ```sh
 mise install cargo:cargo-llvm-cov cargo:cargo-mutants
-rustup component add llvm-tools --toolchain 1.100.0
+rustup component add llvm-tools --toolchain 1.100.1
 
 # カバレッジ（全部のクレート、または --crate で絞る。CIのジョブと同じ表）
 python tools/rust_coverage.py
