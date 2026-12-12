@@ -921,6 +921,15 @@ impl ModelDownloads {
         }
     }
 
+    fn resumable_selection(&self) -> Option<usize> {
+        // Apply replies settle before any automatic resume. A late download
+        // start only blocks choices it could replace, even below a newer choice.
+        if self.released_job.is_some() || !self.applying.is_empty() {
+            return None;
+        }
+        self.paused.iter().rposition(|p| p.refreshed && p.replacements.is_empty())
+    }
+
     fn resume_selection(&mut self) {
         for paused in &mut self.paused {
             // Progress alone cannot tell whether a newer download or apply was accepted.
@@ -930,13 +939,13 @@ impl ModelDownloads {
                     || self.fetch.tracks_request(*id)
             });
         }
-        if self.released_job.is_some() || self.fetch.is_pending() || self.cancellation.is_pending()
-            || !self.applying.is_empty() || !self.late_starts.is_empty()
+        if self.fetch.is_pending() || self.cancellation.is_pending()
             || self.pending_apply.is_some() || self.companion_vad.is_some() || self.starting_companion.is_some()
         {
             return;
         }
-        while let Some(paused) = self.paused.pop_if(|p| p.refreshed && p.replacements.is_empty()) {
+        while let Some(index) = self.resumable_selection() {
+            let paused = self.paused.remove(index);
             let shared_asr = paused.pending.as_ref().is_none_or(|pa| pa.target == "asr");
             let current = |id: &str, key: Option<&str>| self.jobs.get(id).is_some_and(|job| {
                 Some(job.job_id.as_str()) == key && (matches!(job.phase.as_str(), "queued" | "downloading" | "verifying" | "ready")
@@ -1186,8 +1195,7 @@ impl ModelDownloads {
             .min().unwrap_or(POLL_EVERY);
         let queued = self.late_starts.iter().any(|late| !link.is_pending(late.request));
         let tracking = self.fetch.should_read_progress(self.jobs.values().any(Job::is_active));
-        let resume = self.applying.is_empty() && self.late_starts.is_empty() && self.released_job.is_none()
-            && self.paused.last().is_some_and(|p| p.refreshed && p.replacements.is_empty());
+        let resume = self.resumable_selection().is_some();
         (queued || resume || self.is_busy() || tracking).then_some(deadline.min(POLL_EVERY))
     }
 
@@ -2539,15 +2547,57 @@ mod tests {
             }});
             list.apply_state(&state);
             list.resume_selection();
-            assert!(list.pending_apply.is_none(), "wait for the start reply before resuming");
+            // Only a start for the same setting can supersede the paused choice.
+            assert_eq!(list.pending_apply.take(), (target != "japanese").then(|| choice("japanese", Some("first"))));
             let late = list.late_starts.pop().unwrap();
             list.finish_late_start(late, if accepted { Ok(state) } else { Err("download_busy".into()) }, None);
             if accepted {
                 assert_eq!(list.pending_apply.take().unwrap().job_id.as_deref(), Some("second"));
             }
             list.resume_selection();
-            assert_eq!(list.pending_apply, (!accepted || target != "japanese").then(|| choice("japanese", Some("first"))));
+            assert_eq!(list.pending_apply, (!accepted && target == "japanese").then(|| choice("japanese", Some("first"))));
         }
+    }
+
+    #[test]
+    fn an_unanswered_voice_start_does_not_block_the_mic_and_its_reviewed_vad() {
+        let mut list = ModelDownloads::default();
+        let mic = PendingApply {
+            explicit: false, id: "mic".into(), target: "asr".into(), speaker: false, retry_if_busy: true,
+            job_id: Some("a".into()), expected: json!({"model":""}),
+        };
+        let vad = CompanionVad {
+            after_model: "mic".into(), asr_settled: false, vad_id: "silero".into(),
+            check_only: false, attempts: 0, catalog_version: "v1".into(), job_id: Some("a".into()),
+        };
+        list.apply_state(&json!({"jobs":{"mic":{"job_id":"a","phase":"downloading"}}}));
+        list.pending_apply = Some(mic.clone());
+        list.companion_vad = Some(vad.clone());
+        list.abandon_stalled_progress();
+        let voice = PendingApply {
+            id: "voice".into(), target: "japanese".into(), job_id: Some("b".into()), retry_if_busy: false,
+            ..mic.clone()
+        };
+        list.pending_apply = Some(voice.clone());
+        list.abandon_stalled_progress();
+        let request = RequestId::for_test(9);
+        list.track_replacement(request, "japanese");
+        list.late_starts.push(LateStart {
+            request, slot: RequestSlot::default(), model: "other".into(),
+            pending: Some(PendingApply { id: "other".into(), job_id: None, ..voice.clone() }), companion: None,
+        });
+        list.apply_state(&json!({"jobs":{
+            "mic":{"job_id":"a","phase":"ready"}, "voice":{"job_id":"b","phase":"ready"}
+        }}));
+        list.resume_selection();
+        assert_eq!(list.pending_apply.take(), Some(mic));
+        assert_eq!(list.companion_vad.take(), Some(vad));
+        list.resume_selection();
+        assert!(list.pending_apply.is_none());
+        let late = list.late_starts.pop().unwrap();
+        list.finish_late_start(late, Err("download_busy".into()), None);
+        list.resume_selection();
+        assert_eq!(list.pending_apply, Some(voice));
     }
 
     #[test]
