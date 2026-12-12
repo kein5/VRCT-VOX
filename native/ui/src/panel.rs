@@ -185,7 +185,8 @@ impl ControlPanel {
         let whole = height < PINNED_MIN_HEIGHT * scale;
         let outer = if whole { ui.scroll() } else { ui.column() };
         let mut top_bars_height = 0.0f32;
-        outer.fill().p(theme.spacing.medium).gap(theme.spacing.medium).bg(theme.palette.canvas).children(|ui| {
+        let mut inner = None;
+        let (_, area) = outer.fill().p(theme.spacing.medium).gap(theme.spacing.medium).bg(theme.palette.canvas).children_with_response(|ui| {
             self.header(ui, cx);
             self.startup(ui, cx);
             let (_, voice_resp) = ui.column().w_fill().children_with_response(|ui| {
@@ -201,19 +202,20 @@ impl ControlPanel {
                 self.switches(ui, cx, &mut actions);
                 self.phrases(ui, cx, &mut actions);
             } else {
-                ui.scroll().fill().children(|ui| {
+                let (_, switches) = ui.scroll().fill().children_with_response(|ui| {
                     ui.column().w_fill().gap(theme.spacing.medium).children(|ui| {
                         self.switches(ui, cx, &mut actions);
                         self.phrases(ui, cx, &mut actions);
                     });
                 });
+                inner = Some(switches);
             }
             self.message_box(ui, cx, draft, &mut actions);
             self.footer(ui, cx, &mut actions);
         });
         place_toasts(ui, theme, ToastPlacement::Conversation, 0.0, top_bars_height);
         // Tab goes through every control, also the ones scrolled out of view.
-        self.stops.end(ui);
+        self.stops.end_in(ui, inner.as_ref().unwrap_or(&area));
         // Escape closes the panel, as in the shipping app. In the message box it is the
         // field's own key: CPUI takes the keyboard out of the field on it, and the box had it
         // in the frame before.

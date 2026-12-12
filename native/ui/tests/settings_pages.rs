@@ -2028,6 +2028,8 @@ fn cpui_wording_on_tts_ocr_saved_phrases_and_experimental_matches_cpui_reality()
             .flatten()
             .collect();
         let lead = cpui_text::saved_phrases::LEAD.to_string();
+        let unsupported = cpui_text::hotkeys::UNSUPPORTED.to_string();
+        assert!(texts.iter().any(|t| t.contains(&unsupported)), "{language}: missing hotkey warning");
         assert!(texts.iter().any(|t| t.contains(&lead)), "{language}: Saved phrases page should show CPUI lead");
         for stale in ["六芒星", "メイン画面から送るとき", "hexagram", "send from the main screen"] {
             assert!(!texts.iter().any(|t| t.contains(stale)), "{language}: Saved phrases page still mentions stale wording '{stale}'");

@@ -123,7 +123,8 @@ pub struct FrameContext<'a> {
     pub width: f32,
     /// Whether the frame stands in a scroll area of its host, which scrolls the menu and the
     /// page as one: a window too low for them to scroll on their own. The frame then takes the
-    /// height of what it shows and the icon rail does not widen.
+    /// height of what it shows and the icon rail does not widen. The host calls
+    /// [`SettingsFrame::end_host_scroll`] with the area after drawing it.
     pub in_scroll: bool,
     /// The sections of [`sections`] the host does not draw now. The search and
     /// [`SettingsFrame::open_setting`] leave their settings out.
@@ -842,6 +843,11 @@ impl SettingsFrame {
         }
     }
 
+    /// Finish Tab navigation after the host has drawn its shared scroll area.
+    pub fn end_host_scroll(&mut self, ui: &mut Ui<'_>, area: &Response) {
+        self.page_stops.end_in(ui, area);
+    }
+
     /// The page open now: its heading and what `content` draws. Returns where it is.
     fn page_area(
         &mut self,
@@ -909,9 +915,6 @@ impl SettingsFrame {
                 };
                 page_ui.stops.begin();
                 content(ui, &mut page_ui);
-                // CPUI's Tab goes only to what is in sight: the control after the one the
-                // keyboard reached comes into view, so Tab goes through a page that scrolls.
-                page_ui.stops.end(ui);
             });
             // If the page did not draw the target section (e.g. an absent or unimplemented
             // section), drop the reveal so it does not stay stuck.
@@ -926,6 +929,7 @@ impl SettingsFrame {
         let (area, outer) = ui.column().fill().children_with_response(|ui| {
             ui.scroll().fill().gap(theme.spacing.small).children_with_response(&mut body).1
         });
+        self.page_stops.end_in(ui, &area);
         if to_top {
             // A page opens from its top, as the Tauri UI resets the scroll position.
             ui.set_scroll_offset(&area, 0.0);
