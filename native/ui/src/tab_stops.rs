@@ -5,7 +5,7 @@
 //! side. A screen hands it the controls of its scroll area in Tab order, every frame, and it
 //! does two things:
 //!
-//! - When the keyboard reaches one of them, the next one is scrolled into view (the one before
+//! - When the keyboard reaches one of them, a nearby next stop is scrolled into view (the one before
 //!   it on the way back), so the Tab that follows finds it. The settings' menu has done the same
 //!   for its own rows; this is that rule for any list of controls.
 //! - When Tab was pressed on one of them and CPUI still passed the next one over (it came after
@@ -105,9 +105,28 @@ impl TabStops {
                 at = Some(target);
             }
         }
+        // When the other download buttons become disabled, the stop after Cancel can
+        // be several screens away. Never scroll Cancel away to prepare for a possible
+        // Tab. Cross that gap only on Tab itself, even if CPUI cannot see the target.
+        let far = |from: usize, to: usize| {
+            let a = self.stops[from].rect();
+            let b = self.stops[to].rect();
+            (a.y + a.h).max(b.y + b.h) - a.y.min(b.y) > ui.window_size().1
+        };
         if fresh_tab {
             self.tab_taken = Some(ui.elapsed());
             let back = ui.input().shift;
+            if let Some(from) = at
+                && let Some(to) = step(from, back, count, false)
+                && far(from, to)
+            {
+                ui.take_key(Key::Tab);
+                ui.focus(&self.stops[to]);
+                ui.scroll_into_view(&self.stops[to]);
+                ui.request_repaint();
+                self.expected = None;
+                return true;
+            }
             self.expected = match at {
                 Some(at) => step(at, back, count, self.closed).map(|next| Expected::Stop(self.stops[next].id())),
                 None if self.closed && count > 0 => Some(if back { Expected::Last } else { Expected::First }),
@@ -133,7 +152,7 @@ impl TabStops {
         let arrived = self.last.is_none_or(|last| last.stop != stop);
         let replaced = self.last.is_some_and(|last| last.neighbour != neighbour_id);
         if let Some(index) = neighbour.filter(|_| arrived || replaced) {
-            ui.scroll_into_view(&self.stops[index]);
+            ui.scroll_into_view(&self.stops[if far(at, index) { at } else { index }]);
         }
         self.last = Some(Last { at, stop, back, neighbour: neighbour_id });
         true
@@ -174,5 +193,58 @@ mod tests {
         assert_eq!(step(0, false, 1, true), None, "a single stop has no other to go to");
         assert_eq!(step(0, true, 1, true), None);
         assert_eq!(step(0, false, 0, true), None);
+    }
+
+    #[test]
+    fn a_download_keeps_cancel_in_view_until_tab_crosses_the_disabled_rows() {
+        use cpui::{App, Context, Key, Offscreen, Ui};
+
+        #[derive(Default)]
+        struct List {
+            stops: super::TabStops,
+            downloading: bool,
+            focus_cancel: bool,
+        }
+
+        impl App for List {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                ui.scroll().fill().children(|ui| {
+                    self.stops.begin();
+                    let first = ui.button(if self.downloading { "Cancel" } else { "Review" }).response();
+                    if std::mem::take(&mut self.focus_cancel) {
+                        ui.focus(&first);
+                    }
+                    self.stops.add(&first);
+                    for _ in 0..30 {
+                        let review = ui.button("Review").disabled(self.downloading).response();
+                        if !self.downloading {
+                            self.stops.add(&review);
+                        }
+                    }
+                    self.stops.add(&ui.button("API").response());
+                    self.stops.end(ui);
+                });
+            }
+        }
+
+        let mut app = List::default();
+        let mut target = Offscreen::new(400.0, 300.0, 1.0).unwrap();
+        let mut ctx = Context::new(cpui::Theme::dark());
+        ctx.set_window_focused(true);
+        let _ = ctx.frame(&mut target, &mut app);
+        app.downloading = true;
+        app.focus_cancel = true;
+        for expected in ["Cancel", "API", "Cancel"] {
+            for _ in 0..4 {
+                let _ = ctx.frame(&mut target, &mut app);
+            }
+            let tree = ctx.accessibility();
+            let node = &tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap().1;
+            assert_eq!(node.label(), Some(expected));
+            let rect = node.bounds().unwrap();
+            assert!(rect.y0 >= 0.0 && rect.y1 <= 300.0, "{expected}: {rect:?}");
+            ctx.input.shift = expected == "API";
+            ctx.input.keys.push(Key::Tab);
+        }
     }
 }
