@@ -926,6 +926,10 @@ From 0.9.0-beta.1 the release packages carry the CPUI app (`native/app`, the Car
 
 The native app takes [segal-cpui](https://github.com/kein5/segal/tree/main) from the Git revision in `Cargo.toml` and `Cargo.lock`. Its MIT license retains the original notices. The crate uses the same CPUI 0.2.0 as the app. The font stays in ASTAROT.
 
+## TRIMASEL conversion client (2026-12-13)
+
+The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also uses `trimasel-mozc` and `trimasel-platform`. All three crates come from [TRIMASEL at 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
+
 ---
 
 # 配布境界と原典（日本語版）
@@ -1852,3 +1856,7 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 ## 2026-12-13 CPUI版Segal
 
 ネイティブ版は`Cargo.toml`と`Cargo.lock`に記したGitのコミットから[segal-cpui](https://github.com/kein5/segal/tree/main)を取得します。MITライセンスには元の著作権表示を残しています。アプリと同じCPUI 0.2.0を使います。フォントはASTAROTに残ります。
+
+## TRIMASELの変換クライアント（2026-12-13）
+
+CPUIのアプリは両OSで`trimasel-conversion`を使う。Windowsでは`trimasel-mozc`と`trimasel-platform`も使う。3つのクレートはすべて[TRIMASELの6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)（MIT）から取った。Rustのライセンス一覧には、ワークスペース直下のMITの本文を載せる。Mozcのプロトコル定義から生成したコードには、`crates/trimasel-mozc/proto/LICENSE`のBSD-3-Clauseの表示も付ける。本文の写しと出典は`licenses/rust/`にある。クライアントにはMozkeyのサーバー、辞書、Zenzのモデルを含めない。

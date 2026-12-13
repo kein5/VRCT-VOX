@@ -249,6 +249,12 @@ also contains the backend core and the crates it uses (`native/core`,
 `native/ocr-runtime`, `native/onnx-runtime`, `native/transcription`); they are VRCT-VOX's own
 code under `LICENSE`, and the list marks them so.
 
+The CPUI app depends on TRIMASEL's conversion interface and, on Windows,
+its Mozc client and platform support (MIT, [revision 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)).
+The generated Mozc protocol bindings carry the BSD-3-Clause notice in
+`_internal/licenses/rust/trimasel-mozc-0.1.0/LICENSE-Mozc`. These crates
+include no conversion server, dictionary or Zenz model.
+
 `native/ocr-runtime` (chat reading) reimplements, so that its results match
 the earlier Python implementation, the image operations of OpenCV 4.10.0
 (Apache-2.0, OpenCV team), the pre- and post-processing of RapidOCR 3.9.2

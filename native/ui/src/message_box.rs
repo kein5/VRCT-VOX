@@ -16,6 +16,8 @@
 //! One thing differs, because this screen has no conversation log yet: a message the core
 //! refused is put back in the box while the box is still empty, so that it is not lost.
 
+pub mod conversion;
+
 use std::time::{Duration, Instant};
 
 use astarot_i18n::Key;

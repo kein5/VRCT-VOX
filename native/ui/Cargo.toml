@@ -19,6 +19,10 @@ cpui = { workspace = true }
 segal-cpui = { workspace = true }
 serde_json = { workspace = true }
 unicode-normalization = "=0.1.26"
+trimasel-conversion = { git = "https://github.com/kein5/trimasel", rev = "6facd5477b05f764b8d10118eb5ecf495f8d366a", version = "=0.1.0" }
+
+[target.'cfg(windows)'.dependencies]
+trimasel-mozc = { git = "https://github.com/kein5/trimasel", rev = "6facd5477b05f764b8d10118eb5ecf495f8d366a", version = "=0.1.0" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
