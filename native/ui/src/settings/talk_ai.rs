@@ -1,0 +1,468 @@
+//! Main and settings share Window::MAIN. Only a painted band can take over from the pill.
+use super::*;
+use crate::core_link::talk_ai::{Mode, Phase, Snapshot};
+use astarot_i18n::keys::talk_ai::{self as text_ai, band, screen::source};
+
+const SIZE: (f32, f32) = (420., 116.);
+const TICK: Duration = Duration::from_millis(250);
+const GRACE: Duration = Duration::from_secs(1);
+
+pub(super) fn window() -> Window {
+    Window::named("talk_ai_pill")
+}
+
+fn active(s: &Snapshot) -> bool {
+    !matches!(s.phase, Phase::Idle | Phase::Failed)
+}
+
+fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
+    (
+        area.x + (area.w - size.0 - 12.).max(0.),
+        area.y + (area.h - size.1).clamp(0., 12.),
+    )
+}
+
+fn lines(s: &Snapshot) -> [String; 3] {
+    let name = s
+        .provider_name
+        .as_deref()
+        .or(s.provider_id.as_deref())
+        .unwrap_or_default();
+    let phase = match s.phase {
+        Phase::Stopping if s.error.is_some() => band::RETRY,
+        Phase::Stopping => band::ENDING,
+        Phase::Ready => band::CONNECTED,
+        _ => band::STARTING,
+    };
+    let heading = if s.phase == Phase::Connecting {
+        tr!(text_ai::indicator::CONNECTING, name = name).to_string()
+    } else {
+        format!("{name} · {phase}")
+    };
+    let sound = if s.sending_audio {
+        band::AUDIO_ON
+    } else {
+        band::AUDIO_OFF
+    };
+    let output = if s.share_output {
+        band::OUTPUT_ON
+    } else {
+        band::OUTPUT_OFF
+    };
+    let screen = if !s.sending_screen {
+        band::SCREEN_OFF.to_string()
+    } else {
+        let label = match s.screen_source.as_deref() {
+            Some("window") => Some(source::WINDOW),
+            Some("monitor") => Some(source::MONITOR),
+            Some("vr") => Some(source::VR),
+            _ => None,
+        };
+        label.map_or_else(
+            || band::SCREEN_ON.to_string(),
+            |key| tr!(band::SHARING, source = key.to_string()).to_string(),
+        )
+    };
+    let screen = if s.mode == Some(Mode::Proxy) && s.phase == Phase::Ready {
+        band::PROXY_TEXT.to_string()
+    } else {
+        screen
+    };
+    [heading, format!("{sound} · {output}"), screen]
+}
+
+fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
+    let proxy = s.mode == Some(Mode::Proxy);
+    let stop = if proxy {
+        text_ai::proxy::STOP
+    } else {
+        text_ai::STOP
+    };
+    let mut pressed = false;
+    let [heading, sound, screen] = lines(s);
+    ui.column()
+        .w_fill()
+        .px(10.)
+        .py(5.)
+        .gap(2.)
+        .bg(theme.palette.surface)
+        .children(|ui| {
+            ui.row()
+                .w_fill()
+                .flex_wrap()
+                .items_center()
+                .gap(6.)
+                .children(|ui| {
+                    pressed = ui.with_theme(danger_theme(&ui.theme(), theme), |ui| {
+                        ui.button(stop.to_string())
+                            .small()
+                            .primary()
+                            .disabled(s.phase == Phase::Stopping && s.error.is_none())
+                            .clicked()
+                    });
+                    ui.text(&heading).text_size(theme.typography.description);
+                });
+            ui.text(sound)
+                .text_size(theme.typography.description)
+                .text_color(if s.share_output {
+                    theme.palette.state_warning
+                } else {
+                    theme.palette.secondary_text
+                })
+                .w_fill();
+            ui.text(screen)
+                .text_size(theme.typography.description)
+                .w_fill();
+        });
+    pressed
+}
+
+#[derive(Default)]
+pub(super) struct Indicator {
+    band: Option<Instant>,
+    pill: Option<Instant>,
+    opening: Option<Instant>,
+    restoring: Option<Instant>,
+    area: Option<Rect>,
+    awaiting_band: Option<Instant>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Action {
+    Wait,
+    Open,
+    Close,
+    Restore,
+    Stop,
+}
+
+impl Indicator {
+    fn decide(
+        &mut self,
+        now: Instant,
+        shown: bool,
+        open: bool,
+        minimized: bool,
+        lost_tray: bool,
+    ) -> Action {
+        let recent = |time: Instant| now.saturating_duration_since(time) < GRACE;
+        // A start wakes update before the first frame. Allow that frame to draw without
+        // flashing a second window. A hidden window gets no such delay.
+        if shown
+            && self.band.is_none()
+            && !open
+            && self.restoring.is_none()
+            && recent(*self.awaiting_band.get_or_insert(now))
+        {
+            return Action::Wait;
+        }
+        if shown && self.band.is_some_and(recent) {
+            self.awaiting_band = None;
+            self.opening = None;
+            self.restoring = None;
+            self.pill = None;
+            return if open { Action::Close } else { Action::Wait };
+        }
+        if !shown {
+            self.band = None;
+            self.awaiting_band = None;
+        }
+        if let Some(start) = self.restoring {
+            if !recent(start) && !(open && !minimized && self.pill.is_some_and(recent)) {
+                return Action::Stop;
+            }
+            return Action::Wait;
+        }
+        if lost_tray || minimized || (!open && self.opening.is_some()) {
+            self.restoring = Some(now);
+            return Action::Restore;
+        }
+        if !open {
+            self.opening = Some(now);
+            return Action::Open;
+        }
+        if !self.pill.or(self.opening).is_some_and(recent) {
+            self.restoring = Some(now);
+            return Action::Restore;
+        }
+        Action::Wait
+    }
+}
+
+impl SettingsApp {
+    pub(super) fn talk_frame(&mut self, ui: &mut Ui<'_>, pill: bool) {
+        let Some(link) = &self.core_link else { return };
+        let view = link.talk_ai();
+        if !active(&view) {
+            return;
+        }
+        if pill {
+            self.talk_indicator.pill = Some(Instant::now());
+        } else {
+            self.talk_indicator.band = Some(Instant::now());
+            if let Some(monitor) = ui.window_monitor() {
+                self.talk_indicator.area = Some(monitor.work_area);
+            }
+        }
+        if draw(ui, &self.theme, &view) {
+            link.stop_talk_ai();
+        }
+    }
+
+    pub(super) fn update_talk(&mut self, app: &mut AppControl<'_>) -> Option<Duration> {
+        let link = self.core_link.clone()?;
+        let open = app.windows().contains(&window());
+        if !active(&link.talk_ai()) || self.ended {
+            self.talk_indicator = Indicator::default();
+            if open {
+                app.close_window(window());
+            }
+            return None;
+        }
+        let hidden = self.hidden_in_tray || self.closed_to_tray;
+        let shown = app.is_window_visible(Window::MAIN) && !hidden && !self.main_minimized;
+        let lost_tray = hidden && !self.platform.tray.is_available();
+        match self.talk_indicator.decide(
+            Instant::now(),
+            shown,
+            open,
+            open && (!app.is_window_visible(window()) || app.is_window_minimized(window())),
+            lost_tray,
+        ) {
+            Action::Open => {
+                let mut options = self.main_window_options.clone().unwrap_or_default();
+                let factor = (self.theme.ui_scaling_percent as f32 / 100.).max(1.);
+                options.size = (SIZE.0 * factor, SIZE.1 * factor);
+                options.min_size = None;
+                options.max_size = None;
+                options.title = text_ai::indicator::TITLE.to_string();
+                options.always_on_top = true;
+                options.decorations = false;
+                options.integrated_title_bar = false;
+                options.focused = false;
+                options.visible = true;
+                options.resizable = false;
+                options.skip_taskbar = true;
+                options.centered = false;
+                options.position = self
+                    .talk_indicator
+                    .area
+                    .map(|area| position(area, options.size));
+                app.open_window(window(), options);
+            }
+            Action::Close => app.close_window(window()),
+            Action::Restore => self.platform.commands.send(AppCommand::ShowMainWindow),
+            Action::Stop => {
+                link.stop_talk_ai();
+            }
+            Action::Wait => {}
+        }
+        Some(TICK)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cpui::{Context, Offscreen, accesskit::Role};
+
+    #[test]
+    fn minimize_and_restore_waits_for_the_band_to_paint() {
+        let now = Instant::now();
+        let mut state = Indicator::default();
+        assert_eq!(state.decide(now, true, false, false, false), Action::Wait);
+        state.band = Some(now);
+        assert_eq!(state.decide(now, true, false, false, false), Action::Wait);
+        assert_eq!(state.decide(now, false, false, false, false), Action::Open);
+        state.pill = Some(now);
+        assert_eq!(state.decide(now, false, true, false, false), Action::Wait);
+        assert_eq!(state.decide(now, true, true, false, false), Action::Wait);
+        state.band = Some(now);
+        assert_eq!(state.decide(now, true, true, false, false), Action::Close);
+    }
+
+    #[test]
+    fn loss_of_tray_recovers_the_window_and_keeps_a_working_pill_until_then() {
+        let now = Instant::now();
+        let mut state = Indicator::default();
+        assert_eq!(state.decide(now, false, true, false, true), Action::Restore);
+        state.pill = Some(now + GRACE);
+        assert_eq!(
+            state.decide(now + GRACE, false, true, false, true),
+            Action::Wait
+        );
+        state.band = Some(now + GRACE);
+        assert_eq!(
+            state.decide(now + GRACE, true, true, false, false),
+            Action::Close
+        );
+    }
+
+    #[test]
+    fn missing_minimized_or_unpainted_pill_restores_then_stops_if_no_band_returns() {
+        let now = Instant::now();
+        for (open, minimized) in [(false, false), (true, true), (true, false)] {
+            let mut state = Indicator::default();
+            assert_eq!(state.decide(now, false, false, false, false), Action::Open);
+            let later = now + GRACE;
+            assert_eq!(
+                state.decide(later, false, open, minimized, false),
+                Action::Restore
+            );
+            assert_eq!(
+                state.decide(later + TICK, true, open, minimized, false),
+                Action::Wait
+            );
+            assert_eq!(
+                state.decide(later + GRACE, true, open, minimized, false),
+                Action::Stop
+            );
+        }
+    }
+
+    #[test]
+    fn stale_band_needs_a_pill_even_when_the_desktop_does_not_report_minimization() {
+        let now = Instant::now();
+        let mut state = Indicator {
+            band: Some(now),
+            ..Default::default()
+        };
+        assert_eq!(
+            state.decide(now + GRACE, true, false, false, false),
+            Action::Open
+        );
+    }
+
+    #[test]
+    fn pill_fits_the_work_area_even_left_of_the_primary_screen() {
+        let area = Rect {
+            x: -1280.,
+            y: 24.,
+            w: 1280.,
+            h: 900.,
+        };
+        assert_eq!(position(area, SIZE), (-432., 36.));
+        assert_eq!(position(area, (1400., 900.)), (-1280., 24.));
+    }
+
+    #[test]
+    fn sending_flags_are_independent_of_connection_and_the_source_is_localized() {
+        for language in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(language);
+            let mut view = Snapshot::default();
+            assert!(!active(&view));
+            view.phase = Phase::Connecting;
+            view.provider_name = Some("Gemini Live".into());
+            assert!(active(&view));
+            let [heading, sound, screen] = lines(&view);
+            assert!(heading.contains("Gemini Live"));
+            assert!(sound.contains(&band::AUDIO_OFF.to_string()));
+            assert!(sound.contains(&band::OUTPUT_OFF.to_string()));
+            assert_eq!(screen, band::SCREEN_OFF.to_string());
+            view.phase = Phase::Ready;
+            view.sending_screen = true;
+            for (id, label) in [
+                ("monitor", source::MONITOR),
+                ("window", source::WINDOW),
+                ("vr", source::VR),
+            ] {
+                view.screen_source = Some(id.into());
+                assert!(lines(&view)[2].contains(&label.to_string()));
+            }
+            view.phase = Phase::Stopping;
+            assert!(active(&view));
+            view.phase = Phase::Failed;
+            assert!(!active(&view));
+        }
+    }
+
+    struct Host {
+        theme: SegalTheme,
+        view: Snapshot,
+        pressed: bool,
+    }
+    impl App for Host {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            self.pressed |= draw(ui, &self.theme, &self.view);
+        }
+    }
+
+    #[test]
+    fn stopping_keeps_the_last_known_media_and_offers_a_retry_after_refusal() {
+        let _language = astarot_i18n::testing::use_language("ja");
+        let mut view = Snapshot {
+            phase: Phase::Stopping,
+            provider_name: Some("OpenAI".into()),
+            sending_audio: true,
+            share_output: true,
+            ..Default::default()
+        };
+        let [heading, sound, _] = lines(&view);
+        assert!(heading.contains(&band::ENDING.to_string()));
+        assert!(sound.contains(&band::AUDIO_ON.to_string()));
+        assert!(sound.contains(&band::OUTPUT_ON.to_string()));
+        view.error = Some("talk_request_failed".into());
+        assert!(lines(&view)[0].contains(&band::RETRY.to_string()));
+    }
+
+    #[test]
+    fn narrow_band_and_pill_expose_status_and_end_by_keyboard() {
+        for language in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(language);
+            for (mode, stop) in [
+                (Mode::Direct, text_ai::STOP),
+                (Mode::Proxy, text_ai::proxy::STOP),
+            ] {
+                for (width, height, scale) in
+                    [(SIZE.0, SIZE.1, 100), (320., 160., 100), (840., 232., 200)]
+                {
+                    let theme = SegalTheme::dark_studio().with_ui_scaling(scale);
+                    let mut ctx = Context::new(theme.to_cpui_theme());
+                    ctx.set_window_focused(true);
+                    let mut target = Offscreen::new(width, height, 1.).unwrap();
+                    let mut host = Host {
+                        theme,
+                        view: Snapshot {
+                            phase: Phase::Ready,
+                            mode: Some(mode),
+                            provider_name: Some("OpenAI Realtime".into()),
+                            sending_audio: mode == Mode::Direct,
+                            share_output: true,
+                            sending_screen: mode == Mode::Direct,
+                            screen_source: Some("window".into()),
+                            ..Default::default()
+                        },
+                        pressed: false,
+                    };
+                    for _ in 0..3 {
+                        let _ = ctx.frame(&mut target, &mut host);
+                    }
+                    let nodes = ctx.accessibility().nodes;
+                    let button = nodes
+                        .iter()
+                        .find(|(_, n)| {
+                            n.role() == Role::Button && n.label() == Some(&stop.to_string())
+                        })
+                        .unwrap();
+                    assert!(button.1.bounds().unwrap().x1 <= width as f64);
+                    for line in lines(&host.view) {
+                        assert!(
+                            nodes.iter().any(|(_, n)| (n.label() == Some(&line)
+                                || n.value() == Some(&line))
+                                && n.bounds().is_some_and(
+                                    |r| r.x1 <= width as f64 + 1. && r.y1 <= height as f64 + 1.
+                                )),
+                            "{language}: {line}"
+                        );
+                    }
+                    assert!(!host.pressed);
+                    for key in [cpui::Key::Tab, cpui::Key::Enter] {
+                        ctx.input.keys.push(key);
+                        let _ = ctx.frame(&mut target, &mut host);
+                    }
+                    assert!(host.pressed, "{language} {mode:?}");
+                }
+            }
+        }
+    }
+}

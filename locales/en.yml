@@ -4116,6 +4116,19 @@ talk_ai:
         # A server of the user's own on another machine, reached with ws:// (#388).
         unencrypted: "The address starts with ws://, so the pictures cross your network unencrypted. Anyone who can watch that network can see them."
         agree: "Agree and share"
+    band:
+        starting: "Starting"
+        connected: "Connected"
+        ending: "Ending…"
+        retry: "Could not end. Try again."
+        audio_on: "Sending mic audio"
+        audio_off: "No mic audio sent"
+        screen_off: "Screen not shared"
+        sharing: "Sharing {{source}}"
+        screen_on: "Sharing screen"
+        output_on: "Replies to virtual mic"
+        output_off: "No virtual mic output"
+        proxy_text: "Proxy shares speech as text"
     indicator:
         title: "Talk AI"
         connecting: "Connecting to {{name}}…"
