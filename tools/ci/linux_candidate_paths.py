@@ -17,13 +17,9 @@ import sys
 # Matches the exact path set previously configured under `on.pull_request.paths` in build-linux.yml.
 LINUX_CANDIDATE_PATHS = (
     ".github/workflows/build-linux.yml",
-    "src-tauri/**",
     "tests/contracts/**",
     "distribution/**",
-    "src-ui/**",
-    "packages/**",
     "locales/**",
-    "vite.config.js",
     "native/**",
     # The root Cargo workspace (#1353): a dependency update changes only these two.
     "Cargo.toml",

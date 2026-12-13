@@ -16,8 +16,7 @@ name = "astarot_test_fakes"
 # voice-conversion stand-ins do not pull in `astarot-transcription` or `tungstenite`.
 transcription = ["dep:astarot-transcription", "dep:base64", "dep:serde_json", "dep:tungstenite"]
 
-# The traits the stand-ins are written against. Only tests name this crate (and the integration
-# tests' host, which is not part of the app either), so it is never part of an application build.
+# The traits the stand-ins are written against. Only tests name this crate, so it is never part of an application build.
 [dependencies]
 astarot-audio-routing = { path = "../audio-routing", default-features = false }
 astarot-ops = { path = "../ops" }

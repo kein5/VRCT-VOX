@@ -53,8 +53,7 @@ jobs:
                 tools/i18n_gate/baseline.json|tools/i18n_gate/exceptions.yml|\
                 tools/rust_coverage_exclusions.toml|tools/flaky_tests.toml|\
                 .gitleaks.toml|.gitleaksignore|.github/zizmor.yml|osv-scanner.toml|deny.toml|\
-                .config/nextest.toml|tests/voice/pytest.ini|pytest.ini|tests/integration/playwright.config.ts|\
-                vitest.config.js|vitest.mutator.config.js|mutator.config.mjs|mutator.accepted.json|\
+                .config/nextest.toml|tests/voice/pytest.ini|pytest.ini|\
                 biome.json|pyproject.toml|lychee.toml|hk.pkl|cog.toml)
                   files="${files:+$files, }$path"
                   ;;

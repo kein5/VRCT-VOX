@@ -88,6 +88,3 @@ CLAUDE.md
 
 # Written for one release build by tools/installer_package_hashes.py
 distribution/nsis/package-hashes.nsh
-
-# Mutation testing (mutator): cache and reports
-.mutator/

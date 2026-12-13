@@ -2,7 +2,9 @@
 
 [日本語版](#ipcプロトコルuiと中核日本語版)
 
-The rules for messages between the UI (Tauri and React) and the backend. From 0.5.0 the backend is the Rust core (`native/core`) running inside the app process, and it speaks with the same line format and rules as the Python sidecar of 0.4 and earlier. This document calls the backend the core (the earlier name is in the [glossary](glossary.md)). Individual endpoints are in [the IPC endpoint list](reference/ipc-endpoints.md), and error codes are in [the error code list](reference/error-codes.md).
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
+The CPUI app starts the Rust core in process (`native/app/src/lib.rs`). Its screens exchange messages with the core through `native/ui/src/core_link.rs`. The React and Tauri transport below describes 0.8.x. See the [specification index](README.md) for the archived source.
 
 The LSP specification describes the "Base Protocol" apart from each message. Following it, this document covers only the rules common to all endpoints.
 
@@ -347,7 +349,9 @@ In the UI (#1564), while the feature is on, the Talk AI page has a "Proxy conver
 
 # IPCプロトコル（UIと中核）（日本語版）
 
-UI（Tauri＋React）とバックエンドの間のメッセージの規則。0.5.0からバックエンドはアプリのプロセスの中で動くRustの中核（`native/core`）で、0.4までのPythonのサイドカーと同じ行の形と規則で話す。この文書では、バックエンドを中核と書く（以前の呼び名は[用語集](glossary.md)にある）。個々のエンドポイントは[IPCエンドポイント一覧](reference/ipc-endpoints.md)、エラーコードは[エラーコード一覧](reference/error-codes.md)にある。
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+
+CPUI は同じプロセスで Rust の中核を起動します（`native/app/src/lib.rs`）。画面は `native/ui/src/core_link.rs` を通して中核とやり取りします。以下の React と Tauri の通信経路は 0.8.x のものです。当時のソースは[仕様書の一覧](README.md)から参照できます。
 
 LSPの仕様書が「Base Protocol」と各メッセージの説明を分けているのにならい、この文書は全エンドポイントに共通する規則だけを書く。
 

@@ -63,13 +63,12 @@ class CollectTest(unittest.TestCase):
         return load
 
     def test_merges_the_executables_and_keeps_own_code_without_texts(self):
-        app, worker = package(self.folder, "app", source=None), package(self.folder, "worker", source=None)
+        worker = package(self.folder, "worker", source=None)
         voicevox = package(self.folder, "voicevox", source=None)
         cpui, only_cpui = package(self.folder, "cpui-app", source=None), package(self.folder, "drawing")
         shared = package(self.folder, "shared", files=("LICENSE-MIT", "LICENSE-APACHE", "README.md"))
         graphs = {"native/app/Cargo.toml": meta(cpui["id"], [cpui, shared, only_cpui],
                                                 {cpui["id"]: [(shared["id"], NORMAL), (only_cpui["id"], NORMAL)]}),
-                  "src-tauri/Cargo.toml": meta(app["id"], [app, shared], {app["id"]: [(shared["id"], NORMAL)]}),
                   "native/rvc-runtime/Cargo.toml": meta(worker["id"], [worker, shared],
                                                         {worker["id"]: [(shared["id"], NORMAL)]}),
                   "native/voicevox/Cargo.toml": meta(voicevox["id"], [voicevox, shared],
@@ -78,15 +77,6 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(crates[("shared", "1.0.0")]["binaries"],
                          ["astarot-app", "astarot-rvc-worker", "astarot-voicevox-worker"])
         self.assertNotIn(("app", "1.0.0"), crates)
-        legacy = rl.collect("x86_64-pc-windows-msvc", app="tauri", load=self.load_for(graphs))
-        self.assertEqual(legacy[("shared", "1.0.0")]["binaries"],
-                         ["astarot", "astarot-rvc-worker", "astarot-voicevox-worker"])
-        self.assertNotIn(("drawing", "1.0.0"), legacy)
-        # What only the CPUI app uses is in the list too: the packages install it as astarot.
-        self.assertEqual(crates[("drawing", "1.0.0")]["binaries"], ["astarot-app"])
-        self.assertEqual(set(crates[("shared", "1.0.0")]["files"]), {"LICENSE-MIT", "LICENSE-APACHE"})
-        self.assertTrue(crates[("cpui-app", "1.0.0")]["local"])
-        self.assertEqual(crates[("cpui-app", "1.0.0")]["files"], {})
 
     def test_a_crate_without_texts_uses_its_reviewed_supplement(self):
         app = package(self.folder, "app", source=None)

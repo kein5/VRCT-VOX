@@ -317,14 +317,12 @@ CRATE_WORDS = {
         "foundation": Text("It depends on no package of the workspace", "ワークスペースのパッケージに依存しない"),
     },
     "outside_text": Text(
-        "The C helper programs in `native/` are built apart from Cargo (`tools/build_voice_gate.py`), and the UI in "
-        "`src-ui/` is built by Vite. The packages below start or show them.",
-        "`native/`のCの補助プログラムはCargoとは別にビルドし（`tools/build_voice_gate.py`）、`src-ui/`の画面は"
-        "Viteでビルドする。下の図のパッケージが、それらを起動するか表示する。"),
+        "The packages below start C helpers built by `tools/build_voice_gate.py`.",
+        "次のパッケージは `tools/build_voice_gate.py` でビルドした C の補助プログラムを起動します。"),
     "outside_diagram_title": Text("Parts of ASTAROT outside Cargo", "Cargoの外のASTAROTの部品"),
     "outside_description": Text(
-        "The C helper programs and the UI, and the packages of the workspace that start or show them.",
-        "Cの補助プログラムと画面、それを起動するか表示するワークスペースのパッケージ。"),
+        "The C helper programs, and the packages of the workspace that start them.",
+        "Cの補助プログラムと、それを起動するワークスペースのパッケージ。"),
     "kinds": {"helper": Text("C helper program", "Cの補助プログラム"), "ui": Text("UI", "画面")},
     "optional": Text("optional", "任意"),
     "feature": Text("feature", "機能"),
@@ -637,7 +635,7 @@ def crate_diagram(workspace: Workspace, lang: str, report: Report) -> list[str]:
 
 
 def outside_diagram(workspace: Workspace, lang: str, report: Report) -> list[str]:
-    """The parts outside Cargo and the packages that start or show them, apart from the crates' diagram
+    """The parts outside Cargo and the packages that start them, apart from the crates' diagram
     so that its lines do not cross the whole of it."""
     words = CRATE_WORDS
     body = []

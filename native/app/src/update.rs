@@ -1,6 +1,6 @@
 //! Checks whether a newer version of the app is out, fetches it, and installs it.
 //!
-//! The same rules as the Tauri shell's updater (`src-tauri/src/app_update.rs`, issue #330):
+//! Update policy (#330):
 //!
 //! - Only copies the user installed themselves from the official downloads look for updates:
 //!   the Windows installer and ZIP, the Linux AppImage and tar.gz. A deb or rpm install, marked
@@ -32,8 +32,7 @@
 //!   and its core has stopped, it is checked once more and runs with the arguments the shipping
 //!   updater gives it (`/P /UPDATE /R /ARGS …`, [`installer_parameters`]): it replaces the app and
 //!   starts it again.
-//! - A writable AppImage is replaced in one rename, as the Tauri shell does (`replace_appimage`
-//!   of `src-tauri/src/app_update.rs`), and the app starts the new file.
+//! - A writable AppImage is replaced in one rename, then the app starts the new file.
 //! - The tar.gz, which only this app installs, is unpacked beside the app's folder. Once the app
 //!   has ended, the new folder and the old one trade places in one step of the system
 //!   (`renameat2` with `RENAME_EXCHANGE`), and the app starts the new version. A folder that
@@ -1644,7 +1643,7 @@ fn stage_installer(source: &Path, temp: &Path, check: &Check<'_>) -> Result<Path
 }
 
 /// The installer's arguments for an update, as the shipping updater passes them
-/// (`tauri-plugin-updater` with `installMode: passive` in `src-tauri/tauri.conf.json`): `/P`
+/// (`tauri-plugin-updater` with `installMode: passive` in 0.8.x): `/P`
 /// shows only its progress, `/UPDATE` keeps what the user chose at installation, `/R` starts the
 /// app again when it is done, and what follows `/ARGS` are this run's arguments, for the new run.
 pub fn installer_parameters<I, S>(arguments: I) -> String

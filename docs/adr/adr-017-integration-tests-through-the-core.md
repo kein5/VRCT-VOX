@@ -2,18 +2,17 @@
 date: 2026-11-20
 status: accepted
 era: rust-core
-validity: current
+validity: implementation_changed
+validity_note: CPUI の画面と中核を結ぶ試験は、ブラウザーの代わりに native/app の結合テストで実行する。
 implementation_status: implemented
 implementation_checked: 2026-11-23
 evidence:
   - docs/adr/adr-017-integration-tests-through-the-core.md
-  - src-ui/logics/common/backendCommand.ts
-  - src-tauri/src/backend_host.rs
   - native/core/src/backend.rs
   - native/core/tests/common/mod.rs
-  - tests/integration
-  - native/browser-core-bridge
   - .github/workflows/voice-tests.yml
+  - native/app/tests/settings_pages.rs
+  - native/app/tests/core_link.rs
 ---
 # ADR-017: Write tests from the screen through the core as Playwright integration tests, and call only tests on the distributed app E2E
 

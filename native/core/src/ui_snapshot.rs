@@ -1,6 +1,6 @@
 //! What the app's windows show of the core's state, read in one piece and numbered (#1352).
 //!
-//! The shell (`src-tauri`) draws seven windows. The tray, the control panel, the hexagram and Quick
+//! The former Tauri shell drew seven windows. The tray, the control panel, the hexagram and Quick
 //! Chat show a few settings (the theme, the UI language and size, the hexagram's switch, edge and
 //! monitor, the saved phrases, how Quick Chat sends) and whether the core is ready; the settings
 //! window shows every setting. Before #1352 each window got them its own way: the main window

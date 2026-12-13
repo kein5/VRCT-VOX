@@ -42,8 +42,7 @@ pub(crate) const WINDOW_ICON_PNG: &[u8] = include_bytes!("../../../docs/brand/as
 /// The window's size until it is resized, in logical pixels: the core's default of
 /// `MAIN_WINDOW_GEOMETRY` (870×654), which the Tauri app's window opens with too.
 pub const DEFAULT_WINDOW_SIZE: (f32, f32) = (BUILT_IN_GEOMETRY.width as f32, BUILT_IN_GEOMETRY.height as f32);
-/// The smallest size the window can be given, in logical pixels: the Tauri app's main window's
-/// (`minWidth` and `minHeight` in `src-tauri/tauri.conf.json`).
+/// Minimum size of the main window, in logical pixels.
 pub const MIN_WINDOW_SIZE: (f32, f32) = (400.0, 200.0);
 
 /// Resolved directories used by [`astarot_core::config::Config`].
@@ -166,8 +165,7 @@ pub fn open_config(env: Environment, use_memory_secrets: bool) -> Arc<Config> {
 /// Starts the full in-process `astarot-core` realtime backend (`Backend::start`) wrapped in a
 /// [`RealtimeController`] with an attached `astarot-overlay` Caption backend.
 ///
-/// Mirrors `src-tauri/src/backend_host.rs` without modifying the shipping Tauri host or
-/// auto-enabling the microphone at launch.
+/// This does not enable the microphone at launch.
 pub fn start_realtime_controller(
     env: Environment,
     use_memory_secrets: bool,

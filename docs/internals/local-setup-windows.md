@@ -95,7 +95,7 @@ The earlier PyTorch-based runtime (`venv`, `engine`) can no longer be used for R
 
 Some Windows builds (the one checked was Insider Beta build 26220) ask for microphone permission for each desktop app. The first time an app opens the microphone, a prompt appears, and opening waits until you answer. ASTAROT waits 120 seconds, and if there is still no answer it stops with `asr_capture_start_timeout`. The prompt appears on the desktop, so it cannot be seen from inside a VR headset.
 
-If the process ends without an answer, the exe at the same location is refused from then on without a prompt and gets `asr_capture_stream_create_failed`. This is the same for MME, DirectSound and WASAPI. An exe at another location gets a new prompt. A development build (such as `src-tauri\target\debug\astarot.exe`) is treated the same way.
+If the process ends without an answer, the exe at the same location is refused from then on without a prompt and gets `asr_capture_stream_create_failed`. This is the same for MME, DirectSound and WASAPI. An exe at another location gets a new prompt. A development build (such as `target\debug\astarot-app.exe`) is treated the same way.
 
 Realtime captions report these two by their own codes too (#1300). Before that they said "Audio capture stopped. The device may have been unplugged or changed", which sent the user to the hardware while Windows' question waited. A microphone that opens but delivers nothing for 5 seconds is also reported as `asr_capture_start_timeout`. One that stops delivering after it started is still reported as `realtime_capture_failed`.
 
@@ -224,7 +224,7 @@ runtime\
 
 一部のWindows（確認したのはInsider Beta build 26220）は、デスクトップアプリごとにマイクの許可を確認します。初めて開くときに確認の画面が出て、答えるまで開く処理が止まります。ASTAROTは120秒待ち、それでも答えがなければ`asr_capture_start_timeout`で止まります。確認の画面はデスクトップに出るので、VRのヘッドセットの中からは見えません。
 
-答えないままプロセスが終わると、同じ場所のexeは次から確認なしで拒否され、`asr_capture_stream_create_failed`になります。MME、DirectSound、WASAPIのどれでも同じです。別の場所のexeには、改めて確認が出ます。開発用のビルド（`src-tauri\target\debug\astarot.exe`など）から試すときも同じ扱いです。
+答えないままプロセスが終わると、同じ場所のexeは次から確認なしで拒否され、`asr_capture_stream_create_failed`になります。MME、DirectSound、WASAPIのどれでも同じです。別の場所のexeには、改めて確認が出ます。開発用のビルド（`target\debug\astarot-app.exe`など）から試すときも同じ扱いです。
 
 リアルタイム字幕も、この2つをそれぞれのコードで伝えます（#1300）。それまでは「音声の取り込みが止まりました。デバイスが外れたか変わった可能性があります。」と出て、Windowsの確認を待っている間にも、機器を確かめるよう案内していました。開いたのに5秒間音を渡さないマイクも、`asr_capture_start_timeout`で伝えます。音を渡し始めたあとに止まったマイクは、これまでどおり`realtime_capture_failed`です。
 

@@ -1,7 +1,6 @@
 //! The uses picked at the top of the settings menu, and the pages they show.
 //!
-//! This follows `src-ui/logics/configs/usagePresets.ts`, `presetSurfaces.ts` and
-//! `settingsMenu.ts` of the Tauri UI. A use only chooses what is shown: nothing here turns a
+//! A use only chooses what is shown: nothing here turns a
 //! feature on or off, and no device, route or model changes.
 //!
 //! - Several purposes can be picked; a page any of them shows is in the menu. "Everything" and the

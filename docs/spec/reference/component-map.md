@@ -28,7 +28,6 @@ flowchart TB
     forau["<b>Forau</b><br/>TTS"]
     nuberus["<b>Nuberus</b><br/>vr-overlay"]
     nebiros["<b>Nebiros</b><br/>ops"]
-    segal_kit["<b>Segal</b><br/>React UI kit"]
   end
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
@@ -39,11 +38,10 @@ flowchart TB
   loray ~~~ forau
   hael ~~~ nuberus
   humots ~~~ nebiros
-  forau ~~~ segal_kit
-  segal_kit ~~~ sergulath
-  segal_kit ~~~ aglasis
-  segal_kit ~~~ segal_repository
-  segal_kit ~~~ trimasel
+  nebiros ~~~ sergulath
+  nebiros ~~~ aglasis
+  nebiros ~~~ segal_repository
+  nebiros ~~~ trimasel
   astarot --- sergulath
   astarot --- aglasis
   astarot --- trimasel
@@ -62,7 +60,6 @@ flowchart TB
 | Forau | TTS | `native/tts` |
 | Nuberus | vr-overlay | `native/vr-overlay` |
 | Nebiros | ops | `native/ops` |
-| Segal | React UI kit | `packages/segal` |
 
 ## External repositories
 
@@ -114,7 +111,6 @@ flowchart TB
     forau["<b>Forau</b><br/>TTS"]
     nuberus["<b>Nuberus</b><br/>vr-overlay"]
     nebiros["<b>Nebiros</b><br/>ops"]
-    segal_kit["<b>Segal</b><br/>React UI kit"]
   end
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
@@ -125,11 +121,10 @@ flowchart TB
   loray ~~~ forau
   hael ~~~ nuberus
   humots ~~~ nebiros
-  forau ~~~ segal_kit
-  segal_kit ~~~ sergulath
-  segal_kit ~~~ aglasis
-  segal_kit ~~~ segal_repository
-  segal_kit ~~~ trimasel
+  nebiros ~~~ sergulath
+  nebiros ~~~ aglasis
+  nebiros ~~~ segal_repository
+  nebiros ~~~ trimasel
   astarot --- sergulath
   astarot --- aglasis
   astarot --- trimasel
@@ -148,7 +143,6 @@ flowchart TB
 | Forau | 読み上げ（TTS） | `native/tts` |
 | Nuberus | VRのオーバーレイ | `native/vr-overlay` |
 | Nebiros | 運用（ops） | `native/ops` |
-| Segal | React版のUI部品 | `packages/segal` |
 
 ## 外部のリポジトリ
 

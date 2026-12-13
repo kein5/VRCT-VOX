@@ -378,15 +378,15 @@ class RustCoverageLedgerCommandTests(unittest.TestCase):
         self.assertEqual(stale.call_args.args[0], [ops])
 
     def test_a_crate_ci_does_not_measure_has_its_entries_left_out_too(self):
-        # src-tauri is measured only with --crate. Its entries are checked against the sources as
+        # tools/text-gates is measured only with --crate. Its entries are checked against the sources as
         # any crate of the workspace is, and the ones that match reach its measurement.
-        self.assertNotIn("src-tauri", subject.NATIVE_CRATES)
-        tauri = ledger.Entry(1, 10, "src-tauri", "src/a.rs", ("f",), ((7, 7),), "0" * 12, "wrapper", "r")
-        with patch.object(ledger, "load", return_value=[tauri]), patch.object(ledger, "stale", return_value=[]) as stale, \
+        self.assertNotIn("tools/text-gates", subject.NATIVE_CRATES)
+        gates = ledger.Entry(1, 10, "tools/text-gates", "src/a.rs", ("f",), ((7, 7),), "0" * 12, "wrapper", "r")
+        with patch.object(ledger, "load", return_value=[gates]), patch.object(ledger, "stale", return_value=[]) as stale, \
                 patch.object(subject, "measure", return_value=measured((9, 10), (1, 1), (1, 1))) as measure:
-            self.call("--crate", "src-tauri")
-        self.assertEqual(stale.call_args.args, ([tauri], subject.CARGO_MEMBERS))
-        self.assertEqual(measure.call_args.args[2], [tauri])
+            self.call("--crate", "tools/text-gates")
+        self.assertEqual(stale.call_args.args, ([gates], subject.CARGO_MEMBERS))
+        self.assertEqual(measure.call_args.args[2], [gates])
 
     def test_only_entries_that_match_reach_the_measurement(self):
         good, old = entry(1, "src/a.rs", ((7, 7),)), entry(2, "src/b.rs", ((4, 4),))

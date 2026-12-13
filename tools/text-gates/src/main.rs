@@ -16,6 +16,7 @@ macro_rules! re {
         &*PATTERN
     }};
 }
+#[cfg(test)]
 mod legacy;
 mod locale;
 mod rules;

@@ -10,31 +10,11 @@ import mutation_changed as subject  # noqa: E402
 
 
 class MutationChangedTests(unittest.TestCase):
-    def setUp(self):
-        self.include, self.exclude = subject.config_patterns(subject.MUTATOR_CONFIG.read_text(encoding="utf-8"))
 
-    def test_the_ui_sources_are_those_mutator_config_takes(self):
-        self.assertIn("src-ui/logics/**/*.ts", self.include)
-        self.assertIn("src-ui/views/**/*.tsx", self.include)
-        changed = [
-            "src-ui/logics/voice/modelCatalog.ts",
-            "src-ui/views/app/App.tsx",
-            "packages/segal/src/Button.tsx",
-            "packages/segal/src/Button.css.ts",
-            "packages/segal/src/kit.test.ts",
-            "src-ui/logics/test/hookHarness.ts",
-            "src-ui/logics/_test_data.ts",
-            "src-ui/inertAttribute.d.ts",
-            "src-ui/views/app/App.module.scss",
-            "tools/dev.py",
-            "native/ops/src/downloads/catalog.rs",
-        ]
-        self.assertEqual(subject.ui_sources(changed, self.include, self.exclude),
-                         ["src-ui/logics/voice/modelCatalog.ts", "src-ui/views/app/App.tsx", "packages/segal/src/Button.tsx"])
 
     def test_a_rust_crate_counts_when_its_sources_changed(self):
         changed = ["native/ops/src/downloads/catalog.rs", "native/ops/tests/downloads.rs", "native/core/src/voice_settings.rs",
-                   "native/core/Cargo.toml", "src-tauri/src/lib.rs", "native/browser-core-bridge/src/main.rs"]
+                   "native/core/Cargo.toml", "unrelated/src/lib.rs"]
         self.assertEqual(subject.rust_crates(changed), ["native/ops", "native/core"])
 
     def test_the_core_runs_in_place_with_its_unit_tests_and_the_others_in_parallel(self):
@@ -53,17 +33,8 @@ class MutationChangedTests(unittest.TestCase):
         self.assertEqual(parallel["PATH"], "/bin")
         in_place = subject.run_env(subject.rust_command("native/core", diff, None), base)
         self.assertEqual(in_place["CARGO_TARGET_DIR"], "/tmp/shared-target")
-        ui = subject.run_env(subject.ui_command("abc123", None), base)
-        self.assertEqual(ui["CARGO_TARGET_DIR"], "/tmp/shared-target")
         self.assertEqual(base, {"CARGO_TARGET_DIR": "/tmp/shared-target", "PATH": "/bin"})
 
-    def test_the_ui_runs_only_the_mutants_in_the_diff(self):
-        self.assertEqual(subject.ui_command("abc123", None), ["npm", "run", "test:mutation", "--", "--since", "abc123"])
-        self.assertEqual(subject.ui_command("abc123", 8)[-2:], ["-j", "8"])
-
-    def test_braces_expand_into_one_glob_each(self):
-        self.assertEqual(subject.expand_braces("src/**/*.{ts,tsx}"), ["src/**/*.ts", "src/**/*.tsx"])
-        self.assertEqual(subject.expand_braces("src/a.ts"), ["src/a.ts"])
 
     def test_mise_runs_it(self):
         tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]

@@ -12,7 +12,7 @@ evidence:
   - native/audio-routing/src/naming.rs
   - native/audio-routing/src/virtual_mic.rs
   - native/core/src/controller/audio_devices.rs
-  - src-tauri/capabilities/vrct_capability.json
+  - native/app
 ---
 # ADR-009: On Windows, rely on an external driver for the virtual microphone, and disclose the dependency in the Microsoft Store
 

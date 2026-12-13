@@ -9,15 +9,13 @@ config key:
 
 What the Rust core answers, pushes and keeps is in tools/spec_core_catalog.json,
 which native/core/tests/spec_catalog.rs writes from the core and keeps current
-(VRCT_SPEC_CATALOG_WRITE=1 cargo test --test spec_catalog in native/core). The browser's route and error contracts live in tests/contracts/.
-Vitest checks the live browser against them. Generating the reference needs no browser.
+(VRCT_SPEC_CATALOG_WRITE=1 cargo test --test spec_catalog in native/core). The core checks the compatibility snapshots in tests/contracts/.
 
 Each list takes the common form of the bilingual documents (tools/bilingual_docs.py,
 #1383): the English version, which is authoritative, then the divider and the
 Japanese version under "# <title>（日本語版）". Both versions carry the same tables
 from the same data, so each reads on its own; only the words differ (WORDS). The
-tests that read the tables (native/core/tests/error_codes.rs and endpoint_coverage.rs,
-src-ui/logics/test/ipcReference.ts) read the English version.
+tests that read the tables (native/core/tests/error_codes.rs and endpoint_coverage.rs) read the English version.
 """
 
 from __future__ import annotations

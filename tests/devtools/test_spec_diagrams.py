@@ -481,7 +481,7 @@ class StateMachineDefinitionRepositoryTests(unittest.TestCase):
         machines = TOOL.read_machines(ROOT, report)
         self.assertEqual(report.errors, [])
         self.assertEqual([machine.name for machine in machines],
-                         ["bundled-server", "talk-ai-conversation", "tray-hexagram", "voice-route"])
+                         ["bundled-server", "talk-ai-conversation", "voice-route"])
 
     def test_the_readme_lists_every_definition_and_its_test(self):
         readme = (ROOT / TOOL.MACHINES / "README.md").read_text(encoding="utf-8")

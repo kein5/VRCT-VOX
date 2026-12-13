@@ -1,8 +1,4 @@
-//! The pages of the settings and their groups, as the Tauri UI declares them.
-//!
-//! The source of truth is `src-ui/logics/catalog/settingsPages.ts`: sixteen pages in four groups,
-//! in the order a conversation uses them. This table repeats it, and a test of this crate reads
-//! that file and fails when the two differ. A page's name is the text of
+//! Settings pages and their groups in menu order. A page's name is the text of
 //! `config_page.side_menu_labels.<id>`, and a group's heading that of
 //! `config_page.side_menu_groups.<id>`, the keys the Tauri UI shows.
 

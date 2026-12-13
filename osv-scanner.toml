@@ -8,17 +8,6 @@
 # checked on 2026-11-21 with `cargo tree -i` in the workspaces that held it; since #1353 there is
 # one workspace and one Cargo.lock.
 
-# chrono: unmaintained (alternatives: jiff, time). Since #879 no crate of this repository uses it:
-# astarot-core and astarot-ops moved to jiff. It stays only in Cargo.lock (the workspace's, #1353), as
-# an optional dependency of serde_with that the app does not turn on (`cargo tree -i chrono` prints
-# nothing).
-# Cargo keeps unused optional dependencies in a lock file, and osv-scanner reads the lock file.
-# tests/devtools/test_lockfile_exceptions.py fails if chrono comes back into the build.
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0543"
-ignoreUntil = 2027-02-21
-reason = "chrono is only in Cargo.lock as an optional dependency of serde_with that the app does not build; no crate of this repository uses it since #879"
-
 # ttf-parser: unmaintained (alternative: skrifa). It comes through ab_glyph, which draws the VR
 # subtitles in astarot-vr-overlay; leaving it means changing how the subtitles are drawn.
 [[IgnoredVulns]]
@@ -26,46 +15,24 @@ id = "RUSTSEC-2026-0192"
 ignoreUntil = 2027-02-21
 reason = "ttf-parser comes through ab_glyph (astarot-vr-overlay's subtitles); no ab_glyph release leaves it"
 
-# zbus_names, zvariant, zvariant_derive: no longer separate crates; zbus 6 holds them. The app's
-# own code is on zbus 6 since #1353; zbus 5 comes only from tauri-plugin-opener and
-# tauri-plugin-single-instance (no release of either, 3.0.0-alpha.3 included, asks for zbus 6 on
-# 2026-11-29), so the app keeps them until those plugins move to zbus 6 too.
+# CPUI uses AccessKit for accessibility. Its AT-SPI transport still uses zbus 5.
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
 ignoreUntil = 2027-02-21
-reason = "zbus_names is part of zbus 6; zbus 5 comes only from Tauri's opener and single-instance plugins"
+reason = "zbus_names is part of zbus 6; CPUI uses zbus 5 through AccessKit and AT-SPI"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
 ignoreUntil = 2027-02-21
-reason = "zvariant is part of zbus 6; zbus 5 comes only from Tauri's opener and single-instance plugins"
+reason = "zvariant is part of zbus 6; CPUI uses zbus 5 through AccessKit and AT-SPI"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
 ignoreUntil = 2027-02-21
-reason = "zvariant_derive is part of zbus 6; zbus 5 comes only from Tauri's opener and single-instance plugins"
+reason = "zvariant_derive is part of zbus 6; CPUI uses zbus 5 through AccessKit and AT-SPI"
 
 # paste: unmaintained. It comes through tokenizers (the local translation's tokenizer).
 [[IgnoredVulns]]
 id = "RUSTSEC-2024-0436"
 ignoreUntil = 2027-02-21
 reason = "paste comes through tokenizers 0.23 (the local translation); no tokenizers release leaves it"
-
-# glib 0.18: unsound VariantStrIter, fixed in glib 0.20. It comes through GTK 3 (atk, cairo-rs,
-# gdk), which the Tauri app builds on for Linux; the GTK 3 bindings end at 0.18, so the app keeps
-# glib 0.18 while Tauri builds on GTK 3.
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0429"
-ignoreUntil = 2027-02-21
-reason = "glib 0.18 comes through GTK 3 (the Tauri app on Linux), whose bindings end at 0.18; the fix is in glib 0.20"
-
-[[IgnoredVulns]]
-id = "GHSA-wrw7-89jp-8q8g"
-ignoreUntil = 2027-02-21
-reason = "The same notice as RUSTSEC-2024-0429 (glib 0.18 through GTK 3)"
-
-# proc-macro-error: unmaintained. It comes through glib-macros and gtk3-macros (GTK 3).
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"
-ignoreUntil = 2027-02-21
-reason = "proc-macro-error comes through glib-macros and gtk3-macros (GTK 3, the Tauri app on Linux)"

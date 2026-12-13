@@ -2,6 +2,8 @@
 
 [日本語版](#未決事項日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 Mismatches and undecided points found while studying the implementation to write the specification. This is a record as of 2026-11-02. A row is removed once it is fixed. An item that was decided not to be fixed stays, with the reason.
 
 | ID | Description | Basis | Status |
@@ -50,6 +52,8 @@ Problems found while writing the specification and fixed in the same period.
 ---
 
 # 未決事項（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 仕様書を作るために実装を調べて見つかった、食い違いや決まっていないこと。2026-11-02時点の記録で、直したら行を消す。直さないと決めたものは、理由を書いて残す。
 

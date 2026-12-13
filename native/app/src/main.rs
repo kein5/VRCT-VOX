@@ -1,6 +1,4 @@
 //! CPUI desktop entry point for ASTAROT.
-//!
-//! Disconnected from the shipping Tauri executable (`src-tauri`) per ADR-020 D5.
 // A Windows release opens no console, as the Tauri app's does not. A debug build keeps one, so
 // `eprintln!` and a panic's message can be read.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -37,7 +35,7 @@ mod vr_panel;
 
 fn main() -> Result<(), cpui::Error> {
     // SAFETY: invoked at process start before any threads or ONNX Runtime initialization,
-    // matching `src-tauri/src/lib.rs` so ONNX Runtime never sends usage telemetry.
+    // so ONNX Runtime never sends usage telemetry.
     unsafe { astarot_core::shipped_libraries::disable_onnx_runtime_telemetry() };
     // Whether the run before could not put an update in place: this run says so. The mark goes
     // out of the environment, so that nothing this run starts carries it.
@@ -72,8 +70,8 @@ fn main() -> Result<(), cpui::Error> {
     let commands = Arc::new(AppCommands::new());
     let second_launch = Arc::clone(&commands);
 
-    // Match `src-tauri`'s single-instance guard before opening `config.json` so two launches
-    // (or `astarot-app` alongside `src-tauri`) cannot race and overwrite the same profile.
+    // Acquire the single-instance guard before opening `config.json` so two launches
+    // cannot race and overwrite the same profile.
     let instance_guard = if single_instance_enabled(
         cfg!(debug_assertions),
         astarot_app_identity::env::CONFIG_DIR.value_os().as_deref(),

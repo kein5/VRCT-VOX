@@ -71,7 +71,7 @@ description = "Show missing tools and dependencies (no downloads)"
 run = "python tools/dev.py doctor"
 
 [tasks.check]
-description = "Quick checks: developer tools, UI tests (Vitest) and Ruff"
+description = "Quick checks of developer tools, text gates and Ruff"
 run = "python tools/dev.py check"
 
 [tasks."check:all"]
@@ -83,11 +83,11 @@ description = "Voice contract tests without models"
 run = "python tools/dev.py check --scope voice"
 
 [tasks."check:ui"]
-description = "UI tests (Vitest), Biome (lint and format check), the type check, the Vite build and the component catalog's build"
+description = "Rust text gates and Biome"
 run = "python tools/dev.py check --scope ui"
 
 [tasks."check:rust"]
-description = "cargo check of the Tauri app, and the native crates' tests (cargo-nextest and doctests)"
+description = "cargo check of the CPUI app, and the native crates' tests (cargo-nextest and doctests)"
 run = "python tools/dev.py check --scope rust"
 
 [tasks."check:rustdoc"]
@@ -95,7 +95,7 @@ description = "Links in the Rust documentation comments of the whole Cargo works
 run = "python tools/dev.py check --scope rustdoc"
 
 [tasks."check:integration"]
-description = "Integration tests: the screens in Chromium and WebKit through the real core (Playwright)"
+description = "CPUI settings through the core"
 run = "python tools/dev.py check --scope integration"
 
 [tasks."check:workflows"]
@@ -132,7 +132,7 @@ run = "python tools/dev.py setup --scope headless"
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 
 [tasks."setup:ui"]
-description = "npm ci for the UI"
+description = "Rust dependencies for text gates"
 run = "python tools/dev.py setup --scope ui"
 
 [tasks."setup:browser"]
@@ -141,15 +141,15 @@ run = "python tools/dev.py setup --scope browser"
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 
 [tasks."setup:rust"]
-description = "cargo fetch --locked for the Cargo workspace (Tauri, native crates and text checks)"
+description = "cargo fetch --locked for the Cargo workspace (native crates and text checks)"
 run = "python tools/dev.py setup --scope rust"
 
 [tasks."setup:integration"]
-description = "The core host's Rust dependencies and Playwright's Chromium and WebKit (several hundred MB)"
+description = "Rust dependencies for integration tests"
 run = "python tools/dev.py setup --scope integration"
 
 [tasks."setup:resources"]
-description = "src-tauri/bin/_internal for tauri dev and cargo check (stages what build/ has)"
+description = "Stage available resources in build/_internal"
 run = "python tools/dev.py setup --scope resources"
 
 [tasks."setup:hooks"]
@@ -186,15 +186,15 @@ description = "VOICEVOX worker in build/ (downloads nothing)"
 run = "python tools/build_voicevox_worker.py"
 
 [tasks."build:windows"]
-description = "Windows app build (npm run build: cleans first)"
-run = "npm run build"
+description = "Build the Windows CPUI package"
+run = "python tools/build_windows.py --package ASTAROT.zip"
 
 [tasks."build:linux"]
 description = "Linux candidate build (tools/build_linux.py; see docs/internals/linux-build-pipeline.md)"
 run = "python tools/build_linux.py"
 
 [tasks."mutation:changed"]
-description = "Mutation tests of what this branch changed, UI and Rust (tools/mutation_changed.py; #550)"
+description = "Mutation tests of what this branch changed, Rust (tools/mutation_changed.py; #550)"
 run = "python tools/mutation_changed.py"
 
 [tasks."changelog:print"]
@@ -204,11 +204,3 @@ run = "python tools/changelog.py print"
 [tasks."changelog:notes"]
 description = "Start docs/release-notes/<version>.md for a stable release (never overwrites)"
 run = "python tools/changelog.py scaffold-notes"
-
-[tasks."dev:web"]
-description = "Web UI development server (Vite)"
-run = "npm run dev:web"
-
-[tasks."dev:catalog"]
-description = "Component catalog of the UI kit (Storybook, http://localhost:6006)"
-run = "npm run dev:catalog"

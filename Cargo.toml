@@ -1,8 +1,4 @@
-# The one Cargo workspace of the repository (#1353): the Tauri app (src-tauri), the native crates
-# it is built from, the text gates, the RVC worker, the integration tests' host and the stand-ins the
-# crates' tests share (native/test-fakes). They share one Cargo.lock and target/ at the
-# repository's root.
-#
+# The CPUI app, workers, native libraries and text gates share Cargo.lock and target/.
 # Build and test a crate with its own package selected (`--manifest-path <crate>/Cargo.toml` or
 # `-p <package>`), as tools/dev.py and CI do. Cargo then turns on only the features that crate and
 # its dependencies ask for, as it did when each crate was a workspace of its own. A command for the
@@ -15,12 +11,10 @@ resolver = "3"
 # tests/devtools/test_cargo_workspace.py keeps this list equal to tools/dev.py's crates.
 members = [
     "tools/text-gates",
-    "src-tauri",
     "native/adapters",
     "native/app",
     "native/app-identity",
     "native/audio-routing",
-    "native/browser-core-bridge",
     "native/core",
     "native/error-codes",
     "native/i18n",
@@ -69,7 +63,6 @@ segal-cpui = { git = "https://github.com/kein5/segal", rev = "0ad916d69937f0c2c7
 # Gzip: the RVC runtime's archives, and the tar.gz an update of the tar.gz copy unpacks.
 flate2 = "=1.1.11"
 # Matches the URL scope as tauri-plugin-opener does, which locks this version.
-glob = "=0.3.4"
 httparse = "=1.10.1"
 # WAV files: the RVC worker's samples and the saved phrases' audio (#1746).
 hound = "=3.5.1"
@@ -86,7 +79,6 @@ proptest = { version = "=1.12.0", default-features = false }
 rcgen = { version = "=0.14.10", default-features = false }
 rustls = { version = "=0.23.46", default-features = false }
 # Version numbers of the app's releases, for the update check.
-semver = "=1.0.28"
 serde = "=1.0.229"
 serde_json = "=1.0.157"
 sha2 = "=0.11.1"

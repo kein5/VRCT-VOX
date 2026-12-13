@@ -63,7 +63,7 @@ class ToolchainPinTests(unittest.TestCase):
 
     def test_rust_is_not_older_than_the_crates_require(self):
         major_minor = tuple(int(part) for part in pinned()["rust"].split(".")[:2])
-        manifests = [ROOT / "src-tauri/Cargo.toml", *ROOT.glob("native/*/Cargo.toml")]
+        manifests = [ROOT / "tools/text-gates/Cargo.toml", *ROOT.glob("native/*/Cargo.toml")]
         for manifest in sorted(path for path in manifests if path.is_file()):
             match = re.search(r'^rust-version\s*=\s*"(\d+)\.(\d+)', manifest.read_text(encoding="utf-8"), re.M)
             if match:

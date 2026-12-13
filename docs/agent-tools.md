@@ -14,7 +14,7 @@ How to install the tools and how to set up their connections differ from one wor
 ### impeccable for UI audits
 
 - What it does: audits and critiques the UI. It finds problems in the look, the operation and the accessibility.
-- When to use it: when you build, fix or finish screens (`src-ui/`) or the user-facing site. Audit the current state before a change, and critique the result after it.
+- When to use it: when you build, fix or finish screens (`native/ui/`) or the user-facing site. Audit the current state before a change, and critique the result after it.
 - Source: [DESIGN.md](../DESIGN.md) and the `.impeccable/` settings (`config.json` holds the detection exclusions, `design.json` the design system). When you exclude something from detection, write the reason in `config.json`.
 
 ### unslop for removing an AI-made look

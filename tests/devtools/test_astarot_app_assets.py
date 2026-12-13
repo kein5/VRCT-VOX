@@ -1,7 +1,6 @@
 """The app's ASTAROT icons and in-app logos match docs/brand/astarot (tools/astarot_app_assets.py)."""
 import importlib.util
 from pathlib import Path
-import re
 import unittest
 
 
@@ -23,13 +22,6 @@ class AstarotAppAssetsTests(unittest.TestCase):
         for name, source in assets.COPIED.items():
             with self.subTest(name=name):
                 self.assertEqual((assets.ICONS / name).read_bytes(), (assets.BRAND / source).read_bytes())
-
-    def test_tauri_bundles_only_icons_this_tool_writes(self):
-        conf = (ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8")
-        bundled = re.findall(r'"\.\./distribution/icons/([^"]+)"', conf)
-        written = set(assets.COPIED) | set(assets.SCALED) | {"icon.icns"}
-        self.assertTrue(bundled)
-        self.assertLessEqual(set(bundled), written)
 
 
 if __name__ == "__main__":

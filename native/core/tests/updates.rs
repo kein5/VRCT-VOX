@@ -1,5 +1,5 @@
 //! The update endpoints of the Python backend (Issue #285: 更新). The updater is the host's
-//! (`src-tauri/src/app_update.rs`); these tests give a fake one, or none (Python's switched-off
+//! (`native/app/src/update.rs`); these tests give a fake one, or none (Python's switched-off
 //! updater). Nothing here reaches the network.
 
 mod common;

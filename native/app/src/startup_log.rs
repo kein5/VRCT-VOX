@@ -3,7 +3,7 @@
 //! The core writes `process.log` and `error.log` while it runs. This log covers what happens
 //! around it: the start before the core is up, the shell's own work with the OS (the tray, the
 //! hotkeys, a second launch) and the end after the core stopped. The file and its line format
-//! are the Tauri shell's (`src-tauri/src/lib.rs`, `startup_log`), so both shells write one
+//! match 0.8.x, so both versions write one
 //! record that the same tools read.
 //!
 //! Why a call into the system failed goes here as a [`DiagnosticCause`] ([`report`]): fixed

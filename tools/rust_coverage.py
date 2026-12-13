@@ -2,7 +2,7 @@
 
     python tools/rust_coverage.py                          # the crates of tools/dev.py's NATIVE_CRATES
     python tools/rust_coverage.py --crate native/ops       # one crate (repeatable)
-    python tools/rust_coverage.py --crate src-tauri        # any crate of the workspace, also one CI does not measure
+    python tools/rust_coverage.py --crate tools/text-gates        # any crate of the workspace, also one CI does not measure
     python tools/rust_coverage.py --summary "$GITHUB_STEP_SUMMARY"
     python tools/rust_coverage.py --check-ledger           # the ledger against the sources only
 
@@ -27,7 +27,7 @@ counting them; a second table gives the line figures without them, counted as ll
 column of their own: a search only failed to reach them. An entry whose function or text no longer matches the
 source is not left out and is listed instead; `--check-ledger` checks the ledger without measuring
 (an entry of the wrong form fails, a stale one warns). An entry may name any crate of the workspace
-(tools/dev.py's CARGO_MEMBERS); those CI does not measure, such as src-tauri, are left out when the
+(tools/dev.py's CARGO_MEMBERS); those CI does not measure, such as tools/text-gates, are left out when the
 crate is measured with `--crate`.
 
 It needs cargo-llvm-cov (mise.toml) and rustup's llvm-tools component.
@@ -377,7 +377,7 @@ def check_ledger(path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--crate", action="append", help="a crate folder of the workspace (native/<name>, src-tauri); default: tools/dev.py's NATIVE_CRATES")
+    parser.add_argument("--crate", action="append", help="a crate folder of the workspace (native/<name>, tools/text-gates); default: tools/dev.py's NATIVE_CRATES")
     parser.add_argument("--summary", type=Path, help="also append the table to this file (GITHUB_STEP_SUMMARY)")
     parser.add_argument("--json", type=Path, help="also write the measured totals as JSON")
     parser.add_argument("--ledger", type=Path, default=ledger.LEDGER, help="the ledger of lines no test runs on purpose "

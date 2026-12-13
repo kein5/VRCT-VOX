@@ -2,6 +2,8 @@
 
 [日本語版](#全体像日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 ASTAROT's components, its relations with outside systems, and how its screens are organized. The product's purpose and users are in `PRODUCT.md`, and the rules for its look and operation are in `DESIGN.md`. Both frontends run the core in the same process. The diagram shows alternative entry points. The React screen descriptions below apply to 0.8.x Tauri.
 
 ## System context
@@ -103,6 +105,8 @@ A VR settings list with 50 or more entries, such as the font list, draws only th
 ---
 
 # 全体像（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 ASTAROTの構成要素と、外のシステムとの関係、画面の構成。製品の目的と利用者は`PRODUCT.md`、見た目と操作の決まりは`DESIGN.md`にある。どちらの版も同じプロセス内で中核を動かす。図には版ごとの入口を示す。以下のReactの画面構成は0.8.xのTauri版に当てはまる。
 

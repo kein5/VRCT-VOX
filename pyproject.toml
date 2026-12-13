@@ -37,7 +37,7 @@ voice-test = [
     # from this wheel (tools/runtime_libraries.py; its hash is held to uv.lock's).
     "openvr==2.12.1401",
 ]
-# The packaging helper of the Windows package (tools/zip.py in `npm run release`), installed into
+# The packaging helper of the Windows package (tools/zip.py in tools/build_windows.py), installed into
 # the build's Python by the composite action .github/actions/windows-package.
 windows-package = [
     "tqdm==4.70.1",

@@ -7,7 +7,6 @@ Each file here defines one state machine of ASTAROT: its states and the transiti
 | `bundled-server.toml` | A bundled speech.cpp server, and its slot in the hub | `native/speech-server/src/server.rs`, `servers.rs` | `native/speech-server/tests/state_machine.rs` |
 | `voice-route.toml` | The mute control of the managed voice route | `native/audio-routing/src/voice_route.rs` | `native/audio-routing/src/voice_route/tests/conformance.rs` |
 | `talk-ai-conversation.toml` | A Talk AI conversation | `native/talk-ai/src/conversation.rs` | `native/talk-ai/tests/state_machine.rs` |
-| `tray-hexagram.toml` | The tray companion's hexagram | `src-tauri/src/companion/machine.rs` | `src-tauri/src/companion/machine/conformance.rs` |
 
 ## Fields
 

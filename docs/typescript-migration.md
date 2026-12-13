@@ -273,7 +273,7 @@ This stage is on hold (decision of 2026-12-09). The desktop and VR UI is moving 
 
 - Remove `allowJs` from `tsconfig.json`. By the end of stage 7, the source and tests in `src-ui` and the 2 files in `locales` (`config`, and `useI18n`, which `@useI18n` points to) had all become TypeScript, so this work can start. The configuration files at the root of the repository (`vite.config.js`, `vitest.config.js` and others) and the scripts in `tools/` are outside the type check.
 - Tighten the type check step by step. The candidates are `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, `noUnusedLocals` and `noUnusedParameters`. Turn them on one at a time, and fix the errors that appear before going on to the next.
-- For lint, ESLint was replaced by Biome (`biome.json`, [development guide](development.md#ui-lint-and-formatting-biome)). `.eslintrc.json` was removed.
+- For lint, ESLint was replaced by Biome (`biome.json`, [development guide](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/development.md#ui-lint-and-formatting-biome)). `.eslintrc.json` was removed.
 
 ## Type strictness
 
@@ -320,7 +320,7 @@ The tests (`*.test.ts`) get the same rules as the app (decision of 2026-11-20): 
 
 ## Steps for moving a file
 
-This section is a record. No JavaScript is left in `src-ui` or `locales`, so there are no more files to move. Import extensions now follow the rule in the [development guide](development.md#typescript-and-styles-in-the-ui) (a relative import includes the extension, as in `./name.ts`). The "drop the extension" in step 3 below is the step from before that rule existed.
+This section is a record. No JavaScript is left in `src-ui` or `locales`, so there are no more files to move. Import extensions now follow the rule in the [development guide](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/development.md#typescript-and-styles-in-the-ui) (a relative import includes the extension, as in `./name.ts`). The "drop the extension" in step 3 below is the step from before that rule existed.
 
 1. Rename the file to `.ts` (`.tsx` if it contains JSX) with `git mv`.
 2. Add types. Do not give narrow types, without checking, to values that come from outside (backend responses, settings, the DOM).
@@ -605,7 +605,7 @@ ADR-010 のとおり、画面を触る作業に合わせて移すのが基本で
 
 - `tsconfig.json` から `allowJs` を外します。第 7 段までで、`src-ui` のソースと試験、`locales` の 2 本（`config`、`@useI18n` が指す `useI18n`）はすべて TypeScript になったので、着手できます。リポジトリの直下の設定（`vite.config.js`、`vitest.config.js` など）と `tools/` のスクリプトは、型検査の対象の外です。
 - 型の検査を段階的に強めます。候補は `noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitReturns`、`noUnusedLocals`、`noUnusedParameters` です。1 つずつ有効にし、出たエラーを直してから次に進みます。
-- lint は ESLint をやめて Biome にしました（`biome.json`、[開発ガイド](development.md#uiのlintと整形biome)）。`.eslintrc.json` は外しました。
+- lint は ESLint をやめて Biome にしました（`biome.json`、[開発ガイド](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/development.md#uiのlintと整形biome)）。`.eslintrc.json` は外しました。
 
 ## 型の厳しさ
 
@@ -652,7 +652,7 @@ ADR-010 のとおり、画面を触る作業に合わせて移すのが基本で
 
 ## 移すときの手順
 
-この節は記録です。`src-ui` と `locales` に JavaScript は残っていないので、移すファイルはもうありません。import の拡張子は、いまは[開発の手引き](development.md#uiのtypescriptとスタイル)の決まり（相対 import は `./name.ts` のように拡張子まで書く）に従います。下の 3 の「拡張子なしにします」は、その決まりができる前の手順です。
+この節は記録です。`src-ui` と `locales` に JavaScript は残っていないので、移すファイルはもうありません。import の拡張子は、いまは[開発の手引き](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/development.md#uiのtypescriptとスタイル)の決まり（相対 import は `./name.ts` のように拡張子まで書く）に従います。下の 3 の「拡張子なしにします」は、その決まりができる前の手順です。
 
 1. 移すファイルを `git mv` で `.ts`（JSX を含むなら `.tsx`）にします。
 2. 型を付けます。外から受け取る値（バックエンドの応答、設定、DOM）には、確かめないまま狭い型を付けません。

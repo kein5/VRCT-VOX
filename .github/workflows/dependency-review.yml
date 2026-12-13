@@ -19,11 +19,4 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
-          # eslint's lint-only tree depends on minimatch below the fixed 11.x.
           fail-on-scopes: runtime
-          # glib 0.18 (unsound VariantStrIter, fixed in glib 0.20) comes through GTK 3, which the
-          # Tauri app builds on for Linux; the GTK 3 bindings end at 0.18. osv-scanner.toml ignores
-          # the same notice (RUSTSEC-2024-0429) with the reason and the date to look again. The
-          # Cargo workspace (#1414) moved src-tauri/Cargo.lock to the root, so a pull request into
-          # main from 0.7.0 shows glib as added, and this check sees it there.
-          allow-ghsas: GHSA-wrw7-89jp-8q8g

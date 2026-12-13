@@ -1,24 +1,10 @@
 """What an exception in osv-scanner.toml, or an override in package.json, rests on, checked in the
 lock files and manifests.
 
-chrono (RUSTSEC-2026-0543) stays an exception after #879 only because Cargo keeps an unused
-optional dependency in a lock file: no crate of this repository uses chrono, and the workspace's
-lock file lists it as an optional dependency of serde_with that nothing turns on. These tests fail
-when chrono comes back into the build, so that the exception does not hide it.
+The native workspace keeps chrono out of the build.
 
-glob is not an exception: package.json overrides it to 14.0.6, the first release with the fix for
-GHSA-qxr8-q827-836c, for the one package that asks for it, the Storybook plugin
-@joshwooding/vite-plugin-react-docgen-typescript (development only). The plugin asks for glob ^13,
-and no glob 13 release has the fix. npm keeps an override quietly after the package it is for has
-gone, so a test fails once the plugin no longer asks for glob 13 (Storybook 11 no longer depends on
-it): then the override goes.
-
-cross-spawn is not an exception either: package.json overrides it to 7.1.2 for npm-run-all2, and
-site/motion/package.json for execa (Remotion's renderer), both development only. 7.1.0 fixed
-GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, and 7.1.1 fixed GHSA-w3gc-668g-rf8f. Both parents ask
-for ^7.0, which still lets a lock file rebuilt with npm's --before (the 14-day rule,
-docs/development.md) go back to 7.0.6. A test fails once a parent asks only for releases with the
-fixes, or no longer asks for cross-spawn: then its override goes.
+The motion project pins cross-spawn for execa. Check that the override remains
+necessary and that every resolved version includes the fixes.
 
 ws is not an exception either: site/motion/package.json overrides it to 8.23.0, the first release
 with the fix for GHSA-37g9-w4hg-h9qr, for @remotion/renderer (development only), which asks for
@@ -34,14 +20,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 # The root Cargo workspace's one lock file (#1353).
 CARGO_LOCK = ROOT / "Cargo.lock"
-NPM_LOCK = ROOT / "package-lock.json"
-PACKAGE_JSON = ROOT / "package.json"
-DOCGEN_PLUGIN = "@joshwooding/vite-plugin-react-docgen-typescript"
-# The first glob release with the fix for GHSA-qxr8-q827-836c.
-GLOB_FIXED = (14, 0, 6)
 # The npm projects that override cross-spawn (the folder of their package.json), each with the
 # package the override is for.
-CROSS_SPAWN_PARENTS = {"": "npm-run-all2", "site/motion": "execa"}
+CROSS_SPAWN_PARENTS = {"site/motion": "execa"}
 # The first cross-spawn release with the fixes for GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh (both
 # 7.1.0) and GHSA-w3gc-668g-rf8f (7.1.1).
 CROSS_SPAWN_FIXED = (7, 1, 1)
@@ -54,12 +35,12 @@ WS_FIXED = (8, 23, 0)
 
 
 def lock_files():
-    return sorted(path for path in [CARGO_LOCK, *ROOT.glob("src-tauri/Cargo.lock"), *ROOT.glob("native/*/Cargo.lock")]
+    return sorted(path for path in [CARGO_LOCK, *ROOT.glob("tools/*/Cargo.lock"), *ROOT.glob("native/*/Cargo.lock")]
                   if path.is_file())
 
 
 def manifests():
-    return sorted(path for path in [ROOT / "src-tauri/Cargo.toml", *ROOT.glob("native/*/Cargo.toml")] if path.is_file())
+    return sorted(path for path in [ROOT / "tools/text-gates/Cargo.toml", *ROOT.glob("native/*/Cargo.toml")] if path.is_file())
 
 
 def packages(lock):
@@ -117,25 +98,6 @@ class ChronoStaysOutTests(unittest.TestCase):
 def version(text):
     """A release's numbers, without a pre-release part: "14.0.6" is (14, 0, 6)."""
     return tuple(int(part) for part in text.split("-")[0].split("."))
-
-
-class GlobOverrideTests(unittest.TestCase):
-    def setUp(self):
-        self.packages = json.loads(NPM_LOCK.read_text(encoding="utf-8"))["packages"]
-        self.overrides = json.loads(PACKAGE_JSON.read_text(encoding="utf-8")).get("overrides", {})
-
-    def test_the_override_stays_only_while_the_docgen_plugin_asks_for_glob_13(self):
-        plugin = self.packages.get(f"node_modules/{DOCGEN_PLUGIN}", {})
-        asked = plugin.get("dependencies", {}).get("glob", "")
-        self.assertTrue(asked.startswith("^13"), f"{DOCGEN_PLUGIN} no longer asks for glob 13 (it asks for "
-                        f"{asked or 'nothing'}): remove its glob override from package.json")
-        self.assertGreaterEqual(version(self.overrides[DOCGEN_PLUGIN]["glob"]), GLOB_FIXED)
-
-    def test_every_glob_in_the_lock_file_has_the_fix(self):
-        globs = {path: package["version"] for path, package in self.packages.items()
-                 if path.rsplit("node_modules/", 1)[-1] == "glob"}
-        for path, release in globs.items():
-            self.assertGreaterEqual(version(release), GLOB_FIXED, path)
 
 
 def npm_project(folder):

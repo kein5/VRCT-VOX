@@ -12,7 +12,7 @@ name = "astarot_platform"
 [dependencies]
 astarot-app-identity = { path = "../app-identity" }
 # The URL scope is matched as the Tauri shell's opener matches it.
-glob = { workspace = true }
+glob = "=0.3.4"
 serde_json = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

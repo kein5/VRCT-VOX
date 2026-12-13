@@ -457,7 +457,7 @@ class NativeWebDriver:
                     if self.process.poll() is not None:
                         raise RuntimeError("tauri-driver exited before startup")
                     time.sleep(.1)
-            binary = os.environ.get("ASTAROT_TEST_APP", str(ROOT / "src-tauri/build/native-cargo/debug/astarot"))
+            binary = os.environ["ASTAROT_TEST_APP"]
             result = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {
                 "browserName": "wry", "tauri:options": {"application": binary}}}})
             self.session = result["sessionId"]

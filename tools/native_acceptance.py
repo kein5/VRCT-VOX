@@ -166,7 +166,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     build = parser.add_mutually_exclusive_group(required=True)
     build.add_argument("--appimage", type=Path, help="a candidate or published AppImage")
-    build.add_argument("--app", type=Path, help="a development build (target/debug/astarot)")
+    build.add_argument("--app", type=Path, help="a legacy WebDriver-compatible build (0.8.x)")
     parser.add_argument("--only", action="append", choices=sorted(groups()), help="run only this group (repeatable)")
     parser.add_argument("--vrchat", action="store_true", help="start two local VRChat clients and run the round trip")
     parser.add_argument("--output", type=Path, default=ROOT / "build/native-acceptance")

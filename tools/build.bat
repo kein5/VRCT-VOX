@@ -24,12 +24,9 @@ python tools/sudachi_dictionary.py fetch --edition full --output build/sudachi
 if errorlevel 1 exit /b 1
 REM The license texts of the Rust crates in astarot.exe and the worker (NOTICE.md).
 setlocal
-set "APP=cpui"
-if "%~1"=="--tauri" set "APP=tauri"
-python tools/rust_licenses.py --output build/licenses/rust --app %APP%
+python tools/rust_licenses.py --output build/licenses/rust --app cpui
 if errorlevel 1 exit /b 1
 set "STAGING=build/windows/_internal"
-if "%APP%"=="tauri" set "STAGING=src-tauri/bin/_internal"
 python tools/app_resources.py --platform windows stage --output "%STAGING%"
 if errorlevel 1 exit /b 1
 python tools/check_voice_distribution.py "%STAGING%"

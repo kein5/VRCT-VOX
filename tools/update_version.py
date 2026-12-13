@@ -1,8 +1,7 @@
 """Carry the app's version from package.json to the files that repeat it.
 
 package.json's `version` is the one to change. This updates native/app/Cargo.toml, Cargo.lock,
-package-lock.json, pyproject.toml and uv.lock. While the workspace includes the Tauri host,
-it also updates that host's manifest and tauri.conf.json. The command regenerates
+package-lock.json, pyproject.toml and uv.lock. The command regenerates
 docs/spec/reference/config-keys.md, which lists it.
 Every file is read and checked before any is written, so a file it cannot read or update stops
 the run with none of them changed. A file that already holds the version is left as it is.
@@ -59,12 +58,6 @@ def json_file(path, change, indent):
     return path, text, json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
 
 
-def tauri_conf_file(root, version):
-    def change(conf):
-        conf["version"] = version
-    return json_file(os.path.join(root, "src-tauri", "tauri.conf.json"), change, 4)
-
-
 def cargo_files(root, version, manifests):
     """Update each app manifest and its matching entry in Cargo.lock."""
     lock_path = os.path.join(root, "Cargo.lock")
@@ -101,14 +94,8 @@ def pyproject_file(root, version):
 
 def version_files(root, version):
     """(path, text as read, text to write) for every file that repeats the version."""
-    members = tomllib.loads(read(os.path.join(root, "Cargo.toml")))["workspace"]["members"]
     manifests = [("native", "app", "Cargo.toml")]
-    files = []
-    # A missing file of a declared member must still stop the update before any write.
-    if "src-tauri" in members:
-        manifests.append(("src-tauri", "Cargo.toml"))
-        files.append(tauri_conf_file(root, version))
-    return [*files, *cargo_files(root, version, manifests), package_lock_file(root, version),
+    return [*cargo_files(root, version, manifests), package_lock_file(root, version),
             pyproject_file(root, version)]
 
 

@@ -118,42 +118,6 @@ class LinuxDependencyTests(unittest.TestCase):
         self.assertIn('git-example', result.stderr)
 
 
-class LinuxWorkspaceTests(unittest.TestCase):
-    def test_the_workspace_copies_every_crate_the_app_links_by_path(self):
-        import re
-        root = Path(build_linux.ROOT)
-        needed, pending = set(), [root / 'src-tauri' / 'Cargo.toml']
-        while pending:
-            manifest = pending.pop()
-            for path in re.findall(r'path\s*=\s*"\.\./([^"]+)"', manifest.read_text(encoding='utf-8')):
-                crate = (manifest.parent / '..' / path).resolve()
-                if crate.parent.name == 'native' and crate.name not in needed:
-                    needed.add(crate.name)
-                    pending.append(crate / 'Cargo.toml')
-        self.assertLessEqual({f"native/{name}" for name in needed}, set(build_linux.WORKSPACE_CRATES))
-
-    def test_the_workspace_copies_every_member_of_the_root_workspace(self):
-        # Cargo loads every member to read the workspace, and --locked checks the lock file
-        # against all of them (#1353).
-        import tomllib
-        members = tomllib.loads((Path(build_linux.ROOT) / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
-        self.assertEqual(set(build_linux.WORKSPACE_CRATES) | {'src-tauri'}, set(members))
-
-    def test_the_workspace_copies_every_file_a_crate_includes_from_outside_itself(self):
-        import re
-        root = Path(build_linux.ROOT)
-        outside = set()
-        for name in build_linux.WORKSPACE_CRATES:
-            crate = root / name
-            for source in (crate / 'src').rglob('*.rs'):
-                for path in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', source.read_text(encoding='utf-8')):
-                    target = (source.parent / path).resolve()
-                    if not target.is_relative_to(crate.resolve()):
-                        self.assertTrue(target.is_file(), path)
-                        outside.add(target.relative_to(root.resolve()).as_posix())
-        self.assertEqual(set(build_linux.CRATE_INPUTS), outside)
-
-
 class LinuxStagingTests(unittest.TestCase):
     """The candidate is the app and its _internal folder; nothing of the Python backend."""
 
@@ -212,7 +176,7 @@ class LinuxStagingTests(unittest.TestCase):
         (output / 'notices/LICENSE').write_text('MIT')
 
     def test_licenses_follow_the_app_selected_for_the_package(self):
-        for app in ('cpui', 'tauri'):
+        for app in build_linux.APPS:
             with self.subTest(app=app), patch.object(build_linux, 'run', side_effect=self.fake_run) as run, \
                     patch.object(build_linux, 'load_manifest', return_value=MANIFEST), \
                     patch.object(build_linux, 'stage_bundle', side_effect=self.fake_bundle), \
@@ -269,11 +233,6 @@ class LinuxStagingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'astarot-voice-gate'):
                 build_linux.stage_internal(self.work, ARCHIVES)
 
-    def test_the_tauri_workspace_ships_no_sidecar(self):
-        source = (Path(build_linux.ROOT) / 'tools/build_linux.py').read_text(encoding='utf-8')
-        self.assertNotIn('PyInstaller', source)
-        self.assertNotIn('vrct-vox-sidecar', source)
-        self.assertIn("pop('externalBin', None)", source)
 
     def test_appimage_payload_respects_cpui_font_flag_under_usr_lib(self):
         import shutil

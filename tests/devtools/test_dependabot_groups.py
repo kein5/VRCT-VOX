@@ -35,18 +35,6 @@ class DependabotGroupTests(unittest.TestCase):
         self.packages = {*package.get("dependencies", {}), *package.get("devDependencies", {})}
         self.groups = npm_groups()
 
-    def test_the_packages_that_move_together_have_their_majors_grouped(self):
-        names = [name for name, _, _ in self.groups]
-        self.assertEqual(names[-1], "npm-minor-and-patch", "the coupled groups come first; an update goes to the first match")
-        for together in (["@types/react", "@types/react-dom"], ["i18next", "react-i18next"], ["@babel/parser", "@babel/types"],
-                         ["storybook", "@storybook/react-vite"]):
-            homes = set()
-            for package in together:
-                for name, patterns, types in self.groups:
-                    if types == ["major"] and any(fnmatch.fnmatchcase(package, p) for p in patterns):
-                        homes.add(name)
-                        break
-            self.assertEqual(len(homes), 1, f"{together} are not in one major group: {homes}")
 
     def test_every_package_a_group_names_is_used(self):
         for name, patterns, _ in self.groups:
