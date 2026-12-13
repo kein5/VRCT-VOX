@@ -47,7 +47,7 @@ members = [
     "native/vr-overlay",
 ]
 # `cargo build` and `cargo run` at the root mean the app.
-default-members = ["src-tauri"]
+default-members = ["native/app"]
 
 # What every member's [package] takes from the workspace (`license.workspace = true`). The members
 # are this repository's code under its LICENSE; none is published (`publish = false`), and

@@ -516,7 +516,7 @@ def silent_scenarios(installer, work, server):
     expect_updated(directory, before)
     print("PASS a run leaves files with the names of its download in TEMP alone", flush=True)
 
-    # The in-app updater (src-tauri/src/app_update.rs) adds /UPDATE. The app's language setting
+    # The in-app updater (native/app/src/update.rs) adds /UPDATE. The app's language setting
     # stays: no installer_language.txt for the app to apply at start.
     directory = clone("in-app update")
     (directory / "installer_language.txt").unlink()

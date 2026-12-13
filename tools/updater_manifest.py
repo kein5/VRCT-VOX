@@ -117,7 +117,7 @@ def linux_asset(version):
 
 
 def updater_files(payload, version):
-    """{platform key: file} the app reads from latest.json (src-tauri/src/app_update.rs)."""
+    """{platform key: file} the app reads from latest.json (native/app/src/update.rs)."""
     windows = payload / WINDOWS_ASSET
     appimage = payload / linux_asset(version)
     if not windows.is_file():

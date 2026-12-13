@@ -245,8 +245,7 @@ WEBKIT_PARTS = ('libwebkit2gtk', 'libjavascriptcoregtk', 'libgtk-3', 'libgdk-3',
 
 
 def check_no_webkit(appdir):
-    """Refuses GTK and WebKit in an image, outside the payload (usr/lib/astarot), whose license
-    texts name the Tauri app's crates too (tools/rust_licenses.py)."""
+    """Refuses GTK and WebKit in an image, outside the app payload (usr/lib/astarot)."""
     appdir = Path(appdir)
     payload = appdir / 'usr/lib/astarot'
     found = sorted(str(path.relative_to(appdir)) for path in appdir.rglob('*')

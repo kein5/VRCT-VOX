@@ -228,8 +228,8 @@ The application, the RVC worker (`astarot-rvc-worker`) and the VOICEVOX worker
 (`astarot-voicevox-worker`) are built from Rust crates. From 0.9.0-beta.1 the
 application installed as `astarot` is the CPUI app (`native/app`, the Cargo
 package `astarot-app`); up to 0.8.x it was the Tauri app (`src-tauri`). Every
-build lists the crates compiled into these executables for its platform, the
-Tauri app's included, with each crate's license, in
+build lists the crates used by the selected app and both workers for its
+platform, with each crate's license, in
 `_internal/licenses/rust/README.md` (`crates.json` holds the same list), and
 carries the license texts each crate publishes in
 `_internal/licenses/rust/<crate>-<version>/`. `tools/rust_licenses.py` makes

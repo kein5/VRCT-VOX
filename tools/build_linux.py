@@ -144,7 +144,7 @@ def dictionary_archive(directory):
     return Path(directory) / archive_name(SHIPPED_EDITION)
 
 
-def stage_internal(work, archives, *, offline=False, download=False, dictionary=None, include_cpui_fonts=False):
+def stage_internal(work, archives, *, app='cpui', offline=False, download=False, dictionary=None, include_cpui_fonts=False):
     """Builds the helpers and returns the staged `_internal` folder (tools/app_resources.py).
 
     `archives` maps each variant of SPEECH_BUILDS to its pinned speech.cpp archive; `dictionary`
@@ -161,7 +161,7 @@ def stage_internal(work, archives, *, offline=False, download=False, dictionary=
          '--target-dir', work / 'cargo-rvc', *(['--offline'] if offline else [])])
     # The license texts of the Rust crates in astarot and the worker (NOTICE.md).
     run([sys.executable, ROOT / 'tools/rust_licenses.py', '--output', build / 'licenses/rust',
-         '--platform', 'linux', *(['--offline'] if offline else [])])
+         '--platform', 'linux', '--app', app, *(['--offline'] if offline else [])])
     manifest = load_manifest()
     for variant, folder in SPEECH_BUILDS:
         archive = archives[variant]
@@ -249,7 +249,7 @@ def main():
     work = prepare_work(args.work_dir)
     archive_dir = args.speech_archive_dir.resolve() if args.speech_archive_dir else work
     archives = speech_archives(load_manifest(), archive_dir)
-    internal = stage_internal(work, archives, offline=args.offline, download=args.download_speech,
+    internal = stage_internal(work, archives, app=args.app, offline=args.offline, download=args.download_speech,
                               dictionary=dictionary_archive(archive_dir),
                               include_cpui_fonts=include_cpui_fonts)
     if args.resources_only:

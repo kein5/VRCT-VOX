@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -67,6 +68,7 @@ class UpdateVersionTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        (self.root / "Cargo.toml").write_text('[workspace]\nmembers = ["native/app", "src-tauri"]\n', encoding="utf-8")
         (self.root / "src-tauri").mkdir()
         (self.root / "native/app").mkdir(parents=True)
         (self.root / "src-tauri/tauri.conf.json").write_text(json.dumps({"version": "0.6.0"}, indent=4) + "\n",
@@ -105,6 +107,23 @@ class UpdateVersionTest(unittest.TestCase):
         conf = json.loads((self.root / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(conf, {"version": "0.8.0-beta.1"})
         self.assertIn('version = "0.8.0-beta.1"', (self.root / "pyproject.toml").read_text(encoding="utf-8"))
+
+    def test_native_workspace_needs_no_tauri_files(self):
+        (self.root / "Cargo.toml").write_text('[workspace]\nmembers = ["native/app"]\n', encoding="utf-8")
+        for file in self.files[:2]:
+            file.unlink()
+        lock = LOCK[:LOCK.index("[[package]]")] + LOCK[LOCK.index('[[package]]\nname = "app-cpui"'):]
+        (self.root / "Cargo.lock").write_text(lock, encoding="utf-8")
+        self.update("0.10.0")
+        self.assertEqual((self.root / "Cargo.lock").read_text(encoding="utf-8"),
+                         lock.replace("0.0.0", "0.10.0", 1))
+        self.assertIn('version = "0.10.0"', (self.root / "native/app/Cargo.toml").read_text(encoding="utf-8"))
+
+    def test_missing_config_of_a_workspace_member_stops_the_update(self):
+        (self.root / "src-tauri/tauri.conf.json").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.update("0.10.0")
+        self.assertEqual((self.root / "native/app/Cargo.toml").read_text(encoding="utf-8"), CPUI_MANIFEST)
 
     def test_package_lock_takes_the_version_in_both_places(self):
         self.update("0.7.0")
@@ -185,7 +204,10 @@ class UpdateVersionTest(unittest.TestCase):
     def test_the_repository_json_files_keep_their_layout(self):
         # A run with the version they already hold must leave them byte for byte: package-lock.json
         # as npm writes it, tauri.conf.json as this tool always has.
-        for name, indent in (("package-lock.json", 2), ("src-tauri/tauri.conf.json", 4)):
+        layouts = {"package-lock.json": 2}
+        if "src-tauri" in tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]:
+            layouts["src-tauri/tauri.conf.json"] = 4
+        for name, indent in layouts.items():
             with self.subTest(name=name):
                 text = (ROOT / name).read_text(encoding="utf-8")
                 self.assertEqual(json.dumps(json.loads(text), indent=indent, ensure_ascii=False) + "\n", text)

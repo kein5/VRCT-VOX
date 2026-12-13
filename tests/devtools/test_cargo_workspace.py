@@ -60,7 +60,7 @@ class MembersTest(unittest.TestCase):
         self.assertLessEqual(crates | {"src-tauri"}, set(workspace()["members"]))
 
     def test_a_build_at_the_root_means_the_app(self):
-        self.assertEqual(workspace()["default-members"], ["src-tauri"])
+        self.assertEqual(workspace()["default-members"], ["native/app"])
 
     def test_the_members_keep_no_workspace_profile_or_lock_file_of_their_own(self):
         # Cargo reads profiles only at the root and ignores a member's, and a member's

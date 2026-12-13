@@ -77,8 +77,8 @@ ${StrLoc}
 ; The SteamVR application manifest a package ships beside the binary from 0.7.0 (#1384). SteamVR
 ; lists the install among its applications by it and may start the binary with itself. The binary
 ; takes the install out of SteamVR's list when it is started with --steamvr-unregister (Section
-; Uninstall). native/app-identity's steamvr::MANIFEST is the same name; src-tauri's tests keep
-; them in step.
+; Uninstall). native/app-identity's steamvr::MANIFEST is the same name; native/app/src/cli.rs
+; tests the uninstall command.
 !define STEAMVRMANIFEST "astarot.vrmanifest"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
@@ -91,7 +91,7 @@ ${StrLoc}
 ; tools/nsis_installer.py fills in this template with the values the Tauri bundler gives it (the
 ; packages carry the CPUI app from 0.9.0, which is not a Tauri app) and writes the script where
 ; Tauri wrote it: target\<profile>\nsis\x64\ in the Cargo workspace's target folder at the
-; repository's root (#1353). The files beside it are four folders up, under src-tauri\.
+; repository's root (#1353). The files beside it are four folders up, under distribution\.
 ;
 ; The SHA-256 of the package this installer was released with, written into
 ; nsis\package-hashes.nsh by tools/installer_package_hashes.py once the ZIP exists
@@ -179,8 +179,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
-; The app's in-app updater (src-tauri/src/app_update.rs, through the Tauri
-; updater) runs this installer with /P /UPDATE /R /ARGS ...
+; The in-app updater (native/app/src/update.rs) runs this installer with /P /UPDATE /R /ARGS ...
 ; An update keeps what the user chose at installation: the UI language
 ; setting and the shortcuts. Set in .onInit.
 ; There is one app package. Apps up to 0.5 pass /EDITION=cpu|gpu when they

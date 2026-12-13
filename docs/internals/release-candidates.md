@@ -60,7 +60,7 @@ When a published version (`X.Y.Z`) has a bug to fix urgently, `main` may already
 
 ## Build the candidates
 
-1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
+1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `native/app/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. If the Cargo workspace includes the Tauri host, the command also updates its manifest and `tauri.conf.json`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
    For a stable release or patch only, run `npm run changelog` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
    Then run "Release: automatic draft" (`release-draft-auto.yml`) by hand on `release/X.Y` (`gh workflow run release-draft-auto.yml --ref release/X.Y`) to run steps 2 to 4 and [Make the draft](#make-the-draft) in one go. To build candidates by hand instead, go on from step 2.
 2. Run "Release: Linux candidate" in GitHub Actions by hand on `release/X.Y`. From 0.5.0 it builds one candidate that holds both the CPU and the Vulkan builds of speech.cpp, so there is nothing to choose. The file names are `ASTAROT-<version>-linux-x64-release` followed by `.tar.gz`, `.AppImage`, `.deb` or `.rpm` (`VRCT-VOX-<version>-…` up to 0.6.x, and `linux-x64-vulkan` or `linux-x64-cpu` up to 0.4).
@@ -339,10 +339,10 @@ After publishing, check these four points. For a release published without `late
    ```
 
 2. The latest-release setting (`make_latest`) took effect. `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` gives `v<version>` for a stable release, and stays at the previous stable release for a beta. If it does not, PATCH `make_latest` again.
-3. The update-check Worker returns the new `latest.json`. Stable apps read the Worker listed in `plugins.updater.endpoints` in `src-tauri/tauri.conf.json`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta. A release without `latest.json` changes neither the stable nor the beta `latest.json`, so this point only checks that both still show the version they showed before publishing.
+3. The update-check Worker returns the new `latest.json`. On the stable channel, the CPUI app contacts the Worker named by `STABLE_MANIFEST` in `native/app/src/update.rs`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta. A release without `latest.json` changes neither the stable nor the beta `latest.json`, so this point only checks that both still show the version they showed before publishing.
 
    ```bash
-   url=$(jq -r '.plugins.updater.endpoints[0]' src-tauri/tauri.conf.json)
+   url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
    curl -sI "$url" | grep -i '^location'
    curl -sL "$url" | jq -r .version
    ```
@@ -538,7 +538,7 @@ flowchart TD
 
 ## 候補を作る
 
-1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
+1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`native/app/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。CargoのワークスペースにTauriのホストがある場合は、そのマニフェストと`tauri.conf.json`にも反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
    正式版とパッチのときだけ、続けて`npm run changelog`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
    その後、`release/X.Y`で「Release: automatic draft」（`release-draft-auto.yml`）を手動実行すると（`gh workflow run release-draft-auto.yml --ref release/X.Y`）、次の2〜4と[下書きを作る](#下書きを作る)をまとめて進めます。候補を手動で1つずつ作る場合は2から進めます。
 2. GitHub Actionsの「Release: Linux candidate」を`release/X.Y`で手動実行します。0.5.0からはspeech.cppのCPU版とVulkan版を両方入れた候補を1つ作るので、選ぶものはありません。ファイル名は`ASTAROT-<version>-linux-x64-release`に`.tar.gz`、`.AppImage`、`.deb`、`.rpm`を付けたものです（0.6.xまでは`VRCT-VOX-<version>-…`、0.4までは`linux-x64-vulkan`か`linux-x64-cpu`）。
@@ -817,10 +817,10 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
    ```
 
 2. 最新版の指定（`make_latest`）が効いていること。`gh api repos/{owner}/{repo}/releases/latest --jq .tag_name`が、正式版なら`v<version>`、ベータ版なら前の正式版のままです。違うときは`make_latest`をPATCHし直します。
-3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のアプリは`src-tauri/tauri.conf.json`の`plugins.updater.endpoints`にあるWorkerを読み、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。`latest.json`のないリリースは、安定版とベータ版のどちらの`latest.json`も変えません。そのため、どちらも公開の前と同じ版を返すことだけを確かめます。
+3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のチャンネルでは、CPUIアプリが`native/app/src/update.rs`の`STABLE_MANIFEST`にあるWorkerへ問い合わせ、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。`latest.json`のないリリースは、安定版とベータ版のどちらの`latest.json`も変えません。そのため、どちらも公開の前と同じ版を返すことだけを確かめます。
 
    ```bash
-   url=$(jq -r '.plugins.updater.endpoints[0]' src-tauri/tauri.conf.json)
+   url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
    curl -sI "$url" | grep -i '^location'
    curl -sL "$url" | jq -r .version
    ```

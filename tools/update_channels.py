@@ -29,7 +29,7 @@ from tools.release_candidate import REPOSITORY
 BRANCH = "updater-channels"
 BETA_PATH = "beta/latest.json"
 MANIFEST = "latest.json"
-# The app's own list is the newest 30 (src-tauri/src/app_update.rs, RELEASES_API).
+# Scan the newest 30 releases for a channel manifest.
 RELEASES = 30
 _VERSION = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$")
 
