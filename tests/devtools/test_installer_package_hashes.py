@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import installer_package_hashes as tool  # noqa: E402
 
-TEMPLATE = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+TEMPLATE = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
 
 
 class ToolTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class TemplateTests(unittest.TestCase):
     def test_a_release_build_cannot_leave_the_hash_out(self):
         head = TEMPLATE.split('Name "${PRODUCTNAME}"', 1)[0]
         required = head.split('!if "$%ASTAROT_REQUIRE_PACKAGE_HASHES%" == "1"', 1)[1].split("!else", 1)[0]
-        self.assertIn('!include "..\\..\\..\\..\\src-tauri\\nsis\\package-hashes.nsh"', required)
+        self.assertIn('!include "..\\..\\..\\..\\distribution\\nsis\\package-hashes.nsh"', required)
         self.assertNotIn("/NONFATAL", required)
         self.assertIn("!ifndef PACKAGE_SHA256\n    !error", required)
 
@@ -125,7 +125,7 @@ class TemplateTests(unittest.TestCase):
                 self.assertGreater(TEMPLATE.index(line), TEMPLATE.index('StrCpy $package_hash_path "$download_dir\\$file_name.sha256"'))
 
     def test_the_hash_file_is_never_committed(self):
-        self.assertIn("src-tauri/nsis/package-hashes.nsh", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
+        self.assertIn("distribution/nsis/package-hashes.nsh", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
 
 
 if __name__ == "__main__":

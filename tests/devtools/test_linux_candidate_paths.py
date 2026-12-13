@@ -18,6 +18,8 @@ class PathMatchingTests(unittest.TestCase):
         for path in (
             ".github/workflows/build-linux.yml",
             "src-tauri/src/lib.rs",
+            "distribution/icons/128x128@2x.png",
+            "tests/contracts/vr_layout.json",
             "src-ui/App.tsx",
             "packages/segal/src/Button.tsx",
             "locales/ja.yml",

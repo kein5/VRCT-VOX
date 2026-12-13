@@ -464,7 +464,7 @@ with 7-Zip, even if the application download fails. The Windows application
 ZIP also includes these texts in `_internal/licenses/nscurl/` (the `../nscurl/`
 directory relative to the installed copy of this NOTICE).
 The retained source copies are in
-[`src-tauri/nsis/licenses/nscurl/`](src-tauri/nsis/licenses/nscurl/).
+[`distribution/nsis/licenses/nscurl/`](distribution/nsis/licenses/nscurl/).
 
 ## LGPL and GPL components in VRCT-VOX builds
 

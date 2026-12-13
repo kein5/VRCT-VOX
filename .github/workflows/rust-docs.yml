@@ -13,6 +13,7 @@ on:
       - '**/*.rs'
       - 'native/**'
       - 'src-tauri/**'
+      - 'distribution/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'mise.toml'

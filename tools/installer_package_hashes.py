@@ -9,7 +9,7 @@ even when its .sha256 file was replaced with it. release.yml builds the ZIP firs
     python tools/installer_package_hashes.py check --package ASTAROT.zip
 
 `--package` takes the ZIP (hashed here) or a .sha256 file (its first word).
-`write` creates src-tauri/nsis/package-hashes.nsh, which src-tauri/nsis/template.nsi includes;
+`write` creates distribution/nsis/package-hashes.nsh, which distribution/nsis/template.nsi includes;
 `check` compares that file with the package that is about to be released.
 
 Until 0.5 there was a second package, VRCT-VOX_cuda.zip, with the same files since 0.5.0. It is
@@ -22,7 +22,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE = ROOT / "src-tauri" / "nsis" / "package-hashes.nsh"
+INCLUDE = ROOT / "distribution" / "nsis" / "package-hashes.nsh"
 HEX = re.compile(r"[0-9a-f]{64}")
 NAME = "PACKAGE_SHA256"
 

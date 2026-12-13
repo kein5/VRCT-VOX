@@ -2,7 +2,6 @@
 //! (`astarot-error-codes`), and the lookups against what the Tauri UI decides.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use astarot_error_codes::UiErrorCode;
 use astarot_i18n::errors::{self, ErrorContext};
@@ -171,35 +170,15 @@ fn a_backend_error_has_words_for_a_case() {
     assert!(unexpected.contains("E42"), "{unexpected}");
 }
 
-/// `CODE: "a.key",` rows of the Tauri UI's tables of codes whose words are outside
-/// `backend_errors` (`COMMON_ERROR_KEYS` and `NOTICE_KEYS`).
-fn notice_keys_of_the_tauri_ui() -> BTreeMap<String, String> {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-ui/logics/errors/errorText.ts");
-    // When the Tauri UI goes, this test goes with it: the table here is then the only one.
-    let source = std::fs::read_to_string(&path).expect("src-ui/logics/errors/errorText.ts");
-    let mut rows = BTreeMap::new();
-    for line in source.lines() {
-        let Some((code, rest)) = line.trim().split_once(": \"") else {
-            continue;
-        };
-        let Some(key) = rest.strip_suffix("\",") else {
-            continue;
-        };
-        let is_code = !code.is_empty()
-            && code
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
-        if is_code && key.contains('.') {
-            rows.insert(code.to_owned(), key.to_owned());
-        }
-    }
-    rows
-}
-
 #[test]
-fn a_notice_is_said_in_the_same_words_as_in_the_tauri_ui() {
-    let rows = notice_keys_of_the_tauri_ui();
+fn notices_keep_their_translation_keys() {
+    let rows: BTreeMap<String, String> = include_str!("../../../tests/contracts/notices.txt")
+        .lines()
+        .map(|line| {
+            let (code, key) = line.split_once(' ').unwrap();
+            (code.to_owned(), key.to_owned())
+        })
+        .collect();
     assert!(rows.len() >= 30, "the tables are read: {}", rows.len());
     for (code, key) in &rows {
         assert!(

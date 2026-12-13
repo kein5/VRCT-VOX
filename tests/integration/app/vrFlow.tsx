@@ -1,5 +1,5 @@
 // The VR panel's "Inputs and outputs" window at its real size (the popup region of
-// src-ui/views/vr/vr_layout.json), with the sample of tests/voice/fixtures/io_flow_sample.json in
+// tests/contracts/vr_layout.json), with the sample of tests/voice/fixtures/io_flow_sample.json in
 // the atoms the main window mirrors to VR: for the user guide's screenshots (docsScreenshots.spec.ts).
 import { getDefaultStore } from "jotai";
 import type { Atom, WritableAtom } from "jotai";
@@ -8,7 +8,7 @@ import i18n from "../../../locales/config";
 import { Atom_IoFlow, Atom_IoTraces, dynamicStoreAtoms } from "../../../src-ui/logics/store";
 import "../../../src-ui/views/app/_index_css/root.css";
 import { VrIoFlowWindow } from "../../../src-ui/views/vr/VrIoFlowWindow";
-import layout from "../../../src-ui/views/vr/vr_layout.json";
+import layout from "../../../tests/contracts/vr_layout.json";
 import sample from "../../voice/fixtures/io_flow_sample.json";
 
 void i18n.changeLanguage(new URLSearchParams(location.search).get("lang") || "ja");

@@ -55,9 +55,9 @@ MOVED_FROM = "installer_moved_from.txt"
 NON_ANSI_FOLDER = "ユーザー 한글 😀"
 ARCHIVE_TIME = (2026, 1, 1, 0, 0, 0)
 # The installer's own version. Installing it checks the package against the hashes built into
-# the installer (src-tauri/nsis/package-hashes.nsh, written by prepare); other versions check
+# the installer (distribution/nsis/package-hashes.nsh, written by prepare); other versions check
 # the .sha256 file served next to the package.
-OWN = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
+OWN = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
 
 
 def package_name(version):
@@ -76,7 +76,7 @@ def payload_files(version):
     if version == "old":
         files[SIDECAR] = f"{version} sidecar stub".encode()
     else:
-        files[STEAMVR_MANIFEST] = (ROOT / "src-tauri/steamvr" / STEAMVR_MANIFEST).read_bytes()
+        files[STEAMVR_MANIFEST] = (ROOT / "distribution/steamvr" / STEAMVR_MANIFEST).read_bytes()
     return files
 
 
@@ -236,18 +236,18 @@ def assert_tree(directory, expected):
 
 
 def prepare(port):
-    template = ROOT / "src-tauri/nsis/template.nsi"
+    template = ROOT / "distribution/nsis/template.nsi"
     source = template.read_text(encoding="utf-8")
     assert source.count(RELEASE_URL) == 1, "Run prepare exactly once in a disposable checkout"
     template.write_text(source.replace(RELEASE_URL, f"http://127.0.0.1:{port}/$release_revision"), encoding="utf-8")
     # The hash of the package served for the installer's own version, as release.yml builds in.
     released = sha256(payloads()[OWN]).hexdigest()
-    (ROOT / "src-tauri/nsis/package-hashes.nsh").write_text(f'!define PACKAGE_SHA256 "{released}"\n', encoding="ascii")
+    (ROOT / "distribution/nsis/package-hashes.nsh").write_text(f'!define PACKAGE_SHA256 "{released}"\n', encoding="ascii")
     # The installer carries no app (it downloads the package): tools/nsis_installer.py reads the
     # executable's size for the Apps list and the folder's files for the uninstaller.
     for name, data in {
         "build/installer-test/astarot.exe": b"installer build stub",
-        "src-tauri/bin/_internal/stub.txt": b"resource build stub",
+        "build/windows/_internal/stub.txt": b"resource build stub",
     }.items():
         path = ROOT / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -833,7 +833,7 @@ def gui_second_run_scenario(installer, work, server):
     print("PASS a second run with a window says another run is active and exits with code 2", flush=True)
 
 
-PRODUCT_NAME = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["productName"]
+PRODUCT_NAME = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))["productName"]
 OLD_FOLDER = "VRCT-VOX"
 OLD_SHORTCUT = "vrct-vox.lnk"
 

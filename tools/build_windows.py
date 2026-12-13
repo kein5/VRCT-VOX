@@ -11,7 +11,7 @@ installer and the in-app update of either app read it the same way:
 
     python tools/build_windows.py --package ASTAROT.zip
 
-tools/build.bat stages `_internal` in src-tauri/bin/_internal, as for the Tauri app, and the
+tools/build.bat stages `_internal` in build/windows/_internal, and the
 bundled font comes in through ASTAROT_INCLUDE_CPUI_FONTS. tools/nsis_installer.py builds the
 installer from the executable and that folder. `npm run release` still builds the Tauri app's
 package.
@@ -30,8 +30,8 @@ except ImportError:
     from app_resources import INCLUDE_CPUI_FONTS_ENV
 
 ROOT = Path(__file__).resolve().parents[1]
-INTERNAL = ROOT / 'src-tauri/bin/_internal'
-STEAMVR_MANIFEST = ROOT / 'src-tauri/steamvr/astarot.vrmanifest'
+INTERNAL = ROOT / 'build/windows/_internal'
+STEAMVR_MANIFEST = ROOT / 'distribution/steamvr/astarot.vrmanifest'
 # The executable as the package carries it: the installer, the shortcuts, the SteamVR manifest
 # and the in-app update all name astarot.exe (ADR-014, 2.5).
 EXECUTABLE = 'astarot.exe'

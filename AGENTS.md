@@ -21,7 +21,7 @@ Reading only what is relevant is enough. You do not need to read everything ever
 | What you change | Read first |
 |---|---|
 | The product's purpose, the features it must keep, how users use it | `PRODUCT.md` |
-| Features, the API (IPC endpoints), data formats, cross-cutting behavior, contracts | `docs/spec/README.md` (regenerate the list with `mise run spec`, which writes `tools/spec_core_catalog.json`, `src-ui/logics/ipc/codecs/core_payloads.json` and `src-ui/logics/ipc/route_manifest.json`, and then runs `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) |
+| Features, the API (IPC endpoints), data formats, cross-cutting behavior, contracts | `docs/spec/README.md` (regenerate the list with `mise run spec`, which writes `tools/spec_core_catalog.json` and `tests/contracts/core_payloads.json`, and then runs `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) |
 | The UI's look, operation and accessibility | `DESIGN.md` |
 | The development environment, verification commands, commit format | `docs/development.md` |
 | English text (documents, UI text, release notes, commit messages, pull requests and issues, work reports) | `docs/writing/english-guideline.md` |

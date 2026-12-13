@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'src-tauri/nsis/**'
+      - 'distribution/**'
       - 'tools/nsis/**'
       - 'tools/nsis_installer.py'
       - 'tests/installer/**'
@@ -53,7 +53,7 @@ jobs:
       - name: Build real NSIS installer
         id: build
         run: |
-          python tools/nsis_installer.py --download-tools --profile debug --binary build/installer-test/astarot.exe --resources src-tauri/bin/_internal --output build/installer-test/ASTAROT_test_x64-setup.exe
+          python tools/nsis_installer.py --download-tools --profile debug --binary build/installer-test/astarot.exe --resources build/windows/_internal --output build/installer-test/ASTAROT_test_x64-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "INSTALLER=$((Resolve-Path build/installer-test/ASTAROT_test_x64-setup.exe).Path)" >> $env:GITHUB_ENV
       # First, on a runner where nothing is registered yet: the default folder and shortcuts.

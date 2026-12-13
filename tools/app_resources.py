@@ -126,7 +126,7 @@ def pairs(platform, build=ROOT / 'build', root=ROOT, *, include_cpui_fonts=False
         if file.is_file():
             result.append((file, f'build/{file.name}'))
     if platform == 'windows':
-        nscurl = root / 'src-tauri/nsis/licenses/nscurl'
+        nscurl = root / 'distribution/nsis/licenses/nscurl'
         result += [(file, f'licenses/nscurl/{file.name}') for file in sorted(nscurl.iterdir()) if file.is_file()]
     else:
         pipewire = root / 'config/pipewire'

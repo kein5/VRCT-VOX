@@ -1,4 +1,4 @@
-"""Build the Windows installer from src-tauri/nsis/template.nsi with NSIS itself.
+"""Build the Windows installer from distribution/nsis/template.nsi with NSIS itself.
 
 The release candidates ship the CPUI app (native/app) from 0.9.0-beta.1. It is not a Tauri app,
 so `tauri bundle` cannot make its installer. The installer carries no app either: it downloads
@@ -9,14 +9,14 @@ the template's fields with the values tauri-bundler gives them, and runs makensi
   size and SHA-256 in tools/nsis/nsis-tools.json;
 - the Tauri bundler's messages for the installer's two languages, in tools/nsis/languages/;
 - the script, the language files and the license at target/<profile>/nsis/x64/, where Tauri
-  writes them, so that the template's relative paths reach src-tauri/nsis/ as they do there.
+  writes them, so that the template's relative paths reach distribution/nsis/ as they do there.
 
 What differs from a Tauri bundle: the WebView2 section installs nothing (`skip`), because the
 CPUI app draws its windows itself; and the messages carry the product name where the Tauri
 bundler leaves its placeholder.
 
     python tools/nsis_installer.py --binary build/windows/package/astarot.exe \
-        --resources src-tauri/bin/_internal --output ASTAROT_<version>_x64-setup.exe --download-tools
+        --resources build/windows/_internal --output ASTAROT_<version>_x64-setup.exe --download-tools
 
 On Linux, --wine runs the pinned makensis.exe with Wine (the script then names its files as
 Wine sees them, under Z:), and --render-only writes the script without building it.
@@ -40,8 +40,8 @@ except ImportError:
     from download_retry import retrying
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / 'src-tauri/nsis/template.nsi'
-CONFIG = ROOT / 'src-tauri/tauri.conf.json'
+TEMPLATE = ROOT / 'distribution/nsis/template.nsi'
+CONFIG = ROOT / 'distribution/product.json'
 TOOLS = ROOT / 'tools/nsis/nsis-tools.json'
 LANGUAGES = ROOT / 'tools/nsis/languages'
 # Tauri's own name for the installer it builds, renamed to --output afterwards.
@@ -106,7 +106,7 @@ def _check_tags(text):
 def render(text, data):
     """The template with its fields filled in, as handlebars without HTML escaping does it.
 
-    Only what src-tauri/nsis/template.nsi uses: fields, `{{this}}` and `{{this.[N]}}` inside
+    Only what distribution/nsis/template.nsi uses: fields, `{{this}}` and `{{this.[N]}}` inside
     `{{#each list}}…{{/each}}` (not nested). Any other tag, or a field without a value, stops the
     build, so a template that asks for something new cannot build an installer with a gap in it."""
     _check_tags(text)
@@ -153,11 +153,17 @@ def wine_path(path):
     return 'Z:' + str(Path(path).resolve()).replace('/', '\\')
 
 
+def product_config():
+    config = json.loads(CONFIG.read_text(encoding='utf-8'))
+    config['version'] = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+    return config
+
+
 def template_data(*, binary, rows, ancestors, language_files, plugins, license_file, config=None,
                   host_path=str):
-    """The template's fields, as tauri-bundler fills them for src-tauri/tauri.conf.json.
+    """The template's fields, as tauri-bundler fills them for distribution/product.json.
     `host_path` writes a path the way makensis reads it."""
-    config = json.loads(CONFIG.read_text(encoding='utf-8')) if config is None else config
+    config = product_config() if config is None else config
     bundle = config['bundle']
     nsis = bundle['windows']['nsis']
     size = Path(binary).stat().st_size + sum(Path(source).stat().st_size for source, _ in rows)
@@ -277,7 +283,7 @@ def write_script(work, *, binary, resources_folder, plugins, config=None, host_p
     """Writes installer.nsi, the language files and the license into `work`; returns the script."""
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
-    config = json.loads(CONFIG.read_text(encoding='utf-8')) if config is None else config
+    config = product_config() if config is None else config
     license_file = work / 'license_file'
     _write(license_file, (ROOT / 'LICENSE').read_text(encoding='utf-8'))
     rows, ancestors = resources(resources_folder)

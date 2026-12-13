@@ -19,7 +19,7 @@ ONNX_RUNTIME_LIBRARIES = ("onnxruntime.dll", "onnxruntime_providers_shared.dll",
 # The files at the top of the package, beside each other once installed: the app, and the
 # SteamVR application manifest that names it (#1384). SteamVR starts the binary the manifest
 # names relative to the manifest's own folder, so the two must sit together.
-PACKAGE_FILES = ("target/release/astarot.exe", "src-tauri/steamvr/astarot.vrmanifest")
+PACKAGE_FILES = ("target/release/astarot.exe", "distribution/steamvr/astarot.vrmanifest")
 
 def zip_files_and_directory(zip_name, file_paths, dir_paths, verbose=False):
     # Reject missing inputs and stale forbidden resources before touching a

@@ -162,7 +162,7 @@ def stage(candidate, root, kind):
     files = {f'usr/bin/{command}': (WRAPPER.encode(), 0o755) for command in commands(version)}
     files.update({
         f'usr/share/applications/{NAME}.desktop': ((ROOT / f'tools/appimage/{NAME}.desktop').read_bytes(), 0o644),
-        f'usr/share/icons/hicolor/256x256/apps/{NAME}.png': ((ROOT / 'src-tauri/icons/128x128@2x.png').read_bytes(), 0o644),
+        f'usr/share/icons/hicolor/256x256/apps/{NAME}.png': ((ROOT / 'distribution/icons/128x128@2x.png').read_bytes(), 0o644),
         f'usr/share/doc/{NAME}/copyright': ((ROOT / 'LICENSE').read_bytes(), 0o644),
         f'usr/share/doc/{NAME}/NOTICE.md': ((ROOT / 'NOTICE.md').read_bytes(), 0o644),
     })

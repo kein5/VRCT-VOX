@@ -100,7 +100,7 @@ class ScriptTest(unittest.TestCase):
             english = (work / 'English.nsh').read_text(encoding='utf-8')
             japanese = (work / 'Japanese.nsh').read_text(encoding='utf-8')
             license_text = (work / 'license_file').read_text(encoding='utf-8')
-        config = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
+        config = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
         # UTF-8 with a byte order mark and LF, as tauri-bundler writes it.
         self.assertTrue(raw.startswith(b'\xef\xbb\xbf') and b'\r\n' not in raw)
         self.assertNotIn('{{', text)
@@ -127,8 +127,8 @@ class ScriptTest(unittest.TestCase):
         expected = 'Z:' + str((work / 'license_file').resolve()).replace('/', '\\')
         self.assertIn(f'!define LICENSE "{expected}"', text)
 
-    def test_the_script_sits_where_the_templates_relative_paths_reach_src_tauri(self):
-        # The template's "..\..\..\..\src-tauri\nsis\" paths (tests/devtools/test_cargo_workspace.py).
+    def test_the_script_sits_where_the_templates_relative_paths_reach_distribution(self):
+        # The template's "..\..\..\..\distribution\nsis\" paths (tests/devtools/test_cargo_workspace.py).
         with tempfile.TemporaryDirectory() as tmp, patch.object(ni, 'toolset', return_value=(None, Path(tmp))), \
                 patch.object(ni, 'write_script', return_value=Path(tmp, 'installer.nsi')) as write:
             binary = Path(tmp, 'astarot.exe')

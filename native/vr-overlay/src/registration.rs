@@ -1,7 +1,7 @@
 //! ASTAROT in SteamVR's list of applications, so that SteamVR can start it with itself (#1384).
 //!
 //! The Windows package ships an application manifest beside the executable
-//! ([`astarot_app_identity::steamvr::MANIFEST`], from `src-tauri/steamvr/`). It names the
+//! ([`astarot_app_identity::steamvr::MANIFEST`], from `distribution/steamvr/`). It names the
 //! executable beside it and makes ASTAROT a dashboard overlay application, the kind whose
 //! auto-launch flag SteamVR keeps (`SetApplicationAutoLaunch`). SteamVR's flag is the only record
 //! of the choice: its own startup settings change it too, and nothing in `config.json` copies it.
@@ -207,7 +207,7 @@ mod tests {
     }
 
     /// The manifest the Windows package ships.
-    const SHIPPED: &str = include_str!("../../../src-tauri/steamvr/astarot.vrmanifest");
+    const SHIPPED: &str = include_str!("../../../distribution/steamvr/astarot.vrmanifest");
 
     #[test]
     fn the_shipped_manifest_makes_the_app_a_dashboard_overlay_started_from_beside_it() {

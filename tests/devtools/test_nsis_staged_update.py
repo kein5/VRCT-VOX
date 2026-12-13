@@ -8,7 +8,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+SOURCE = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
 # Folders in the install folder that hold the user's own files, which "Delete AppData" keeps:
 # model folders put there for versions before #597, and exported vocabulary files.
 KEPT_USER_FOLDERS = ("translation-models", "exports")

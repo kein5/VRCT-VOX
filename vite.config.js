@@ -85,6 +85,7 @@ export default defineConfig(() => {
 
                 "@ui_configs": path.resolve(__dirname, "src-ui/logics/ui_configs"),
                 "@store": path.resolve(__dirname, "src-ui/logics/store"),
+                "@images/brand": path.resolve(__dirname, "distribution/brand"),
                 "@images": path.resolve(__dirname, "src-ui/views/assets"),
                 "@utils": path.resolve(__dirname, "src-ui/logics/utils"),
                 "@logics": path.resolve(__dirname, "src-ui/logics"),

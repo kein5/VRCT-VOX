@@ -398,7 +398,7 @@ Development builds on Windows and Linux keep using the executable's folder, as b
 
 ### Moving the install folder on Windows
 
-From 0.7.0, the Windows installer moves the default install folder of 0.5.0 and earlier, `%LOCALAPPDATA%\VRCT-VOX`, to `%LOCALAPPDATA%\ASTAROT`, and moves the registry keys from the `VRCT-VOX` name to the `ASTAROT` name (section 2.5 of ADR-014). On Windows, the settings, logs and models are in the install folder, so moving the install folder moves the user's data with it. It works the same when run interactively and when run with `/P /UPDATE` from the in-app update (`src-tauri/nsis/template.nsi`).
+From 0.7.0, the Windows installer moves the default install folder of 0.5.0 and earlier, `%LOCALAPPDATA%\VRCT-VOX`, to `%LOCALAPPDATA%\ASTAROT`, and moves the registry keys from the `VRCT-VOX` name to the `ASTAROT` name (section 2.5 of ADR-014). On Windows, the settings, logs and models are in the install folder, so moving the install folder moves the user's data with it. It works the same when run interactively and when run with `/P /UPDATE` from the in-app update (`distribution/nsis/template.nsi`).
 
 - The previous install folder is read from `HKCU\Software\kein5\ASTAROT`, or if that is absent, from `HKCU\Software\kein5\VRCT-VOX` of 0.6.x and earlier. For the entry in the apps list too, `Uninstall\VRCT-VOX` is read when `Uninstall\ASTAROT` is absent. `Installer Language` in the old key is copied when the new key does not have it.
 - The folder is moved only when the previous install folder is `%LOCALAPPDATA%\VRCT-VOX`. Differences in case, a trailing `\` and 8.3 short names count as the same folder. Other locations the user chose are not moved, even if they are named `VRCT-VOX`. Installs made new from 0.5.1 on are already in `%LOCALAPPDATA%\ASTAROT`, so only the keys move. The installer shows the destination of the move on its install folder page. If another folder is chosen there, or a folder is given with `/D=`, nothing is moved and the app is installed into that folder.
@@ -423,7 +423,7 @@ The ZIP build runs where it was extracted, so it is not moved.
 
 From 0.7.0, the main executable is `astarot.exe` on Windows and `astarot` on Linux. Up to 0.6.x it was `vrct-vox.exe` and `vrct-vox` (sections 2.5 and 2.6 of ADR-014). The storage location does not depend on the executable's name (the executable's folder on Windows, the XDG folders above for the Linux release builds), so settings and models are read as before after the name changes.
 
-The Windows installer (`src-tauri/nsis/template.nsi`) works as follows, both when run interactively and when run with `/P /UPDATE /R` from the in-app update.
+The Windows installer (`distribution/nsis/template.nsi`) works as follows, both when run interactively and when run with `/P /UPDATE /R` from the in-app update.
 
 - It looks for a running main executable under both the new and the old name. When run interactively, it asks whether it may close the app under either name before stopping it.
 - It accepts a main executable of either name in the downloaded package (when installing another version with `/VERSION`). The installed name is used for the apps list (`MainBinaryName` and `DisplayIcon`), the shortcuts, the restart with `/R` and the launch from the finish page.
@@ -534,7 +534,7 @@ The UI keeps no state of its own (it does not use `localStorage` either). It rec
 
 ### What the Windows uninstaller removes
 
-On Windows, the folder that holds `config.json` is the install folder, so the items in the table above that are in the same folder as `config.json` or in `PATH_DATA` are in the install folder. The uninstaller deletes the following only when the user chooses "Delete the application data" on the confirmation screen (`Section Uninstall` in `src-tauri/nsis/template.nsi`). If the user does not choose it, they stay. When an app update removes an old install in another location, this option is not chosen, so they stay.
+On Windows, the folder that holds `config.json` is the install folder, so the items in the table above that are in the same folder as `config.json` or in `PATH_DATA` are in the install folder. The uninstaller deletes the following only when the user chooses "Delete the application data" on the confirmation screen (`Section Uninstall` in `distribution/nsis/template.nsi`). If the user does not choose it, they stay. When an app update removes an old install in another location, this option is not chosen, so they stay.
 
 - Settings: `config.json` and `config.json.*` (the lock, `unreadable-*`, `before-migration-*` of 0.5 and earlier, and the temporary file from a save that stopped midway)
 - API keys: the keys of this folder in Credential Manager ([Where API keys are stored](#where-api-keys-are-stored)), `secrets.json`, `secrets.json.*`
@@ -1004,7 +1004,7 @@ WindowsとLinuxの開発ビルドは、これまでどおり実行ファイル�
 
 ### Windowsのインストール先の移動
 
-0.7.0から、Windowsのインストーラーは0.5.0以前の既定のインストール先`%LOCALAPPDATA%\VRCT-VOX`を`%LOCALAPPDATA%\ASTAROT`へ移し、レジストリのキーを`VRCT-VOX`から`ASTAROT`の名前へ移す（ADR-014の2.5）。Windowsでは設定、ログ、モデルがインストール先にあるので、インストール先を移すと利用者のデータも一緒に移る。画面から実行したときも、アプリ内の更新から`/P /UPDATE`で実行したときも同じに動く（`src-tauri/nsis/template.nsi`）。
+0.7.0から、Windowsのインストーラーは0.5.0以前の既定のインストール先`%LOCALAPPDATA%\VRCT-VOX`を`%LOCALAPPDATA%\ASTAROT`へ移し、レジストリのキーを`VRCT-VOX`から`ASTAROT`の名前へ移す（ADR-014の2.5）。Windowsでは設定、ログ、モデルがインストール先にあるので、インストール先を移すと利用者のデータも一緒に移る。画面から実行したときも、アプリ内の更新から`/P /UPDATE`で実行したときも同じに動く（`distribution/nsis/template.nsi`）。
 
 - 前のインストール先は`HKCU\Software\kein5\ASTAROT`から読み、なければ0.6.xまでの`HKCU\Software\kein5\VRCT-VOX`から読む。アプリの一覧の項目も、`Uninstall\ASTAROT`がなければ`Uninstall\VRCT-VOX`を読む。旧のキーにある`Installer Language`は、新しいキーになければ写す。
 - 移すのは、前のインストール先が`%LOCALAPPDATA%\VRCT-VOX`のときだけである。大文字と小文字の違い、末尾の`\`、8.3形式の短い名前は同じフォルダーとして扱う。利用者が選んだほかの場所は、名前が`VRCT-VOX`でも動かさない。0.5.1以降に新しく入れた環境はすでに`%LOCALAPPDATA%\ASTAROT`にあるので、キーだけを移す。インストーラーの画面では、インストール先のページに移す先を出す。そこで別のフォルダーを選んだときと、`/D=`でフォルダーを指定したときは移さず、そのフォルダーに入れる。
@@ -1029,7 +1029,7 @@ ZIP版は展開した場所で動くので、移さない。
 
 0.7.0から、本体の実行ファイルはWindowsでは`astarot.exe`、Linuxでは`astarot`である。0.6.xまでは`vrct-vox.exe`と`vrct-vox`だった（ADR-014の2.5と2.6）。保存先は実行ファイルの名前によらない（Windowsは実行ファイルのフォルダー、Linuxの配布版は上のXDGのフォルダー）ので、名前が変わっても設定とモデルはそのまま読む。
 
-Windowsのインストーラー（`src-tauri/nsis/template.nsi`）は、画面から実行したときも、アプリ内の更新から`/P /UPDATE /R`で実行したときも、次のとおりに動く。
+Windowsのインストーラー（`distribution/nsis/template.nsi`）は、画面から実行したときも、アプリ内の更新から`/P /UPDATE /R`で実行したときも、次のとおりに動く。
 
 - 動いている本体を新旧どちらの名前でも探す。画面から実行したときは、どちらの名前でも閉じてよいかを聞いてから止める。
 - 取得したパッケージの本体は、新旧どちらの名前でも受け付ける（`/VERSION`で別の版を入れるとき）。入れた名前を、アプリの一覧（`MainBinaryName`と`DisplayIcon`）、ショートカット、`/R`での再起動、完了のページからの起動に使う。
@@ -1139,7 +1139,7 @@ UIは独自の状態を持たない（`localStorage`も使わない）。画面�
 
 ### Windowsのアンインストールで消すもの
 
-Windowsでは`config.json`を置くフォルダーがインストール先なので、上の表の`config.json`と同じフォルダーと`PATH_DATA`のものはインストール先にある。アンインストーラーは、利用者が確認の画面で「アプリケーションデータを削除する」を選んだときだけ、次のものを消す（`src-tauri/nsis/template.nsi`の`Section Uninstall`）。選ばなければ残す。アプリの更新が別の場所の古いインストールを消すときも、この項目は選ばれないので残る。
+Windowsでは`config.json`を置くフォルダーがインストール先なので、上の表の`config.json`と同じフォルダーと`PATH_DATA`のものはインストール先にある。アンインストーラーは、利用者が確認の画面で「アプリケーションデータを削除する」を選んだときだけ、次のものを消す（`distribution/nsis/template.nsi`の`Section Uninstall`）。選ばなければ残す。アプリの更新が別の場所の古いインストールを消すときも、この項目は選ばれないので残る。
 
 - 設定: `config.json`と`config.json.*`（ロック、`unreadable-*`、0.5までの`before-migration-*`、保存の途中で止まったときの一時ファイル）
 - APIキー: 資格情報マネージャーにあるこのフォルダーのキー（[APIキーの保存先](#apiキーの保存先)）、`secrets.json`、`secrets.json.*`

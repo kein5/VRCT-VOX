@@ -31,7 +31,7 @@ jobs:
   # from 0.9.0, and the NSIS installer, which has the package's SHA-256 built in
   # (tools/installer_package_hashes.py): the installer refuses a package that was replaced on the
   # release page, even with its .sha256. The CPUI app is not a Tauri app, so NSIS builds the
-  # installer from src-tauri/nsis/template.nsi directly (tools/nsis_installer.py), with the NSIS
+  # installer from distribution/nsis/template.nsi directly (tools/nsis_installer.py), with the NSIS
   # release and plugin the Tauri CLI used, pinned in tools/nsis/nsis-tools.json.
   # The candidate job below inspects everything together and records the candidate.
   # Up to 0.5 a CUDA package (VRCT-VOX_cuda.zip) was built too; from 0.5.0 it held the same
@@ -69,14 +69,14 @@ jobs:
           python tools/installer_package_hashes.py write --package ASTAROT.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force build/windows-output | Out-Null
-          python tools/nsis_installer.py --download-tools --binary build/windows/package/astarot.exe --resources src-tauri/bin/_internal --output "build/windows-output/ASTAROT_$($env:VERSION)_x64-setup.exe"
+          python tools/nsis_installer.py --download-tools --binary build/windows/package/astarot.exe --resources build/windows/_internal --output "build/windows-output/ASTAROT_$($env:VERSION)_x64-setup.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect build outputs
         shell: pwsh
         run: |
           Move-Item ASTAROT.zip build/windows-output/
-          Copy-Item src-tauri/nsis/package-hashes.nsh build/windows-output/
+          Copy-Item distribution/nsis/package-hashes.nsh build/windows-output/
 
       - name: Hand over build outputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The version, checked against src-tauri/tauri.conf.json, as VERSION for the next steps; the
+      # The version, checked against native/app/Cargo.toml, as VERSION for the next steps; the
       # composite action that builds the package runs the same script.
       - name: Read and check candidate version
         shell: pwsh

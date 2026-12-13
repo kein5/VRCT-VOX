@@ -23,7 +23,7 @@ export const uiOnly = endpoints(section("Routes only in the UI"), /^- `(\/[^`]+)
 // The UI's receiver of each request and notice, as the reference names it: the hook and its
 // function ("useVoice.updateStatus"), RECEIVE_ONLY for a route that takes the answer and does
 // nothing with it, or NONE for no route. tools/spec_catalog.py writes it from the UI's route manifest
-// (src-ui/logics/ipc/route_manifest.json), which routeManifest.test.ts writes from the running routes.
+// (tests/contracts/route_manifest.json), which routeManifest.test.ts checks against the running routes.
 export const RECEIVE_ONLY = "(receive only)", NONE = "—";
 export const receivers = new Map<string, string>([
     ...section("Requests").matchAll(/^\| `(\/[^`]+)` \| [^|]* \| [^|]* \| ([^|]*?) \|/gm),

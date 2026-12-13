@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import vr_layout from "../../../views/vr/vr_layout.json";
+import vr_layout from "../../../../tests/contracts/vr_layout.json";
 import * as uiConfigs from "../../ui_configs.ts";
 import { loadBridgeStore } from "../../test/bridgeHarness.ts";
 import { hooks } from "../../test/hookHarness.ts";

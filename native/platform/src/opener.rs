@@ -197,37 +197,6 @@ mod tests {
 
     use super::*;
 
-    /// The Tauri shell's lists, while that shell exists: the two must allow the same links. Read
-    /// when the test runs, not built into it: the crate itself needs no file of the Tauri shell.
-    fn tauri_capability() -> String {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../src-tauri/capabilities/vrct_capability.json");
-        std::fs::read_to_string(path).expect("the Tauri shell's capability file")
-    }
-
-    fn list(value: &serde_json::Value, key: &str) -> Vec<String> {
-        value[key]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|item| item.as_str().or_else(|| item["url"].as_str()).unwrap().to_owned())
-            .collect()
-    }
-
-    #[test]
-    fn the_scope_is_the_tauri_shells_scope() {
-        let ours: serde_json::Value = serde_json::from_str(SCOPE_JSON).unwrap();
-        let capability: serde_json::Value = serde_json::from_str(&tauri_capability()).unwrap();
-        let theirs = capability["permissions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|permission| permission["identifier"] == "opener:allow-open-url")
-            .expect("the Tauri shell's URL scope");
-        assert_eq!(list(&ours, "allow"), list(theirs, "allow"));
-        assert_eq!(list(&ours, "deny"), list(theirs, "deny"));
-    }
-
     #[test]
     fn the_links_the_app_shows_can_be_opened() {
         let scope = UrlScope::app();

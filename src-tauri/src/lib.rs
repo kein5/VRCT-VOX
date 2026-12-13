@@ -81,7 +81,7 @@ mod portal_shortcuts {
 pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-networking";
 
 /// The VR panel window's first size, in logical px: the atlas at the default log size, which
-/// `src-ui/views/vr/vr_layout.json` holds too (a test in `native/vr-overlay` compares the two). It
+/// `tests/contracts/vr_layout.json` holds too (a test in `native/vr-overlay` compares the two). It
 /// is only the start: the core asks for the atlas of the log's size as it changes (`resize` in
 /// `native/vr-overlay/src/surface.rs`, which on Windows scales it by the window's DPI).
 const VR_PANEL_FIRST_SIZE: (f64, f64) = (
@@ -175,7 +175,7 @@ fn report_hide_failure(label: &str, hidden: tauri::Result<()>, log: impl FnOnce(
 }
 
 /// The argument the Windows uninstaller starts the installed binary with, before it removes the
-/// files (`src-tauri/nsis/template.nsi`, #1384): the binary takes this install out of SteamVR's
+/// files (`distribution/nsis/template.nsi`, #1384): the binary takes this install out of SteamVR's
 /// list of applications and ends, with [`astarot_core::controller::steamvr::Unregistered`] as its
 /// exit code. Nothing of the app starts: no window, no backend, no single-instance check.
 const STEAMVR_UNREGISTER: &str = "--steamvr-unregister";
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn the_uninstaller_asks_for_the_steamvr_removal_by_the_argument_the_binary_knows() {
-        let template = include_str!("../nsis/template.nsi");
+        let template = include_str!("../../distribution/nsis/template.nsi");
         assert!(template.contains(&format!("\" {STEAMVR_UNREGISTER}'")), "the uninstaller does not pass {STEAMVR_UNREGISTER}");
         // The manifest the uninstaller looks for is the one the package ships beside the binary.
         assert!(template.contains(&format!("!define STEAMVRMANIFEST \"{}\"", astarot_app_identity::steamvr::MANIFEST)));

@@ -11,7 +11,7 @@ evidence:
   - docs/internals/project-rename.md
   - src-tauri/tauri.conf.json
   - src-tauri/Cargo.toml
-  - src-tauri/nsis/template.nsi
+  - distribution/nsis/template.nsi
   - tools/linux_packages.py
   - src-tauri/src/backend_host.rs
   - native/core/src/config/secrets/credential_manager.rs

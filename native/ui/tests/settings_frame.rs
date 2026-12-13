@@ -410,66 +410,31 @@ fn a_feature_shows_its_name_without_the_bracket_and_keeps_the_whole_as_its_name(
     assert!(heights.windows(2).all(|pair| pair[0] == pair[1]), "{heights:?}");
 }
 
-/// The table of the pages is the Tauri UI's catalog: the same ids in the same order, in the same
-/// groups, with the same marks. When that file changes, this fails until the table follows.
-#[test]
-fn the_pages_are_the_catalog_of_the_tauri_ui() {
-    let path = repo_root().join("src-ui/logics/catalog/settingsPages.ts");
-    let source = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-
-    let quoted = |text: &str| -> Vec<String> { text.split('"').skip(1).step_by(2).map(str::to_owned).collect() };
-    let groups_line = source.lines().find(|line| line.contains("SETTINGS_PAGE_GROUPS = ")).expect("the groups");
-    assert_eq!(quoted(groups_line), PageGroup::ALL.map(|group| group.id().to_owned()), "the groups, in their order");
-
-    let field = |line: &str, name: &str| -> Option<String> {
-        let rest = &line[line.find(&format!("{name}: "))? + name.len() + 2..];
-        let end = rest.find([',', ' ', '}']).unwrap_or(rest.len());
-        Some(rest[..end].trim_matches('"').to_owned())
-    };
-    let catalog: Vec<(String, String, bool, bool, Option<String>)> = source
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("{ id: \""))
-        .map(|line| {
-            (
-                field(line, "id").expect("id"),
-                field(line, "group").expect("group"),
-                field(line, "always").expect("always") == "true",
-                field(line, "tucked").is_some_and(|value| value == "true"),
-                field(line, "feature"),
-            )
-        })
-        .collect();
-    let table: Vec<(String, String, bool, bool, Option<String>)> = PAGES
-        .iter()
-        .map(|page| {
-            (page.id.id().to_owned(), page.group.id().to_owned(), page.always, page.tucked, page.feature.map(str::to_owned))
-        })
-        .collect();
-    assert_eq!(table, catalog, "native/ui/src/settings_frame/pages.rs follows {}", path.display());
+fn settings_contract() -> Value {
+    serde_json::from_str(include_str!("../../../tests/contracts/ui.json")).unwrap()
 }
 
-/// What each use shows is the Tauri UI's table (`usagePresets.ts`).
 #[test]
-fn the_pages_of_each_use_are_those_of_the_tauri_ui() {
-    let path = repo_root().join("src-ui/logics/configs/usagePresets.ts");
-    let source = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    let quoted = |text: &str| -> Vec<String> { text.split('"').skip(1).step_by(2).map(str::to_owned).collect() };
+fn the_pages_keep_their_order_groups_and_visibility() {
+    let contract = settings_contract();
+    assert_eq!(contract["groups"], json!(PageGroup::ALL.map(|group| group.id())));
+    let pages: Vec<_> = PAGES.iter().map(|page| {
+        json!([page.id.id(), page.group.id(), page.always, page.tucked, page.feature])
+    }).collect();
+    assert_eq!(contract["pages"], json!(pages));
+}
+
+#[test]
+fn the_pages_of_each_use_match_the_saved_presets() {
+    let contract = settings_contract();
     let mut found = Vec::new();
     for purpose in Purpose::ALL {
-        let start = source.find(&format!("{{ id: \"{}\", switches:", purpose.id())).unwrap_or_else(|| panic!("{}", purpose.id()));
-        let rest = &source[start..];
-        let tabs = &rest[rest.find("tabs: ").expect("tabs") + 6..];
         found.push(purpose.id());
+        let pages: Vec<_> = purpose.pages().iter().map(|page| page.id().to_owned()).collect();
+        assert_eq!(contract["presets"][purpose.id()], json!(pages), "{}", purpose.id());
         if purpose == Purpose::All {
-            // Everything: the menu's own list.
-            assert!(tabs.starts_with("SETTINGS_MENU_TABS"), "{tabs:.40}");
             assert_eq!(purpose.pages(), PageId::all().collect::<Vec<_>>());
-            continue;
         }
-        let list = &tabs[..tabs.find(']').expect("the end of the list")];
-        let pages: Vec<String> = purpose.pages().iter().map(|page| page.id().to_owned()).collect();
-        assert_eq!(pages, quoted(list), "{}", purpose.id());
     }
     // The ids are the ones the core saves, in the same order.
     assert_eq!(found, astarot_core::config::schema::USAGE_PRESET_IDS);

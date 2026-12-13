@@ -35,7 +35,7 @@ The wordmark is outlined, so it looks the same without fonts. The subtitle in th
 
 ## Where the set is used
 
-- **The app.** `tools/astarot_app_assets.py` builds the Tauri icons in `src-tauri/icons/` and the in-app SVGs in `src-ui/views/assets/brand/` from this set. The AppImage and the Linux packages take their desktop icon from `src-tauri/icons/128x128@2x.png` at build time.
+- **The app.** `tools/astarot_app_assets.py` builds the Tauri icons in `distribution/icons/` and the in-app SVGs in `distribution/brand/` from this set. The AppImage and the Linux packages take their desktop icon from `distribution/icons/128x128@2x.png` at build time.
 - **The READMEs.** They show the horizontal logo (`astarot/logo-horizontal-light.png` and `-dark.png`) and switch between them with `prefers-color-scheme`. They use the PNG files because an SVG shown as an image sets the subtitle in another font unless the viewer has Outfit installed.
 - **The user guide.** `site/public/favicon.png` is a copy of `favicon-32.png`, `site/public/favicon-16.png` of `favicon-16.png`, and `site/public/apple-touch-icon.png` of `icon-128.png` (the app icon, for home screens). Every page of the guide links both favicons, the 16 px one with its size, and the browser takes the one that fits its tab (`site/rspress.config.ts`). Copy them again after changing the set.
 - **The user manual.** `site/public/manual/brand/` holds copies of `app-icon.svg` and `favicon.ico`, and WebP wordmarks that the manual's home page showed. The manual's pages now send readers to the guide and use the guide's favicons; the ICO stays where it was. The wordmarks wait for the merged home page (`docs/design/site-redesign`). Copy `app-icon.svg` again after changing it; `tools/astarot_favicon_small.py` writes the copy of `favicon.ico`.
@@ -104,7 +104,7 @@ ASTAROTのブランドの素材一式は`astarot/`にあります。[ADR-011](..
 
 ## 素材を使っている場所
 
-- アプリ：`tools/astarot_app_assets.py`はこの素材から`src-tauri/icons/`のTauriのアイコンと、`src-ui/views/assets/brand/`のアプリ内のSVGを作ります。AppImageとLinuxのパッケージはビルドのときに`src-tauri/icons/128x128@2x.png`をデスクトップのアイコンとして取り込みます。
+- アプリ：`tools/astarot_app_assets.py`はこの素材から`distribution/icons/`のTauriのアイコンと、`distribution/brand/`のアプリ内のSVGを作ります。AppImageとLinuxのパッケージはビルドのときに`distribution/icons/128x128@2x.png`をデスクトップのアイコンとして取り込みます。
 - README：横ロゴ（`astarot/logo-horizontal-light.png`と`-dark.png`）を表示し、`prefers-color-scheme`で2つを切り替えます。PNGファイルを使うのは、画像として表示したSVGでは見る人がOutfitを入れていないとサブタイトルが別の書体で組まれるためです。
 - 利用者向けのガイド：`site/public/favicon.png`は`favicon-32.png`の、`site/public/favicon-16.png`は`favicon-16.png`の、`site/public/apple-touch-icon.png`は`icon-128.png`（ホーム画面に置くアプリのアイコン）の写しです。ガイドのどのページにも2つのfaviconへのリンクがあり、16 pxのほうには大きさを添えています。ブラウザーはタブに合うほうを使います（`site/rspress.config.ts`）。素材を変えたら、もう一度写します。
 - 利用者向けのマニュアル：`site/public/manual/brand/`には`app-icon.svg`と`favicon.ico`の写しと、マニュアルのトップのページが表示していたWebPのワードマークがあります。いまマニュアルのページは読み手をガイドへ案内し、ガイドのfaviconを使います。ICOは元の場所に残しています。ワードマークは統合したトップのページ（`docs/design/site-redesign`）待ちです。`app-icon.svg`を変えたら、もう一度写します。`favicon.ico`の写しは`tools/astarot_favicon_small.py`が書き出します。

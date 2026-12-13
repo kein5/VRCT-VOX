@@ -1,5 +1,5 @@
 // The VR panel's route window (#1077) at its real size (the popup region of
-// src-ui/views/vr/vr_layout.json), in its tallest state: every route says a state under its name,
+// tests/contracts/vr_layout.json), in its tallest state: every route says a state under its name,
 // and ?locked=1 adds the line the settings page shows. For its layout (vrRoutesWindow.spec.ts).
 import { getDefaultStore } from "jotai";
 import type { Atom, WritableAtom } from "jotai";
@@ -9,7 +9,7 @@ import { Atom_IsOpenedConfigPage, Atom_VrRoutes, dynamicStoreAtoms } from "../..
 import { INITIAL_VR_ROUTES, ROUTE_IDS } from "../../../src-ui/logics/routes/routeSwitches";
 import "../../../src-ui/views/app/_index_css/root.css";
 import { VrRoutesWindow } from "../../../src-ui/views/vr/VrRoutesWindow";
-import layout from "../../../src-ui/views/vr/vr_layout.json";
+import layout from "../../../tests/contracts/vr_layout.json";
 
 const query = new URLSearchParams(location.search);
 void i18n.changeLanguage(query.get("lang") || "ja");

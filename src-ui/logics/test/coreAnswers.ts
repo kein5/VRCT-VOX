@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import type { ModelKinds } from "../voice/modelCatalog.ts";
 import type { SetupCatalog } from "../setup/firstRunSetup.ts";
 
-// The core's own answers on a fresh configuration (src-ui/logics/ipc/codecs/core_payloads.json,
+// The core's own answers on a fresh configuration (tests/contracts/core_payloads.json,
 // written by native/core/tests/ui_payloads.rs), for the tests that need an answer of the core's
 // shape (#1334).
-const payloads: unknown = JSON.parse(readFileSync(new URL("../ipc/codecs/core_payloads.json", import.meta.url), "utf8"));
+const payloads: unknown = JSON.parse(readFileSync(new URL("../../../tests/contracts/core_payloads.json", import.meta.url), "utf8"));
 export const CORE_ANSWERS = (typeof payloads === "object" && payloads !== null && "answers" in payloads
     ? payloads.answers : {}) as Readonly<Record<string, unknown>>;
 
