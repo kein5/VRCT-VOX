@@ -2235,7 +2235,7 @@ impl SoftwareUpdates for AppUpdater {
         }
     }
 
-    /// The list of releases to move to belongs to applying an update: none is offered yet.
+    /// The native Updater page offers the channel's update. It does not list releases for the core.
     fn releases(&self, _channel: &str) -> Vec<Value> {
         Vec::new()
     }
@@ -2401,7 +2401,7 @@ mod tests {
     }
 
     #[test]
-    fn the_cores_install_and_release_list_are_not_served_yet() {
+    fn the_legacy_release_list_and_install_requests_do_not_fetch_anything() {
         let (updater, asked) = updater("0.8.0", InstallKind::WindowsInstaller, Ok(manifest("0.9.0")));
         // Without a folder to fetch into, the copy does not update itself.
         assert!(!updater.can_self_update());
@@ -2409,7 +2409,8 @@ mod tests {
         // The core's endpoints for them: the Updater page installs, not the core.
         assert!(updater.releases("stable").is_empty());
         assert_eq!(updater.install(None, "stable"), UpdateOutcome::DownloadFailed);
-        assert!(asked.lock().unwrap().is_empty(), "neither reaches the network");
+        assert_eq!(updater.install(Some("0.9.0"), "beta"), UpdateOutcome::DownloadFailed);
+        assert!(asked.lock().unwrap().is_empty(), "no legacy request reaches the network");
     }
 
     // ------------------------------------------------------------------ fetching and verifying
