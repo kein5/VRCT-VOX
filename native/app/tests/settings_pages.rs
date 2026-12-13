@@ -2571,11 +2571,18 @@ fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
     let run = Run::start();
     run.ready();
     let name = "Window name";
+    // Opening the row by its setting id avoids clicking a moving disclosure
+    // while the core fills in model readiness above it.
+    let reveal = |stage: &mut Stage<Host>| {
+        assert!(stage.app.frame.open_setting(astarot_ui::ocr_page::rows::WINDOW_TITLE));
+        stage.frames_until("the field takes typing", |stage| {
+            stage.find(Role::TextInput, name).is_some_and(|field| !field.is_disabled())
+        });
+    };
     let open = |run: &Run| {
         let mut stage = stage_on(run, PageId::Ocr);
         stage.frames_until("chat reading is ready", |stage| stage.app.ocr.readiness().is_some());
-        stage.click(Role::Button, "More settings");
-        stage.frames_until("the field takes typing", |stage| !stage.node(Role::TextInput, name).is_disabled());
+        reveal(&mut stage);
         stage
     };
     let mut stage = open(&run);
@@ -2593,11 +2600,7 @@ fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
     stage.frames(3);
     assert_eq!(stage.app.config().read(keys::OCR_WINDOW_TITLE), "VRChat Beta");
     assert!(stage.find(Role::TextInput, name).is_none());
-    stage.app.frame.open_page(PageId::Ocr);
-    stage.frames(3);
-    if stage.find(Role::TextInput, name).is_none() {
-        stage.click(Role::Button, "More settings");
-    }
+    reveal(&mut stage);
     stage.frames_until("returning drops the rejected edit", |stage| {
         stage.node(Role::TextInput, name).value() == Some("VRChat Beta") && !stage.says("The window name is empty.")
     });
