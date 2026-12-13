@@ -4,16 +4,25 @@
 
 ## 対応するOS
 
-表は0.8.xの動作環境です。0.9.0-beta.1の画面描画にはWebView2もWebKitGTKも使いません。新画面の起動を確認したのはLinuxだけです。
+0.9.0はCPUI版です。WindowsでWebView2、LinuxでGTK 3とWebKitGTK 4.1が必要なのは旧版の0.8.xです。
 
 | OS | 条件 |
 |---|---|
-| Windows | 64ビットのWindows 11で確かめています。Windows 10では確かめていません。WebView2 Runtimeが必要です。入っていなければ、インストーラーが取得します。 |
-| Linux | x86-64のPCで、<Term tip="多くのLinuxのアプリが使う基本のライブラリ（GNU Cライブラリ）です。版はldd --versionで確かめられます。">glibc</Term> 2.39以降、GTK 3、WebKitGTK 4.1が必要です。debとrpmは、Ubuntu 24.04、Debian 13、Fedora 44に入れられることを確かめています。実際のモデルを使った動作は、0.5より前の版をCachyOS（KDE Plasma、Wayland）で動かして確かめました。 |
+| Windows | 64ビットのWindows 11。Windows 10は未確認です。 |
+| Linux | x86-64のPCで、<Term tip="多くのLinuxのアプリが使う基本のライブラリ（GNU Cライブラリ）です。版はldd --versionで確かめられます。">glibc</Term> 2.39以降、PipeWireのライブラリ、下記の画面表示用ライブラリが必要です。 |
 
 macOS版はありません。配布形式と機能ごとに、どこまで確かめたかは[対応環境と検証の範囲](support)にあります。
 
 Linuxでアプリが管理する音声経路を使うには、Linux 6.9以降、PipeWire、WirePlumber 0.5が必要です（[Linuxの音声経路](linux-audio)）。デスクトップの字幕オーバーレイはX11かXWaylandで動きます。
+
+### Linuxのtar.gz版に必要なライブラリ
+
+tar.gz版では、起動前にお使いのディストリビューションに合わせて以下のパッケージをインストールしてください。debとrpmではパッケージマネージャーが依存関係を処理します。CPUIは実行時にWaylandとX11のライブラリとfontconfigを読み込みます。
+
+| ディストリビューション | PipeWireのライブラリ | 画面表示・キーボード・フォント |
+|---|---|---|
+| Debian / Ubuntu | `libpipewire-0.3-0t64` または `libpipewire-0.3-0` | `libwayland-client0`, `libxkbcommon0`, `libx11-6`, `libx11-xcb1`, `libxcb1`, `libxkbcommon-x11-0`, `libxcursor1`, `libxi6`, `libfontconfig1` |
+| Fedora | `pipewire-libs` | `libwayland-client`, `libxkbcommon`, `libX11`, `libX11-xcb`, `libxcb`, `libxkbcommon-x11`, `libXcursor`, `libXi`, `fontconfig` |
 
 ## GPU
 

@@ -28,7 +28,7 @@
 <p align="center">
   <img src="docs/readmes/images/translation-en.webp" width="54%" alt="Translation settings on the desktop">
   <img src="docs/readmes/images/vr-io-flow-en.webp" width="43%" alt="Inputs and outputs in VR">
-  <br><sub>Translation settings on the desktop · Inputs and outputs in VR</sub>
+  <br><sub>Translation settings on the desktop · Inputs and outputs in VR (VR view from 0.8.0 only)</sub>
 </p>
 
 ASTAROT (formerly VRCT-VOX) is a desktop app for VRChat. It combines speech recognition (ASR), text to speech (TTS), voice conversion (RVC), chat reading (OCR) and translation.
@@ -45,7 +45,7 @@ ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT) and maintained b
 
   ASTAROT dropped Seed-VC in 0.5.0. If you saved Seed-VC as your setting, the app switches it to RVC.
 - **Translation with TranslateGemma.** Add your own TranslateGemma GGUF file to translate on your PC. Before adding the file, check the box to confirm the Gemma terms of use. ASTAROT uses the Vulkan build of the llama.cpp server for translation and downloads it only with your consent.
-- **Talk AI.** Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose a service outside ASTAROT (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
+- **0.8.0 only.** **Talk AI.** Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose a service outside ASTAROT (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
 
 <details>
 <summary>Voice engines, model downloads and Linux support</summary>
@@ -54,7 +54,7 @@ ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT) and maintained b
 
   Under "External servers and engines", you can also connect to VOICEVOX, AivisSpeech, SHAREVOX or COEIROINK running on your PC. Credit each voice as its terms require.
 - **Hear yourself.** Optionally play the same speech on your own speakers or headphones.
-- **Bundled servers.** The speech.cpp servers start automatically when you turn on the corresponding switches on the main screen or press "Play sample" in the settings.
+- **Bundled servers.** The speech.cpp servers start automatically when you turn on the corresponding switches on the control panel in the system tray or press "Play sample" in the settings.
 - **Model downloads.** You can download fixed versions of Irodori-TTS, Qwen3-TTS and RVC models from Hugging Face. Hugging Face also provides M2M100 and NLLB-200 for translation. For speech recognition, you can download any model that speech.cpp supports, including Qwen3-ASR, ReazonSpeech and Haas-ja.
 
   ASTAROT suggests standard or lighter models based on your GPU and VRAM. These suggestions do not guarantee that a model will run. Before each download, the app shows the license and size and asks for your consent.
@@ -67,9 +67,9 @@ ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT) and maintained b
   - For speech recognition models, Mic input has no model selected yet.
 
   If ASTAROT skips applying the model, it will not try again automatically. To apply it yourself, open the model card and choose "Apply model path" or "Use this model". If Mic input already has a speech recognition model, choose "Use this model" to select the input.
-- **Linux desktop.** On Wayland you can use global shortcuts through the XDG portal. With PipeWire, ASTAROT manages a virtual microphone and lets you select a microphone. The AppImage supports Japanese input with fcitx/Mozc or ibus.
+- **Linux desktop.** Global shortcuts require X11 in 0.9.0. Wayland portal shortcuts were available in 0.8.0. With PipeWire, ASTAROT manages a virtual microphone and lets you select a microphone. The AppImage supports Japanese input with fcitx/Mozc or ibus.
 
-  You can also use the VR UI, share a native Wayland window for chat reading and paste into X11/XWayland windows in Voice Typing Mode.
+  You can also use the VR UI and paste into X11/XWayland windows in Voice Typing Mode.
 
 RVC also needs its runtime, HuBERT and RMVPE. See [model downloads](/docs/internals/model-downloads.md), [voice features on Windows](/docs/internals/local-setup-windows.md) and [the Linux setup notes](/docs/internals/local-setup-linux.md).
 
@@ -87,7 +87,7 @@ Download the latest release from **[GitHub Releases](https://github.com/kein5/as
 
 Betas, stable releases and patches come from `release/X.Y` branches cut from `main`.
 
-- **Linux:** AppImage, tar.gz, deb and rpm (x64, Vulkan). Versions before 0.5 were tested with real models on CachyOS (KDE Plasma Wayland).
+- **Linux:** AppImage, tar.gz, deb and rpm (x64, CPU and Vulkan). Versions before 0.5 were tested with real models on CachyOS (KDE Plasma Wayland).
 - **Windows:** We offer the same installer and zip for all PCs. The 0.5 releases also offer a CUDA zip with identical files. Versions before 0.5 were tested with real models on Windows 11 ([record](/docs/records/windows-voice-report.md)). Windows packages lack a code signature, so SmartScreen warns you on first launch.
 
 **[Platform support](https://kein5.github.io/astarot/en/guide/support)** lists the checks for each package and feature in the current version. It shows which checks ran in CI and which ran on a real PC.
@@ -97,7 +97,7 @@ Betas, stable releases and patches come from `release/X.Y` branches cut from `ma
 Updates depend on which package you installed.
 
 - Installer and AppImage versions check the update's signature before installing it.
-- ZIP and tar.gz versions notify you when a new version is available.
+- ZIP users get a notification. The Linux tar.gz can install updates.
 - For deb and rpm, use your package manager.
 
 We plan to offer an AUR package but have not submitted it yet.
@@ -108,7 +108,7 @@ Known limitations
 
 - Chat reading (OCR) requires models that are not bundled. Go to Settings → Chat reading (OCR) → Recognition models and accept the terms to download them.
 
-  On Linux, ASTAROT reads the VRChat window through XWayland. To read a native Wayland window, such as VRChat running inside gamescope, share it first. Choose Settings → Chat reading (OCR) → "Share a window…" to open your desktop's window picker.
+  On Linux, ASTAROT reads the VRChat window through XWayland. Only in 0.8.0: To read a native Wayland window, such as VRChat running inside gamescope, share it first. Choose Settings → Chat reading (OCR) → "Share a window…" to open your desktop's window picker.
 - We tested Linux builds only on KDE Plasma (Wayland). For the VR UI and chat reading from the headset view, we used a stand-in for SteamVR. We have not tested either feature on Linux with a real headset.
 - The Google, Bing and Papago web translators are unavailable (see License).
 
@@ -209,7 +209,7 @@ Use [mise](https://mise.jdx.dev/) to set up your development environment. Run `m
 3. Fetch the Rust dependencies for the offline text checks with `mise run setup:rust`.
 4. Run the developer-tool, text and lint checks with `mise run check`.
 
-The [developer guide](docs/development.md) covers voice, UI, Rust, integration and repository checks, browser tests and Cocogitto. See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commit messages and pull requests.
+The [developer guide](docs/development.md) covers voice, UI, Rust, and repository checks and Cocogitto. See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commit messages and pull requests.
 
 [CHANGELOG.md](CHANGELOG.md) lists changes in each stable release since 0.2.0. See [GitHub Releases](https://github.com/kein5/astarot/releases) for betas and earlier releases.
 

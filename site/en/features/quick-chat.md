@@ -1,14 +1,18 @@
 # Quick Chat and hotkeys
 
+> **0.9.0** On Windows or X11, keep using your existing shortcut. On first launch, ASTAROT assigns Ctrl+Shift+Q if Quick Chat has no shortcut and no other ASTAROT action uses that combination. If another app uses it, the operating system may refuse registration. Choose another shortcut in Settings → Hotkeys. Wayland global shortcuts, the hexagram panel and Talk AI shortcuts are unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 Quick Chat is a small window for sending text while you stay in your game, and hotkeys switch features with a key press. Both are set up under Settings → "Hotkeys". A phrase you use often can be saved and sent with one key, and it can play a sound of its own instead of being read aloud. Saved phrases are an experimental feature: turn on "Saved phrases" under Settings → "Experimental", then set them up under Settings → "Saved phrases".
 
 ![Settings → Hotkeys](/screenshots/en/hotkeys.webp)
 
 ## What you need
 
-In 0.8.0 and 0.9.0-beta.1, Quick Chat has no default shortcut. Go to Settings → "Hotkeys" and press "Open input window" or use a shortcut you assigned.
+In 0.8.0, Quick Chat has no default shortcut. Go to Settings → "Hotkeys" and press "Open input window" or use a shortcut you assigned.
 
-In development builds after 0.9.0-beta.1, ASTAROT assigns Ctrl+Shift+Q once, even if you cleared the shortcut in an earlier version. If another action uses those keys, the Hotkeys page shows which one and leaves Quick Chat unassigned. If you clear the shortcut after the upgrade, it stays cleared.
+In 0.9.0, ASTAROT assigns Ctrl+Shift+Q once, even if you cleared the shortcut in an earlier version. If another action uses those keys, the Hotkeys page shows which one and leaves Quick Chat unassigned. If you clear the shortcut after the upgrade, it stays cleared.
 
 ## Steps
 
@@ -24,7 +28,7 @@ Translation, sending to the chatbox and speech work the same as when you send fr
 
 #### Linux (Wayland) notes
 
-Version 0.9.0-beta.1 does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
+Version 0.9.0 does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
 
 On native Wayland, keys are registered through the desktop's shortcut service (GlobalShortcuts portal). The first time, the desktop asks you to confirm when you close the settings.
 
@@ -107,7 +111,7 @@ On Wayland, a window minimized with the visibility hotkey comes back with the sa
 
 ## Check that it works
 
-The checks below use the conversation log in 0.8.0. Version 0.9.0-beta.1 has no conversation log. If you send text to VRChat, check its chatbox for your message instead.
+The checks below use the conversation log in 0.8.0. Version 0.9.0 has no conversation log. If you send text to VRChat, check its chatbox for your message instead.
 
 Open Quick Chat and send a test message. Check that it appears in the conversation log. For a saved phrase, press its key and check that it appears in the conversation log. For a phrase with audio, turn on "Text to speech (TTS)", press its key and check that you hear the audio where you hear text to speech.
 

@@ -55,7 +55,7 @@ them, as stated above; the table is kept for attribution.
 |---|---|---|
 | YOLOX `yolox_tiny.pth` (COCO-pretrained base of the model above; not shipped, used only at training time) | 0.1.1rc0 | Apache-2.0 |
 | RapidOCR (code and YAML config only; its bundled PP-OCR weights are stripped from builds) | 3.9.2 | Apache-2.0 |
-| PaddleOCR PP-OCRv6 small det/rec and PP-OCRv5 mobile script recognisers (official ONNX exports by PaddlePaddle on Hugging Face; not shipped, downloaded only after the user agrees in Settings → Chat reading (OCR)) | pinned revisions in the model download catalog (`native/ops/src/downloads/catalog.rs`; up to 0.4.x `src-python/models/model_downloads/catalog.py`) | Apache-2.0 |
+| PaddleOCR PP-OCRv6 small det/rec and PP-OCRv5 mobile script recognisers (official ONNX exports by PaddlePaddle on Hugging Face; not shipped, downloaded only after the user agrees in Settings → Chat reading (OCR)) | pinned revisions in the model download catalog (`native/model-catalog/src/entries.rs`; up to 0.4.x `src-python/models/model_downloads/catalog.py`) | Apache-2.0 |
 
 VRCT-VOX's own chat-bubble detector, `vrct_vox_chatbox_yolox_tiny.onnx`, is a
 separate model: a YOLOX-Tiny trained from VRCT-VOX's own frames with
@@ -80,9 +80,8 @@ VAD GGUF of the model download catalog, downloaded after consent.
 
 The ASTAROT wordmark in `docs/brand/astarot/` is outlined from Outfit Bold, and
 the logos set their subtitle in Outfit. Outfit is licensed under the SIL Open
-Font License 1.1, Copyright 2021 The Outfit Project Authors. VRCT-VOX will
-bundle Outfit font files for the subtitle and other brand text; that is part
-of the P1 UI work, and no build ships them yet. The license text and the
+Font License 1.1, Copyright 2021 The Outfit Project Authors. ASTAROT does
+not bundle the Outfit font files. The license text and the
 sources are in `licenses/outfit/`.
 
 ## Noto Sans JP typeface (CPUI Japanese UI font)
@@ -97,9 +96,9 @@ app (`astarot-app`, installed as `astarot`) and bundle this font in
 `_internal/fonts/`, with `_internal/licenses/noto-sans-jp/` (`OFL.txt` and
 `NOTICE.md`) beside it: on Windows in the ZIP, which the NSIS installer
 downloads and unpacks, and on Linux in the `tar.gz`, the AppImage, the deb and
-the rpm. `tools/build_windows.py` and the Linux candidate build stage it with
-`--include-cpui-fonts` (or `ASTAROT_INCLUDE_CPUI_FONTS=1`); without that flag,
-as in the Tauri packages up to 0.8.x, the font is not bundled.
+the rpm. On Windows, `tools/build_windows.py` sets `ASTAROT_INCLUDE_CPUI_FONTS=1`.
+The Linux candidate build uses `--include-cpui-fonts`. The Tauri packages
+through 0.8.x did not bundle the font.
 
 | Component | File | Version | Size | SHA-256 | License |
 |---|---|---|---|---|---|
@@ -113,12 +112,9 @@ notices in its [license](https://github.com/kein5/segal/blob/0ad916d69937f0c2c7a
 
 ## shadcn/ui (component design)
 
-The app's components are aligned with the components of
-[shadcn/ui](https://github.com/shadcn-ui/ui) (`DESIGN.md`, "Components"):
-their parts, `data-slot` names, sizes and state styles follow shadcn/ui's
-Radix and native components, translated from Tailwind into vanilla-extract
-and drawn in the ASTAROT colors. No shadcn/ui package is a dependency. The
-first aligned components are the settings kit, now maintained at https://github.com/kein5/segal.
+The Tauri app through 0.8.x followed the component designs of
+[shadcn/ui](https://github.com/shadcn-ui/ui), using Radix and vanilla-extract.
+The CPUI app uses segal-cpui. No shadcn/ui package is a dependency.
 shadcn/ui is licensed under the MIT License:
 
 ```text
@@ -153,9 +149,8 @@ consent from the model download catalog. Earlier versions downloaded Whisper
 weights into `weights/whisper/` after checkbox consent. Those models derive
 from [OpenAI Whisper](https://github.com/openai/whisper/blob/main/LICENSE)
 (MIT); the pinned CTranslate2 conversions came from Systran (tiny through
-large-v3), Zoont (large-v3-turbo-int8), and deepdml (large-v3-turbo). Files
-left by those versions can be deleted in Settings → Speech recognition (ASR)
-→ Old Whisper models.
+large-v3), Zoont (large-v3-turbo-int8), and deepdml (large-v3-turbo).
+Version 0.6.0 removed the Old Whisper models page.
 
 ## Downloadable speech recognition models (speech.cpp)
 
@@ -165,7 +160,9 @@ recognition (ASR). The catalog offers every file that the bundled speech.cpp
 lists for Qwen3-ASR 0.6B and 1.7B (Qwen, Apache-2.0), ReazonSpeech v2 (Reazon
 Research, Apache-2.0), Parakeet TDT-CTC 0.6B ja and Parakeet TDT 0.6B v3
 (NVIDIA, CC BY 4.0), Haas-ja v1.0 (Third Intelligence, Apache-2.0) and
-Nemotron 3.5 Transcribe 30B-A4B (NVIDIA, OpenMDW-1.1), all converted to GGUF by
+Nemotron 3.5 Transcribe 30B-A4B (NVIDIA, OpenMDW-1.1), as well as Parakeet
+TDT-CTC 0.6B ja Dialogue (DeNA, CC BY 4.0) and Cohere Transcribe 2.0 and
+2.0 Nano (Cohere Labs, Apache-2.0), all converted to GGUF by
 sakasegawa. `licenses/speechcpp-models/NOTICE.md` lists the sources, revisions
 and the license review.
 
@@ -222,11 +219,9 @@ This table and the OCR table above cover **model weights** only. Since 0.5.0
 the builds contain no Python: the Python packages in `pyproject.toml` (resolved
 in `uv.lock`) are used only by the development tools and the tests, and carry
 their own licenses.
-JavaScript dependencies are listed in `package.json`. Rust dependencies are
-covered in the next section. The AI's avatar window (#977) bundles three.js
-(MIT, three.js authors) and @pixiv/three-vrm with its packages (MIT, pixiv
-Inc.) into its own page; no VRM model is bundled, and the window draws only a
-file the user chooses.
+The Tauri app through 0.8.x bundled three.js (MIT, three.js authors) and
+@pixiv/three-vrm with its packages (MIT, pixiv Inc.) for the AI avatar
+window (#977). The CPUI app does not bundle these libraries.
 
 ## Rust crates in VRCT-VOX builds
 
@@ -246,7 +241,11 @@ also contains the backend core and the crates it uses (`native/core`,
 `native/adapters`, `native/app-identity`, `native/audio-routing`, `native/ops`, `native/speech-server`,
 `native/translation`, `native/translate-onnx`, `native/tts`,
 `native/voice-conversion`, `native/vr-overlay`, `native/openvr-client`,
-`native/ocr-runtime`, `native/onnx-runtime`, `native/transcription`); they are VRCT-VOX's own
+`native/ocr-runtime`, `native/onnx-runtime`, `native/transcription`,
+`native/ui`, `native/ui-vr`, `native/overlay`, `native/platform`, `native/i18n`,
+`native/error-codes`, `native/llama-server`, `native/model-catalog`,
+`native/net-transport`, `native/server-runner`, `native/talk-ai` and
+`native/voicevox`); they are VRCT-VOX's own
 code under `LICENSE`, and the list marks them so.
 
 The CPUI app depends on TRIMASEL's conversion interface and, on Windows,
@@ -337,9 +336,9 @@ implementation ran it, and `audioop`'s `rms` and `ratecv` of CPython
 Google's web speech requests or carry that library's default key.
 
 The crates are under permissive licenses (MIT, Apache-2.0, BSD, ISC, Zlib,
-Unicode-3.0, CC0-1.0 and similar), except a few, such as `cssparser`,
-`selectors` and `dwrote`, under the Mozilla Public License 2.0, which only the
-Tauri app uses. Where a crate offers a choice that includes a copyleft license,
+Unicode-3.0, CC0-1.0 and similar). The Tauri app through 0.8.x also used
+`cssparser`, `selectors` and `dwrote` under the Mozilla Public License 2.0.
+Where a crate offers a choice that includes a copyleft license,
 such as `self_cell` (Apache-2.0 OR GPL-2.0-only) in the CPUI app, ASTAROT uses
 it under the permissive one. VRCT-VOX does not modify them. The source code of every listed crate, these included, is on
 crates.io at the version listed (`https://crates.io/crates/<crate>/<version>`),
@@ -375,7 +374,7 @@ The readings shown with messages come from Sudachi (sudachi.rs, above) and a
 SudachiDict system dictionary by Works Applications / the WAP Tokushima
 Laboratory of AI and NLP, licensed under the Apache License 2.0. Parts of the
 dictionary come from UniDic (Copyright (c) 2011-2013, The UniDic Consortium,
-BSD-3-Clause) and from mecab-unidic-NEologd (Toshinori Sato, Apache-2.0). When
+BSD-3-Clause) and from mecab-unidic-NEologd (Toshinori Sato, Apache-2.0). The
 dictionary ships in `_internal/build/sudachi/` with the distribution's `LEGAL`
 and `LICENSE-2.0.txt`, which carry these notices. Builds include the full
 edition, which `tools/sudachi_dictionary.py` fetches from the official release
@@ -401,7 +400,7 @@ marks them MIT.
 In-app VOICEVOX (ADR-019) runs VOICEVOX CORE in the fork's own worker,
 `astarot-voicevox-worker` (`native/voicevox`, MIT), which the Windows and Linux
 release packages ship; its Rust dependencies are listed with the app's (see
-"Rust crates in VRCT-VOX builds" below). VOICEVOX's own files are not bundled.
+"Rust crates in VRCT-VOX builds" above). VOICEVOX's own files are not bundled.
 After the user agrees in Settings, the app fetches them from their GitHub
 releases at pinned versions and checks their sizes and SHA-256
 ([model downloads](docs/internals/model-downloads.md)):
