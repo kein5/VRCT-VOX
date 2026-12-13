@@ -2514,3 +2514,97 @@ fn listening_shows_why_it_cannot_share_an_unset_mic_model() {
     assert!(stage.says("Choose a model for Mic input before sharing it with Listening."));
     assert!(run.link.shutdown(TIMEOUT));
 }
+
+// CT-42: two panels write the same endpoint. Each must take its own answer, and the
+// refused panel must read the other panel's change even before the next periodic poll.
+#[test]
+fn a_refused_language_change_reads_back_the_other_panels_saved_target() {
+    use astarot_ui::language_settings::LanguageSettings;
+
+    let run = Run::start();
+    run.ready();
+    let link = &run.link;
+    let now = Instant::now();
+    let mut desktop = LanguageSettings::new();
+    let mut other = LanguageSettings::new();
+    let settle = |panel: &mut LanguageSettings| {
+        eventually("the panel has fresh language choices", || {
+            panel.poll(link, now);
+            panel.is_fresh()
+        });
+        panel.view().expect("loaded")
+    };
+    let before = settle(&mut desktop);
+    assert_eq!(settle(&mut other).targets, before.targets);
+    assert!(!before.targets[1].1);
+
+    // An unknown language keeps the old value, so exercise the core's refusal with
+    // an incomplete slot instead. Only the second panel's cached snapshot is damaged.
+    let mut targets = run.read("selected_target_languages");
+    targets["1"]["1"].as_object_mut().unwrap().remove("enable");
+    other.set_for_test("1", run.read("selected_your_languages"), targets, run.read("selected_translation_engines"), &[], &[]);
+
+    // Leave the successful answer unread while the other panel handles its refusal.
+    assert!(desktop.set_target_count(link, true));
+    assert!(link.backend().dispatcher().wait_idle(TIMEOUT));
+    assert!(other.set_target(link, 0, &before.yours));
+    assert!(!other.set_preset(link, 1));
+    let recovered = settle(&mut other);
+    assert!(other.refusal().is_some());
+    assert_eq!(recovered.targets[0], before.targets[0]);
+    assert!(recovered.targets[1].1, "the second target was enabled on the other panel");
+    assert_eq!(settle(&mut desktop).targets, recovered.targets);
+    assert_eq!(desktop.refusal(), None);
+
+    assert!(other.set_target_count(link, false));
+    assert_eq!(settle(&mut other).targets, before.targets);
+    assert_eq!(other.refusal(), None);
+    let reopened = run.restart();
+    assert_eq!(reopened.read("selected_target_languages")["1"]["2"]["enable"], false);
+}
+
+// CT-43: the same focus changes as the browser's autoSave test, through the native
+// field and the running core. A rejected edit must not come back after a restart.
+#[test]
+fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    run.ready();
+    let name = "Window name";
+    let open = |run: &Run| {
+        let mut stage = stage_on(run, PageId::Ocr);
+        stage.frames_until("chat reading is ready", |stage| stage.app.ocr.readiness().is_some());
+        stage.click(Role::Button, "More settings");
+        stage.frames_until("the field takes typing", |stage| !stage.node(Role::TextInput, name).is_disabled());
+        stage
+    };
+    let mut stage = open(&run);
+    stage.click(Role::TextInput, name);
+    clear_field(&mut stage, name);
+    stage.type_text("VRChat Beta");
+    stage.key(Key::Tab);
+    stage.frames_until("focus loss saves the name", |stage| stage.app.config().read(keys::OCR_WINDOW_TITLE) == "VRChat Beta");
+
+    stage.click(Role::TextInput, name);
+    clear_field(&mut stage, name);
+    stage.key(Key::Tab);
+    stage.frames_until("the empty name is refused", |stage| stage.says("The window name is empty."));
+    stage.app.frame.open_page(PageId::Translation);
+    stage.frames(3);
+    assert_eq!(stage.app.config().read(keys::OCR_WINDOW_TITLE), "VRChat Beta");
+    assert!(stage.find(Role::TextInput, name).is_none());
+    stage.app.frame.open_page(PageId::Ocr);
+    stage.frames(3);
+    if stage.find(Role::TextInput, name).is_none() {
+        stage.click(Role::Button, "More settings");
+    }
+    stage.frames_until("returning drops the rejected edit", |stage| {
+        stage.node(Role::TextInput, name).value() == Some("VRChat Beta") && !stage.says("The window name is empty.")
+    });
+    drop(stage);
+
+    let reopened = run.restart();
+    let mut stage = open(&reopened);
+    stage.frames_until("the saved value is on screen", |stage| stage.node(Role::TextInput, name).value() == Some("VRChat Beta"));
+    assert!(!stage.says("The window name is empty."));
+}

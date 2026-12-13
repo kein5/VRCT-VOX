@@ -337,6 +337,12 @@ biome lint --write <file>      # apply only the safe automatic fixes
 - To turn a rule off in one place only, write `// biome-ignore lint/<group>/<rule>: <reason>` with a reason. ESLint comments (`eslint-disable`) have no effect.
 - The `.eslintrc.json` and the ESLint dependencies that used to be here were removed. `check` did not call them, and no check used them.
 
+### Native screens through the core
+
+Run `cargo test --locked -p astarot-app --test settings_pages` for the CPUI settings screens. These tests run in the Rust checks. They start the core with temporary settings and stand-ins for devices and services. CT-42 sends two changes to the same endpoint from separate language panels and checks the refusal and the fresh values. CT-43 operates the window name field off screen and checks what survives a page change and a restart.
+
+The other tests in `native/app/tests/` cover the first run, messages, Stop and Mute, model consent and Talk AI settings. Use the browser suite below for the React screens. It cannot exercise CPUI.
+
 ### Integration tests (Playwright)
 
 These tests operate the UI and check, in a single test, the whole path through the core and the Rust crates, out to what leaves the app and back to the result on screen ([ADR-017](adr/adr-017-integration-tests-through-the-core.md)). They live in `tests/integration/` and run with Playwright in both Chromium and WebKit. In CI, the `integration` job in `voice-tests.yml` runs them on Linux and Windows for every pull request. Tests that go through the shell and the OS in the form of the release package (`tests/platform`, `tools/native_acceptance.py`) are called E2E and are not covered here.
@@ -1044,6 +1050,12 @@ biome lint --write <ファイル>    # 安全な自動修正だけを当てる
 - 字下げと改行は `.editorconfig` に従います（`useEditorconfig`）。1行の長さは120字です。
 - ルールをその場所だけ外すときは、理由を添えて `// biome-ignore lint/<グループ>/<ルール>: <理由>` と書きます。ESLintのコメント（`eslint-disable`）は効きません。
 - 前に置いていた `.eslintrc.json` と ESLint の依存は外しました。`check` から呼ばれておらず、検査には使われていませんでした。
+
+### ネイティブ画面から中核を通る試験
+
+CPUI の設定画面は `cargo test --locked -p astarot-app --test settings_pages` で試験します。Rust の検査でも実行します。設定の保存先を一時フォルダーにし、機器と外部サービスを代替して中核を起動します。CT-42 では、2つの言語設定画面から同じエンドポイントへ変更を送り、拒否の通知と読み直した値を確かめます。CT-43 では画面をメモリー上に描き、ウィンドウ名を入力して、ページの移動後と再起動後に残る値を確かめます。
+
+`native/app/tests/` のほかの試験では、初回設定、メッセージ、停止とミュート、モデル取得の同意、トーク AI の設定を扱います。次のブラウザー試験は React の画面を操作します。CPUI の画面は操作できません。
 
 ### 結合テスト（Playwright）
 
