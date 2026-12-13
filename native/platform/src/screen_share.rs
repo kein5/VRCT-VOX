@@ -6,9 +6,8 @@
 //! window. This is the boundary the screens that offer the button will call; the Tauri shell's
 //! side of it is `src-tauri/src/portal_screencast.rs`.
 //!
-//! Only the boundary is here. The portal's implementation belongs in this crate next to the
-//! other session-bus code (`tray_sni`), and comes with the first screen that uses it: until
-//! then every platform answers "not supported" and nothing is ever shared.
+//! The Linux portal transport is in `portal`. The CPUI service still reports
+//! "not supported" until it can select a source and start the frame helper.
 //!
 //! Sharing starts only on the user's request: a call to [`ScreenShareService::start`] opens the
 //! desktop's dialog, so nothing calls it but the button for it (and turning chat reading on

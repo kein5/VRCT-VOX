@@ -296,6 +296,7 @@ dependencies = [
  "astarot-app-identity",
  "astarot-core",
  "astarot-error-codes",
+ "astarot-platform",
  "base64 0.23.1",
  "font-kit",
  "gdkx11",
@@ -560,8 +561,11 @@ name = "astarot-platform"
 version = "0.0.0"
 dependencies = [
  "astarot-app-identity",
+ "astarot-error-codes",
  "glob",
+ "serde",
  "serde_json",
+ "tempfile",
  "windows-sys 0.61.2",
  "x11rb 0.14.0",
  "zbus 6.5.0",

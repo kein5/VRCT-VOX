@@ -120,6 +120,8 @@ The only value in `[env]` is `ORT_DISABLE_TELEMETRY=1`. With nothing set, ONNX R
 
 Checking Tauri on Linux also needs development libraries such as WebKitGTK 4.1. The packages you need are listed in [the Linux build steps](internals/linux-build-pipeline.md). `doctor --scope rust` looks for the main libraries with pkg-config. On Windows, prepare the C++ build environment for Tauri and the like separately. A successful Rust compile is not the same as checking the installer on real hardware.
 
+On Linux the portal tests in `native/platform` start a private bus with `dbus-daemon`. They run without a desktop session or a running portal.
+
 For the Linux tray library, the diagnosis passes with either `ayatana-appindicator3-0.1` or `appindicator3-0.1`. It does not require the Ubuntu Ayatana package name on every other distribution. This follows [the Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and the libappindicator-sys 0.9.0 in use, whose implementation handles both libraries.
 
 ## Preparing dependencies
@@ -824,6 +826,8 @@ uvはmise以外で入れたPython（uvが自分で取得したものを含む）
 | syft | [Syft installation](https://github.com/anchore/syft#installation) |
 
 LinuxのTauri検証にはWebKitGTK 4.1などの開発ライブラリも必要です。必要なパッケージは[Linuxビルド手順](internals/linux-build-pipeline.md)にあります。`doctor --scope rust` は主要ライブラリをpkg-configで調べます。WindowsではTauri用のC++ビルド環境などを別途用意します。Rustのコンパイル成功は、インストーラーの実機確認とは別です。
+
+Linuxでは、`native/platform`のポータル試験で`dbus-daemon`を使って試験専用のバスを起動します。デスクトップにログインしたり、ポータルを起動したりする必要はありません。
 
 Linuxのトレイ用ライブラリは `ayatana-appindicator3-0.1` または `appindicator3-0.1` のどちらかがあれば診断を通します。Ubuntu向けのAyatanaパッケージ名を他のディストリビューションへ一律に要求しません。[Tauriの前提条件](https://v2.tauri.app/start/prerequisites/)と、使用中のlibappindicator-sys 0.9.0が両方のライブラリを扱う実装に合わせています。
 

@@ -18,9 +18,13 @@ serde_json = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Global hotkeys on X11: key grabs on the root window.
 x11rb = { workspace = true }
-# The tray icon (a StatusNotifierItem and its menu on the session bus) and the desktop's motion
-# settings (read from the XDG desktop portal), both over D-Bus.
+# D-Bus for the tray, motion settings and the ScreenCast and GlobalShortcuts portals.
 zbus = { workspace = true }
+serde = { workspace = true }
+astarot-error-codes = { path = "../error-codes" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
