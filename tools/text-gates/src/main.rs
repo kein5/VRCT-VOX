@@ -1,4 +1,5 @@
 //! Checks run from the repository root. Columns use UTF-16 units, like the editor and the original gates.
+use indexmap::IndexMap;
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -7,7 +8,7 @@ use std::{
 };
 use yaml_rust2::{Yaml, YamlLoader};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-type Counts = BTreeMap<String, BTreeMap<String, i64>>;
+type Counts = IndexMap<String, IndexMap<String, u64>>;
 macro_rules! re {
     ($p:literal) => {{
         static PATTERN: std::sync::LazyLock<regex::Regex> =
@@ -100,21 +101,36 @@ fn read_counts(path: &Path) -> Result<Counts> {
     if !path.try_exists()? {
         return Ok(Counts::new());
     }
-    let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)
-        .map_err(|e| format!("the old baseline cannot be read ({e})"))?;
-    serde_json::from_value(json)
-        .map_err(|_| "the old baseline does not hold counts per file".into())
+    serde_json::from_str(&fs::read_to_string(path)?).map_err(|e| {
+        if e.is_data() {
+            "the old baseline does not hold counts per file".into()
+        } else {
+            format!("the old baseline cannot be read ({e})").into()
+        }
+    })
 }
-fn count(map: &Counts, file: &str, key: &str) -> i64 {
+// Keep surviving files and entries where reviewers saw them. Append additions
+// in lexical order regardless of the order of traversal.
+fn order_baseline(new: &mut Counts, old: &Counts) {
+    fn order<V>(map: &mut IndexMap<String, V>, old: Option<&IndexMap<String, V>>) {
+        let rank = |key: &String| old.and_then(|m| m.get_index_of(key)).unwrap_or(usize::MAX);
+        map.sort_by(|a, _, b, _| rank(a).cmp(&rank(b)).then_with(|| a.cmp(b)));
+    }
+    order(new, Some(old));
+    for (file, entries) in new {
+        order(entries, old.get(file));
+    }
+}
+fn count(map: &Counts, file: &str, key: &str) -> u64 {
     map.get(file).and_then(|m| m.get(key)).copied().unwrap_or(0)
 }
 fn increases<'a>(
     new: &'a Counts,
     old: &'a Counts,
-) -> impl Iterator<Item = (&'a str, &'a str, &'a str, i64)> {
+) -> impl Iterator<Item = (&'a str, &'a str, &'a str, u64)> {
     new.iter().flat_map(move |(file, entries)| {
         entries.iter().filter_map(move |(key, n)| {
-            let delta = n - count(old, file, key);
+            let delta = n.checked_sub(count(old, file, key))?;
             let (kind, text) = key.split_once('|')?;
             (delta > 0).then_some((file.as_str(), kind, text, delta))
         })
@@ -179,7 +195,16 @@ fn exceptions(file: &str, s: &str, writing: bool) -> Result<Exceptions> {
             if writing && group == "terms" {
                 continue;
             }
-            for row in doc[group].as_vec().into_iter().flatten() {
+            let Some(value) = doc
+                .as_hash()
+                .and_then(|m| m.get(&Yaml::String(group.into())))
+            else {
+                continue;
+            };
+            let rows = value
+                .as_vec()
+                .ok_or_else(|| format!("{file}: {group} must be an array"))?;
+            for row in rows {
                 if let (Some(name), Some(_)) = (
                     row[key].as_str().filter(|x| !x.is_empty()),
                     row["reason"].as_str().filter(|x| !x.is_empty()),
@@ -314,17 +339,19 @@ fn run(args: &[String]) -> Result<u8> {
     let total = scan.findings.len();
     let update = has("--update-baseline") && !(writing && has("--inventory"));
     if update {
-        let new = counts(&scan.findings);
-        if writing {
-            match read_counts(path) {
-                Ok(old) => {
-                    for (file, kind, text, n) in increases(&new, &old) {
-                        println!("taken in: {file}: +{n} × {kind} [{text}]")
-                    }
-                }
-                Err(e) => {
-                    println!("writing gate: {e}; rewriting it without the list of what it takes in")
-                }
+        let mut new = counts(&scan.findings);
+        let previous = read_counts(path);
+        let report = writing && previous.is_ok();
+        let old = previous.unwrap_or_else(|e| {
+            if writing {
+                println!("writing gate: {e}; rewriting it without the list of what it takes in")
+            }
+            Counts::new()
+        });
+        order_baseline(&mut new, &old);
+        if report {
+            for (file, kind, text, n) in increases(&new, &old) {
+                println!("taken in: {file}: +{n} × {kind} [{text}]")
             }
         }
         fs::write(path, format!("{}\n", serde_json::to_string_pretty(&new)?))?;

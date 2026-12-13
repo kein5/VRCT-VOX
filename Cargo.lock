@@ -7043,6 +7043,7 @@ name = "text-gates"
 version = "0.0.0"
 dependencies = [
  "fancy-regex 0.17.0",
+ "indexmap 2.14.2",
  "regex",
  "serde_json",
  "tempfile",

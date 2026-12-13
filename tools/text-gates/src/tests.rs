@@ -1651,6 +1651,7 @@ fn missing_and_broken_baselines() {
             .starts_with("the old baseline cannot be read")
     );
     for broken in [
+        r#"{"docs/a.md":{"ja-terms|デフォルト":-9223372036854775808}}"#,
         "[]",
         r#"{"docs/a.md":[]}"#,
         r#"{"docs/a.md":{"ja-terms|デフォルト":"1"}}"#,
@@ -1662,4 +1663,119 @@ fn missing_and_broken_baselines() {
             "the old baseline does not hold counts per file"
         );
     }
+}
+
+// Additional coverage for differences found during the migration review.
+#[test]
+fn js_escapes_and_commented_arguments() {
+    source_case(
+        "src-ui/A.tsx",
+        r#"t(/* key */ 'main.\x74itle');
+t('main.list', /* options */ {returnObjects: true});
+t(/* note */ 'missing');
+t(`main.\${missing}`);
+t(`ma\u{69}n.${id}`);
+const x = {label: 'S\x61ve \uD83D\uDE00'};"#,
+        false,
+        &[],
+        &[
+            r#"3:14: translation key "missing" is not defined in the reference locale"#,
+            r#"4:3: translation key "main.${missing}" is not defined in the reference locale"#,
+        ],
+        &["6:19:property:label:Save 😀"],
+    );
+}
+
+#[test]
+fn rust_calls_ignore_spacing_and_comments() {
+    source_case(
+        "native/ui/src/view.rs",
+        r#"fn f() {
+ui. /* label */ button("Save");
+Key :: find("unknown.key");
+i18n :: Key /* key */ :: find("unknown.other");
+}"#,
+        false,
+        &[],
+        &[
+            r#"3:13: translation key "unknown.key" is not defined in the reference locale"#,
+            r#"4:31: translation key "unknown.other" is not defined in the reference locale"#,
+        ],
+        &["2:24:rust-call:button:Save"],
+    );
+}
+
+#[test]
+fn an_exemption_cannot_end_inside_a_word() {
+    source_case(
+        "src-ui/A.jsx",
+        "// i18n-exempt-start: names\nconst a = <div>Save</div>;\n// i18n-exempt-ending",
+        false,
+        &[],
+        &[
+            "3:1: i18n-exempt needs a reason: // i18n-exempt: <why this text is not translated>",
+            "1:1: i18n-exempt-start without i18n-exempt-end",
+        ],
+        &["2:16:jsx-text:Save"],
+    );
+}
+#[test]
+fn decimal_locale_keys_are_distinct() {
+    locales(
+        "items: {1.5: First}",
+        "items: {2.5: 一番}",
+        &[
+            "locales/ja.yml items.1.5: missing; locales/en.yml has it",
+            "locales/ja.yml items.2.5: not in locales/en.yml (extra key)",
+        ],
+    );
+    assert!(
+        locale::check(
+            ["items: {1.5: First, '1.5': Second}", "{}"],
+            &mut Scan::default()
+        )
+        .is_err()
+    );
+}
+#[test]
+fn exception_groups_must_be_arrays_when_present() {
+    for key in ["paths", "terms"] {
+        let error = exceptions(
+            "x",
+            &format!("{key}: {{path: CHANGELOG.md, reason: generated}}"),
+            false,
+        )
+        .err()
+        .unwrap();
+        assert!(error.to_string().contains(key));
+    }
+    assert!(exceptions("x", "paths: []", false).is_ok());
+}
+#[test]
+fn baseline_order_keeps_existing_keys_before_sorted_additions() {
+    let old: Counts = serde_json::from_str(r#"{"z":{"y":1,"x":1},"b":{},"gone":{}}"#).unwrap();
+    let mut new: Counts =
+        serde_json::from_str(r#"{"c":{},"b":{},"a":{},"z":{"b":1,"x":2,"y":1,"a":1}}"#).unwrap();
+    order_baseline(&mut new, &old);
+    assert_eq!(
+        serde_json::to_string(&new).unwrap(),
+        r#"{"z":{"y":1,"x":2,"a":1,"b":1},"b":{},"a":{},"c":{}}"#
+    );
+}
+#[test]
+fn japanese_boundaries_and_utf16_columns() {
+    document("a.md", "詳細はhttps://example.org/サーバ", &[], &[]);
+    let mut scan = Scan::default();
+    writing::document("a.md", "<!-- writing-exempt開始 -->", false, &mut scan);
+    assert!(
+        scan.errors[0]
+            .message
+            .starts_with("Invalid writing-exempt marker")
+    );
+    document(
+        "a.md",
+        "𠮷 サーバ サーバ",
+        &[],
+        &["1:4:ja-long-vowel-er:サーバ", "1:8:ja-long-vowel-er:サーバ"],
+    );
 }

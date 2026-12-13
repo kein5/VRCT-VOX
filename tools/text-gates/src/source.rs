@@ -170,7 +170,7 @@ impl Context<'_> {
             let mut f = self.at(n);
             let end = n.end_position().row + 1;
             let tail = &val[i + "i18n-exempt".len()..];
-            if tail.starts_with("-end") {
+            if re!(r"^-end(?-u:\b)").is_match(tail) {
                 if let Some(start) = block.take() {
                     self.exempt.extend(start..=end);
                     return false;

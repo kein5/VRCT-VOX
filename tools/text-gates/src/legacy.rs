@@ -33,39 +33,76 @@ fn attribute(name: &str) -> bool {
 fn property(name: &str) -> bool {
     attribute(name) && !name.starts_with("aria-") || matches!(name, "aria-label" | "desc")
 }
+// JS strings and template quasis use the same escapes. Collect UTF-16 units
+// so two adjacent Unicode escapes can form one supplementary character.
+fn cooked(raw: &str) -> String {
+    if !raw.contains('\\') {
+        return raw.to_owned();
+    }
+    let mut out = Vec::with_capacity(raw.len());
+    let mut input = raw.chars().peekable();
+    while let Some(mut c) = input.next() {
+        if c == '\\' {
+            let Some(escape) = input.next() else { break };
+            c = match escape {
+                '\n' | '\u{2028}' | '\u{2029}' => continue,
+                '\r' => {
+                    input.next_if_eq(&'\n');
+                    continue;
+                }
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'b' => '\x08',
+                'f' => '\x0c',
+                'v' => '\x0b',
+                '0' => '\0',
+                'u' if input.next_if_eq(&'{').is_some() => {
+                    let hex: String = input.by_ref().take_while(|&v| v != '}').collect();
+                    u32::from_str_radix(&hex, 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                        .unwrap_or(char::REPLACEMENT_CHARACTER)
+                }
+                'x' | 'u' => {
+                    let hex: String = input
+                        .by_ref()
+                        .take(if escape == 'x' { 2 } else { 4 })
+                        .collect();
+                    out.push(u16::from_str_radix(&hex, 16).unwrap_or(0xfffd));
+                    continue;
+                }
+                other => other,
+            }
+        }
+        out.extend_from_slice(c.encode_utf16(&mut [0; 2]));
+    }
+    String::from_utf16_lossy(&out)
+}
 fn literal(n: Node, s: &str) -> String {
     let raw = text(n, s);
     if n.kind() == "jsx_text" {
         return raw.to_owned();
     }
-    let v = &raw[1..raw.len() - 1];
-    if n.kind() == "template_string" {
-        let mut out = String::new();
-        for child in children(n) {
-            if child.kind() == "template_substitution" {
-                out.push(' ')
-            } else if child.kind() == "escape_sequence" {
-                let esc = text(child, s);
-                out.push_str(
-                    &serde_json::from_str::<String>(&format!("\"{esc}\""))
-                        .unwrap_or_else(|_| esc.to_owned()),
-                )
-            } else {
-                out.push_str(text(child, s))
-            }
-        }
-        return out;
+    let body = &raw[1..raw.len() - 1];
+    if n.parent().is_some_and(|p| p.kind() == "jsx_attribute") {
+        return body.to_owned();
     }
-    let json = if raw.starts_with('\'') {
-        format!("\"{}\"", v.replace("\\'", "'").replace('"', "\\\""))
-    } else {
-        raw.into()
-    };
-    serde_json::from_str::<String>(&json).unwrap_or_else(|_| {
-        v.replace("\\'", "'")
-            .replace("\\n", "\n")
-            .replace("\\t", "\t")
-    })
+    if n.kind() != "template_string" {
+        return cooked(body);
+    }
+    let mut out = String::new();
+    let mut start = n.start_byte() + 1;
+    for expr in children(n)
+        .into_iter()
+        .filter(|c| c.kind() == "template_substitution")
+    {
+        out.push_str(&cooked(&s[start..expr.start_byte()]));
+        out.push(' ');
+        start = expr.end_byte();
+    }
+    out.push_str(&cooked(&s[start..n.end_byte() - 1]));
+    out
 }
 fn literals<'a>(n: Node<'a>, s: &str, out: &mut Vec<Node<'a>>) {
     match n.kind() {
@@ -118,10 +155,12 @@ fn show(n: Node, kind: &str, ctx: &mut Context) {
 fn translate(n: Node, allow_group: bool, ctx: &mut Context) {
     match n.kind() {
         "string" | "template_string" => {
-            let raw = text(n, ctx.code);
             if n.kind() == "template_string"
-                && let Some((head, _)) = raw[1..].split_once("${")
+                && let Some(expr) = children(n)
+                    .into_iter()
+                    .find(|c| c.kind() == "template_substitution")
             {
+                let head = cooked(&ctx.code[n.start_byte() + 1..expr.start_byte()]);
                 if let Some((prefix, _)) = head.rsplit_once('.')
                     && !prefix.is_empty()
                     && !ctx.index.branches.contains(prefix)
@@ -187,12 +226,15 @@ pub fn scan(root: Node, ctx: &mut Context) {
                     n.child_by_field_name("function"),
                     n.child_by_field_name("arguments"),
                 ) && (text(func, s) == "t" || text(func, s).ends_with(".t"))
-                    && let Some(first) = args.named_child(0)
                 {
+                    let mut arguments = children(args).into_iter().filter(|c| !c.is_extra());
+                    let Some(first) = arguments.next() else {
+                        return true;
+                    };
                     let mut values = vec![];
                     literals(first, s, &mut values);
                     checked.extend(values.iter().map(|v| v.id()));
-                    let group = args.named_child(1).is_some_and(|options| {
+                    let group = arguments.next().is_some_and(|options| {
                         options.kind() == "object"
                             && children(options).iter().any(|p| {
                                 p.child_by_field_name("key").is_some_and(|k| {

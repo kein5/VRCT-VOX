@@ -16,12 +16,18 @@ fn file_exit_status_and_annotations() {
         String::from_utf8(result.stdout).unwrap()
     };
     let warned = check("warned.md", "サーバの設定です。\n", 0);
-    for marker in [
-        "warned.md:1:1: warning: ",
-        "::warning file=",
-        "warned.md,line=1,col=1::",
-        "passed with 1 warning(s)",
-    ] {
+    let annotation = |output: &str, level: &str, file: &str| {
+        let prefix = format!(
+            "::{level} file={},line=1,col=1::",
+            dir.path().join(file).display()
+        );
+        assert!(
+            output.lines().any(|line| line.starts_with(&prefix)),
+            "{output}"
+        );
+    };
+    annotation(&warned, "warning", "warned.md");
+    for marker in ["warned.md:1:1: warning: ", "passed with 1 warning(s)"] {
         assert!(warned.contains(marker))
     }
     let failed = check(
@@ -29,12 +35,12 @@ fn file_exit_status_and_annotations() {
         "<!-- writing-exempt-start -->\n本文です。\n",
         1,
     );
+    annotation(&failed, "error", "failed.md");
     for marker in [
         "failed.md:1:1: error: Invalid writing-exempt marker",
         "why",
         "<!-- writing-exempt-start: bad examples -->",
         "docs/development.md",
-        "::error file=",
     ] {
         assert!(failed.contains(marker))
     }

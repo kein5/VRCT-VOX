@@ -32,7 +32,7 @@ pub(super) fn inline(raw: &str, mdx: bool) -> String {
         re!(r"<!--.*?--!?>"),
         re!(r"\]\([^)]*\)"),
         re!(r"<https?:[^>]*>"),
-        re!(r"\bhttps?://[^\s)>\]]+"),
+        re!(r"(?-u:\b)https?://[^\s)>\]]+"),
         re!(r"</?[A-Za-z][^>]*>"),
     ] {
         if pat.is_match(&s) {
@@ -93,7 +93,7 @@ impl Markdown {
             }
             return Ok(None);
         }
-        if re!(r"<!--\s*writing-exempt(-start|-end)?\b").is_match(&marker) {
+        if re!(r"<!--\s*writing-exempt(-start|-end)?(?-u:\b)").is_match(&marker) {
             return Err(
                 "Invalid writing-exempt marker. Reviewers need to know why the check skips text. Use <!-- writing-exempt: bad example --> for one line, or wrap a block in <!-- writing-exempt-start: bad examples --> and <!-- writing-exempt-end --> (docs/development.md#checking-prose-docswriting).",
             );
@@ -164,6 +164,19 @@ fn check_line(file: &str, n: usize, text: &str, heading: bool, user: bool, scan:
     } else {
         ""
     };
+    // Matches from different rules need not be in column order. Index a
+    // non-ASCII line once, only when it actually has a finding.
+    let columns = LazyLock::new(|| {
+        let mut offsets = vec![0; text.len() + 1];
+        let mut units = 0;
+        for (byte, c) in text.char_indices() {
+            offsets[byte] = units;
+            units += c.len_utf16();
+        }
+        offsets[text.len()] = units;
+        offsets
+    });
+    let ascii = text.is_ascii();
     for index in CANDIDATES.matches(text).iter() {
         let (id, language, audience, _, msg) = rules::RULES[index];
         let pattern = &PATTERNS[index];
@@ -198,8 +211,15 @@ fn check_line(file: &str, n: usize, text: &str, heading: bool, user: bool, scan:
                     continue;
                 }
             }
-            scan.findings
-                .push(Finding::at(file, n, units(before) + 1, msg).rule(id, m.as_str().trim()))
+            scan.findings.push(
+                Finding::at(
+                    file,
+                    n,
+                    1 + if ascii { m.start() } else { columns[m.start()] },
+                    msg,
+                )
+                .rule(id, m.as_str().trim()),
+            )
         }
     }
 }

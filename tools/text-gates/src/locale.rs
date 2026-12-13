@@ -46,34 +46,45 @@ impl Index {
         Some(format!("\"{key}\" is not defined in the reference locale"))
     }
 }
-fn flatten(key: &str, y: &Yaml, map: &mut BTreeMap<String, Yaml>) {
+fn flatten(key: &str, y: &Yaml, map: &mut BTreeMap<String, Yaml>) -> Result<()> {
     match y {
         Yaml::Hash(h) => {
+            let mut names = BTreeSet::new();
             for (k, v) in h {
-                let name = k
-                    .as_str()
-                    .map(String::from)
-                    .unwrap_or_else(|| yaml_json(k).to_string());
-                flatten(
-                    &if key.is_empty() {
-                        name
-                    } else {
-                        format!("{key}.{name}")
+                let name = match k {
+                    Yaml::String(s) => s.clone(),
+                    Yaml::Integer(i) => i.to_string(),
+                    Yaml::Real(s) => match s.as_str() {
+                        ".inf" | ".Inf" | ".INF" | "+.inf" => "Infinity".into(),
+                        "-.inf" | "-.Inf" | "-.INF" => "-Infinity".into(),
+                        ".nan" | ".NaN" | ".NAN" => "NaN".into(),
+                        _ => s.parse::<f64>()?.to_string(),
                     },
-                    v,
-                    map,
-                )
+                    Yaml::Boolean(b) => b.to_string(),
+                    Yaml::Null => "null".into(),
+                    _ => return Err(format!("expected a scalar locale key under {key}").into()),
+                };
+                let path = if key.is_empty() {
+                    name
+                } else {
+                    format!("{key}.{name}")
+                };
+                if !names.insert(path.clone()) {
+                    return Err(format!("duplicate locale key: {path}").into());
+                }
+                flatten(&path, v, map)?;
             }
         }
         Yaml::Array(a) => {
             for (i, v) in a.iter().enumerate() {
-                flatten(&format!("{key}.{i}"), v, map)
+                flatten(&format!("{key}.{i}"), v, map)?;
             }
         }
         _ => {
             map.insert(key.into(), y.clone());
         }
     }
+    Ok(())
 }
 fn variables(s: &str) -> Keys {
     re!(r"\{\{\s*-?\s*([^},\s]+)[^}]*\}\}")
@@ -118,7 +129,7 @@ pub fn check(sources: [&str; 2], scan: &mut Scan) -> Result<Index> {
             return Err(format!("{file}: the top level must be a mapping").into());
         }
         let mut flat = BTreeMap::new();
-        flatten("", &docs[0], &mut flat);
+        flatten("", &docs[0], &mut flat).map_err(|e| format!("{file}: {e}"))?;
         locales.push(flat);
     }
     let mut indexes = vec![];

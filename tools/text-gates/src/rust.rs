@@ -130,11 +130,20 @@ fn consumer<'a>(mut n: Node, s: &'a str) -> Use<'a> {
                 let Some(call) = p.parent().and_then(|c| c.child_by_field_name("function")) else {
                     break;
                 };
-                let full = text(call, s);
-                if (full == "Key::find" || full.ends_with("::Key::find")) && !wrapped {
+                let name = text(
+                    call.child_by_field_name("field")
+                        .or_else(|| call.child_by_field_name("name"))
+                        .unwrap_or(call),
+                    s,
+                );
+                if !wrapped
+                    && name == "find"
+                    && call.child_by_field_name("path").is_some_and(|path| {
+                        text(path.child_by_field_name("name").unwrap_or(path), s) == "Key"
+                    })
+                {
                     return Use::Key;
                 }
-                let name = full.rsplit(['.', ':']).next().unwrap_or_default();
                 if !matches!(name, "Some" | "from") {
                     let args: Vec<_> = children(p).into_iter().filter(|c| !c.is_extra()).collect();
                     let pos = args.iter().position(|&arg| arg == n).unwrap_or(args.len());
