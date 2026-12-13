@@ -25,14 +25,13 @@ A real-PC record always gives the version that was checked. 0.5.0 rebuilt the ba
 
 ## What CI checks
 
-The [0.9.0 workflows](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows) package the CPUI app. The browser tests still cover the web UI. The `rust-coverage` job in `voice-tests.yml` measures Rust test coverage on `ubuntu-latest`.
+The [0.9.0 workflows](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows) package the CPUI app. The `rust-coverage` job in `voice-tests.yml` measures Rust test coverage on `ubuntu-latest`.
 
 | Workflow and job | Runner | What it checks | What it does not check |
 |---|---|---|---|
-| `headless` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Contract tests without models, and the UI unit tests, type check and build (`check --scope voice`, `ui`). On Linux, it sets up a pinned version of PipeWire in an isolated location and tests the audio helper programs | Screens, real audio devices, models |
+| `headless` in `voice-tests.yml` | Linux and Windows | Model-free contract tests and text checks |
 | `core-integration` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Tests of the crates for the core (`native/core`), OpenVR, the VR overlay, speech recognition and voice conversion. VR uses the fake SteamVR (`FakeVr`) | Models, devices, network, the real SteamVR |
 | `crates` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Tests of the crates the other jobs do not test: downloads and operations (`ops`), management of the speech servers, the OSC and OBS adapters, OCR for chat reading, the RVC runtime, the CPUI components, UI and app | Models, devices, the real VRChat |
-| `integration` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Integration tests (`tests/integration`) that drive the web UI in Chromium and WebKit, connected to the real core. Translation, the OSC receiver and the speech servers are stand-ins | The CPUI window, real audio devices, models, VRChat |
 | `build-linux.yml` | `ubuntu-24.04` | Builds the tar.gz, AppImage, deb and rpm. On Xvfb (X11), runs a test that starts the tar.gz from a read-only location and a test that starts the AppImage by extraction, checking that the main window opens and draws. Installs the deb and rpm in Ubuntu 24.04, Debian 13 and Fedora 44 containers and checks that the libraries resolve, that the bundled speech engine starts and that removal leaves nothing | Starting through FUSE, Wayland, real audio, models, VRChat. The deb and rpm windows |
 | `release.yml` | `windows-latest` | Builds the ZIP (`ASTAROT.zip`, `VRCT-VOX.zip` up to 0.6.x) and the NSIS installer, and checks for files that must not be distributed, size, SHA-256 and the built-in hash | Starting the app, screens, audio |
 | `windows-package.yml` | `windows-latest` | That the files for `_internal` are all present | Starting the app |
@@ -126,14 +125,13 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 
 ## CI が確かめていること
 
-[0.9.0のワークフロー](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows)ではCPUI版を配布します。ブラウザーの試験対象は従来のWeb UIです。`voice-tests.yml`の`rust-coverage`は`ubuntu-latest`でRustのテストカバレッジを測ります。
+[0.9.0のワークフロー](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows)ではCPUI版を配布します。`voice-tests.yml`の`rust-coverage`は`ubuntu-latest`でRustのテストカバレッジを測ります。
 
 | ワークフローとジョブ | ランナー | 確かめること | 確かめないこと |
 |---|---|---|---|
-| `voice-tests.yml` の `headless` | `ubuntu-latest`、`windows-latest` | モデルなしの契約試験、UI の単体試験と型チェックとビルド（`check --scope voice`、`ui`）。Linux では固定した版の PipeWire を隔離した場所に作って、音声の補助プログラムを試す | 画面、実際の音声機器、モデル |
+| `voice-tests.yml`の`headless` | LinuxとWindows | モデル不要の契約試験と文言検査 |
 | `voice-tests.yml` の `core-integration` | `ubuntu-latest`、`windows-latest` | 中核（`native/core`）、OpenVR、VR オーバーレイ、音声認識、声質変換のクレートの試験。VR は偽の SteamVR（`FakeVr`）を使う | モデル、機器、ネットワーク、実際の SteamVR |
 | `voice-tests.yml` の `crates` | `ubuntu-latest`、`windows-latest` | ほかのジョブが試さないクレートの試験。取得と運用（`ops`）、音声のサーバーの管理、OSC と OBS のアダプター、チャット読み取りの OCR、RVC の実行環境、CPUI の部品と画面とアプリ | モデル、機器、実際の VRChat |
-| `voice-tests.yml` の `integration` | `ubuntu-latest`、`windows-latest` | Web UI を Chromium と WebKit で操作し、本物の中核につなぐ結合テスト（`tests/integration`）。翻訳、OSC の受け手、音声のサーバーは代わりの部品を使う | CPUI の窓、実際の音声機器、モデル、VRChat |
 | `build-linux.yml` | `ubuntu-24.04` | tar.gz、AppImage、deb、rpm を作る。tar.gz を読み取り専用の場所に置いて起動する試験と、AppImage を展開方式で起動する試験を Xvfb（X11）で行う。メイン画面が開いて描画されることを確かめる。deb と rpm は Ubuntu 24.04、Debian 13、Fedora 44 のコンテナに入れて、ライブラリがそろうこと、同梱の音声エンジンが起動すること、削除で残らないことを確かめる | FUSE での起動、Wayland、実際の音声、モデル、VRChat。deb と rpm の画面 |
 | `release.yml` | `windows-latest` | ZIP（`ASTAROT.zip`、0.6.x までは `VRCT-VOX.zip`）と NSIS のインストーラーを作り、配布してはいけないファイル、容量、SHA-256、組み込んだハッシュを確かめる | アプリの起動、画面、音声 |
 | `windows-package.yml` | `windows-latest` | `_internal` に入るファイルがそろっていること | アプリの起動 |

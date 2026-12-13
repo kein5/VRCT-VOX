@@ -585,7 +585,7 @@ the `ready` packet said 1182 ms). The GPU worker measured 45 ms the same way (sa
 On the screen the delay is shown as the 80 ms block, plus `latency_ms`, plus the round
 trip: about 0.2 s on the GPU and 1.3 s on the CPU.
 
-Through the application's private PipeWire graph (`tests/platform/test_native_rvc_worker.py`,
+Through the application's private PipeWire graph (当時の試験（`tests/platform/test_native_rvc_worker.py`、現在は削除済み）,
 20 s of continuous conversion, index rate 0 and 0.5, stop and worker kill): all four cases
 passed; from the end of a captured block to its write to the managed sink 54 – 70 ms
 (median), 77 ms at most; start to active 3.2 – 3.3 s; silent 76 – 88 ms after stop or kill.

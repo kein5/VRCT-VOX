@@ -50,15 +50,16 @@ Do not write "unchanged" for the number of files or the total bytes. Record the 
 
 ## 5. Checking the migration at first start
 
-Start the installed `astarot.exe`, and check the migration of the settings and whether there are errors. From 0.8.0 the app starts in the system tray without opening the main window, so open the main window or settings from the tray icon or its menu when you check the UI language or operate the settings screen.
+Start `astarot.exe` and check the settings window, migration and errors. Open the control panel from the tray.
 
 - **The saved version is updated**: `NEWEST_SAVING_VERSION` in `config.json` has been updated to the version you check (or stays at the newer version when a newer beta already saved the file).
 - **Check the error log**: check whether `error.log` exists in the log folder. If it exists, read its contents and timestamps, and record whether the errors come from this start or from an old log.
 - **The UI language carries over**: the UI language set before installing (Japanese, English and so on) stays the same after the first start.
-- **The WebView2 Runtime version**: note the major version of the WebView2 Runtime on the PC (step 1 of [Taking the WebView2 net log again](#taking-the-webview2-net-log-again) reads it). If it differs from the version of the last net log (158), take the net log again by those steps, because a Runtime update may make `--disable-background-networking` stop working.
 - **When to check the copy of the credentials**: copying the credential entries to the new name in the OS credential store (the migration of ADR-013 / ADR-014) applies only where `secrets.json` exists in the settings folder. Without `secrets.json` in the settings folder, ASTAROT by design does not read from or migrate to the OS store at all, so record this item as **not applicable** and do not count it as a failure.
 
-### Taking the WebView2 net log again
+### Archived WebView2 procedure for 0.8.x only
+
+CPUI does not load WebView2. Skip this section for 0.9.0 and later.
 
 These steps repeat the measurement in [WebView2 network traffic](../../docs/spec/external-interfaces.md#webview2-network-traffic): the installed app runs for 150 seconds with an empty WebView2 data folder while WebView2 writes its net log. Run them in a new PowerShell window and close it at the end: the variables that step 2 sets then exist only in that window, and any values your own environment gives them stay as they were.
 
@@ -130,7 +131,7 @@ sergulath upgrade channel --channel stable --from-version <baseline version to c
 
 Operate the settings screen and check it by eye with `cua-driver`.
 
-- **About the desktop session**: always operate from **the normal desktop session**. Do not use a separate desktop (a virtual desktop or an isolated desktop of another session), because WebView2 fails to initialize or draw there.
+- Use the normal desktop session for these checks.
 - **How to make the check items for the main features of the version**: from the release notes of the version you publish (the changes for users that start with `##`), pick about 3 to 5 items in advance that you check by operating the screen on the real PC, and make a checklist of them.
   - Examples (the 0.7.0 series):
     - Switching the theme (the presets and Custom), saving it and keeping it after a restart

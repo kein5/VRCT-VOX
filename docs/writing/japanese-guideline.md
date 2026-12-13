@@ -12,7 +12,7 @@ Each reference has its own role here ([References](#references)). The orthograph
 
 | Kind of document | Examples | Sections that apply |
 |---|---|---|
-| Developer documents | `docs/`, `AGENTS.md`, the Japanese parts of `PRODUCT.md`, `DESIGN.md` and `CONTRIBUTING.md`, the text of pull requests and issues and the comments on them, Japanese comments in code | [General rules](#general-rules), [Developer documents](#developer-documents) |
+| Developer documents | `docs/`, the Japanese parts of `PRODUCT.md`, `DESIGN.md` and `CONTRIBUTING.md`, the text of pull requests and issues and the comments on them, Japanese comments in code | [General rules](#general-rules), [Developer documents](#developer-documents) |
 | User-facing text | `locales/ja.yml`, `site/ja/`, `docs/readmes/README.ja.md` | [General rules](#general-rules), [User-facing text](#user-facing-text) |
 | Agent reports | Work reports, the verification part of a pull request body, review results | [General rules](#general-rules), [Agent reports](#agent-reports) |
 
@@ -242,7 +242,7 @@ Official documents drop them in some words, as in 「取扱い」. The official 
 |---|---|
 | User-facing text | No space between Japanese and alphanumerics (お使いのPCで動きます). |
 | New files of developer documents | No space. |
-| Existing files of developer documents | Follow how that file does it. `AGENTS.md` puts a space. |
+| Existing files of developer documents | Follow how that file does it. |
 
 Between a number and a unit symbol, follow the rules in [Numbers and units](#numbers-and-units).
 
@@ -386,7 +386,7 @@ When you finish writing, revise with yomiyasu, then check the points below. The 
 
 | 文書の種類 | 例 | 当てはめる章 |
 |---|---|---|
-| 開発者向け文書 | `docs/`、`AGENTS.md`、`PRODUCT.md`・`DESIGN.md`・`CONTRIBUTING.md`の日本語の部分、PRとIssueの本文とコメント、コードの日本語のコメント | [共通の決まり](#共通の決まり)、[開発者向け文書](#開発者向け文書) |
+| 開発者向け文書 | `docs/`、`PRODUCT.md`・`DESIGN.md`・`CONTRIBUTING.md`の日本語の部分、PRとIssueの本文とコメント、コードの日本語のコメント | [共通の決まり](#共通の決まり)、[開発者向け文書](#開発者向け文書) |
 | 利用者向け文書 | `locales/ja.yml`、`site/ja/`、`docs/readmes/README.ja.md` | [共通の決まり](#共通の決まり)、[利用者向け文書](#利用者向け文書) |
 | エージェントの報告文 | 作業の報告、PRの本文の検証の欄、レビューの結果 | [共通の決まり](#共通の決まり)、[エージェントの報告文](#エージェントの報告文) |
 
@@ -616,7 +616,7 @@ PRの本文は開発者向け文書と報告文の両方に当たります。両
 |---|---|
 | 利用者向け文書 | 和文と英数字の間を空けません（お使いのPCで動きます）。 |
 | 開発者向け文書の新しいファイル | 空けません。 |
-| 開発者向け文書の既存のファイル | そのファイルの書き方に合わせます。`AGENTS.md`は空ける書き方です。 |
+| 開発者向け文書の既存のファイル | そのファイルの書き方に合わせます。 |
 
 数字と単位の記号の間は、[数字と単位](#数字と単位)の決まりに従います。
 

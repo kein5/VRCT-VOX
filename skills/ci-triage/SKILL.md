@@ -15,7 +15,7 @@ First, check whether the failed check is in an area related to the changes in th
 2. Read the end of the failed job's log and its first error line, and find which test, tool or step it stopped at.
 3. Tentatively sort how the changed files relate to the failure into one of these three.
    - **Directly related to the change**: a check of the code, settings, workflows, documents or dependencies you changed fails. Move on to reproducing it locally and fixing it, as a real regression or a configuration mistake.
-   - **Looks unrelated to the change**: for example, you changed only documents or CI settings, yet an unrelated Rust or Playwright timing test or an external benchmark fails. In the following sections, confirm with evidence whether the cause is the Bencher Report, a flaky test or the runner.
+   - **Looks unrelated to the change**: for example, you changed only documents or CI settings, yet an unrelated Rust timing test or an external benchmark fails. In the following sections, confirm with evidence whether the cause is the Bencher Report, a flaky test or the runner.
    - **Cannot tell**: you cannot rule out an indirect effect (a dependency update, a change to a shared utility and so on). Do not decide that it is a regression or a flaky test. Gather the evidence and escalate to a maintainer.
 
 When you judge a failure unrelated, do not stop at "I did not change it". Always show the list of changed files and the key points of the failure log with it.
@@ -45,11 +45,11 @@ Conversely, when a `latency-p50` alert recurs on a pull request that changed the
 
 ## 4. Known flaky tests and how to connect them to Issue #1073
 
-There is a group of tests that fail now and then on heavily loaded runners because of fixed-time waits or timing races (the timing tests of `core-integration` on the Rust side, and `layoutStability.spec.ts`, `messagePipeline.spec.ts`, `buttonFeedback.test.ts` and others on the TS side). The weekly count of CI failures (`.github/workflows/ci-failures.yml`, `tools/ci_failures.py`) reads the logs of the failed jobs and lists each test that failed and then passed on a rerun, with an owner and a deadline ("Flaky tests" in [docs/development.md](../../docs/development.md#flaky-tests)).
+There is a group of tests that fail now and then on heavily loaded runners because of fixed-time waits or timing races. The weekly count of CI failures (`.github/workflows/ci-failures.yml`, `tools/ci_failures.py`) reads the logs of the failed jobs and lists each test that failed and then passed on a rerun, with an owner and a deadline ("Flaky tests" in [docs/development.md](../../docs/development.md#flaky-tests)).
 
 - **Look at the list first**: the job summary of the latest weekly run names the known flaky tests with their owners and deadlines, and `tools/flaky_tests.toml` holds what was decided about each (fixed in which pull request, or quarantined with which issue). A test listed there as fixed that fails again is a new failure: record it as below.
 - **Do not stop at whether a rerun passes**: if you let a failure go with "it passed on a rerun, so it was congestion", you miss real regressions and flaky tests left unattended.
-- **Record it in Issue #1073 when it repeats**: when the same test fails now and then across several pull requests or before and after a rerun, leave the following in Issue #1073 (the flow for detecting and handling flaky tests). Then lead it to a root fix by its owner (the Rust side or the TS side), or to quarantine with the reason written down.
+- **Record it in Issue #1073 when it repeats**: when the same test fails now and then across several pull requests or before and after a rerun, leave the following in Issue #1073 (the flow for detecting and handling flaky tests). Then lead it to a root fix by its owner, or to quarantine with the reason written down.
   - The name of the failed test and of its job
   - The job URL of the failed run, and the job URL of the rerun if it passed
   - The date and the pull request (or the `main` commit)
@@ -93,7 +93,7 @@ The step "Known vulnerabilities (osv-scanner)" in the `checks` job of `repo-chec
 |---|---|
 | A pull request that changes a lock file, a dependency manifest (`Cargo.toml`, `package.json`, `pyproject.toml`) or `osv-scanner.toml` | Fails the step. Fix it in that pull request |
 | Any other pull request | A warning on the run, and the step passes. Do not fix it in that pull request |
-| A push to `main` (or `develop` while `repo-checks.yml` keeps dual-branch compatibility), the daily run on `main` (21:37 UTC), a run by hand | Fails the step |
+| A push to `main`, the daily run on `main` (21:37 UTC), a run by hand | Fails the step |
 
 **When `main` or the daily run fails on an advisory, the agent or maintainer who sees it opens a pull request that fixes it.** Pull requests that leave the dependencies alone only warn of an advisory, so `main` and the daily run are the only places where a new one fails. Do not leave it for someone else.
 

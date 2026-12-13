@@ -18,8 +18,8 @@ On 2026-10-31, `v0.1.0-beta.1` (a prerelease) was published. The Linux release p
 | Seed-VC Realtime | [GPL-3.0](https://github.com/jiaheguo521/seed-vc-realtime/blob/main/LICENSE) | Integrated as an external worker for development. The derived code in `integrations/seed_vc` carries GPL-3.0-only notices. A PoC was run with approved models. The final distribution conditions and the arrangement of the corresponding source are not finished |
 | Beatrice | [Terms of the v1.1 JVS version](https://github.com/w-okada/voice-changer/blob/master/server/voice_changer/Beatrice/README.md) | States that commercial use is prohibited and that redistribution needs permission. Do not generalize this to all v2 models. The conditions per version and per model are a P2 gate |
 
-`chatbox_yolox_tiny.onnx` is excluded from the extracted TOC of the CPU and CUDA PyInstaller builds,
-and stale artifacts are also refused before the Tauri build and before the ZIP is created. CI checks the ZIP and the sidecar.
+From 0.9.0 the packages ship the Rust CPUI app. After #2220 the desktop build no longer includes the Tauri WebView or React bundle. The dated entries below describe the dependencies at each review.
+The package checks exclude `chatbox_yolox_tiny.onnx` and other OCR weights.
 Without the model, the existing OCR chat-bubble detection is unavailable (the other voice and translation features are independent).
 `tools/check_voice_distribution.py` takes the path of a release package and fails if it finds a prohibited model.
 From 2026-11-23, it rejects not only OCR weights but any file in a model format (`.onnx`, `.pth`, `.gguf`, `.safetensors`, `.bin`, `.index` and others, including compressed `.onnx.zst`), whatever its name or location (`MODEL_EXTENSIONS` in `tools/distribution_policy.py`). Every model is downloaded to the data folder after consent, so none goes into the release packages. If a model is ever allowed in the release packages, its full path inside the package goes into `ALLOWED_MODELS` in the same file, with its license and the reason as the value (`MIT; shipped for #000`), and a code owner checks the entry. `tests/voice/test_model_distribution.py` checks that the license is one that lets the model ship. There are none now.
@@ -934,6 +934,10 @@ The native app takes [segal-cpui](https://github.com/kein5/segal/tree/0ad916d699
 
 The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also uses `trimasel-mozc` and `trimasel-platform`. All three crates come from [TRIMASEL at 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
 
+## Desktop UI dependencies removed (2026-12-14)
+
+PR #2220 removed the Tauri and React desktop UI, including the avatar window that used three.js and @pixiv/three-vrm. Its Playwright and Storybook projects also went away. The older entries about those dependencies and build commands document previous packages. CPUI credits VOICEVOX in `native/ui/src/about_page.rs`.
+
 ---
 
 # 配布境界と原典（日本語版）
@@ -954,8 +958,8 @@ The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also us
 | Seed-VC Realtime | [GPL-3.0](https://github.com/jiaheguo521/seed-vc-realtime/blob/main/LICENSE) | 開発用外部workerを統合。`integrations/seed_vc`の派生コードはGPL-3.0-only表示。承認済みモデルでPoC実施、最終配布条件と対応ソースの整理は未完了 |
 | Beatrice | [v1.1 JVS版条件](https://github.com/w-okada/voice-changer/blob/master/server/voice_changer/Beatrice/README.md) | 商用利用禁止・再配布時許諾の記載。これをv2全モデルへ一般化しない。版/モデル別条件はP2ゲート |
 
-CPU/CUDA PyInstallerの展開済みTOCから `chatbox_yolox_tiny.onnx` を除外し、
-Tauri buildとZIP作成前にも古い成果物の混入を拒否する。CIでZIP/sidecarを検査。
+0.9.0からRustのCPUI版を配布します。#2220でデスクトップ版からTauriのWebViewとReactの同梱物を外しました。以下の日付付きの記録は各確認時点のものです。
+配布物の検査では`chatbox_yolox_tiny.onnx`などのOCRの重みを除外します。
 モデル不在時、既存のOCRチャット吹き出し検出は利用不可（他の音声・翻訳機能は独立）。
 `tools/check_voice_distribution.py` は配布物のパスを受け取り、禁止モデルを見つけると失敗する。
 2026-11-23 から、OCR の重みに限らず、モデルの形式のファイル（`.onnx`、`.pth`、`.gguf`、`.safetensors`、`.bin`、`.index` など。圧縮した `.onnx.zst` も含む）は、名前や置き場所にかかわらず拒否する（`tools/distribution_policy.py` の `MODEL_EXTENSIONS`）。どのモデルも同意を得てからデータのフォルダーに取得するので、配布物には入らない。同梱を認めるモデルがあれば、同じファイルの `ALLOWED_MODELS` に配布物の中の完全なパスを書き、値にライセンスと理由（`MIT; shipped for #000`）を書いて、コードオーナーが確かめる。ライセンスが同梱を許すものかは、`tests/voice/test_model_distribution.py` が確かめる。今は 1 つもない。
@@ -1868,3 +1872,7 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 ## TRIMASELの変換クライアント（2026-12-13）
 
 CPUIのアプリは両OSで`trimasel-conversion`を使う。Windowsでは`trimasel-mozc`と`trimasel-platform`も使う。3つのクレートはすべて[TRIMASELの6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)（MIT）から取った。Rustのライセンス一覧には、ワークスペース直下のMITの本文を載せる。Mozcのプロトコル定義から生成したコードには、`crates/trimasel-mozc/proto/LICENSE`のBSD-3-Clauseの表示も付ける。本文の写しと出典は`licenses/rust/`にある。クライアントにはMozkeyのサーバー、辞書、Zenzのモデルを含めない。
+
+## デスクトップ画面の依存関係の削除（2026-12-14）
+
+PR #2220でTauriとReactのデスクトップ画面を削除しました。three.jsと@pixiv/three-vrmを使うアバター画面も対象です。旧画面のPlaywrightとStorybookのプロジェクトも削除しました。これらの依存関係とビルドコマンドに関する以前の記録は旧版のものです。CPUI版でVOICEVOXのクレジットを表示する箇所は`native/ui/src/about_page.rs`です。

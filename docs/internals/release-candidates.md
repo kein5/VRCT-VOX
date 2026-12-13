@@ -107,13 +107,13 @@ A successful candidate build does not mean that everything about the release fil
 - The Linux release files are built on GitHub-hosted Ubuntu 24.04. Other distributions need to be checked separately. Even with the AppImage, the user's system needs the kernel and glibc, the GPU drivers, PipeWire and the audio command-line tools. The bundled audio helper needs Linux 6.9 or later ([AppImage](appimage.md#acceptance-and-limits)).
 - On Linux desktops, only KDE Plasma (Wayland) has been checked. The VR UI on Linux and chat reading from the headset view have been checked only with a test stand-in for SteamVR ([README](../readmes/README.ja.md)).
 - The Linux release files are for x64 ([README](../readmes/README.ja.md)).
-- Checking the licenses of GTK, WebKit and the dependencies included statically at run time, and checking the licenses and the software bill of materials (SBOM) of the native, frontend and Rust parts, are conditions to finish before publishing. The build does not check them ([AppImage](appimage.md#acceptance-and-limits)).
+- Checking the licenses of the dependencies included statically at run time, and checking the licenses and the software bill of materials (SBOM) of the native and Rust parts, are conditions to finish before publishing. The build does not check them ([AppImage](appimage.md#acceptance-and-limits)).
 
 ### Features
 
 - The 0.5.0 app cannot use Seed-VC. The core refuses it with `vc_engine_unavailable` ([Core integration](core-integration.md)).
 - In 0.8.x Tauri, the installer and AppImage support in-app updates. ZIP and tar.gz only announce updates.
-- In the 0.9.0 CPUI beta, users can install a verified update from the app for a Windows installer, a writable AppImage or a Linux tar.gz if the manifest has the matching CPUI entry. Windows ZIP and read-only AppImage users update manually. Use the package manager for deb and rpm.
+- In 0.9.0, users can install a verified update from the app for a Windows installer, a writable AppImage or a Linux tar.gz if the manifest has the matching CPUI entry. Windows ZIP and read-only AppImage users update manually. Use the package manager for deb and rpm.
 - The app does not read the draft's `latest.json` until the draft is published ([Updater signatures and latest.json](#updater-signatures-and-latestjson)).
 
 ## Make the draft
@@ -188,13 +188,10 @@ $d = "build\release-check\<version>"
 # VRCT-VOX.zip for versions up to 0.6.x
 gh release download v<version> -R kein5/astarot -p "ASTAROT.zip" -p "ASTAROT.zip.sha256" -D "$d\dl"
 (Get-FileHash "$d\dl\ASTAROT.zip" -Algorithm SHA256).Hash.ToLower() -eq (Get-Content "$d\dl\ASTAROT.zip.sha256" -Raw).Trim()
-New-Item -ItemType Directory -Force "$d\app", "$d\state", "$d\webview" | Out-Null
+New-Item -ItemType Directory -Force "$d\app", "$d\state" | Out-Null
 tar -xf "$d\dl\ASTAROT.zip" -C "$d\app"
 
-# Start with the settings and the WebView2 data in separate working folders (both absolute paths;
-# the CPUI app from 0.9.0-beta.1 has no WebView2 data)
 $env:ASTAROT_CONFIG_DIR = (Resolve-Path "$d\state").Path
-$env:WEBVIEW2_USER_DATA_FOLDER = (Resolve-Path "$d\webview").Path
 # vrct-vox.exe for versions up to 0.6.x
 & "$d\app\astarot.exe"
 ```
@@ -217,11 +214,6 @@ gh release download v<version> -R kein5/astarot -p '*.AppImage' -p 'SHA256SUMS-l
 sha256sum -c --ignore-missing SHA256SUMS-linux
 cd <repository>
 
-# Tests that run with the app alone
-python tools/native_acceptance.py --appimage <absolute path of the AppImage>
-
-# Also include the round trip through VRChat
-python tools/native_acceptance.py --appimage <absolute path of the AppImage> --vrchat
 ```
 
 From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` drives the Tauri app's web view through `tauri-driver`, so its groups do not apply to it. Until they do, check that the draft's CPUI AppImage starts and draws its window, from an X11 session or from XWayland (the test unsets `WAYLAND_DISPLAY` and reads the window with `xdotool` and ImageMagick's `import`):
@@ -229,7 +221,7 @@ From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` 
 ```bash
 python tools/dev.py setup --scope headless
 ASTAROT_TEST_APPIMAGE=<absolute path of the AppImage> ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
-  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
+  /usr/bin/python3 tools/display_power_guard.py -- build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
 ```
 
 The text and the table below describe `tools/native_acceptance.py` with the Tauri app up to 0.8.x.
@@ -393,7 +385,7 @@ Because releases ship from `release/X.Y` branches under trunk-based development 
 When a serious bug is found in a published version, stop delivering it to users who have not updated yet by pointing delivery back at the last safe version, and release the fix as a new patch version (`X.Y.(Z+1)`) (decision of 2026-11-24).
 
 - Published releases and tags are not deleted or moved.
-- Do not build a mechanism that automatically moves users who already updated to the faulty version back to the previous version (automatic downgrade). A normal update through the Tauri updater only considers versions newer than the current one, so even with delivery pointed back at the previous version, installations that already updated wait for the fix (`X.Y.(Z+1)`).
+- Do not build a mechanism that automatically moves users who already updated to the faulty version back to the previous version (automatic downgrade). A normal update through `AppUpdater` only considers versions newer than the current one, so even with delivery pointed back at the previous version, installations that already updated wait for the fix (`X.Y.(Z+1)`).
 - For the time being there is no staged rollout (delivery to a percentage of users). Releases rely on the change freeze during the beta period, the pre-release checks on real PCs and in telemetry, and this stop of delivery followed by releasing the fix (roll forward).
 
 Stop delivery in this order.
@@ -416,7 +408,7 @@ Stop delivery in this order.
 
    Overwrite `beta/latest.json` on the `updater-channels` branch with the downloaded `latest.json`, commit and push. Once it takes effect, check that `curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version` returns `<previous>`. Publishing any other release makes `update-channels.yml` rewrite it with the newest version's `latest.json` again, so continue by releasing the fix in step 4.
 
-3. At the top of the faulty version's release notes, add what the problem is, that delivery has been pointed back at the previous version, and guidance for users who already updated (workarounds and plans for the fix). Published releases are not deleted, so the faulty version stays in the GitHub Releases list and in the app's list of versions (`/get/data/available_releases`). The deb and rpm are managed by the package manager and do not use in-app updates. Tell their users through the release notes.
+3. At the top of the faulty version's release notes, add what the problem is, that delivery has been pointed back at the previous version, and guidance for users who already updated (workarounds and plans for the fix). Published releases are not deleted, so the faulty version stays in the GitHub Releases list. The deb and rpm are managed by the package manager and do not use in-app updates. Tell their users through the release notes.
 
    A CPUI beta published without `latest.json` is not announced in the app at all. When users of the CPUI app already have the faulty version, say in its notes where the fix is (the fix's release page) and how to install it by hand: run the fix's installer, which keeps the install folder, settings and models; replace the AppImage file with the new one; or install the ZIP or tar.gz again as for any update ("Updates" in the user guide's installation page). Say the same at the top of the fix's notes.
 
@@ -585,13 +577,13 @@ Windowsの候補は、ビルドのジョブで`ASTAROT.zip`とインストーラ
 - Linuxの配布物は、GitHubがホストするUbuntu 24.04で作ります。ほかのディストリビューションは別に確かめる必要があります。カーネルとglibc、GPUのドライバー、PipeWire、音声のコマンドラインツールは、AppImageでも利用者の環境に要ります。同梱の音声補助はLinux 6.9以降が必要です（[AppImage](appimage.md#受け入れ試験と制限)）。
 - Linuxのデスクトップでの動作確認はKDE Plasma（Wayland）だけです。LinuxのVR UIと、ヘッドセットの画面のチャット読み取りは、SteamVRの代わりになる試験用の仕組みでだけ確かめています（[README](../readmes/README.ja.md)）。
 - Linuxの配布物はx64向けです（[README](../readmes/README.ja.md)）。
-- GTK、WebKit、実行時に静的に入る依存のライセンスの確認と、ネイティブ、フロントエンド、Rustのライセンスと部品表（SBOM）の確認は、公開の前に済ませる条件です。ビルドは確かめません（[AppImage](appimage.md#受け入れ試験と制限)）。
+- 実行時に静的に入る依存のライセンスの確認と、ネイティブとRustのライセンスと部品表（SBOM）の確認は、公開の前に済ませる条件です。ビルドは確かめません（[AppImage](appimage.md#受け入れ試験と制限)）。
 
 ### 機能
 
 - 0.5.0のアプリはSeed-VCを使えません。中核が`vc_engine_unavailable`で断ります（[中核の統合](core-integration.md)）。
 - 0.8.xのTauri版ではインストーラー版とAppImage版をアプリ内で更新できます。ZIP版とtar.gz版は新しい版を知らせるだけです。
-- 0.9.0ベータのCPUI版では、マニフェストに対応するCPUI用の項目があれば署名を確認した更新をアプリ内でインストールできます。対象はWindowsのインストーラー版、書き込み可能なAppImage版、Linuxのtar.gz版です。WindowsのZIP版と読み取り専用のAppImage版は手動で更新します。debとrpmはパッケージマネージャーで更新します。
+- 0.9.0のCPUI版では、マニフェストに対応するCPUI用の項目があれば署名を確認した更新をアプリ内でインストールできます。対象はWindowsのインストーラー版、書き込み可能なAppImage版、Linuxのtar.gz版です。WindowsのZIP版と読み取り専用のAppImage版は手動で更新します。debとrpmはパッケージマネージャーで更新します。
 - 下書きの`latest.json`は公開するまでアプリから読まれません（[updaterの署名とlatest.json](#updaterの署名とlatestjson)）。
 
 ## 下書きを作る
@@ -640,7 +632,7 @@ immutable releasesは有効のままにします。設定を切っている間�
 
 ## updaterの署名とlatest.json
 
-アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別です。CPUI版のビルドとリリースの下書きを作るジョブは、同じ公開鍵を`native/app/updater.pub`から読みます（鍵ID `1178836E5C9F510B`）。Tauri版では同じ鍵を`src-tauri/tauri.conf.json`の`plugins.updater.pubkey`に入れています。
+アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別です。CPUI版のビルドとリリースの下書きを作るジョブは、同じ公開鍵を`native/app/updater.pub`から読みます（鍵ID `1178836E5C9F510B`）。
 
 - `tools/updater_manifest.py`はインストーラー用の`windows-x86_64`と`windows-x86_64-cpui`、AppImage用の`linux-x86_64`と`linux-x86_64-cpui`、tar.gz用の`linux-x86_64-cpui-archive`を`latest.json`に書き出します。CPUI版は専用の項目を先に調べます。`LinuxArchive`では`linux-x86_64-cpui-archive`を使います。従来のTauri用の項目しかない場合は、新しい版を通知できますがインストールはできません。
 - 秘密鍵は、`release/*`ブランチだけが使えるenvironment`release`のSecretsの`TAURI_SIGNING_PRIVATE_KEY`（鍵ファイルの中身）、パスワードは同じ場所の`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（鍵にパスワードがなければ空）です。Secretsを読むのは、署名と`latest.json`の作成をする1つの手順だけです（`tests/voice/test_security_regressions.py`で確かめます）。候補のビルドとPRの実行では読みません。
@@ -666,13 +658,10 @@ $d = "build\release-check\<version>"
 # 0.6.xまでの版はVRCT-VOX.zip
 gh release download v<version> -R kein5/astarot -p "ASTAROT.zip" -p "ASTAROT.zip.sha256" -D "$d\dl"
 (Get-FileHash "$d\dl\ASTAROT.zip" -Algorithm SHA256).Hash.ToLower() -eq (Get-Content "$d\dl\ASTAROT.zip.sha256" -Raw).Trim()
-New-Item -ItemType Directory -Force "$d\app", "$d\state", "$d\webview" | Out-Null
+New-Item -ItemType Directory -Force "$d\app", "$d\state" | Out-Null
 tar -xf "$d\dl\ASTAROT.zip" -C "$d\app"
 
-# 設定とWebView2のデータを作業用のフォルダーへ分けて起動する（どちらも絶対パス。
-# 0.9.0-beta.1からのCPUIのアプリにはWebView2のデータはない）
 $env:ASTAROT_CONFIG_DIR = (Resolve-Path "$d\state").Path
-$env:WEBVIEW2_USER_DATA_FOLDER = (Resolve-Path "$d\webview").Path
 # 0.6.xまでの版はvrct-vox.exe
 & "$d\app\astarot.exe"
 ```
@@ -695,11 +684,6 @@ gh release download v<version> -R kein5/astarot -p '*.AppImage' -p 'SHA256SUMS-l
 sha256sum -c --ignore-missing SHA256SUMS-linux
 cd <リポジトリ>
 
-# アプリだけで動く試験
-python tools/native_acceptance.py --appimage <AppImageの絶対パス>
-
-# VRChatの往復も含める
-python tools/native_acceptance.py --appimage <AppImageの絶対パス> --vrchat
 ```
 
 0.9.0-beta.1からは、AppImageにCPUIのアプリが入ります。`tools/native_acceptance.py`は`tauri-driver`を通してTauriのアプリのWebビューを操作するので、そのグループはCPUIのアプリには当てはまりません。当てはまるようになるまでは、下書きのCPUIのAppImageが起動してウィンドウを描くことを、X11のセッションかXWaylandから確かめます（試験は`WAYLAND_DISPLAY`を外し、`xdotool`とImageMagickの`import`でウィンドウを読みます）。
@@ -707,7 +691,7 @@ python tools/native_acceptance.py --appimage <AppImageの絶対パス> --vrchat
 ```bash
 python tools/dev.py setup --scope headless
 ASTAROT_TEST_APPIMAGE=<AppImageの絶対パス> ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
-  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
+  /usr/bin/python3 tools/display_power_guard.py -- build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
 ```
 
 下の説明と表は、0.8.xまでのTauriのアプリでの`tools/native_acceptance.py`のことです。
@@ -871,7 +855,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
 公開した版で重大な不具合が見つかったときは、未更新の利用者への配信を直前の安全な版へ戻して止め、修正版を新しいパッチ版（`X.Y.(Z+1)`）として出し直します（2026-11-24の決定）。
 
 - 公開済みのリリースとタグは消したり動かしたりしません。
-- すでに問題のある版へ更新した利用者を自動で前の版へ戻す仕組み（自動ダウングレード）は作りません。Tauriのupdaterの通常更新は現在より新しい版だけを候補にするため、配信先を前の版へ戻しても、すでに更新した環境では修正版（`X.Y.(Z+1)`）を待つ形になります。
+- すでに問題のある版へ更新した利用者を自動で前の版へ戻す仕組み（自動ダウングレード）は作りません。`AppUpdater`の通常更新は現在より新しい版だけを候補にするため、配信先を前の版へ戻しても、すでに更新した環境では修正版（`X.Y.(Z+1)`）を待つ形になります。
 - 段階公開（割合配信）の仕組みは当面設けず、ベータ期間の変更凍結、公開前の実機とテレメトリの確認、およびこの配信停止と修正版の出し直し（ロールフォワード）で運用します。
 
 配信の停止は次の順で進めます。
@@ -894,7 +878,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
 
    取得した`latest.json`で`updater-channels`ブランチの`beta/latest.json`を上書きしてコミットし、pushします。反映後、`curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version`で`<前版>`が返ることを確かめます。次に別のリリースを公開すると`update-channels.yml`が再び最新版の`latest.json`で書き直すため、4の修正版を出して進めます。
 
-3. 問題のある版のリリースノートの先頭に、見つかった問題の内容、配信を前版へ戻していること、すでに更新した利用者向けの案内（回避策や修正版の予定）を書き足します。公開済みのリリースは消さないため、GitHub Releasesの一覧とアプリ内のバージョン一覧（`/get/data/available_releases`）には問題のある版が残ります。debとrpmはパッケージマネージャー管理のためアプリ内更新を使いません。案内はリリースノートで知らせます。
+3. 問題のある版のリリースノートの先頭に、見つかった問題の内容、配信を前版へ戻していること、すでに更新した利用者向けの案内（回避策や修正版の予定）を書き足します。公開済みのリリースは消さないため、GitHub Releasesの一覧には問題のある版が残ります。debとrpmはパッケージマネージャー管理のためアプリ内更新を使いません。案内はリリースノートで知らせます。
 
    `latest.json`なしで公開したCPUIのベータ版は、アプリの中では通知されません。CPUIのアプリの利用者がすでに問題の版を使っているときは、問題の版のノートに、修正版の場所（修正版のリリースのページ）と、手で入れる方法を書きます。修正版のインストーラーを実行する（インストール先のフォルダー、設定、モデルはそのまま）、AppImageのファイルを新しいものに置き換える、ZIPとtar.gzはふだんの更新と同じく入れ直す（利用者ガイドのインストールのページの「更新」）、のどれかです。修正版のノートの先頭にも同じことを書きます。
 
