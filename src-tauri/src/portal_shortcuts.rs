@@ -265,7 +265,7 @@ struct Portal {
 impl Portal {
     fn open(app: AppHandle, operation: &Operation) -> Result<Self, Code> {
         let alive = Arc::new(AtomicBool::new(true));
-        let (bus, streams) = portal::Portal::open(Feature::GlobalShortcuts, operation.deadline, &|| check_bind(operation, &alive))?;
+        let (bus, streams) = portal::Portal::open(Feature::GlobalShortcuts, || operation.deadline, &|| check_bind(operation, &alive))?;
         let mut portal = Self {
             bus, alive, listener: None, retired: false,
         };

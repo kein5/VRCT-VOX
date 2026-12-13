@@ -374,7 +374,7 @@ struct Portal {
 
 impl Portal {
     fn open(check: &dyn Fn() -> Result<(), Code>) -> Result<Self, Code> {
-        let (bus, streams) = portal::Portal::open(Feature::ScreenCast, Instant::now() + SETUP_TIMEOUT,
+        let (bus, streams) = portal::Portal::open(Feature::ScreenCast, || Instant::now() + SETUP_TIMEOUT,
             &|| check().map_err(|_| portal::Error::Cancelled))?;
         if !bus.registered() {
             crate::startup_log("Window sharing: the portal did not accept the app id");

@@ -17,6 +17,29 @@ fn run<T>(task: impl Future<Output = zbus::Result<T>>) -> T {
         .unwrap()
 }
 
+// A reply from the bus is queued after any earlier traffic on this connection.
+// Synchronize the sender first and then the receiver before polling once.
+fn flush(connection: &Connection) {
+    run(connection.call_method(
+        Some(DBUS),
+        "/org/freedesktop/DBus",
+        Some(DBUS),
+        "GetId",
+        &(),
+    ));
+}
+
+fn assert_idle(events: &mut Signals) {
+    flush(&events.connection);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(
+        std::pin::pin!(events.next_event())
+            .as_mut()
+            .poll(&mut cx)
+            .is_pending()
+    );
+}
+
 struct Bus(Child);
 impl Drop for Bus {
     fn drop(&mut self) {
@@ -165,11 +188,17 @@ fn reversed_responses_and_early_signal_stay_with_their_sessions() {
     });
     thread::scope(|scope| {
         // A close for another session must not end screen sharing.
-        for path in [&b.session, &a.session] {
+        let close = |path: &OwnedObjectPath| {
             run(desktop
                 .service
                 .emit_signal(None::<&str>, path.as_str(), SESSION, "Closed", &()));
-        }
+        };
+        close(&b.session);
+        flush(&desktop.service);
+        assert_idle(&mut screen_events);
+        assert!(screen_events.is_current(&a.session));
+
+        close(&a.session);
         assert!(matches!(
             wait_until(
                 deadline(),
@@ -288,4 +317,97 @@ fn listener_notices_owner_replacement_without_an_outstanding_request() {
         wait_until(deadline(), || Ok::<_, Error>(()), events.next_event()),
         Ok(Event::Lost)
     ));
+}
+
+#[test]
+fn registration_ignores_earlier_changes_but_cannot_move_to_a_different_owner() {
+    for restore in [true, false] {
+        let mut desktop = Desktop::new();
+        let other = run(Builder::address(desktop.address.as_str()).build());
+        let result = thread::scope(|scope| {
+            let address = desktop.address.clone();
+            let client = scope.spawn(move || {
+                Portal::connect(
+                    Feature::GlobalShortcuts,
+                    deadline(),
+                    &|| Ok(()),
+                    Builder::address(address.as_str()).build(),
+                )
+            });
+            let register = desktop.call("Register", "org.freedesktop.host.portal.Registry");
+            // Queue owner changes before the registration reply, on both subscriptions.
+            run(other.request_name(DESTINATION));
+            if restore {
+                run(desktop.service.release_name(DESTINATION));
+                run(desktop.service.request_name(DESTINATION));
+            }
+            run(desktop.service.reply(&register.header(), &()));
+            client.join().unwrap()
+        });
+        if !restore {
+            assert!(matches!(result, Err(Error::Unavailable)));
+            continue;
+        }
+        let (mut client, mut events) = result.unwrap();
+        assert_idle(&mut events);
+        let handles = thread::scope(|scope| {
+            let task = scope.spawn(|| client.create_session(deadline(), &|| Ok(())));
+            let (call, handles) = desktop.create(Feature::GlobalShortcuts);
+            run(desktop.service.reply(&call.header(), &handles.request));
+            desktop.respond(&handles, 0);
+            assert_eq!(task.join().unwrap(), Ok(handles.session.clone()));
+            handles
+        });
+        thread::scope(|scope| {
+            scope.spawn(move || drop(client));
+            desktop.close(SESSION, &handles.session);
+        });
+    }
+}
+
+#[test]
+fn a_replacement_during_the_final_poll_overrides_success() {
+    let mut desktop = Desktop::new();
+    let (mut client, _events) = desktop.open(Feature::ScreenCast);
+    let other = run(Builder::address(desktop.address.as_str()).build());
+    // Complete the owner change inside the call's poll, after the first check.
+    let call = async {
+        run(other.request_name(DESTINATION));
+        flush(&client.connection);
+        Ok(())
+    };
+    let result = wait_until(
+        deadline(),
+        || Ok::<_, Error>(()),
+        while_owned(&mut client.owners, client.registered_at, call),
+    );
+    assert_eq!(result, Ok(Err(Error::Unavailable)));
+    assert!(client.owners.is_none());
+}
+
+#[test]
+fn rebind_ignores_an_unrelated_backend_until_discovery_finishes() {
+    let mut desktop = Desktop::new();
+    let (mut client, mut events) = desktop.open(Feature::GlobalShortcuts);
+    let gtk = format!("{BACKENDS}.gtk");
+    let gnome = format!("{BACKENDS}.gnome");
+    run(desktop.service.request_name(gtk.as_str()));
+    run(desktop.service.request_name(gnome.as_str()));
+    // The previous bind identified GNOME and closed its session.
+    client.state.lock().unwrap().holders = vec![gnome.clone()];
+    thread::scope(|scope| {
+        let task = scope.spawn(|| client.create_session(deadline(), &|| Ok(())));
+        let (call, handles) = desktop.create(Feature::GlobalShortcuts);
+        run(desktop.service.reply(&call.header(), &handles.request));
+        run(desktop.service.release_name(gtk.as_str()));
+        assert_idle(&mut events);
+        run(desktop.service.release_name(gnome.as_str()));
+        assert!(matches!(
+            wait_until(deadline(), || Ok::<_, Error>(()), events.next_event()),
+            Ok(Event::Lost)
+        ));
+        desktop.respond(&handles, 1);
+        desktop.close(SESSION, &handles.session);
+        assert_eq!(task.join().unwrap(), Err(Error::Cancelled));
+    });
 }
