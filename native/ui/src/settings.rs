@@ -4,6 +4,8 @@
 //! (no WebView IPC or JSON line protocol). Layout is based on the 860×640 Dark Studio PoC
 //! settings prototype while keeping every control backed by real persisted settings.
 
+mod talk_ai;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -217,6 +219,7 @@ pub struct SettingsApp {
     /// Whether the main window is minimized, as CPUI tells at each turn of the app. Its pages
     /// are not seen meanwhile.
     main_minimized: bool,
+    talk_indicator: talk_ai::Indicator,
     /// The main window, drawn with the keyboard while still read as minimized, has woken the
     /// app once since it was minimized.
     restore_woken: bool,
@@ -566,6 +569,7 @@ impl SettingsApp {
             closed_to_tray: false,
             hidden_in_tray: false,
             main_minimized: false,
+            talk_indicator: Default::default(),
             restore_woken: false,
             close_config_on_exit: true,
             place_saver: Mutex::new(PlaceSaver::default()),
@@ -1566,6 +1570,10 @@ impl SettingsApp {
 
 impl App for SettingsApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        if ui.window() == talk_ai::window() {
+            self.talk_frame(ui, true);
+            return;
+        }
         if ui.window() == control_panel_window() {
             self.control_panel_ui(ui);
             return;
@@ -1780,6 +1788,7 @@ impl App for SettingsApp {
         let mut content = |ui: &mut Ui<'_>| {
         if use_unified_scroll {
             let (_, body_resp) = ui.column().fill().children_with_response(|ui| {
+                self.talk_frame(ui, false);
                 // CPUI skips offscreen controls in Tab order. Keep the two voice actions
                 // in view while the heading, notice and settings scroll together.
                 ui.row().w_fill().px(12.0).py(6.0).bg(theme.palette.canvas).children(&mut actions);
@@ -1856,6 +1865,7 @@ impl App for SettingsApp {
                 .gap(6.0)
                 .bg(theme.palette.canvas)
                 .children(|ui| {
+                    self.talk_frame(ui, false);
                     render_settings_top_bar(
                         ui,
                         &theme,
@@ -2213,6 +2223,12 @@ impl App for SettingsApp {
     /// system menu and the taskbar all end here. With a tray icon the window hides and the app
     /// keeps running; otherwise it shuts down.
     fn close_requested(&mut self, window: Window) -> bool {
+        if window == talk_ai::window() {
+            if let Some(link) = &self.core_link {
+                link.stop_talk_ai();
+            }
+            return false;
+        }
         if window == quick_chat_window() {
             // Closes by itself, as Esc closes it: what is typed stays for the next time.
             self.quick_chat_closed();
@@ -2325,12 +2341,17 @@ impl App for SettingsApp {
             let catalog = if self.downloads.has_workflow() {
                 self.downloads.poll_with(&link, Some(&self.config), now)
             } else { None };
-            if let Some(wait) = [recognition, speech, catalog].into_iter().flatten().min() {
+            let talk = self.update_talk(app);
+            if let Some(wait) = [recognition, speech, catalog, talk].into_iter().flatten().min() {
                 if self.model_wake.is_none() {
                     self.model_wake = model_timer(app.waker());
                 }
                 if let Some(timer) = &self.model_wake {
-                    let _ = timer.send(now + wait.max(Duration::from_millis(16)));
+                    if timer.send(now + wait.max(Duration::from_millis(16))).is_err() && talk.is_some() {
+                        link.stop_talk_ai();
+                    }
+                } else if talk.is_some() {
+                    link.stop_talk_ai();
                 }
             } else {
                 self.model_wake = None;

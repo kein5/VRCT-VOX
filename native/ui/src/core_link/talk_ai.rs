@@ -215,9 +215,10 @@ impl State {
         let view = &mut self.talk.view;
         let (endpoint, data) = match command {
             Command::Start(consent) if matches!(view.phase, Phase::Idle | Phase::Failed) => {
-                let (mode, endpoint, data) = match consent {
+                let (mode, provider, endpoint, data) = match consent {
                     Consent::Audio { provider, destination } => (
                         Mode::Direct,
+                        provider,
                         "/set/enable/talk_ai",
                         json!({"provider": provider, "destination": destination, "consent": {"audio": true}}),
                     ),
@@ -228,6 +229,7 @@ impl State {
                         indicator_visible: true,
                     } => (
                         Mode::Proxy,
+                        backend,
                         "/set/enable/talk_ai_proxy",
                         json!({"backend": backend, "destination": destination,
                             "consent": {"proxy": true}, "virtual_mic_ack": true, "indicator_visible": true}),
@@ -236,6 +238,7 @@ impl State {
                 };
                 *view = Snapshot {
                     phase: Phase::Starting,
+                    provider_id: Some(provider.to_owned()),
                     mode: Some(mode),
                     ..Default::default()
                 };
@@ -381,6 +384,7 @@ mod tests {
         run.push(status(3, "failed"));
         run.push(json!({"mode":"proxy","session_id":4,"phase":"failed"}));
         assert_eq!(run.view().phase, Phase::Starting);
+        assert_eq!(run.view().provider_id.as_deref(), Some("openai"));
         run.reply(start, status(4, "connecting"));
         assert_eq!(run.view().phase, Phase::Ready);
         assert!(!run.view().sending_audio && !run.view().sending_screen);

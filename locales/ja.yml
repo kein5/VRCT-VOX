@@ -4103,6 +4103,19 @@ talk_ai:
         # ほかの機械の利用者のサーバーに「ws://」でつなぐとき（#388）。
         unencrypted: "アドレスが「ws://」なので、画面の絵は暗号化されずにネットワークを通ります。そのネットワークをのぞける人には、絵が見えます。"
         agree: "同意して共有する"
+    band:
+        starting: "開始中"
+        connected: "接続済み"
+        ending: "終了中…"
+        retry: "終了できません。もう一度お試しください。"
+        audio_on: "マイク音声を送信中"
+        audio_off: "音声送信なし"
+        screen_off: "画面共有なし"
+        sharing: "{{source}}を共有中"
+        screen_on: "画面共有中"
+        output_on: "仮想マイクに出力"
+        output_off: "仮想マイク出力なし"
+        proxy_text: "代理会話では発話を文字で送信"
     indicator:
         title: "おしゃべりAI"
         connecting: "{{name}}に接続しています…"
