@@ -4,9 +4,9 @@
 
 This is the list of records behind the user-facing [Platform support](../../site/en/guide/support.md) page and its Japanese version ([対応環境と検証の範囲](../../site/ja/guide/support.md)). Every cell of the matrix rests on one of the records in this list. A cell with no record says "Not verified".
 
-This list was created on 2026-11-18. Its target version is 0.8.0 (published on 2026-12-05), and it was last updated on 2026-12-07.
+This list was created on 2026-11-18. Its target version is 0.9.0 (published on 2026-12-13), and it was last updated on 2026-12-13.
 
-0.7.0 (published on 2026-11-28) was skipped by the decision of 2026-12-03, and both 0.7.0 and 0.8.0 pre-release records are now collected below. Where the OS version or package format was not recorded in a pre-release note, or where a real-PC check was not run, the corresponding matrix cell keeps its earlier verified version or says "Not verified".
+0.7.0 (published on 2026-11-28) was skipped by the decision of 2026-12-03, and the list below includes the pre-release records for both 0.7.0 and 0.8.0. Where the OS version or package format was not recorded in a pre-release note, or where a real-PC check was not run, the corresponding matrix cell keeps its earlier verified version or says "Not verified".
 
 ## Terms
 
@@ -25,20 +25,29 @@ A real-PC record always gives the version that was checked. 0.5.0 rebuilt the ba
 
 ## What CI checks
 
+The [0.9.0 workflows](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows) package the CPUI app. The browser tests still cover the web UI. The `rust-coverage` job in `voice-tests.yml` measures Rust test coverage on `ubuntu-latest`.
+
 | Workflow and job | Runner | What it checks | What it does not check |
 |---|---|---|---|
 | `headless` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Contract tests without models, and the UI unit tests, type check and build (`check --scope voice`, `ui`). On Linux, it sets up a pinned version of PipeWire in an isolated location and tests the audio helper programs | Screens, real audio devices, models |
 | `core-integration` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Tests of the crates for the core (`native/core`), OpenVR, the VR overlay, speech recognition and voice conversion. VR uses the fake SteamVR (`FakeVr`) | Models, devices, network, the real SteamVR |
-| `crates` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Tests of the crates the other jobs do not test: downloads and operations (`ops`), management of the speech servers, the OSC and OBS adapters, OCR for chat reading, the RVC runtime | Models, devices, the real VRChat |
-| `integration` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Integration tests (`tests/integration`) that drive the app's screens in Chromium and WebKit, connected to the real core. Translation, the OSC receiver and the speech servers are stand-ins | The app window (WebView2, WebKitGTK), real audio devices, models, VRChat |
-| `build-linux.yml` | `ubuntu-24.04` | Builds the tar.gz, AppImage, deb and rpm. On Xvfb (X11), runs a test that starts the tar.gz from a read-only location and a test that starts the AppImage by extraction, covering start, drawing, using the settings screen and shutdown. Installs the deb and rpm in Ubuntu 24.04, Debian 13 and Fedora 44 containers and checks that the libraries resolve, that the bundled speech engine starts and that removal leaves nothing | Starting through FUSE, Wayland, real audio, models, VRChat. The deb and rpm windows |
+| `crates` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Tests of the crates the other jobs do not test: downloads and operations (`ops`), management of the speech servers, the OSC and OBS adapters, OCR for chat reading, the RVC runtime, the CPUI components, UI and app | Models, devices, the real VRChat |
+| `integration` in `voice-tests.yml` | `ubuntu-latest`, `windows-latest` | Integration tests (`tests/integration`) that drive the web UI in Chromium and WebKit, connected to the real core. Translation, the OSC receiver and the speech servers are stand-ins | The CPUI window, real audio devices, models, VRChat |
+| `build-linux.yml` | `ubuntu-24.04` | Builds the tar.gz, AppImage, deb and rpm. On Xvfb (X11), runs a test that starts the tar.gz from a read-only location and a test that starts the AppImage by extraction, checking that the main window opens and draws. Installs the deb and rpm in Ubuntu 24.04, Debian 13 and Fedora 44 containers and checks that the libraries resolve, that the bundled speech engine starts and that removal leaves nothing | Starting through FUSE, Wayland, real audio, models, VRChat. The deb and rpm windows |
 | `release.yml` | `windows-latest` | Builds the ZIP (`ASTAROT.zip`, `VRCT-VOX.zip` up to 0.6.x) and the NSIS installer, and checks for files that must not be distributed, size, SHA-256 and the built-in hash | Starting the app, screens, audio |
 | `windows-package.yml` | `windows-latest` | That the files for `_internal` are all present | Starting the app |
 | `installer-update-tests.yml` | `windows-latest` | With the real NSIS installer and a light dummy payload: new installation, update, rollback, recovery from an interruption and the change of display name | The contents of the real release files, starting the app |
 
-`build-linux.yml` (on non-`release/*` PRs), `windows-package.yml` and `installer-update-tests.yml` run only on PRs that change related files and on manual runs. `release.yml` and `build-linux.yml` run on PRs into `release/*` and on manual runs. No CI opens the app window (WebView2) on Windows. The only screen tests are the integration tests that open the screens in a browser (`integration`).
+`build-linux.yml` (on non-`release/*` PRs), `windows-package.yml` and `installer-update-tests.yml` run only on PRs that change related files and on manual runs. `release.yml` and `build-linux.yml` run on PRs into `release/*` and on manual runs. On Windows, CI does not open the CPUI window.
 
 ## Records on real PCs
+
+### 0.9 series
+
+| Record | Version | OS and package | What was checked | What was not checked |
+|---|---|---|---|---|
+| [Published notes](https://github.com/kein5/astarot/releases/tag/v0.9.0) and [release PR #2200](https://github.com/kein5/astarot/pull/2200) | 0.9.0 | Windows and Linux. OS versions and packages unrecorded | No pre-publication real-PC results found for the stable build | No feature or package can be marked as verified on 0.9.0 |
+| Linux test report of 2026-12-12 for the [beta.1 archive](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1) | 0.9.0-beta.1 | CachyOS, Linux 6.18.67, virtual KWin session on a real PC, tar.gz | Startup on Wayland and XWayland, settings, update check and migration of 0.8.0 settings. Selecting a downloaded model failed | Real tray host, audio quality, inference, headset, Windows and other packages |
 
 ### 0.8 series
 
@@ -96,9 +105,9 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 
 利用者向けの[対応環境と検証の範囲](../../site/ja/guide/support.md)（英語は[Platform support](../../site/en/guide/support.md)）の根拠にした記録の一覧です。マトリクスのどの欄もこの一覧のどれかの記録に基づきます。記録がない欄は「未検証」と書きます。
 
-作成日は 2026-11-18 です。対象の版は 0.8.0（2026-12-05 公開）で、2026-12-07 に更新しました。
+作成日は 2026-11-18 です。対象の版は 0.9.0（2026-12-13 公開）で、2026-12-13 に更新しました。
 
-0.7.0（2026-11-28 公開）は 2026-12-03 の決定で見送りましたが、今回の更新で 0.7.0 と 0.8.0 の公開前の記録を下にまとめました。公開前の記録に OS の版や配布形式が残っていない項目や、実機で確かめていない項目は、マトリクスでは前の版の実機記録を保つか「未検証」と明記します。
+0.7.0（2026-11-28 公開）は 2026-12-03 の決定で見送りましたが、0.7.0 と 0.8.0 の公開前の記録を下にまとめました。公開前の記録に OS の版や配布形式が残っていない項目や、実機で確かめていない項目は、マトリクスでは前の版の実機記録を保つか「未検証」と明記します。
 
 ## 言葉の決まり
 
@@ -117,20 +126,29 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 
 ## CI が確かめていること
 
+[0.9.0のワークフロー](https://github.com/kein5/astarot/tree/v0.9.0/.github/workflows)ではCPUI版を配布します。ブラウザーの試験対象は従来のWeb UIです。`voice-tests.yml`の`rust-coverage`は`ubuntu-latest`でRustのテストカバレッジを測ります。
+
 | ワークフローとジョブ | ランナー | 確かめること | 確かめないこと |
 |---|---|---|---|
 | `voice-tests.yml` の `headless` | `ubuntu-latest`、`windows-latest` | モデルなしの契約試験、UI の単体試験と型チェックとビルド（`check --scope voice`、`ui`）。Linux では固定した版の PipeWire を隔離した場所に作って、音声の補助プログラムを試す | 画面、実際の音声機器、モデル |
 | `voice-tests.yml` の `core-integration` | `ubuntu-latest`、`windows-latest` | 中核（`native/core`）、OpenVR、VR オーバーレイ、音声認識、声質変換のクレートの試験。VR は偽の SteamVR（`FakeVr`）を使う | モデル、機器、ネットワーク、実際の SteamVR |
-| `voice-tests.yml` の `crates` | `ubuntu-latest`、`windows-latest` | ほかのジョブが試さないクレートの試験。取得と運用（`ops`）、音声のサーバーの管理、OSC と OBS のアダプター、チャット読み取りの OCR、RVC の実行環境 | モデル、機器、実際の VRChat |
-| `voice-tests.yml` の `integration` | `ubuntu-latest`、`windows-latest` | アプリの画面を Chromium と WebKit で操作し、本物の中核につなぐ結合テスト（`tests/integration`）。翻訳、OSC の受け手、音声のサーバーは代わりの部品を使う | アプリの窓（WebView2、WebKitGTK）、実際の音声機器、モデル、VRChat |
-| `build-linux.yml` | `ubuntu-24.04` | tar.gz、AppImage、deb、rpm を作る。tar.gz を読み取り専用の場所に置いて起動する試験と、AppImage を展開方式で起動する試験を Xvfb（X11）で行う。起動、描画、設定画面の操作、終了まで。deb と rpm は Ubuntu 24.04、Debian 13、Fedora 44 のコンテナに入れて、ライブラリがそろうこと、同梱の音声エンジンが起動すること、削除で残らないことを確かめる | FUSE での起動、Wayland、実際の音声、モデル、VRChat。deb と rpm の画面 |
+| `voice-tests.yml` の `crates` | `ubuntu-latest`、`windows-latest` | ほかのジョブが試さないクレートの試験。取得と運用（`ops`）、音声のサーバーの管理、OSC と OBS のアダプター、チャット読み取りの OCR、RVC の実行環境、CPUI の部品と画面とアプリ | モデル、機器、実際の VRChat |
+| `voice-tests.yml` の `integration` | `ubuntu-latest`、`windows-latest` | Web UI を Chromium と WebKit で操作し、本物の中核につなぐ結合テスト（`tests/integration`）。翻訳、OSC の受け手、音声のサーバーは代わりの部品を使う | CPUI の窓、実際の音声機器、モデル、VRChat |
+| `build-linux.yml` | `ubuntu-24.04` | tar.gz、AppImage、deb、rpm を作る。tar.gz を読み取り専用の場所に置いて起動する試験と、AppImage を展開方式で起動する試験を Xvfb（X11）で行う。メイン画面が開いて描画されることを確かめる。deb と rpm は Ubuntu 24.04、Debian 13、Fedora 44 のコンテナに入れて、ライブラリがそろうこと、同梱の音声エンジンが起動すること、削除で残らないことを確かめる | FUSE での起動、Wayland、実際の音声、モデル、VRChat。deb と rpm の画面 |
 | `release.yml` | `windows-latest` | ZIP（`ASTAROT.zip`、0.6.x までは `VRCT-VOX.zip`）と NSIS のインストーラーを作り、配布してはいけないファイル、容量、SHA-256、組み込んだハッシュを確かめる | アプリの起動、画面、音声 |
 | `windows-package.yml` | `windows-latest` | `_internal` に入るファイルがそろっていること | アプリの起動 |
 | `installer-update-tests.yml` | `windows-latest` | 実際の NSIS のインストーラーで、軽いダミーの中身を使った新規インストール、更新、巻き戻し、中断からの復旧、表示名の変更 | 実際の配布物の中身、アプリの起動 |
 
-`build-linux.yml`（`release/*` 以外への PR）、`windows-package.yml`、`installer-update-tests.yml` は、関係するファイルを変えた PR と手動の実行でだけ動きます。`release.yml` と `build-linux.yml` は `release/*` 宛ての PR と手動の実行で動きます。Windows でアプリの窓（WebView2）を開く CI はありません。画面はブラウザーで開く結合テスト（`integration`）だけです。
+`build-linux.yml`（`release/*` 以外への PR）、`windows-package.yml`、`installer-update-tests.yml` は、関係するファイルを変えた PR と手動の実行でだけ動きます。`release.yml` と `build-linux.yml` は `release/*` 宛ての PR と手動の実行で動きます。Windows の CI では CPUI の窓を開きません。
 
 ## 実機の記録
+
+### 0.9 系
+
+| 記録 | 版 | OS と形式 | 確かめたこと | 確かめなかったこと |
+|---|---|---|---|---|
+| [公開したリリースノート](https://github.com/kein5/astarot/releases/tag/v0.9.0)と[リリースPR #2200](https://github.com/kein5/astarot/pull/2200) | 0.9.0 | WindowsとLinux。OSの版と配布形式は未記録 | 正式版の公開前に実機で確かめた記録は見つかりませんでした | 0.9.0で検証済みといえる機能や配布形式はありません |
+| [beta.1の配布物](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1)を使った2026-12-12のLinux実機確認報告 | 0.9.0-beta.1 | CachyOS、Linux 6.18.67、実機上のKWin仮想セッション、tar.gz | WaylandとXWaylandでの起動、設定画面、更新の確認、0.8.0の設定の引き継ぎ。取得したモデルの適用には失敗 | 実際のトレイ、音声品質、推論、ヘッドセット、Windows、ほかの配布形式 |
 
 ### 0.8 系
 
