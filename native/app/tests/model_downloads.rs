@@ -205,6 +205,22 @@ fn showing_the_list_reads_the_catalog_and_starts_no_download() {
 }
 
 #[test]
+fn reopening_the_kanaria_review_requires_fresh_consent() {
+    let run = Run::start();
+    let mut downloads = read_catalog(&run);
+    let id = "kanaria-v10-q8";
+    let model = downloads.models().iter().find(|model| model.id == id).expect("Kanaria Q8_0");
+    assert!(model.restrictions.is_empty());
+    assert!(can_start(model, true, &BTreeSet::new()));
+    downloads.review_for_test(id, None);
+    downloads.tick_for_test(true, &[]);
+    downloads.review_for_test(id, None);
+    assert!(!downloads.start_reviewed(&run.link, Instant::now()));
+    assert!(!run.received().iter().any(|endpoint| endpoint.contains("start_model_download")));
+    assert!(run.link.shutdown(TIMEOUT));
+}
+
+#[test]
 fn a_review_without_the_consent_sends_nothing() {
     let run = Run::start();
     let mut downloads = read_catalog(&run);
