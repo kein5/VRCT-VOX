@@ -6,7 +6,7 @@ validity: current
 validity_note: speech.cppは0.11.0から音声だけの対話モデル（Haru）を持つ。2026-12-04にv0.12.0が加えたHaru-122B-A10B-Previewを確かめたが、画像を受け取らず、GPUとRAMを合わせて55〜80GBを使うので、6の見直す条件（画像と音声を受けて日本語の声で返すモデルが24GB級より小さい資源で動く）を満たさない。
 implementation_status: partial
 implementation_checked: 2026-12-14
-implementation_note: 接続と同意は中核にある。CPUIの設定ページは非表示で、開始済みの対話の操作はnative/uiにある。
+implementation_note: 接続と同意は中核にある。CPUIの設定ページは非表示で、利用者が対話を開始する操作は未実装。開始済みの対話の操作はnative/uiにある。
 evidence:
   - docs/adr/adr-018-talk-ai-through-external-services.md
   - docs/adr/adr-012-audio-ai-runtime-consolidation.md

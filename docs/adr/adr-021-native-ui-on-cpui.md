@@ -5,7 +5,7 @@ era: rust-core
 validity: current
 implementation_status: partial
 implementation_checked: 2026-12-14
-implementation_note: 0.9.0はCPUI版を配布した。native/app/src/vr_panel.rsからnative/ui-vrのログを表示する。Waylandのグローバルホットキーには未対応。
+implementation_note: 0.9.0はCPUI版を配布した。native/app/src/vr_panel.rsからnative/ui-vrのログを表示する。0.9.0はWaylandのグローバルホットキー、VRでの経路切り替え、デスクトップの会話ログ、音声認識辞書の編集に未対応。
 evidence:
   - docs/adr/adr-021-native-ui-on-cpui.md
   - docs/adr/adr-010-frontend-stack.md
