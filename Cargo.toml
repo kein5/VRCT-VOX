@@ -62,7 +62,7 @@ base64 = "=0.23.1"
 # CPU-rendered immediate-mode UI framework for the next-generation ASTAROT UI (Phase 1 foundation;
 # bumped to 0.1.4 under the 2026-12-06 approved 14-day cooldown exception for overlay Options).
 cpui = "=0.2.0"
-segal-cpui = { git = "https://github.com/kein5/segal", rev = "540e9834061d7a8a3a62d3cdcd3538f9f1838172", version = "=0.0.0" }
+segal-cpui = { git = "https://github.com/kein5/segal", rev = "0ad916d69937f0c2c7a8d56dc9629dc8cf12629f", version = "=0.0.0" }
 # Gzip: the RVC runtime's archives, and the tar.gz an update of the tar.gz copy unpacks.
 flate2 = "=1.1.11"
 # Matches the URL scope as tauri-plugin-opener does, which locks this version.
