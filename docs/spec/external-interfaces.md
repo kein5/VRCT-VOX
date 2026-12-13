@@ -2,9 +2,7 @@
 
 [日本語版](#外部インターフェース日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 The points where ASTAROT exchanges data with other programs. The interface between the UI and the core is in the [IPC protocol](ipc-protocol.md).
 
@@ -511,9 +509,7 @@ When SteamVR starts, it starts the applications in its list whose auto-launch fl
 
 # 外部インターフェース（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 ASTAROTが他のプログラムとやり取りする口。UIと中核の間は[IPCプロトコル](ipc-protocol.md)にある。
 
@@ -993,7 +989,7 @@ VRパネルで会話ログを閉じている間も、状態の受信とログの
 - 設定にはおしゃべりAI用の4つを含む21の動作がある。残りの17は 小窓を開く、ASTAROTの最小化と再表示、翻訳・マイク・スピーカーのオンオフ、読み上げの停止、音声のミュートと再開、TTSとRVCのオンオフ、8つの定型文をそれぞれ送る（#445）。CPUIでは初回に限り、キーがない小窓にCtrl+Shift+Qを割り当てる。ほかの操作が使っていれば、ホットキーの設定にその操作名を表示し、小窓は未割り当てのままにする。Tauri版の0.8.xでは保存済みのキーを維持し、既定ではどれも割り当てない。
 - 定型文のキーは、その枠の文をメイン画面の入力と同じように送る（[UC-21](use-cases.md#uc-21-定型文をキー1つで送る)）。音声のある枠は読み上げの代わりにそれを流し、音声だけの枠はそれだけを流す（#1746）。定型文は実験的機能`saved_phrases`で、そのキーはオンの間だけ登録する。キーはホットキーのページではなく、定型文のページで文のそばに設定する。ホットキーのページからはそこへ案内する。Waylandでは、デスクトップの確認画面が動作を「Send saved phrase 1」〜「Send saved phrase 8」と出す。
 - 読み上げの停止、ミュート、TTS、RVCのホットキーは、メイン画面の同じボタンとスイッチを押したのと同じ処理を通る。押した時点の状態で判断し、同じ確認とお知らせが出る。ミュート中に経路の準備ができていなければ、再開はしない。
-- 0.9.0ベータのCPUI版はWaylandセッションではXWaylandがあってもグローバルホットキーを無効にする。以下の登録方法は0.8.xのTauri版に限る。
+- 0.9.0のCPUI版はWaylandセッションではXWaylandがあってもグローバルホットキーを無効にする。以下の登録方法は0.8.xのTauri版に限る。
 - X11とXWaylandではTauriのグローバルショートカット、ネイティブのWaylandではXDG GlobalShortcuts portalで登録する。KDEでは設定したキーをデスクトップ側にも反映し、反映できなかったときはお知らせを出す。
 - ポータルでの登録が失敗したとき（確認画面で断った、時間切れ、ポータルの失敗）は、前に登録していたキーを新しいセッションで登録し直す。前のセッションは新しい登録の前に閉じているので、そのままではすべてのキーが消えるためである（#423）。デスクトップが確認画面を出すのは、まだ見ていない動作を含む登録のときだけである。登録し直すのは前に成功した登録の動作なので、確認画面はもう一度出ない（KDE Plasma 6.8 と GNOME 51 で確かめた。#561）。新しいセッションで登録してから古いセッションを閉じる方法は使わない。KDEでは、同じ動作を持つ2つのセッションのどちらかを閉じると、その動作のキーが効かなくなる。登録し直しも失敗したときは、そのことを知らせる（`portal-shortcuts-not-restored`）。
 - 設定のウィンドウがホットキーのページを出している間（ブラウザーでは設定のページを開いている間）と、中核の準備ができるまでは無効にする（#1236）。

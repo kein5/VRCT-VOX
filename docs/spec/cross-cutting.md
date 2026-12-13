@@ -2,9 +2,7 @@
 
 [日本語版](#横断的な振る舞い日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 This file collects the rules that span several features (what arc42 calls "Crosscutting Concepts"). The documents for individual features refer to the rules here instead of repeating them.
 
@@ -272,7 +270,7 @@ The table below gives a rough estimate of the wait before falling back. It assum
 
 ## Experimental features
 
-- Features that passed testing on real hardware stay on the "Experimental" page in Settings until they graduate to the regular settings (Issue #361). Unfinished work on `main` stays disconnected from user-facing screens rather than using this page (ADR-020; the former `experimental` branch was retired when `main` became the default branch, and `develop` is read-only until 0.9.0). All features on the page are off by default and run only when the user turns them on with the switches on the page. ADR-020 D5 allows the 0.9.0 betas to keep unfinished CPUI features already connected in 0.9.0-beta.1. Later unfinished work stays disconnected.
+- Features that passed testing on real hardware stay on the "Experimental" page in Settings until they graduate to the regular settings (Issue #361). Unfinished work on `main` stays disconnected from user-facing screens rather than using this page (ADR-020; the former `experimental` branch was retired when `main` became the default branch, and the project deleted `develop` after 0.9.0). All features on the page are off by default and run only when the user turns them on with the switches on the page. ADR-020 D5 allows the 0.9.0 betas to keep unfinished CPUI features already connected in 0.9.0-beta.1. Later unfinished work stays disconnected.
 - Code that belongs to a feature runs only when the feature is on. The UI checks with `useExperimentalFeature(id)`, and the core reads `EXPERIMENTAL_FEATURES`. Both treat features not in the list and values not yet confirmed as off.
 - A switch sends only its feature's value with `/set/data/experimental_features` and shows the value confirmed by the response. It is saved immediately, and the format is in [Data formats and storage](data-and-persistence.md#other-data).
 - A feature that graduates leaves the list. A switch it keeps gets a setting of its own, and whoever had it on keeps it on: the core carries the value saved in `EXPERIMENTAL_FEATURES` over to the new setting when it loads the file. The tray companion graduated this way (#355): its tray side is always on, and only its hexagram kept a switch, `TRAY_COMPANION_HEXAGRAM`. Talk AI (#388) graduated with no switch: its page is always in the settings, and every conversation still asks for consent first ([IPC protocol](ipc-protocol.md)).
@@ -340,9 +338,7 @@ Appearance, interaction, keyboard operation, focus indicators, contrast, narrow 
 
 # 横断的な振る舞い（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 複数の機能にまたがる決まりをここに集める（arc42の「Crosscutting Concepts」にあたる）。機能ごとの文書は、ここに書いた決まりを繰り返さず参照する。
 
@@ -481,7 +477,7 @@ VAD の取得開始を再試行するのは、ほかの取得が終わったこ�
 - ローカルの Whisper（faster-whisper）エンジンは #288 で削除した。0.6.0からは保存済みの`SELECTED_TRANSCRIPTION_ENGINE`が`"Whisper"`のときはお知らせを出さずに未選択として読み込み、Windowsでは利用者がエンジンを選び直す（[保存形式](data-and-persistence.md#ローカル音声認識の移行)。0.3から0.5まではローカル（speech.cpp）へ移して1回だけお知らせを出していた）。0.2以前が取得した Whisper の重みは現行版では読まず消さないため、利用者が`weights/whisper`フォルダーを手で消せる（[古い Whisper の重み](data-and-persistence.md#古い-whisper-の重み)）。
 - 画面の変更によって、マイクの有効化、モデルの取得、メッセージの送信、音声経路の変更が勝手に起きてはならない（[契約](contracts.md)）。
 - 利用状況の通知（テレメトリー）は既定でオンである。送るのは`app_started`（1日に1回）と`error`（エラーコードごとに1日に1回）の2種類だけで、送信した時刻（ISO 8601、UTC）、アプリのバージョン、OSの種類とバージョン、表示言語、PCの構成（CPUの名前と論理コア数、段階に丸めたメモリの量、GPUの名前・種類・ビデオメモリの量・ドライバのバージョン）が付く。「1日」はUTCの日付で数える。会話の文字と音声、音声デバイスやユーザーやPCの名前、パス、PCを見分ける番号は送らない。送る内容は`/get/data/telemetry_preview`でUIに渡し、お知らせの画面と設定で利用者に見せる。この応答は送信と同じ関数（`build_event`）で組み立てるので、送る内容と違うのは時刻だけである。送った内容は直近20件を`telemetry_state.json`に残し、設定で見せる。`error`に載るコードは、コードの表（`native/error-codes`の`UiErrorCode`）にあるもの、つまりエラーの本体のコードと音声まわりの失敗だけである。音声の機能の失敗がその機能のコードでなければ、機能ごとの`…_failed_other`にまとめるか送らない（読み上げにはこのコードがない）。エラーの本体のコードのうち、失敗ではなく想定した状態に答えるコードは、表で送らない印（`reported_to_telemetry`）を付けて送らない（いまは`STEAMVR_AUTO_LAUNCH_UNAVAILABLE`、`TRANSLATION_MODEL_MISSING`、`WEIGHT_CTRANSLATE2_RETIRED`、`VAD_UNAVAILABLE`、`VALIDATION_CONFIG_VALUE_CHANGED`）。利用者がお知らせの画面で答えるまで（`TELEMETRY_NOTICE`がお知らせの現在のバージョンに達するまで）は、設定がオンでも送らない。前のバージョンの設定ファイルにある`ENABLE_TELEMETRY: false`は誰も選んでいない値なので、お知らせの答えで決め直す。送信を始められる答えは、お知らせの答え（`/set/data/telemetry_notice`）だけである（セキュリティ監査 SEC-07）。`/set/enable/telemetry`は設定の値を変えるだけで、お知らせに答えたことにはならず、未回答のあいだは何も送らない。設定画面のスイッチは、お知らせが未回答のあいだは、設定の値にかかわらずオフで表示する。実際に何も送っていないためである。下には、まだ選んでいないこと、いまは送っていないことを書き添える。このときスイッチを押すと、お知らせの答え（送る）を送る。設定画面にもお知らせと同じ送る内容が出ているためである。`/set/disable/telemetry`は答え（送らない）としても扱う。VRパネルからはどちらも中継しない（[VRパネルの中継](external-interfaces.md#tauriのコマンド)）。スイッチ、お知らせの答え、起動の処理は、設定を書き、送ってよいかを読み、送信を始めるか止めるまでを、中核の1つのロックの中で行う。そのため、送信が動くのは保存した設定が許すあいだだけである。「送る」の答えと同時にスイッチを切っても、設定が「送らない」のまま送信が動き続けることはない（#2055）。実行の終わりは、そのロックの中で進行中の開始を待ってから、ロックの外で送信を止める。実行の終わりが始まったあとは、送信を始めない。その停止の間に「送らない」と答えたりスイッチを切ったりしても、すぐに保存する。お知らせの「あとで決める」とEscapeは答えではない。その起動のあいだ画面を閉じるだけで、何も送らず、次の起動でもう一度出す。環境変数`ASTAROT_TELEMETRY=off`か`VRCT_TELEMETRY=off`では、設定にかかわらず送らず、お知らせも出さない。CPUI版の起動試験は前者を、Tauri版のWebDriver試験は後者を指定する。送信の失敗は無視し、再送しない。本家のAptabaseのキーとSDKは使わない（[外部との接続](external-interfaces.md#利用状況の通知)）。
-- 0.9.0ベータのCPUI版は`native/app`の`AppUpdater`で更新する。以下は0.8.xのTauri版のupdaterの動作である（[アプリの更新](external-interfaces.md#アプリの更新)）。起動時の確認は`CHECK_SOFTWARE_UPDATES`（既定オン）で、バックエンドの初期化が終わってから1回だけ行う。利用者が更新のチャンネルを変えたときは、新しいチャンネルで確かめ直す（[アプリの更新](external-interfaces.md#アプリの更新)、#466、#1017）。送るのは最新版の問い合わせとダウンロードの要求だけで、会話、音声、設定は送らない。deb・rpmで入れたコピーと開発用のビルドは確認しない。確認や適用に失敗してもアプリは使い続けられ、適用の失敗では今の版のまま理由を表示する。Pythonの旧来の更新処理（`BUILTIN_UPDATER_ENABLED = False`）は使わない。バックエンドの更新のエンドポイントも同じupdaterを使い、起動時の確認（`/run/software_update_info`）は`CHECK_SOFTWARE_UPDATES`がオフなら通信しない。エラー画面の「新しいバージョンに更新する」のボタンは、新しい版があり、アプリの中で入れ替えられるコピー（`mode`が`install`）のときだけ出す。
+- 0.9.0のCPUI版は`native/app`の`AppUpdater`で更新する。以下は0.8.xのTauri版のupdaterの動作である（[アプリの更新](external-interfaces.md#アプリの更新)）。起動時の確認は`CHECK_SOFTWARE_UPDATES`（既定オン）で、バックエンドの初期化が終わってから1回だけ行う。利用者が更新のチャンネルを変えたときは、新しいチャンネルで確かめ直す（[アプリの更新](external-interfaces.md#アプリの更新)、#466、#1017）。送るのは最新版の問い合わせとダウンロードの要求だけで、会話、音声、設定は送らない。deb・rpmで入れたコピーと開発用のビルドは確認しない。確認や適用に失敗してもアプリは使い続けられ、適用の失敗では今の版のまま理由を表示する。Pythonの旧来の更新処理（`BUILTIN_UPDATER_ENABLED = False`）は使わない。バックエンドの更新のエンドポイントも同じupdaterを使い、起動時の確認（`/run/software_update_info`）は`CHECK_SOFTWARE_UPDATES`がオフなら通信しない。エラー画面の「新しいバージョンに更新する」のボタンは、新しい版があり、アプリの中で入れ替えられるコピー（`mode`が`install`）のときだけ出す。
 - 代理会話（実験的機能`talk_ai_proxy`、#1563）は、聞き取りの音声認識が周りの人について書いた文のうち、考える発話とその直前の行を、利用者が選んだサービスへ送る。音声と、利用者のマイクからのものは送らない。答えは、答えるたびに確かめずに仮想マイクへ流す。始めるたびに、送り先と、答えを仮想マイクへ流すことへの同意を取り、最初の1回は初回の説明の確認も求める（[IPCプロトコル](ipc-protocol.md#代理会話)、CT-16）。ASTAROTの中では、代理が聞いたことと答えたことは、メモリにだけ置く。置くのは中核と、中核が記録を送るウィンドウで、ウィンドウは開いている間、最後に送られた写しを持つ。ディスクにも診断ログにも書かず、トレイのコンパニオンにも渡さない。中核の写しは、利用者が消したとき、次のセッションを始めたとき、アプリを閉じたときに消える。「コピー」は記録をシステムのクリップボードに置き、そこではシステムが扱う。選んだサービスは、受け取ったものを自分の決まりで扱う。代理が黙った発話は、記録にはその数だけを残す。その言葉は、中核の文脈の行に最大60秒残り、その間のあとの発話とともにエンジンへ送られる。セッションの途中で記録を消しても、文脈の行はそのまま残るので、記録から消えた言葉が、あとの発話とともにエンジンへ送られることがある。文脈の行はセッションが終わると消える。ここまでは代理自身の記録のことである。代理に渡す聞き取りの音声認識はいつもどおり動くので、その確定結果は画面にも出て、「会話ログを自動的に保存する」がオンなら、会話ログに`[RECEIVED]`の行として残る（[データ形式と保存](data-and-persistence.md#そのほかのファイル)）。代理の記録を消しても、それは消えない。
 
 ## 秘密情報
@@ -593,7 +589,7 @@ VAD の取得開始を再試行するのは、ほかの取得が終わったこ�
 - ホットキーの登録は`GlobalHotKeyController`が一括して管理する。バックエンドの準備、更新中かどうか、設定のページの開閉、設定のウィンドウがホットキーのページを出しているかどうかに加え、保存応答で確認したホットキーの内容を監視する。設定画面を閉じた後に保存応答が届いても、古いキーを解除して新しい内容を登録する。削除したキーも解除する。古い非同期登録の完了やコールバックでは新しい状態を戻さない。
 - ホットキーの変更・削除は、編集した操作のキーだけを送る。ネイティブの競合確認を待つ間も編集内容を保持し、確認済みのキーと応答待ちのキーの両方で重複を調べる。確認が終わった時点でも最新の内容を調べ、同じ操作への古い編集は送らない。
 - ホットキー欄ではTab／Shift+Tabでフォーカスを移動し、Escapeで入力途中の組み合わせを取り消して保存済みの表示に戻す。これらのキーは保存しない。フォーカスが外れた場合も入力途中の組み合わせを取り消す。ほかのキーの組み合わせはキーを離したときに保存する。
-- 0.9.0ベータのCPUI版はWaylandセッションではXWaylandがあってもグローバルホットキーを無効にする。以下の登録方法は0.8.xのTauri版に限る。
+- 0.9.0のCPUI版はWaylandセッションではXWaylandがあってもグローバルホットキーを無効にする。以下の登録方法は0.8.xのTauri版に限る。
 - Waylandではデスクトップのショートカット機能（GlobalShortcuts portal）で登録する。それ以外ではTauriのグローバルショートカットを使う（[外部インターフェース](external-interfaces.md#ホットキー)）。
 
 ## 用途別プリセット
@@ -610,7 +606,7 @@ VAD の取得開始を再試行するのは、ほかの取得が終わったこ�
 
 ## 実験的機能
 
-- 実機の確認を通った機能は、通常の設定へ卒業するまで設定の「実験的機能」ページに置く（Issue #361）。`main`に入る未完成の作業はこのページではなく利用者向けの画面から切り離して置く（ADR-020。既定ブランチを`main`へ移したときに、かつての`experimental`ブランチは廃止し、`develop`は0.9.0まで読み取り専用にした）。このページの機能はどれも既定はオフで、利用者がページのスイッチでオンにしたときだけ動く。ADR-020のD5の例外として、0.9.0のベータ版では0.9.0-beta.1で画面に接続済みの未完成のCPUI機能に限り接続を保つ。
+- 実機の確認を通った機能は、通常の設定へ卒業するまで設定の「実験的機能」ページに置く（Issue #361）。`main`に入る未完成の作業はこのページではなく利用者向けの画面から切り離して置く（ADR-020。既定ブランチを`main`へ移したときに、かつての`experimental`ブランチは廃止し、`develop`は0.9.0の公開後に削除した）。このページの機能はどれも既定はオフで、利用者がページのスイッチでオンにしたときだけ動く。ADR-020のD5の例外として、0.9.0のベータ版では0.9.0-beta.1で画面に接続済みの未完成のCPUI機能に限り接続を保つ。
 - 機能に属するコードはオンのときだけ通る。UIは`useExperimentalFeature(id)`で確かめ、中核は`EXPERIMENTAL_FEATURES`を読む。どちらも一覧にない機能やまだ確認できていない値はオフとして扱う。
 - スイッチはその機能の値だけを`/set/data/experimental_features`で送り、応答で確認した値を表示する。保存は即時で、形は[データ形式と保存](data-and-persistence.md#その他)にある。
 - 卒業した機能は一覧から外す。残したスイッチは専用の設定にし、オンにしていた人はオンのまま引き継ぐ。中核がファイルを読み込むときに、`EXPERIMENTAL_FEATURES`に保存された値を新しい設定へ移す。トレイのコンパニオンはこの形で卒業した（#355）。トレイの側は常に有効で、スイッチを残したのは六芒星だけ（`TRAY_COMPANION_HEXAGRAM`）である。おしゃべりAI（#388）はスイッチなしで卒業した。ページは設定に常にあり、対話のたびに先に同意を取ることは変わらない（[IPCプロトコル](ipc-protocol.md)）。
@@ -623,22 +619,22 @@ VAD の取得開始を再試行するのは、ほかの取得が終わったこ�
 
 ### トレイアイコン
 
-- 0.9.0ベータのCPUI版のトレイメニューには六芒星を表示するモニターを選ぶ項目がない。
+- 0.9.0のCPUI版のトレイメニューには六芒星を表示するモニターを選ぶ項目がない。
 - 0.5.0から0.8.xまでのTauri版は起動するとシステムトレイにアイコンを1つ置く。どの起動でも出し、六芒星もこの1つを使う（別のアイコンは置かない）。トレイのコンパニオンが卒業してから（#355、2026-11-29 の決定）、トレイの側は設定のない通常の動きである。アイコン、そのメニュー、コントロールパネル、トレイで起動すること、閉じたらトレイにしまうことが当たる。
 - 0.8.xのTauri版のトレイメニューは「読み上げを停止」と「ASTAROTの音声出力をミュート」（上部のバーと同じもの。一番上に置く、#1521）、メイン画面を開く、設定を開く（#1236）、「マイク入力」（マイクの音声認識のメインのスイッチ）をオンとオフにする、ASTAROTのコントロールパネルを開く、六芒星を出すモニター、終了。「読み上げを停止」は読み上げている間と待っている間に使える。「ASTAROTの音声出力をミュート」は声の経路がミュートしている間は印が付き、選ぶとミュートする。ミュート中なら、経路の準備ができていればミュートを解く。どちらもホットキーと同じく、メイン画面の「読み上げを停止」と「ASTAROTの音声出力をミュート」を動かす。どの項目も、アプリを開かずに読んで何をするか分かるようにする（#1234）。オンとオフの項目は切り替えるメインのスイッチの名前を、コントロールパネルはASTAROTのもの（システムのコントロールパネルではない）であることを、モニターはデザインのページの設定と同じ言葉を使う。コントロールパネルはどの起動でも使える。表示するモニターは六芒星がオンの間だけ使え、オフの間は灰色で出す。文言はメイン画面が表示言語で送る。「終了」を選ぶと設定を保存してアプリを終了する。
-- 0.9.0ベータのCPUI版ではトレイアイコンを選ぶとメイン画面が開く。コントロールパネルは別のメニュー項目から開く。0.8.xのTauri版では六芒星の表示設定にかかわらず左クリックでコントロールパネルを開閉する。メイン画面はメニューと、パネルのボタンから開く。
-- 0.9.0ベータのCPUI版はトレイの有無にかかわらず起動時にメイン画面を開く。0.8.xのTauri版はトレイが使えるときはメイン画面を出さずにトレイで始まる。メイン画面はそのまま作られ、バックエンドの起動とデスクトップ字幕の駆動を続ける。トレイのアイコンを作れないか見えない環境（下）では、起動時にメイン画面を出す。
+- 0.9.0のCPUI版ではトレイアイコンを選ぶとメイン画面が開く。コントロールパネルは別のメニュー項目から開く。0.8.xのTauri版では六芒星の表示設定にかかわらず左クリックでコントロールパネルを開閉する。メイン画面はメニューと、パネルのボタンから開く。
+- 0.9.0のCPUI版はトレイの有無にかかわらず起動時にメイン画面を開く。0.8.xのTauri版はトレイが使えるときはメイン画面を出さずにトレイで始まる。メイン画面はそのまま作られ、バックエンドの起動とデスクトップ字幕の駆動を続ける。トレイのアイコンを作れないか見えない環境（下）では、起動時にメイン画面を出す。
 - トレイが使えるときは、閉じるボタンやAlt+F4でメイン画面を閉じてもアプリは動き続ける。終了するにはトレイメニューの「終了」かコントロールパネルの「ASTAROTを終了」を選ぶ（#1538）。
-- 0.9.0ベータのCPUI版でトレイから「マイク入力」を切り替えられないときは、コントロールパネルが開いて理由を示す。中核からスイッチの状態が届くまで操作を保留し、届いた時点で切り替えられないと分かった場合も同じである。
+- 0.9.0のCPUI版でトレイから「マイク入力」を切り替えられないときは、コントロールパネルが開いて理由を示す。中核からスイッチの状態が届くまで操作を保留し、届いた時点で切り替えられないと分かった場合も同じである。
 - 0.8.xのTauri版は六芒星のオン・オフにかかわらずメイン画面をトレイにしまえる。しまってある間にメイン画面がダイアログを開いたとき（認識の同意など）と起動に失敗したときは、メイン画面を前に出す。トレイや六芒星、そのパネルで切り替えた機能が使えないときも前に出す。メイン画面のスイッチが理由を示して押せなくしている機能は、切り替えずに理由を通知する。バックエンドが拒否したときは、切り替えから30秒以内に出たエラーの通知を拒否の答えとみなす。
 - 0.8.xのTauri版をWindowsで使うときは、Alt単独またはF10を押して離してもアプリのどのウィンドウもメニューを選ぶ状態に入らない。どのウィンドウにもメニューがないので、その状態に入っても画面には何も出ない。以前は入っている間ページと IPC が止まり、UI が watchdog への知らせを送れなくなって、60 秒後に中核が止まった（#2144）。Alt+Space でウィンドウのメニューは開く（`src-tauri/src/key_menu.rs`）。
-- 0.9.0ベータのLinux用CPUI版はlibappindicatorを読み込まず、D-Busのセッションバスに`StatusNotifierItem`を公開する。約3秒ごとに`StatusNotifierWatcher`への登録状況とアイコンを表示するホストの有無を確認する（`LOOK_EVERY`）。メイン画面を閉じるときは直近の確認結果とアイコンの表示フラグを使う。トレイが使えないと判定すればアプリを終了する。
+- 0.9.0のLinux用CPUI版はlibappindicatorを読み込まず、D-Busのセッションバスに`StatusNotifierItem`を公開する。約3秒ごとに`StatusNotifierWatcher`への登録状況とアイコンを表示するホストの有無を確認する（`LOOK_EVERY`）。メイン画面を閉じるときは直近の確認結果とアイコンの表示フラグを使う。トレイが使えないと判定すればアプリを終了する。
   - ホストが消えてから次の確認までにメイン画面を閉じると、画面が隠れてアプリが動き続けることがある。トレイが使えなくなったことを検出すると、アプリはメイン画面を開き直すよう要求する（`TrayAction::OpenMainWindow`）。
 - 0.8.xのTauri版でトレイを作れない場合は、起動時にメイン画面を表示し、閉じるとアプリが終了する。Linuxではlibayatana-appindicator3かlibappindicator3を読み込めるか先に確かめる。どちらも読み込めなければトレイを作らずに起動する。アイコンを作れても表示する場所がない Linux のデスクトップ（AppIndicator の拡張機能がない GNOME など）も同じ扱いにする。閉じるたびに、セッションバスに StatusNotifierWatcher がいるかを確かめ、いなければ終了する。エラー画面と起動失敗の画面の「閉じる」「終了」も、トレイにしまわずに終了する。設定ウィンドウのエラー画面の「閉じる」は、設定ウィンドウの閉じるボタンと同じく、設定ウィンドウだけを閉じる。アプリと中核は動き続け、メインウィンドウから設定を開き直せる（#1335）。
 
 ### コントロールパネルと六芒星（`TRAY_COMPANION_HEXAGRAM`）
 
-- 0.9.0ベータのCPUI版は要求時にパネルを作成する。すでに開いていればフォーカスを移す。閉じてもパネルだけが終了する。六芒星を設定したり表示したりする操作はない。
+- 0.9.0のCPUI版は要求時にパネルを作成する。すでに開いていればフォーカスを移す。閉じてもパネルだけが終了する。六芒星を設定したり表示したりする操作はない。
 - 以下のパネルと六芒星の説明は0.8.xのTauri版に限る。
 - コントロールパネルはどの起動でもあり、トレイのアイコンから開く。すぐに開けるよう、窓は起動時に隠して作る（2026-11-29 の決定）。画面の端に隠れた取っ手の六芒星だけが、トレイのコンパニオンでスイッチを持つ。設定は`TRAY_COMPANION_HEXAGRAM`で、既定はオフ、デザインのページの「六芒星のオーバーレイ」の節にある。システムトレイと六芒星のオーバーレイは別のものなので、ページでは 1 つの機能のようにまとめず、それぞれの節に分けて示す（2026-11-29 の決定）。「システムトレイ」の節には設定がなく、アプリがトレイに常駐すること、パネルとメイン画面をトレイのアイコンから開けることを、画面に出したままの文で伝える。動作確認の方法が決まっていなかったため、トレイのコンパニオンはかつての experimental ブランチでの実機の確認を経ずに、既定オフの実験的機能として先に載せた。2026-11-29 の決定で卒業した（#355）。
 - 起動時は、Rust 側がバックエンドと同じ規則で求めた設定フォルダの`config.json`を読む。`TRAY_COMPANION_HEXAGRAM`が`true`なら、最初から六芒星を作る。実験的機能だったころに保存したファイルには`TRAY_COMPANION_HEXAGRAM`がないので、そのときは`EXPERIMENTAL_FEATURES.tray_companion`で決める。オンにしていた人は六芒星を保ち、オフや未設定だった人には出さない。読めない、壊れている、`true`でないときは六芒星はオフ。起動したあとは、シェルが中核の持つ設定の値に、中核の番号付きの変更から合わせる（`src-tauri/src/ui_state.rs`、#1352）。メイン画面は切り替えない。六芒星の入り切りとポインターの監視は、シェルの1つのスレッドが行う。六芒星の位置（オフ、作成中、端に隠れている、出ている）の変化には番号を付け、表示や非表示は、その変化が最新のあいだだけウィンドウに届く。そのため、引っ込んだ六芒星を、その前に頼んだ表示が出し直すことはない。

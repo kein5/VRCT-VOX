@@ -2,9 +2,7 @@
 
 [日本語版](#全体像日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 ASTAROT's components, its relations with outside systems, and how its screens are organized. The product's purpose and users are in `PRODUCT.md`, and the rules for its look and operation are in `DESIGN.md`. Both frontends run the core in the same process. The diagram shows alternative entry points. The React screen descriptions below apply to 0.8.x Tauri.
 
@@ -15,7 +13,7 @@ flowchart LR
   user(["User"])
   subgraph app["ASTAROT"]
     ui["UI (0.8.x Tauri + React)<br/>main / quick_chat / vr_panel"]
-    cpui["0.9.0 beta CPUI"]
+    cpui["0.9.0 CPUI"]
     side["Core (Rust, inside the app process)"]
     speech["Bundled speech servers<br/>speech.cpp, RVC worker, VOICEVOX worker"]
   end
@@ -45,7 +43,7 @@ flowchart LR
 
 | Component | Location | Role |
 |---|---|---|
-| 0.9.0 beta CPUI | `native/app/`, `native/ui/` | Starts the core directly through `native/ui/src/core_link.rs` |
+| 0.9.0 CPUI | `native/app/`, `native/ui/`, `native/ui-vr/` | Starts the core directly through `native/ui/src/core_link.rs` |
 | 0.8.x React | `src-ui/` | Screens, settings, hotkeys, and the front end for the VR panel and Quick Chat. It receives its state from the core |
 | 0.8.x Tauri | `src-tauri/` | Windows, starting the core and passing requests and notifications to and from it (`src/backend_host.rs`), Quick Chat, registering hotkeys, window sharing (Linux), app updates, permissions |
 | Core | `native/core/` | Saving settings, translation, speech recognition, OCR, OSC, WebSocket, OBS, the overlay, and control of TTS and RVC. From 0.5.0 it is the only backend, and it runs in the same process as the app |
@@ -108,9 +106,7 @@ A VR settings list with 50 or more entries, such as the font list, draws only th
 
 # 全体像（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 ASTAROTの構成要素と、外のシステムとの関係、画面の構成。製品の目的と利用者は`PRODUCT.md`、見た目と操作の決まりは`DESIGN.md`にある。どちらの版も同じプロセス内で中核を動かす。図には版ごとの入口を示す。以下のReactの画面構成は0.8.xのTauri版に当てはまる。
 
@@ -121,7 +117,7 @@ flowchart LR
   user(["利用者"])
   subgraph app["ASTAROT"]
     ui["UI（0.8.x Tauri＋React）<br/>main / quick_chat / vr_panel"]
-    cpui["0.9.0ベータ CPUI"]
+    cpui["0.9.0 CPUI"]
     side["中核（Rust、アプリのプロセスの中）"]
     speech["同梱の音声サーバー<br/>speech.cpp・RVCワーカー・VOICEVOXワーカー"]
   end
@@ -151,7 +147,7 @@ flowchart LR
 
 | 要素 | 場所 | 役割 |
 |---|---|---|
-| 0.9.0ベータ CPUI | `native/app/`, `native/ui/` | `native/ui/src/core_link.rs`から中核を直接起動する |
+| 0.9.0 CPUI | `native/app/`, `native/ui/`, `native/ui-vr/` | `native/ui/src/core_link.rs`から中核を直接起動する |
 | 0.8.x React | `src-ui/` | 画面、設定、ホットキー、VRパネルとQuick Chatの窓口。状態は中核から受け取る |
 | 0.8.x Tauri | `src-tauri/` | ウィンドウ、中核の起動と要求・通知の受け渡し（`src/backend_host.rs`）、Quick Chat、ホットキーの登録、ウィンドウの共有（Linux）、アプリの更新、権限 |
 | 中核 | `native/core/` | 設定の保存、翻訳、音声認識、OCR、OSC、WebSocket、OBS、オーバーレイ、読み上げとRVCの制御。0.5.0からアプリと同じプロセスで動く、ただ一つのバックエンド |

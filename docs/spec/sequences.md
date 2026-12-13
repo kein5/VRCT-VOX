@@ -250,7 +250,7 @@ Starting and stopping classic transcription and the volume meter, Auto selection
 
 ## 起動
 
-この図は0.8.xのTauri版を示す。0.9.0ベータのCPUI版は監視を無効にして`native/ui/src/core_link.rs`から中核を直接起動する。20秒ごとの通知は送らず、60秒間通知がなくても中核は停止しない。
+この図は0.8.xのTauri版を示す。0.9.0のCPUI版は監視を無効にして`native/ui/src/core_link.rs`から中核を直接起動する。20秒ごとの通知は送らず、60秒間通知がなくても中核は停止しない。
 
 ```mermaid
 sequenceDiagram

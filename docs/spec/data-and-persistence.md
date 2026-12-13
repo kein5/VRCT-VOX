@@ -2,9 +2,7 @@
 
 [日本語版](#データ形式と保存日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 The main shapes of the data exchanged over IPC, and the files kept on disk. The list of setting keys is in [the setting key list](reference/config-keys.md) (generated).
 
@@ -437,7 +435,7 @@ The Windows installer (`distribution/nsis/template.nsi`) works as follows, both 
 
 The ZIP build runs where it was extracted. Extracting it over an earlier version leaves `vrct-vox.exe` behind, and the user deletes it.
 
-On Linux, the deb and rpm packages install `/opt/astarot/astarot` and place the command `/usr/bin/astarot`. The command `/usr/bin/vrct-vox` of 0.6.x and earlier also starts the same executable ([Linux package names](#linux-package-names) below). The executable inside the AppImage is `usr/bin/astarot`. The package's desktop file, and the desktop file the app writes for the Wayland portal (`io.github.kein5.astarot.desktop` in the table below), set `StartupWMClass` to `astarot`, because the window class comes from the executable's name. `Exec` in the package's desktop file is also `astarot`.
+On Linux, the deb and rpm packages install `/opt/astarot/astarot` and place the command `/usr/bin/astarot`. The command `/usr/bin/vrct-vox` of 0.6.x and earlier started the same executable through 0.7.x ([Linux package names](#linux-package-names) below). The executable inside the AppImage is `usr/bin/astarot`. The package's desktop file, and the desktop file the app writes for the Wayland portal (`io.github.kein5.astarot.desktop` in the table below), set `StartupWMClass` to `astarot`, because the window class comes from the executable's name. `Exec` in the package's desktop file is also `astarot`.
 
 ### Linux package names
 
@@ -453,7 +451,7 @@ From 0.7.0, the Linux package name and install location are `astarot`. Up to 0.6
 | Folder extracted from the tar.gz | `ASTAROT` | `VRCT-VOX` |
 
 - The new package replaces the old one. The deb conflicts with `vrct-vox` (`Conflicts`), replaces it (`Replaces`) and provides it (`Provides`). The rpm obsoletes `vrct-vox` (`Obsoletes`, for versions before the new one) and provides it (`Provides`). Installing the new file with `apt install` or `dnf install` removes the old package, and only one ASTAROT appears in the apps list.
-- `/usr/bin/vrct-vox` is removed in 0.8.0 (`LEGACY_COMMAND_UNTIL` in `tools/linux_packages.py`).
+- `/usr/bin/vrct-vox` was removed in 0.8.0 (`LEGACY_COMMAND_UNTIL` in `tools/linux_packages.py`).
 - The app looks for its bundled files in `_internal` next to the executable and in `usr/lib/astarot/_internal` of the AppImage (`native/core/src/resources.rs`). Every version carries its own bundled files, so the location with the old name is not searched.
 - The kind of update is decided by `package-manager` next to the executable ([External interfaces](external-interfaces.md#app-updates)). A change of install location does not change that decision.
 
@@ -510,7 +508,7 @@ API keys are not written to `config.json` (from 0.5.0). They are now stored in t
 | File | Location | Content |
 |---|---|---|
 | `process.log`, `error.log` | `$ASTAROT_CONFIG_DIR/logs/` (the working folder if it is not set) | Diagnostic logs. Truncated at 10 MB, and `process.log` is emptied at every startup. Only when the UI starts the core again after a failed run is it not emptied, and the new records follow those of the previous run. The app waits up to 10 seconds for the previous run to stop and write its log first. The previous run's last records may still come after the new run's: when that takes longer, the new run starts all the same, and a part of the previous run that did not stop in time (a recorder, for example) may write later. The core writes each on a thread of its own: when the disk falls 4 MiB of lines behind on a file, the lines for it that come meanwhile are dropped, and the file gets a line that says how many were (#1797). The Python backend up to 0.4 also wrote `freeze_trace.log` and `crash_trace.log` (faulthandler stack dumps) and `startup_timing.log` (the time of each startup stage). The core does not write these three |
-| `startup.log` | Same as above (Tauri side) | The record of the window's startup, and why the app's own commands failed ([error convention](error-convention.md#causes), #1796) |
+| `startup.log` | Same as above (`native/app/src/startup_log.rs`) | The record of the window's startup, and why the app's own commands failed ([error convention](error-convention.md#causes), #1796) |
 | `config.json.log-folder-check-interrupted` | The same folder as `config.json` | CPUI creates this empty file if the log folder check fails during shutdown or the core refuses or does not confirm the change. With automatic logging enabled, Quick Chat, the panel and saved phrase hotkeys wait for the change before allowing text to be sent. Drafts are never sent automatically. During the same wait, CPUI prevents starting microphone input, listening and chat reading. It leaves active inputs running and keeps stop and mute available. Drawing the settings row does not dismiss a failed change. CPUI waits for the full folder check deadline before giving up on a pending check. The file write and any diagnostic on standard error share a bounded wait during shutdown. If either stalls, the app can exit before it finishes. If the file is missing, there is no notice at the next start. When the file exists, CPUI asks the user to check the folder even if removal fails. The notice repeats until removal succeeds. The file contains no path. |
 | Message log `YYYY-MM-DD_HH-MM-SS.log` | `PATH_LOGS` | Only when "Auto save message logs" is on. Lines start with `[SENT]`, `[RECEIVED]`, `[OCR]` or `[CHAT]`. The screen keeps only the newest 1,000 entries, but the file keeps older ones too |
 | `downloaded_models/<id>/<version>/` and `receipt.json` | The same folder as `config.json` | Downloaded models. During a download, `.partial-<hex>/`. When a broken model is downloaded again, it is also first renamed back to that name and then deleted ([What is kept on failure](failure-recovery.md#downloading-and-applying-models)) |
@@ -545,7 +543,7 @@ On Windows, the folder that holds `config.json` is the install folder, so the it
 - `user_models.json`, `transcription_catalog.json`, `translation_catalog.json`, `voice_mute_state.json`, `telemetry_state.json`, and the temporary files from writes of each of them that stopped midway
 - `downloaded_models/`, `vc_runtimes/`, `logs/`, `weights/`, and `saved_phrases/`, the copies of the saved phrases' audio the app made (#1746; the files the user chose stay where they are)
 - The logs that the Python backend up to 0.5 wrote next to the app (`process.log`, `error.log`, `crash_trace.log`, `freeze_trace.log`, `startup_timing.log`)
-- WebView2 data (the folders of the app ID in `%APPDATA%` and `%LOCALAPPDATA%`)
+- WebView2 data left by versions through 0.8.x (the folders of the app ID in `%APPDATA%` and `%LOCALAPPDATA%`)
 
 `translation-models/` and `exports/` hold files the user placed or exported, so they are not deleted. If either holds files, the install folder also stays. `installer_language.txt` is deleted whether or not the option was chosen. So is the SteamVR manifest `astarot.vrmanifest`, which is part of the app: before it goes, the uninstaller asks the binary to take the install out of SteamVR's list of applications ([SteamVR's list of applications](external-interfaces.md#steamvrs-list-of-applications)). SteamVR keeps its own record of the registration and of the auto-launch flag, outside the install folder; the app keeps no copy. When adding a file or folder to the table, update `Section Uninstall` too (`tests/devtools/test_nsis_staged_update.py` compares it with the table).
 
@@ -612,9 +610,7 @@ Realtime ASR listens to the microphone and the speaker of the Device page, as th
 
 # データ形式と保存（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 IPCでやり取りする主なデータの形と、ディスクに残すファイル。設定キーの一覧は[設定キー一覧](reference/config-keys.md)（生成）にある。
 
@@ -1047,7 +1043,7 @@ Windowsのインストーラー（`distribution/nsis/template.nsi`）は、画�
 
 ZIP版は展開した場所で動く。前の版の上に展開すると`vrct-vox.exe`が残るので、利用者が消す。
 
-Linuxでは、debとrpmが`/opt/astarot/astarot`を入れ、コマンド`/usr/bin/astarot`を置く。0.6.xまでのコマンド`/usr/bin/vrct-vox`も同じ実行ファイルを起動する（下の[Linuxのパッケージの名前](#linuxのパッケージの名前)）。AppImageの中の実行ファイルは`usr/bin/astarot`である。パッケージのデスクトップファイルと、アプリがWaylandのportalのために書くデスクトップファイル（下の表の`io.github.kein5.astarot.desktop`）は、`StartupWMClass`を`astarot`にする。ウィンドウのクラスは実行ファイルの名前から決まるためである。パッケージのデスクトップファイルの`Exec`も`astarot`である。
+Linuxでは、debとrpmが`/opt/astarot/astarot`を入れ、コマンド`/usr/bin/astarot`を置く。0.6.xまでのコマンド`/usr/bin/vrct-vox`も0.7.xまでは同じ実行ファイルを起動した（下の[Linuxのパッケージの名前](#linuxのパッケージの名前)）。AppImageの中の実行ファイルは`usr/bin/astarot`である。パッケージのデスクトップファイルと、アプリがWaylandのportalのために書くデスクトップファイル（下の表の`io.github.kein5.astarot.desktop`）は、`StartupWMClass`を`astarot`にする。ウィンドウのクラスは実行ファイルの名前から決まるためである。パッケージのデスクトップファイルの`Exec`も`astarot`である。
 
 ### Linuxのパッケージの名前
 
@@ -1063,7 +1059,7 @@ Linuxでは、debとrpmが`/opt/astarot/astarot`を入れ、コマンド`/usr/bi
 | tar.gzを展開したフォルダー | `ASTAROT` | `VRCT-VOX` |
 
 - 新しいパッケージは旧のパッケージを置き換える。debは`vrct-vox`と衝突し（`Conflicts`）、置き換え（`Replaces`）、それを提供する（`Provides`）。rpmは`vrct-vox`を廃止し（`Obsoletes`、新しい版より前のもの）、それを提供する（`Provides`）。新しいファイルを`apt install`や`dnf install`で入れると旧のパッケージが消え、アプリの一覧にASTAROTが1つだけ出る。
-- `/usr/bin/vrct-vox`は0.8.0で外す（`tools/linux_packages.py`の`LEGACY_COMMAND_UNTIL`）。
+- `/usr/bin/vrct-vox`は0.8.0で外した（`tools/linux_packages.py`の`LEGACY_COMMAND_UNTIL`）。
 - アプリは同梱のファイルを実行ファイルの隣の`_internal`と、AppImageの`usr/lib/astarot/_internal`で探す（`native/core/src/resources.rs`）。どの版も自分の同梱のファイルを持つので、旧の名前の場所は探さない。
 - 更新の種類は、実行ファイルの隣の`package-manager`で判定する（[外部とのインターフェース](external-interfaces.md#アプリの更新)）。置き場所が変わっても判定は変わらない。
 
@@ -1119,7 +1115,7 @@ APIキーは`config.json`に書かない（0.5.0から）。いまはOSの資格
 | ファイル | 置き場所 | 内容 |
 |---|---|---|
 | `process.log`、`error.log` | `$ASTAROT_CONFIG_DIR/logs/`（なければ作業フォルダ） | 診断ログ。10MBで切り詰め、`process.log`は起動のたびに空にする。失敗した実行のあとでUIが中核を起動し直したときだけは空にせず、前の実行の記録に続けて書く。アプリは、前の実行が止まってログを書き終えるのを先に10秒まで待つ。それでも、前の実行の最後の記録が新しい実行の記録のあとに来ることがある。それより長くかかったときは新しい実行をそのまま始めるためと、前の実行のうち時間内に止まらなかった部分（録音器など）が、あとから書くことがあるためである。中核はそれぞれを専用のスレッドで書く。あるファイルの書き込みが4 MiB分の行より遅れると、そのあいだにそのファイルに来た行は捨て、捨てた行の数を1行でファイルに書く（#1797）。0.4までのPythonバックエンドは、ほかに`freeze_trace.log`と`crash_trace.log`（faulthandlerのスタックダンプ）、`startup_timing.log`（起動の段階ごとの時間）も書いていた。中核はこの3つを書かない |
-| `startup.log` | 同上（Tauri側） | ウィンドウの起動記録と、アプリ自身のコマンドが失敗した理由（[エラーの規約](error-convention.md#原因)、#1796） |
+| `startup.log` | 同上（`native/app/src/startup_log.rs`） | ウィンドウの起動記録と、アプリ自身のコマンドが失敗した理由（[エラーの規約](error-convention.md#原因)、#1796） |
 | `config.json.log-folder-check-interrupted` | `config.json`と同じフォルダー | CPUI版では、終了時にログの保存先の確認が失敗または中断した場合や、コアが変更を拒否した場合、応答を確認できなかった場合に、この空のファイルを作ります。自動保存がオンのときは変更処理が終わるまで、チャット入力の小窓、パネル、定型文のホットキーからテキストを送信できません。下書きは自動送信しません。この間はマイク入力、聞き取り、チャット読み取りも新たに開始できません。実行中の入力は継続し、停止とミュートは操作できます。設定行を描画しただけでは失敗の通知を解除しません。保存先の確認は期限まで待ちます。ファイルの作成と失敗時の標準エラーへの出力には共通の待ち時間を設け、処理が止まっても期限が来れば終了します。ファイルが残らなければ次の起動時に案内できません。ファイルがあれば、削除に失敗しても保存先を確認するよう案内します。削除できるまで起動のたびに案内します。パスは記録しません。 |
 | 会話ログ `YYYY-MM-DD_HH-MM-SS.log` | `PATH_LOGS` | 「会話ログを自動的に保存する」がオンのときだけ。行頭は`[SENT]`、`[RECEIVED]`、`[OCR]`、`[CHAT]`。画面は新しい1,000件しか残さないが、ファイルには古いものも残る |
 | `downloaded_models/<id>/<版>/`と`receipt.json` | `config.json`と同じフォルダ | 取得したモデル。取得中は`.partial-<16進>/`。壊れたモデルを取り直すときも、いったんその名前に戻してから消す（[失敗したときに保つもの](failure-recovery.md#モデルの取得と適用)） |
@@ -1154,7 +1150,7 @@ Windowsでは`config.json`を置くフォルダーがインストール先なの
 - `user_models.json`、`transcription_catalog.json`、`translation_catalog.json`、`voice_mute_state.json`、`telemetry_state.json`と、それぞれを書く途中で止まったときの一時ファイル
 - `downloaded_models/`、`vc_runtimes/`、`logs/`、`weights/`と、アプリが作った定型文の音声の写しの`saved_phrases/`（#1746。利用者が選んだファイルは元の場所に残る）
 - 0.5までのPythonバックエンドがアプリの隣に書いたログ（`process.log`、`error.log`、`crash_trace.log`、`freeze_trace.log`、`startup_timing.log`）
-- WebView2のデータ（`%APPDATA%`と`%LOCALAPPDATA%`のアプリIDのフォルダー）
+- 0.8.xまでの版が残したWebView2のデータ（`%APPDATA%`と`%LOCALAPPDATA%`のアプリIDのフォルダー）
 
 `translation-models/`と`exports/`は利用者が置いたか書き出したファイルなので消さない。この2つにファイルがあれば、インストール先のフォルダーも残る。`installer_language.txt`は、選んだかどうかにかかわらず消す。アプリの一部であるSteamVRのマニフェスト`astarot.vrmanifest`も同じく消す。消す前に、アンインストーラーは実行ファイルにSteamVRのアプリの一覧から外させる（[SteamVRのアプリの一覧](external-interfaces.md#steamvrのアプリの一覧)）。登録と自動起動の印は、SteamVRがインストール先の外に自分で持ち、アプリは写しを持たない。表にファイルやフォルダーを足すときは、`Section Uninstall`も直す（`tests/devtools/test_nsis_staged_update.py`が表と照らし合わせる）。
 

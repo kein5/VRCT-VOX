@@ -2,9 +2,7 @@
 
 [日本語版](#ipcプロトコルuiと中核日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 The CPUI app starts the Rust core in process (`native/app/src/lib.rs`). Its screens exchange messages with the core through `native/ui/src/core_link.rs`. The React and Tauri transport below describes 0.8.x. See the [specification index](README.md) for the archived source.
 
@@ -198,7 +196,7 @@ sequenceDiagram
 ```
 
 1. The core starts the receiver thread, the processing workers and the thread that handles watchdog feeds, then runs `controller.init()`. Requests that arrive during initialization and have `"status": False` in `mapping` (turning translation or speech recognition on or off, sending messages and so on) are treated as locked.
-2. At the end of initialization, the core sends `/run/initialization_complete`, which combines the results of almost every `/get/data/…` into one. It leaves out 15 of them: `available_releases`, which only the Tauri host fetches over the network, and `realtime_asr_models`, which also uses the network; `ocr_readiness`, which inspects the screen; `ocr_capture_status`, which shows a running state; `vrchat_osc_presence`; `telemetry_preview`; `tts_engine_voices`; `overlay_font_missing_languages`, which looks up the system fonts; `gpu_memory`, which reads GPU memory; `resource_usage`, which reads what the app uses of the PC; `resource_forecast`, which says what each switch would add to it; `voice_audition_state`; `gpu_check_state`; `steamvr_auto_launch`; and `speech_server_devices`, which starts bundled `speech.cpp` to enumerate GPUs (`INIT_EXCLUDED` in the core's `controller/lifecycle.rs`). The UI requests `realtime_asr_models` after it receives `/run/initialization_complete`, and requests `speech_server_devices` when the Speech Servers settings section opens (the core caches non-unavailable results per process and refreshes them on `{ "refresh": true }`). An item whose value could not be read is `null`.
+2. At the end of initialization, the core sends `/run/initialization_complete`, which combines the results of almost every `/get/data/…` into one. It leaves out 15 of them: `available_releases`, which returns an empty list in CPUI, and `realtime_asr_models`, which also uses the network; `ocr_readiness`, which inspects the screen; `ocr_capture_status`, which shows a running state; `vrchat_osc_presence`; `telemetry_preview`; `tts_engine_voices`; `overlay_font_missing_languages`, which looks up the system fonts; `gpu_memory`, which reads GPU memory; `resource_usage`, which reads what the app uses of the PC; `resource_forecast`, which says what each switch would add to it; `voice_audition_state`; `gpu_check_state`; `steamvr_auto_launch`; and `speech_server_devices`, which starts bundled `speech.cpp` to enumerate GPUs (`INIT_EXCLUDED` in the core's `controller/lifecycle.rs`). The UI requests `realtime_asr_models` after it receives `/run/initialization_complete`, and requests `speech_server_devices` when the Speech Servers settings section opens (the core caches non-unavailable results per process and refreshes them on `{ "refresh": true }`). An item whose value could not be read is `null`.
 3. The UI hands each item of `/run/initialization_complete` to its receiver, sets `IsBackendReady` to true and enables the main screen (until then it shows placeholders that cannot be operated; [Handling during initialization](cross-cutting.md#initialization-offline-use-and-missing-capabilities)). It first checks that each value has the shape its receiver needs: array, object, string, number or boolean. An answer the UI checks wherever it comes (`src-ui/logics/ipc/codecs/`) goes through the same check here, and a read that takes what it asks about may hold the core's refusal, which its receiver passes over. It accepts `null` where it means "not set", as for an API key or a model not yet chosen. If a required value is missing, has the wrong shape or throws an exception while being applied, the UI keeps the safe initial value for that item and moves on to the next item. The initial language values provide display slots for every tab, and language names not yet received use the existing loading display. The UI logs each failed item name and reason once to the console, without the value itself. If anything failed, the existing persistent warning notice says, in the UI language included in the same result, that some settings could not be loaded. At this point the UI fetches the voice, speech server, real-time speech recognition and model download states again itself.
 4. All endpoint locks are released only after `init()` returns.
 
@@ -351,9 +349,7 @@ In the UI (#1564), while the feature is on, the Talk AI page has a "Proxy conver
 
 # IPCプロトコル（UIと中核）（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 CPUI は同じプロセスで Rust の中核を起動します（`native/app/src/lib.rs`）。画面は `native/ui/src/core_link.rs` を通して中核とやり取りします。以下の React と Tauri の通信経路は 0.8.x のものです。当時のソースは[仕様書の一覧](README.md)から参照できます。
 
@@ -547,13 +543,13 @@ sequenceDiagram
 ```
 
 1. 中核は受信スレッド、処理ワーカー、監視の知らせを処理するスレッドを動かしてから`controller.init()`を実行する。初期化の間に届いた要求のうち、`mapping`で`"status": False`のもの（翻訳・音声認識のオンオフ、メッセージ送信など）はロック中として扱う。
-2. 初期化の最後に、ほぼすべての`/get/data/…`の結果を1つにまとめた`/run/initialization_complete`を送る。旧ホストだけが通信して取得する`available_releases`、ネットワークを使う`realtime_asr_models`、画面の調査をする`ocr_readiness`、実行中の状態を示す`ocr_capture_status`、`vrchat_osc_presence`、`telemetry_preview`、`tts_engine_voices`、システムの書体を調べる`overlay_font_missing_languages`、GPUのメモリーを読む`gpu_memory`、アプリが使うPCの量を読む`resource_usage`、スイッチごとに増える量を示す`resource_forecast`、`voice_audition_state`、`gpu_check_state`、`steamvr_auto_launch`、同梱の`speech.cpp`を起動してGPUを列挙する`speech_server_devices`の15個は含めない（中核の`controller/lifecycle.rs`の`INIT_EXCLUDED`）。`realtime_asr_models`はUIが`/run/initialization_complete`を受けた後に要求し、`speech_server_devices`は音声サーバーの設定画面を開いたときに要求する（中核は`unavailable`以外の結果をプロセス内でキャッシュし、`{ "refresh": true }`で再取得する）。値を取れなかった項目は`null`になる。
+2. 初期化の最後に、ほぼすべての`/get/data/…`の結果を1つにまとめた`/run/initialization_complete`を送る。CPUIで空の一覧を返す`available_releases`、ネットワークを使う`realtime_asr_models`、画面の調査をする`ocr_readiness`、実行中の状態を示す`ocr_capture_status`、`vrchat_osc_presence`、`telemetry_preview`、`tts_engine_voices`、システムの書体を調べる`overlay_font_missing_languages`、GPUのメモリーを読む`gpu_memory`、アプリが使うPCの量を読む`resource_usage`、スイッチごとに増える量を示す`resource_forecast`、`voice_audition_state`、`gpu_check_state`、`steamvr_auto_launch`、同梱の`speech.cpp`を起動してGPUを列挙する`speech_server_devices`の15個は含めない（中核の`controller/lifecycle.rs`の`INIT_EXCLUDED`）。`realtime_asr_models`はUIが`/run/initialization_complete`を受けた後に要求し、`speech_server_devices`は音声サーバーの設定画面を開いたときに要求する（中核は`unavailable`以外の結果をプロセス内でキャッシュし、`{ "refresh": true }`で再取得する）。値を取れなかった項目は`null`になる。
 3. UIは`/run/initialization_complete`の各項目を対応する受信先に配り、`IsBackendReady`を真にしてメイン画面の操作を有効にする（それまでは操作できない仮の表示。[初期化中の扱い](cross-cutting.md#初期化中オフライン能力の不足)）。各取得先が必要とする配列・オブジェクト・文字列・数値・真偽値の形を先に確かめる。UIが届くたびに形を確かめる答え（`src-ui/logics/ipc/codecs/`）は、ここでも同じ検査を通る。何を読むかを受け取る読み取りには中核の断りが入っていることがあり、その受信先は読み飛ばす。APIキーや未選択のモデルなど、未設定を表す`null`は受け付ける。必須の値が欠けている、形が違う、または反映時に例外が出た場合は、その項目の安全な初期値を残して後続の項目へ進む。言語の初期値には全タブの表示枠を用意し、取得できていない言語名は既存の読み込み中の表示にする。失敗した項目名と理由を1回ずつコンソールに記録し、値自体は記録しない。失敗があれば、同じ結果に含まれるUIの言語で、一部の設定を読み込めなかったことを既存の消えない警告通知で知らせる。音声・音声サーバー・リアルタイム音声認識・モデル取得の状態は、このときUIから改めて取りに行く。
 4. 全エンドポイントのロックが外れるのは`init()`が戻ったあとである。
 
 起動の所有者は`sessionRegistry.backend_session_owner`に保持する（`src-ui/logics/state/sessionRegistry.ts`。作るのは`src-ui/logics/common/sidecarSession.ts`）。複数のコントローラーやStrictModeのeffect再実行、エラー境界からの再マウントは同じセッションに接続し、中核を重複起動しない。stdout、stderr、close、errorと非同期処理の完了は、そのセッションが現在のものか確かめる。以前のセッションの通知や書き込みの完了で、新しいセッションの状態を変えない。
 
-0.9.0ベータのCPUI版では、中核が準備を終える前に終了すると起動失敗のダイアログを表示する。Escapeキーやダイアログの外を押して閉じると、次の起動まで再表示しない。再試行を選ぶと`AppCommand::Restart`を送ってウィンドウを閉じる。中核の停止が完了していれば新しいプロセスで起動する。停止が完了していなければ再起動せずにアプリを終了する。
+0.9.0のCPUI版では、中核が準備を終える前に終了すると起動失敗のダイアログを表示する。Escapeキーやダイアログの外を押して閉じると、次の起動まで再表示しない。再試行を選ぶと`AppCommand::Restart`を送ってウィンドウを閉じる。中核の停止が完了していれば新しいプロセスで起動する。停止が完了していなければ再起動せずにアプリを終了する。
 
 0.8.xのTauri版では、起動の拒否、中核が起動する前のコマンドのerror、初期化完了の200通知を受け取る前の予期しない終了は`BackendStartupState`を`failed`にする。起動の成功と初期化完了は別に記録する。動作中のerrorは、中核を止めずに記録だけする。失敗の理由（起動できなかったか、準備前に終了したか。終了なら終了コードを使い、`signal`は常に`null`）を`BackendStartupFailure`に記録し、UIは操作できないメイン画面の上に消えない起動失敗のダイアログを出して、理由と次の行動、「もう一度起動する」と終了のボタンを示す。準備完了の判定は`BackendStartupState`と`IsBackendReady`から導き（`src-ui/logics/common/startupPhase.ts`）、別の状態は持たない。利用者が押した場合だけ、失敗した起動の完了と中核の終了処理を待って再試行する。待機中はダイアログを閉じて起動中の表示に戻し、連打を無視する。終了処理に失敗した場合は中核を再起動せず、失敗の案内に戻す。自動再試行や、不確かな書き込みの再送はしない。
 
@@ -589,7 +585,7 @@ Rustの中核は、準備の途中で止まったときも終了コードで知�
 
 ## 監視と終了
 
-- 0.8.xのTauri版ではUIが起動後20秒ごとに`/run/feed_watchdog`を送る。セッションごとのタイマーは1つで、最後のコントローラーが外れると解除し、再接続時に再開する。アンマウント後に起動が完了しても、コントローラーがなければタイマーを作らない。中核は60秒届かなければ自分を止める（`WATCHDOG_TIMEOUT`、`WATCHDOG_INTERVAL`）。止める処理が30秒で終わらなければ`finish(1, false)`で終了コード1を記録する。OSのプロセスは強制終了しない。0.9.0ベータのCPUI版は監視を無効にする（`watchdog: None`）。
+- 0.8.xのTauri版ではUIが起動後20秒ごとに`/run/feed_watchdog`を送る。セッションごとのタイマーは1つで、最後のコントローラーが外れると解除し、再接続時に再開する。アンマウント後に起動が完了しても、コントローラーがなければタイマーを作らない。中核は60秒届かなければ自分を止める（`WATCHDOG_TIMEOUT`、`WATCHDOG_INTERVAL`）。止める処理が30秒で終わらなければ`finish(1, false)`で終了コード1を記録する。OSのプロセスは強制終了しない。0.9.0のCPUI版は監視を無効にする（`watchdog: None`）。
 - どちらの版もトレイが使えるときは、閉じるボタンやAlt+F4でメイン画面を隠す。録音が続くことがある。アプリを終了するにはトレイのメニューで終了を選ぶ。0.8.xのTauri版でトレイに隠せないときは、`/run/shutdown`を1回だけ送り、2秒待ってからウィンドウを破棄する（`src-ui/logics/common/useWindow.ts`の`WindowCloseController`）。2秒で終わらなかった終了処理は、アプリの終了時に中核の実行を止める（`BackendHost::shutdown`）ため、最後まで実行されない。
 - UIの入力を閉じると（`Backend::close_input`）、停止を要求済みの場合を除いて直ちに同じ終了処理に入る。Tauri版では入力が開いたままUIが応答しなくなった場合も監視で検出する。
 - 中核が終わると、UIは通常のatom、言語変更、TTS/RVC、音声サーバー、リアルタイムASR、モデル取得の待機を解除する。動作中だったダウンロードやサーバーには利用不可の状態を表示し、待機中だった操作を再送しない。停止後のポーリングは送信しない。

@@ -2,9 +2,7 @@
 
 [日本語版](#ユースケース日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
-
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 What the user does with ASTAROT. For each use case, this file gives the trigger, the main flow, what happens when things go wrong, and the related screens, endpoints and sequences. Unless stated otherwise, the actor is the user (a person who speaks Japanese in VRChat).
 
@@ -292,9 +290,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 
 # ユースケース（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
-
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 利用者がASTAROTで何をするか。1件ごとに、きっかけ、主な流れ、うまくいかないとき、関係する画面・エンドポイント・シーケンスを書く。主体は特に書かない限り利用者（VRChatで日本語を話す人）である。
 
@@ -329,7 +325,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ## UC-01 起動して使える状態にする
 
 - きっかけ: アプリを起動する。
-- 主な流れ: 0.9.0ベータのCPUI版はトレイの有無にかかわらずメイン画面を開く。0.8.xのTauri版はメイン画面を出さずにシステムトレイで起動する（トレイのアイコンを作れないか見えない環境では起動時にメイン画面を出す。[トレイアイコン](cross-cutting.md#トレイアイコン)）。初期化が終わる前にトレイのアイコンやコントロールパネルからメイン画面を開くと、中核から届いていない値（スイッチの状態、言語、翻訳エンジン、プリセットのタブ）が同じ大きさの仮の表示になり、会話欄に4段階の進み具合が出る（起動時にモデルを自動では取得しない。[同意と外部への送信](cross-cutting.md#同意と外部への送信)）。中核が設定を読み、APIキーとローカルモデルを確かめ、OSC・WebSocket・OBSを用意し、全設定をまとめて送る。UIはその場で実際の値に替え、操作できる状態にする。
+- 主な流れ: 0.9.0のCPUI版はトレイの有無にかかわらずメイン画面を開く。0.8.xのTauri版はメイン画面を出さずにシステムトレイで起動する（トレイのアイコンを作れないか見えない環境では起動時にメイン画面を出す。[トレイアイコン](cross-cutting.md#トレイアイコン)）。初期化が終わる前にトレイのアイコンやコントロールパネルからメイン画面を開くと、中核から届いていない値（スイッチの状態、言語、翻訳エンジン、プリセットのタブ）が同じ大きさの仮の表示になり、会話欄に4段階の進み具合が出る（起動時にモデルを自動では取得しない。[同意と外部への送信](cross-cutting.md#同意と外部への送信)）。中核が設定を読み、APIキーとローカルモデルを確かめ、OSC・WebSocket・OBSを用意し、全設定をまとめて送る。UIはその場で実際の値に替え、操作できる状態にする。
 - うまくいかないとき: 中核を起動できない、または準備の途中で終了した場合は、メイン画面の上にダイアログを出す。どちらが起きたか（終了ならコード）と次の行動を示し、「もう一度起動する」と「ASTAROTを終了」を選べる。選んだエンジンに要るモデルがなければ、会話が空のあいだ会話欄にそれを用意する入口を出し、テキストチャットと外部エンジンだけを使える状態で起動する（[初期化中、オフライン、能力の不足](cross-cutting.md#初期化中オフライン能力の不足)）。確かめられなかったAPIキーは残したまま、そのエンジンを使えない状態にし、選んでいた翻訳エンジンはCTranslate2に戻す。音声認識のエンジンは変えない。中核がstderrにエラーを出したら、消えない通知を出す。
 - 関係: `/run/initialization_progress`、`/run/enable_ai_models`、`/run/initialization_complete`。
 
