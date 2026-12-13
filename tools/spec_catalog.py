@@ -437,7 +437,7 @@ CONFIG_WORDS = {
             "are shown as placeholders (`<app>` is the app's folder, `<data>` the folder for models and other "
             "data, `<state>` the folder for settings and logs, `<token>` a value made at the first start). The "
             "compute devices for translation are those of a PC with a CPU only.",
-            "`VERSION` tracks the checked-out source. Under ADR-020 D4, only release branches get version bumps. The core starts with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` "
+            "The eight `TRAY_COMPANION_*` entries remain in the schema. CPUI does not read them. `VERSION` tracks the checked-out source. Under ADR-020 D4, only release branches get version bumps. The core starts with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` "
             "once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.",
         ],
         "regions": (
@@ -470,7 +470,7 @@ CONFIG_WORDS = {
             "既定値: 中核が`config.json`に書くJSON。Windowsのもの。PCで決まるものは仮の値で示す"
             "（`<app>`はアプリのフォルダー、`<data>`はモデルなどのデータのフォルダー、`<state>`は設定とログのフォルダー、"
             "`<token>`は最初の起動で作る値）。翻訳の計算機器はCPUだけの場合。",
-            "`VERSION`は作業中のソースの版。ADR-020のD4に従いリリースブランチでだけ版を上げる。中核では既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば"
+            "スキーマに残る`TRAY_COMPANION_*`の8項目はCPUIでは読みません。`VERSION`は作業中のソースの版。ADR-020のD4に従いリリースブランチでだけ版を上げる。中核では既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば"
             "`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。",
         ],
         "regions": (
