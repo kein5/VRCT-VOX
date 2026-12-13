@@ -360,16 +360,18 @@ impl ControlPanel {
         }
     }
 
-    /// The feature switches, one row each: the name and what it is doing on the left, the
-    /// switch on the right.
-    fn talk_controls(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, view: &Snapshot, actions: &mut Vec<PanelAction>) {
+    fn talk_controls(&mut self, ui: &mut Ui<'_>, cx: &PanelContext<'_>, view: &Snapshot, actions: &mut Vec<PanelAction>) {
         use astarot_i18n::keys::talk_ai as words;
+        let theme = cx.theme;
         let proxy = view.mode == Some(Mode::Proxy);
         for line in crate::settings::talk_ai::lines(view) {
             ui.text(line).text_size(theme.typography.description);
         }
         if let Some(reason) = crate::settings::talk_ai::control_error(view) {
             status_readout(ui, theme, ReadoutTone::Failed, &reason);
+        }
+        if !cx.ready {
+            return;
         }
         ui.row().w_fill().flex_wrap().gap(theme.spacing.xsmall).children(|ui| {
             for (action, label) in [
@@ -389,11 +391,13 @@ impl ControlPanel {
         });
     }
 
+    /// The feature switches, one row each: the name and what it is doing on the left, the
+    /// switch on the right.
     fn switches(&mut self, ui: &mut Ui<'_>, cx: &PanelContext<'_>, actions: &mut Vec<PanelAction>) {
         let theme = cx.theme;
         ui.column().w_fill().gap(theme.spacing.xsmall).children(|ui| {
-            if let Some(view) = cx.talk.as_ref().filter(|v| cx.ready && v.allows(TalkAction::Stop)) {
-                ui.key(("talk", view.generation), |ui| self.talk_controls(ui, cx.theme, view, actions));
+            if let Some(view) = cx.talk.as_ref().filter(|v| crate::settings::talk_ai::visible(v)) {
+                ui.key(("talk", view.generation), |ui| self.talk_controls(ui, cx, view, actions));
             }
             for switch in cx.switches {
                 // Each row by its feature: a reason that opens or closes under one switch leaves

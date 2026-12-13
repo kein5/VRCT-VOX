@@ -11,7 +11,7 @@ pub(super) fn window() -> Window {
     Window::named("talk_ai_pill")
 }
 
-fn active(s: &Snapshot) -> bool {
+pub(crate) fn visible(s: &Snapshot) -> bool {
     !matches!(s.phase, Phase::Idle | Phase::Failed)
 }
 
@@ -74,6 +74,9 @@ pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
             _ => state::LISTENING,
         };
         format!("{} · {status}", band::PROXY_TEXT)
+    } else if s.mode == Some(Mode::Proxy) && s.phase == Phase::Stopping && s.proxy_state.is_some() {
+        // Keep the last known sharing mode without claiming the worker is still answering.
+        band::PROXY_TEXT.to_string()
     } else {
         screen
     };
@@ -216,7 +219,7 @@ impl SettingsApp {
     pub(super) fn talk_frame(&mut self, ui: &mut Ui<'_>, pill: bool) {
         let Some(link) = &self.core_link else { return };
         let view = link.talk_ai();
-        if !active(&view) {
+        if !visible(&view) {
             return;
         }
         if pill {
@@ -237,7 +240,7 @@ impl SettingsApp {
         let link = self.core_link.clone()?;
         let open = app.windows().contains(&window());
         let view = link.talk_ai();
-        if !active(&view) || self.ended {
+        if !visible(&view) || self.ended {
             self.talk_indicator = Indicator::default();
             if open {
                 app.close_window(window());
@@ -375,10 +378,10 @@ mod tests {
         for language in ["en", "ja"] {
             let _language = astarot_i18n::testing::use_language(language);
             let mut view = Snapshot::default();
-            assert!(!active(&view));
+            assert!(!visible(&view));
             view.phase = Phase::Connecting;
             view.provider_name = Some("Gemini Live".into());
-            assert!(active(&view));
+            assert!(visible(&view));
             let [heading, sound, screen] = lines(&view);
             assert!(heading.contains("Gemini Live"));
             assert!(sound.contains(&band::AUDIO_OFF.to_string()));
@@ -395,9 +398,9 @@ mod tests {
                 assert!(lines(&view)[2].contains(&label.to_string()));
             }
             view.phase = Phase::Stopping;
-            assert!(active(&view));
+            assert!(visible(&view));
             view.phase = Phase::Failed;
-            assert!(!active(&view));
+            assert!(!visible(&view));
         }
     }
 

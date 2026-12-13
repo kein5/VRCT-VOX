@@ -1312,3 +1312,48 @@ fn talk_ai_controls_are_keyboard_accessible_and_separate_from_speech() {
         assert_eq!(stage.take_asked(), [PanelAction::Talk(TalkAction::Resume, generation)]);
     }
 }
+
+#[test]
+fn talk_ai_panel_keeps_sending_status_until_the_core_confirms_the_end() {
+    use astarot_i18n::keys::talk_ai::{self, band};
+    use astarot_ui::core_link::talk_ai::{Mode, Phase, Snapshot};
+
+    let _language = astarot_i18n::testing::use_language("ja");
+    for mode in [Mode::Direct, Mode::Proxy] {
+        let mut stage = Stage::new(VoiceState::default());
+        let direct = mode == Mode::Direct;
+        let stop = if direct { talk_ai::STOP } else { talk_ai::proxy::STOP }.to_string();
+        stage.app.talk = Some(Snapshot {
+            generation: astarot_platform::TalkTarget::allocate().unwrap(),
+            mode: Some(mode),
+            phase: Phase::Stopping,
+            session_id: Some(42),
+            provider_name: Some("Example".into()),
+            sending_audio: direct,
+            sending_screen: direct,
+            share_output: true,
+            proxy_state: (!direct).then(|| "answering".into()),
+            ..Default::default()
+        });
+        stage.frames(3);
+        assert!(stage.says(&band::ENDING.to_string()));
+        assert!(stage.says(&band::OUTPUT_ON.to_string()));
+        if direct {
+            assert!(stage.says(&band::AUDIO_ON.to_string()));
+            assert!(stage.says(&band::SCREEN_ON.to_string()));
+        } else {
+            assert!(stage.says(&band::PROXY_TEXT.to_string()));
+        }
+        assert!(stage.find(Role::Button, &stop).is_none());
+        stage.app.talk.as_mut().unwrap().error = Some("talk_request_failed".into());
+        stage.frames(3);
+        assert!(stage.says(&band::RETRY.to_string()));
+        assert!(stage.find(Role::Button, &stop).is_some());
+
+        stage.app.talk = Some(Snapshot::default());
+        stage.frames(3);
+        assert!(!stage.says("Example"));
+        assert!(!stage.says(&band::OUTPUT_ON.to_string()));
+        assert!(stage.find(Role::Button, &stop).is_none());
+    }
+}
