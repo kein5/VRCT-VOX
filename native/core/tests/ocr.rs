@@ -34,8 +34,8 @@ struct Fake {
     closed: AtomicUsize,
     /// The lines the recogniser reads from every picture.
     lines: Mutex<Vec<&'static str>>,
-    /// The minimum confidence of each read.
-    reads: Mutex<Vec<f64>>,
+    /// The minimum confidence and recogniser model of each read.
+    reads: Mutex<Vec<(f64, &'static str)>>,
     /// The roots the recognisers were made for.
     roots: Mutex<Vec<PathBuf>>,
     /// Lines handed to the message pipeline.
@@ -99,11 +99,11 @@ impl FrameSource for Frames {
     }
 }
 
-struct FakeReader(Arc<Fake>);
+struct FakeReader(Arc<Fake>, &'static str);
 
 impl Reader for FakeReader {
     fn read(&self, _crop: &BgrImage, min_confidence: f64) -> Result<Vec<Word>, Failure> {
-        self.0.reads.lock().unwrap().push(min_confidence);
+        self.0.reads.lock().unwrap().push((min_confidence, self.1));
         Ok(self.0.lines.lock().unwrap().iter().map(|text| Word { text: (*text).into(), confidence: 0.99, bounds: None }).collect())
     }
 }
@@ -125,7 +125,7 @@ impl ReaderFactory for FakeReaders {
         if !missing.is_empty() {
             return Err(astarot_ocr_runtime::Error::ModelsMissing(missing));
         }
-        Ok(Arc::new(FakeReader(Arc::clone(&self.fake))))
+        Ok(Arc::new(FakeReader(Arc::clone(&self.fake), spec.rec_model_id)))
     }
 }
 
@@ -476,7 +476,7 @@ fn read_lines_reach_the_message_pipeline_and_settings_reach_the_running_reader()
     assert_eq!(fake.delivered_texts(), ["line-one"]);
 
     ui.ok("/set/data/ocr_min_confidence", Some(json!(0.7)));
-    wait_until("a read with the new confidence", || fake.reads.lock().unwrap().last() == Some(&0.7));
+    wait_until("a read with the new confidence", || fake.reads.lock().unwrap().last().is_some_and(|read| read.0 == 0.7));
     ui.ok("/set/data/ocr_window_title", Some(json!("VRChat Beta")));
     wait_until("the capture reopened", || fake.opened.lock().unwrap().last().map(String::as_str) == Some("VRChat Beta"));
     assert!(fake.closed.load(Ordering::SeqCst) >= 1, "the old capture was closed");
@@ -491,9 +491,14 @@ fn read_lines_reach_the_message_pipeline_and_settings_reach_the_running_reader()
     assert_eq!(answer["result"]["details"], json!({ "requested_language": "Korean", "previous_language": "auto" }));
     assert_eq!(ui.ok("/get/data/ocr_source_language", None), "auto");
     install(&ui.dir, "ppocrv5-korean");
+    // The worker applies queued settings between frames. Clear the old line before
+    // the switch resets deduplication, then wait for the new reader to process a frame.
+    fake.lines.lock().unwrap().clear();
     assert_eq!(ui.ok("/set/data/ocr_source_language", Some(json!("Korean"))), "Korean");
+    wait_until("a read with the Korean model", || fake.reads.lock().unwrap().last().is_some_and(|read| read.1 == "ppocrv5-korean"));
     *fake.lines.lock().unwrap() = vec!["line-two"];
     wait_until("the second line", || fake.delivered.lock().unwrap().len() >= 2);
+    assert_eq!(fake.delivered_texts()[1], "line-two");
     assert_eq!(fake.delivered.lock().unwrap()[1].1.as_deref(), Some("Korean"));
 
     // Off: the worker stops and nothing more is read or delivered.
