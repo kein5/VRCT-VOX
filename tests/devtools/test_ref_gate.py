@@ -1,4 +1,6 @@
 """Offline checks of the document reference gate."""
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -44,7 +46,7 @@ class ReferenceTests(unittest.TestCase):
         found = scan("docs/adr/adr-123-test.md", "---", "evidence: src-ui", "---", "src-tauri",
                      "> **Status note** tools/gone.py", "", "> src-ui")
         self.assertEqual([item.line for item in found], [2, 5])
-        paths, _ = check.exclusions((check.HERE / "exceptions.yml").read_text(encoding="utf-8"))
+        paths, _, _ = check.exclusions((check.HERE / "exceptions.yml").read_text(encoding="utf-8"))
         self.assertEqual(list(check.documents(["CHANGELOG.md", "docs/release-notes/x.md",
                                              "docs/records/y.md", "README.md"], paths)), ["README.md"])
 
@@ -64,3 +66,55 @@ class ReferenceTests(unittest.TestCase):
         for why in ("", "reason: ", "reason: # comment", "reason: null", 'reason: ""'):
             with self.subTest(why=why), self.assertRaises(ValueError):
                 check.exclusions(f"paths:\n  - path: README.md\n    {why}")
+
+    def test_parent_paths_resolve_from_the_document(self):
+        found = scan("docs/example.md", "../tools/dev.py ../tools/absent.py ../tools/../tools/dev.py")
+        self.assertEqual([item.value for item in found], ["../tools/absent.py"])
+
+    def test_crate_paths_do_not_leak_into_other_documents(self):
+        tree = {"native/vr-overlay/tests/interaction.rs", "native/vr-overlay/src/config/schema.rs"}
+        lines = ["tests/interaction.rs config/schema.rs"]
+        roots = {"tests", "config"}
+        self.assertFalse(list(check.scan("native/vr-overlay/README.md", lines, tree, roots)))
+        for name in ("README.md", "native/core/README.md"):
+            self.assertEqual(len(list(check.scan(name, lines, tree, roots))), 2)
+        found = check.scan("docs/example.md", lines, tree, roots, base="native/vr-overlay")
+        self.assertEqual([item.value for item in found], ["config/schema.rs"])
+
+    def test_inventory_keeps_the_root_tree_free_of_crate_aliases(self):
+        names = b"README.md\0native/vr-overlay/tests/interaction.rs\0"
+        with patch.object(check.subprocess, "check_output", return_value=names), \
+                patch.object(check, "scan", return_value=[]) as scanner:
+            list(check.inventory())
+        tree = scanner.call_args.args[2]
+        self.assertIn("native/vr-overlay/tests/interaction.rs", tree)
+        self.assertNotIn("tests/interaction.rs", tree)
+
+    def test_log_data_cannot_start_a_runner_command(self):
+        finding = check.Finding(":::notice::\nreadme.md", 7, "key", "x\r##[warning]\x1b", "fix")
+        self.assertEqual(len(str(finding).splitlines()), 1)
+        for marker in ("::", "##[", "\x1b"):
+            self.assertNotIn(marker, str(finding))
+
+    def test_refuse_redirected_inputs_and_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            outside = root / "outside"
+            outside.write_text("untouched", encoding="utf-8")
+            checkout = root / "checkout"
+            checkout.mkdir()
+            link = checkout / "baseline.json"
+            try:
+                link.symlink_to(outside)
+            except OSError as error:
+                self.skipTest(str(error))
+            with patch.object(check.dev, "ROOT", checkout), patch.object(check, "BASELINE", link):
+                with self.assertRaises(ValueError):
+                    check.regular_file(link)
+                with self.assertRaises(ValueError):
+                    check.write_baseline({})
+                self.assertEqual(outside.read_text(encoding="utf-8"), "untouched")
+                link.unlink()
+                link.touch()
+                check.write_baseline({})
+                self.assertEqual(link.read_text(encoding="utf-8"), "{}\n")

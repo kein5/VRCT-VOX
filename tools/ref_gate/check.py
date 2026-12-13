@@ -5,15 +5,44 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 
 from tools import dev, spec_catalog
 
-HERE = Path(__file__).parent
+HERE = dev.ROOT / "tools/ref_gate"
 CONFIG = "docs/spec/reference/config-keys.md"
 BASELINE = HERE / "baseline.json"
+
+
+def diagnostic(text):
+    """Keep repository data on one log line and out of runner command syntax."""
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: f"\\x{ord(m[0]):02x}", text)
+    return re.sub(r":(?=:)", r"\\x3a", text).replace("##[", "# #[")
+
+
+def regular_file(path):
+    """Reject redirected paths, including symlinks in parent directories."""
+    if not path.is_relative_to(dev.ROOT) or path.resolve() != path or not path.is_file():
+        raise ValueError(f"expected a regular file in the checkout: {path}")
+    return path
+
+
+def write_baseline(counts):
+    # Replace the directory entry instead of truncating a possible hard link.
+    target = regular_file(BASELINE)
+    output = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            json.dump(counts, output, indent=2, sort_keys=True, ensure_ascii=False)
+            output.write("\n")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -29,7 +58,7 @@ class Finding:
         return f"{self.rule}|{self.value}"
 
     def __str__(self):
-        return f"{self.path}:{self.line}: {self.rule} [{self.value}] — {self.remedy}"
+        return diagnostic(f"{self.path}:{self.line}: {self.rule} [{self.value}] — {self.remedy}")
 
 
 def exclusions(text):
@@ -37,23 +66,25 @@ def exclusions(text):
     lines = [s.strip() for s in text.splitlines() if s.strip() and not s.lstrip().startswith("#")]
     if not lines or lines.pop(0) != "paths:":
         raise ValueError("exceptions.yml needs paths")
-    paths, references = [], defaultdict(set)
+    paths, references, bases = [], defaultdict(set), {}
     while lines:
         item = lines.pop(0)
         path = re.fullmatch(r"- path: ([\w./-]+)", item)
         ref = None
-        if lines and lines[0].startswith("reference:"):
-            ref = re.fullmatch(r"reference: ([\w./-]+)", lines.pop(0))
+        if lines and lines[0].startswith(("reference:", "relative_to:")):
+            ref = re.fullmatch(r"(reference|relative_to): ([\w./-]+)", lines.pop(0))
             if not ref:
                 raise ValueError(f"invalid reference for {item}")
         why = lines.pop(0) if lines else ""
         if not path or not re.fullmatch(r"reason: [\w].*", why) or why.lower() in ("reason: null", "reason: false"):
             raise ValueError(f"exceptions.yml needs a path and a reason: {item}")
-        if ref:
-            references[path[1]].add(ref[1])
+        if ref and ref[1] == "relative_to":
+            bases[path[1]] = ref[2]
+        elif ref:
+            references[path[1]].add(ref[2])
         else:
             paths.append(path[1])
-    return paths, references
+    return paths, references, bases
 
 
 def documents(files, exceptions):
@@ -117,7 +148,25 @@ def app_ui(name):
     )
 
 
-def scan(name, lines, tree, roots, ignored=()):
+def missing_path(name, path, tree, roots, base):
+    parent = posixpath.dirname(name)
+    relative = posixpath.normpath(posixpath.join(parent, path))
+    if path.startswith("../"):
+        return relative not in tree
+    root = path.partition("/")[0]
+    if "/" not in path or (root not in roots and posixpath.join(parent, root) not in tree):
+        return False
+    if path in tree or relative in tree or (base and f"{base}/{path}" in tree):
+        return False
+    # Only a crate's own documents may omit its directory or src/ prefix.
+    parts = name.split("/")
+    if parts[0] == "native" and len(parts) >= 3:
+        crate = "/".join(parts[:2])
+        return f"{crate}/{path}" not in tree and f"{crate}/src/{path}" not in tree
+    return True
+
+
+def scan(name, lines, tree, roots, ignored=(), base=None):
     site = name.startswith("site/")
     for number, line in visible_lines(name, lines):
         text = LINK.sub(" ", line)
@@ -146,13 +195,9 @@ def scan(name, lines, tree, roots, ignored=()):
                 continue
             if "X.Y" in path or "/target/" in path:
                 continue
-            parent = Path(name).parent
-            root = path.split("/")[0]
-            if "/" not in path or (root not in roots and (parent / root).as_posix() not in tree):
-                continue
             if any(start < match.end() and end > match.start() for start, end in retired):
                 continue
-            if path not in tree and (parent / path).as_posix() not in tree:
+            if missing_path(name, path, tree, roots, base):
                 yield Finding(name, number, "missing path", path, "check the spelling and location with git ls-files")
 
 
@@ -177,18 +222,12 @@ def inventory():
     dirs = {d.as_posix() for p in files for d in Path(p).parents}
     roots = {d for d in dirs if "/" not in d and d != "."}
     tree = files | dirs
-    # Crate documentation often omits the crate root or src/ before tests/ and config/.
-    for file in tree.copy():
-        if file.startswith("native/"):
-            for prefix in ("/tests/", "/src/"):
-                if prefix in file:
-                    relative = file.split(prefix, 1)[1]
-                    tree.add(relative if prefix == "/src/" else "tests/" + relative)
-    exceptions, references = exclusions((HERE / "exceptions.yml").read_text(encoding="utf-8"))
+    exceptions, references, bases = exclusions(regular_file(HERE / "exceptions.yml").read_text(encoding="utf-8"))
     for name in documents(files, exceptions):
-        lines = (dev.ROOT / name).read_text(encoding="utf-8").splitlines()
-        yield from scan(name, lines, tree, roots, references.get(name, ()))
-    yield from config_findings((dev.ROOT / CONFIG).read_text(encoding="utf-8").splitlines(),
+        lines = regular_file(dev.ROOT / name).read_text(encoding="utf-8").splitlines()
+        yield from scan(name, lines, tree, roots, references.get(name, ()), bases.get(name))
+    regular_file(spec_catalog.SCHEMA)
+    yield from config_findings(regular_file(dev.ROOT / CONFIG).read_text(encoding="utf-8").splitlines(),
                                set(spec_catalog.schema_checks()))
 
 
@@ -208,11 +247,11 @@ def main():
     mode.add_argument("--update-baseline", action="store_true")
     mode.add_argument("--inventory", action="store_true")
     args = parser.parse_args()
-    old = {} if args.update_baseline or args.inventory else json.loads(BASELINE.read_text(encoding="utf-8"))
+    old = {} if args.update_baseline or args.inventory else json.loads(regular_file(BASELINE).read_text(encoding="utf-8"))
     counts, new = compare(inventory(), old)
     total = sum(sum(c.values()) for c in counts.values())
     if args.update_baseline:
-        BASELINE.write_text(json.dumps(counts, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+        write_baseline(counts)
         print(f"Wrote {total} findings to {BASELINE.name}")
         return 0
     for finding in new:
@@ -225,4 +264,4 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        sys.exit(f"refs: {error}")
+        sys.exit(diagnostic(f"refs: {error}"))
