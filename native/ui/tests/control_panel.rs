@@ -1298,7 +1298,13 @@ fn talk_ai_controls_are_keyboard_accessible_and_separate_from_speech() {
         let view = stage.app.talk.as_mut().unwrap();
         view.mode = Some(Mode::Proxy);
         view.proxy_state = Some("yielded".into());
+        view.control_error = Some("talk_proxy_disabled".into());
         stage.frames(3);
+        let reason = talk_ai::band::PROXY_OFF.to_string();
+        assert!(stage.says(&reason));
+        stage.app.talk.as_mut().unwrap().control_error = None;
+        stage.frames(3);
+        assert!(!stage.says(&reason));
         assert!(stage.find(Role::Button, &talk_ai::END_TURN.to_string()).is_none());
         assert!(stage.find(Role::Button, &talk_ai::proxy::STOP.to_string()).is_some());
         stage.tab_to(Role::Button, &hotkeys::talk_ai_resume::LABEL.to_string());

@@ -4104,6 +4104,10 @@ talk_ai:
         unencrypted: "アドレスが「ws://」なので、画面の絵は暗号化されずにネットワークを通ります。そのネットワークをのぞける人には、絵が見えます。"
         agree: "同意して共有する"
     band:
+        not_ready: "対話の準備ができていません。"
+        automatic_turns: "この相手は発話の終了を自動で判断します。"
+        proxy_off: "代理会話はオフです。"
+        control_failed: "おしゃべりAIの操作に失敗しました。"
         starting: "開始中"
         connected: "接続済み"
         ending: "終了中…"

@@ -4117,6 +4117,10 @@ talk_ai:
         unencrypted: "The address starts with ws://, so the pictures cross your network unencrypted. Anyone who can watch that network can see them."
         agree: "Agree and share"
     band:
+        not_ready: "The conversation is not ready."
+        automatic_turns: "This service ends turns automatically."
+        proxy_off: "Proxy conversation is off."
+        control_failed: "Talk AI could not perform this action."
         starting: "Starting"
         connected: "Connected"
         ending: "Ending…"

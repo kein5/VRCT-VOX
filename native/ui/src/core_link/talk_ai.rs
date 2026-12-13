@@ -41,6 +41,8 @@ pub struct Snapshot {
     pub share_output: bool,
     pub manual_turns: bool,
     pub error: Option<String>,
+    /// Refusal of the latest control, independent of session status and stop errors.
+    pub control_error: Option<String>,
 }
 
 impl Snapshot {
@@ -72,6 +74,7 @@ impl Snapshot {
             share_output: value["share_output"] == true,
             manual_turns: value["manual_turns"] == true,
             error: string("error"),
+            control_error: None,
         })
     }
 
@@ -122,6 +125,7 @@ enum Command<'a> {
 pub(super) struct Session {
     view: Snapshot,
     pending: Option<RequestId>,
+    control: Option<RequestId>,
     // A ready or closed notification can beat the reply that identifies the session.
     early: Option<Snapshot>,
 }
@@ -147,11 +151,18 @@ impl Session {
         if self.view.phase == Phase::Stopping && !next.active() {
             self.view = Snapshot::default();
         } else if self.view.active() && !(self.view.phase == Phase::Ready && next.phase == Phase::Connecting) {
-            self.view = Snapshot { generation: self.view.generation, ..next };
+            let control_error = self.view.control_error.take();
+            self.view = Snapshot { generation: self.view.generation, control_error, ..next };
         }
     }
 
     pub(super) fn answer(&mut self, id: RequestId, outcome: &Result<Value, CoreError>) -> bool {
+        if self.control == Some(id) {
+            self.control = None;
+            self.view.control_error = outcome.as_ref().err()
+                .map(|error| error.error_code().unwrap_or("talk_request_failed").to_owned());
+            return true;
+        }
         if self.pending != Some(id) {
             return false;
         }
@@ -221,10 +232,23 @@ impl State {
             self.pending.remove(&id);
         }
         self.talk.notify(next);
+        self.clear_inactive_control();
+    }
+
+    pub(super) fn clear_inactive_control(&mut self) {
+        if !self.talk.view.active() {
+            self.talk.view.control_error = None;
+            if let Some(id) = self.talk.control.take() {
+                self.pending.remove(&id);
+            }
+        }
     }
 
     pub(super) fn reset_talk(&mut self) {
         if let Some(id) = self.talk.pending {
+            self.pending.remove(&id);
+        }
+        if let Some(id) = self.talk.control {
             self.pending.remove(&id);
         }
         self.talk = Session::default();
@@ -279,9 +303,15 @@ impl State {
                         (Mode::Proxy, TalkAction::Resume) => "/set/data/talk_ai_proxy_resume",
                         _ => return None,
                     };
-                    // Acknowledgements carry no status. Leave any pending status read intact.
+                    // Only the latest press may change the message. A status read can
+                    // complete independently, even while the control is in flight.
                     let data = json!({"session_id": view.session_id?});
-                    return Some((self.allocate_id(), endpoint, data));
+                    let id = self.allocate_id();
+                    if let Some(old) = self.talk.control.replace(id) {
+                        self.pending.remove(&old);
+                    }
+                    self.pending.insert(id, endpoint.to_owned());
+                    return Some((id, endpoint, data));
                 }
                 view.phase = Phase::Stopping;
                 view.error = None;
@@ -294,6 +324,7 @@ impl State {
             }
             _ => return None,
         };
+        self.clear_inactive_control();
         let id = self.allocate_id();
         if let Some(old) = self.talk.pending.replace(id) {
             self.pending.remove(&old);
@@ -543,6 +574,35 @@ mod tests {
         assert!(press(Interrupt).is_none());
         assert!(press(Stop).is_none());
         assert_eq!(run.view().phase, Phase::Ready);
+    }
+
+    #[test]
+    fn control_refusals_survive_status_updates_until_a_newer_press_succeeds() {
+        let run = Run::ready();
+        run.reply(run.start(), status(3, "ready"));
+        let press = || run.send(Command::Control(TalkAction::Interrupt, run.view().generation)).unwrap().0;
+        let read = run.send(Command::Refresh).unwrap().0;
+        let refused = press();
+        run.receive(Some(refused), 409, json!({"error_code":"talk_not_ready"}));
+        assert_eq!(run.0.lock().talk.pending, Some(read));
+        run.reply(read, status(3, "ready"));
+        run.push(status(3, "ready"));
+        assert_eq!(run.view().control_error.as_deref(), Some("talk_not_ready"));
+        assert_eq!(run.view().error, None);
+
+        let older = press();
+        let newer = press();
+        run.push(status(3, "ready"));
+        run.reply(newer, json!(true));
+        run.receive(Some(older), 409, Value::Null);
+        assert_eq!(run.view().control_error, None);
+        let last = press();
+        run.push(status(3, "idle"));
+        assert!(run.0.lock().pending.is_empty());
+        run.reply(run.start(), status(4, "ready"));
+        run.receive(Some(last), 409, Value::Null);
+        assert_eq!(run.view().control_error, None);
+        assert!(run.0.lock().done.is_empty());
     }
 
     #[test]

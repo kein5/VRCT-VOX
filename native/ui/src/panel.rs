@@ -368,6 +368,9 @@ impl ControlPanel {
         for line in crate::settings::talk_ai::lines(view) {
             ui.text(line).text_size(theme.typography.description);
         }
+        if let Some(reason) = crate::settings::talk_ai::control_error(view) {
+            status_readout(ui, theme, ReadoutTone::Failed, &reason);
+        }
         ui.row().w_fill().flex_wrap().gap(theme.spacing.xsmall).children(|ui| {
             for (action, label) in [
                 (TalkAction::Stop, if proxy { words::proxy::STOP } else { words::STOP }),

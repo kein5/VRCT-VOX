@@ -80,6 +80,16 @@ pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
     [heading, format!("{sound} · {output}"), screen]
 }
 
+pub(crate) fn control_error(view: &Snapshot) -> Option<String> {
+    let label = match view.control_error.as_deref()? {
+        "talk_not_ready" => band::NOT_READY,
+        "talk_automatic_turns" => band::AUTOMATIC_TURNS,
+        "talk_proxy_disabled" => band::PROXY_OFF,
+        _ => band::CONTROL_FAILED,
+    };
+    Some(label.to_string())
+}
+
 fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
     let proxy = s.mode == Some(Mode::Proxy);
     let stop = if proxy {
@@ -122,6 +132,9 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
             ui.text(screen)
                 .text_size(theme.typography.description)
                 .w_fill();
+            if let Some(reason) = control_error(s) {
+                ui.text(reason).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
+            }
         });
     pressed
 }
@@ -438,6 +451,7 @@ mod tests {
                             phase: Phase::Ready,
                             mode: Some(mode),
                             provider_name: Some("OpenAI Realtime".into()),
+                            control_error: Some("talk_automatic_turns".into()),
                             sending_audio: mode == Mode::Direct,
                             share_output: true,
                             sending_screen: mode == Mode::Direct,
@@ -457,7 +471,7 @@ mod tests {
                         })
                         .unwrap();
                     assert!(button.1.bounds().unwrap().x1 <= width as f64);
-                    for line in lines(&host.view) {
+                    for line in lines(&host.view).into_iter().chain([band::AUTOMATIC_TURNS.to_string()]) {
                         assert!(
                             nodes.iter().any(|(_, n)| (n.label() == Some(&line)
                                 || n.value() == Some(&line))
