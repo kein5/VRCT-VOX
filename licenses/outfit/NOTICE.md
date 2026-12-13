@@ -16,8 +16,6 @@ Outfit has no Reserved Font Name.
 
 ## Bundling
 
-VRCT-VOX will bundle Outfit font files with the app so that the subtitle and
-other brand text display in Outfit without a remote font. The bundling is part
-of the P1 UI work (ADR-011). No Outfit font file is in the repository or in a
-build yet. When one is added, it ships with this `OFL.txt`, and this file lists
+ASTAROT does not bundle Outfit. If a font file is added, it ships with
+this `OFL.txt`, and this file lists
 its name, version, size and SHA-256.
