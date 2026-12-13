@@ -43,14 +43,6 @@
       "sha256": "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46",
       "source": "https://github.com/AppImage/type2-runtime",
       "release": "continuous"
-    },
-    {
-      "name": "linuxdeploy-plugin-gtk.sh",
-      "url": "https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/dda522bce37387f1b853d9095713bfaa924c8423/linuxdeploy-plugin-gtk.sh",
-      "size": 14622,
-      "sha256": "7804c9eef13e59bf2783aad9882ef9db8f3f3f9e8d631874b1d348d550a3693f",
-      "source": "https://github.com/tauri-apps/linuxdeploy-plugin-gtk",
-      "commit": "dda522bce37387f1b853d9095713bfaa924c8423"
     }
   ],
   "runtime_digest_md5": {

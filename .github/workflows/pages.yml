@@ -14,7 +14,7 @@ on:
       - 'DESIGN.md'
       - '.github/workflows/pages.yml'
   push:
-    branches: [develop, main]
+    branches: [main]
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'

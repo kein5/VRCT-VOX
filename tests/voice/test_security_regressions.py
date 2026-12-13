@@ -169,7 +169,7 @@ def test_workflows_pin_external_code_and_keep_inputs_out_of_scripts(workflow):
         # the one job, a runner label from the API's list, and only its four actions, no run step.
         # The API also takes the default branch only, and the job runs nowhere else.
         assert set(document["on"]) == {"branch_protection_rule", "push", "schedule", "workflow_dispatch"}
-        assert document["on"]["push"] == {"branches": ["develop", "main"]}
+        assert document["on"]["push"] == {"branches": ["main"]}
         assert document["permissions"] == {"contents": "read"}
         assert "env" not in document and "defaults" not in document
         assert set(document["jobs"]) == {"analysis"}

@@ -25,15 +25,13 @@ local checks = new Mapping<String, Step> {
     glob = List(".github/workflows/*.yml", ".github/actions/*/action.yml", ".github/dependabot.yml")
     check = "zizmor --offline {{files}}"
   }
-  // The UI's TypeScript and JavaScript, as `check --scope ui` runs Biome (biome.json): its lint
-  // rules, then the format of the files its formatter covers. Biome passes over a file biome.json
-  // leaves out, and the rules not fixed yet are warnings, so they do not stop a commit (#837).
+  // Lint and format JavaScript tools covered by biome.json.
   ["biome-lint"] {
-    glob = List("**/*.js", "**/*.mjs", "**/*.ts", "**/*.tsx")
+    glob = List("tools/**/*.mjs")
     check = "biome lint --no-errors-on-unmatched {{files}}"
   }
   ["biome-format"] {
-    glob = List("**/*.js", "**/*.mjs", "**/*.ts", "**/*.tsx")
+    glob = List("tools/**/*.mjs")
     check = "biome format --no-errors-on-unmatched {{files}}"
   }
   // The diagram pages of the spec reference (docs/spec/reference/crate-dependencies.md and

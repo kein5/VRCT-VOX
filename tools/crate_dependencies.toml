@@ -1,7 +1,7 @@
 # The parts of ASTAROT that are not packages of the Cargo workspace, for the crate dependency page
 # (docs/spec/reference/crate-dependencies.md). tools/spec_diagrams.py reads the crates and their
 # dependencies from the Cargo manifests themselves; this file holds only what the manifests cannot
-# tell: the C helper programs in native/ and the UI, and which crates start or show them.
+# tell: the C helper programs in native/ and which crates start them.
 #
 # Every folder in native/ is either a member of the Cargo workspace or a part here: a new folder
 # fails `python tools/spec_diagrams.py --check` until it is one or the other.
@@ -9,7 +9,7 @@
 # Fields of each part:
 #   id         the node's id in the diagram (lower case letters, digits and '_')
 #   path       its folder in the repository
-#   kind       "helper" (a C helper program) or "ui"
+#   kind       "helper" (a C helper program)
 #   role       what it does, in English; role_ja is the Japanese version
 # Fields of each link, a line from a Cargo package to a part:
 #   from       the Cargo package's name

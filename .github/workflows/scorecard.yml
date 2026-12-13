@@ -14,7 +14,7 @@ on:
   # For the Branch-Protection check: runs again when a branch protection rule changes.
   branch_protection_rule:
   push:
-    branches: [develop, main]
+    branches: [main]
   # For the Maintained check, which needs a run now and then.
   schedule:
     - cron: "41 2 * * 3"

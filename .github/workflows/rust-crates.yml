@@ -1,7 +1,7 @@
 name: "CI: Rust crate licenses and sources"
 # cargo-deny on the root Cargo workspace (python tools/dev.py check --scope crates; deny.toml). It
 # needs every dependency's package, so it runs only when a manifest, a lock file or its settings
-# change, and on the pushes to develop and main.
+# change, and on the pushes to main.
 on:
   pull_request:
     paths:
@@ -13,7 +13,7 @@ on:
       - 'tools/dev.py'
       - '.github/workflows/rust-crates.yml'
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

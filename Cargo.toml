@@ -56,13 +56,10 @@ license = "MIT"
 # follow the 14-day rule (docs/development.md).
 [workspace.dependencies]
 base64 = "=0.23.1"
-# CPU-rendered immediate-mode UI framework for the next-generation ASTAROT UI (Phase 1 foundation;
-# bumped to 0.1.4 under the 2026-12-06 approved 14-day cooldown exception for overlay Options).
 cpui = "=0.2.0"
 segal-cpui = { git = "https://github.com/kein5/segal", rev = "0ad916d69937f0c2c7a8d56dc9629dc8cf12629f", version = "=0.0.0" }
 # Gzip: the RVC runtime's archives, and the tar.gz an update of the tar.gz copy unpacks.
 flate2 = "=1.1.11"
-# Matches the URL scope as tauri-plugin-opener does, which locks this version.
 httparse = "=1.10.1"
 # WAV files: the RVC worker's samples and the saved phrases' audio (#1746).
 hound = "=3.5.1"
@@ -78,7 +75,6 @@ ort = { version = "=2.0.0-rc.15", default-features = false }
 proptest = { version = "=1.12.0", default-features = false }
 rcgen = { version = "=0.14.10", default-features = false }
 rustls = { version = "=0.23.46", default-features = false }
-# Version numbers of the app's releases, for the update check.
 serde = "=1.0.229"
 serde_json = "=1.0.157"
 sha2 = "=0.11.1"
@@ -87,8 +83,7 @@ sha2 = "=0.11.1"
 tar = { version = "=0.4.46", default-features = false }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-# Already locked through tauri-build (cargo_toml). The tests of the state machines read their
-# definitions (tools/state_machines/) with it.
+# Tests read the state machine definitions in tools/state_machines/.
 toml = "=1.2.3"
 tungstenite = { version = "=0.30.0", default-features = false }
 uuid = "=1.29.3"

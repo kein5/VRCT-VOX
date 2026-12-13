@@ -7,8 +7,7 @@
 # the form of this file.
 #
 # A test is named by its file and its name in the file, as the weekly list gives it:
-# "native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens",
-# "tests/integration/startup.spec.ts::<describe> › <test>".
+# "native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens".
 #
 # - state = "fixed": the fix reached main on `fixed` (a date), in `pull_request`. The list
 #   leaves out what failed up to that day; a failure that passes when run again after it lists the
@@ -18,7 +17,7 @@
 #   test runs again, change the entry to "fixed".
 # - state = "open": a test the list should show though the logs did not make it flaky (a test that
 #   failed on more than one branch, say), or a later deadline. `deadline` and `reason` are needed.
-# - `owner` ("rust", "ts" or "python") is needed only when it is not the side the file is on.
+# - Set owner to "rust" or "python" only to override the default for the file.
 
 [[tests]]
 test = "tests/platform/test_native_driver_teardown.py::test_teardown_stops_owned_child_even_when_driver_exits_first"

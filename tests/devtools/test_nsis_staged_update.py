@@ -237,7 +237,7 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
         self.assertIn('MessageBox MB_OK|MB_ICONEXCLAMATION "$(targetNeedsWebview2)" /SD IDOK', shown)
         self.assertLess(shown.index("SetErrorLevel 2"), shown.index("Quit"))
         # The section no longer stops: by then the pages may have uninstalled the same version.
-        self.assertNotIn("targetNeedsWebview2", block("Section", "WebView2"))
+        self.assertNotIn("Section WebView2", (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8"))
         conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
         for language in conf["bundle"]["windows"]["nsis"]["languages"]:
             message = re.search(rf"LangString targetNeedsWebview2 \$\{{LANG_{language.upper()}\}} \"([^\"]+)\"", SOURCE)
@@ -255,8 +255,6 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
         self.assertNotIn("WOW6432Node", "\n".join(read))
         for register in ("$4", "$5"):
             self.assertIn(f'${{IfThen}} {register} == "0.0.0.0" ${{|}} StrCpy {register} "" ${{|}}', read)
-        webview = self.code(block("Section", "WebView2"))
-        self.assertEqual(webview[:3], ["Call ReadWebView2Versions", 'StrCmp $4 "" 0 webview2_done', 'StrCmp $5 "" 0 webview2_done'])
 
     def test_downloads_go_to_a_folder_of_the_run(self):
         init = block("Function", ".onInit")
@@ -272,9 +270,6 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
         # Removed however the run stops, even before it owns work files in $INSTDIR.
         cleanup = block("Function", "CleanupFailedInstall")
         self.assertLess(cleanup.index('RMDir /r "$download_dir"'), cleanup.index("$install_started"))
-        webview = block("Section", "WebView2")
-        self.assertIn('CreateDirectory "$download_dir"', webview)
-        self.assertNotIn("$TEMP", "\n".join(self.code(webview)))
 
 
 class NsisAppProcessAndDataTests(unittest.TestCase):
