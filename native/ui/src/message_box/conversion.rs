@@ -131,7 +131,12 @@ impl Conversion {
         self.request(|s| s.engine.send_key(s.handle, key))
     }
 
+    /// None means there is no update to the current composition.
     pub fn action(&mut self, action: EngineAction) -> EngineResult<Option<ConversionState>> {
+        // Mozc returns an empty state for a zero resize without changing the preedit.
+        if action == EngineAction::ResizeSegment(0) {
+            return Ok(None);
+        }
         self.request(|s| s.engine.send_action(s.handle, action))
     }
 
@@ -236,6 +241,22 @@ mod tests {
         assert_eq!(input.key(LETTER), Err(EngineError::UnknownSession(handle)));
         assert_eq!(input.selected(), InputMethod::System);
         assert_eq!(input.key(LETTER), Ok(None));
+    }
+
+    #[test]
+    fn zero_resize_preserves_uncommitted_text_across_a_switch() {
+        let mut input = Conversion::default();
+        connect(&mut input);
+        input.preedit = "かな".into();
+
+        let update = input.action(EngineAction::ResizeSegment(0)).unwrap();
+        assert_eq!(input.selected(), InputMethod::Trimasel);
+        input
+            .select(InputMethod::System, || unreachable!())
+            .unwrap();
+        assert_eq!(input.take_interrupted_text().as_deref(), Some("かな"));
+        assert_eq!(input.take_interrupted_text(), None);
+        assert_eq!(update, None);
     }
 
     #[test]
