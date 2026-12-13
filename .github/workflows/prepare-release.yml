@@ -55,7 +55,7 @@ jobs:
           python -m tools.prepare_release --linux-run "$LINUX_RUN" --windows-run "$WINDOWS_RUN" \
             --commit "$CANDIDATE_COMMIT" --branch "$RELEASE_BRANCH" --output build/release-draft
       # The in-app updater (issue #330) takes ASTAROT_setup.exe and the Linux AppImage and tar.gz from this
-      # release, checked against the public key in src-tauri/tauri.conf.json. Sign exactly the
+      # release, checked against the public key in native/app/updater.pub. Sign exactly the
       # files verified above, then write latest.json from the signatures. Their copies under the
       # names up to 0.6.x (VRCT-VOX…, tools/release_candidate.py) are not signed: latest.json
       # never names them.

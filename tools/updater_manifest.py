@@ -10,7 +10,7 @@ payload, pointing at the files where the published release will serve them, and 
 `.sig` files, whose contents are now in latest.json.
 
 Before writing, every signature is checked against the public key the app carries
-(src-tauri/tauri.conf.json): the key ID has to match, and the signed trusted comment has to name
+(native/app/updater.pub): the key ID has to match, and the signed trusted comment has to name
 this version, because the app requires that (`requireSignedVersion`). When the `cryptography`
 package is present the Ed25519 signatures themselves are verified too; `--require-verification`
 makes its absence an error. A signature from another key, or for another version, stops the
@@ -41,12 +41,9 @@ def _b64(text, what):
         raise ManifestError(f"{what} is not base64") from error
 
 
-def public_key(config_path=ROOT / "src-tauri" / "tauri.conf.json"):
-    """(key ID, 32-byte Ed25519 key) of the updater public key in tauri.conf.json."""
-    config = json.loads(Path(config_path).read_text(encoding="utf-8"))
-    encoded = config.get("plugins", {}).get("updater", {}).get("pubkey", "")
-    if not encoded:
-        raise ManifestError("tauri.conf.json carries no updater public key")
+def public_key(key_path=ROOT / "native" / "app" / "updater.pub"):
+    """Return the key ID and 32-byte Ed25519 key embedded in the CPUI app."""
+    encoded = Path(key_path).read_text(encoding="utf-8")
     lines = _b64(encoded, "The public key").decode("utf-8").splitlines()
     raw = _b64(lines[1], "The public key line") if len(lines) >= 2 else b""
     if len(raw) != 42 or raw[:2] != b"Ed":

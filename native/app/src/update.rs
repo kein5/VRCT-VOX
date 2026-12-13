@@ -350,9 +350,8 @@ fn fetch_over_https(url: &str, stop: &Cancel) -> Result<Vec<u8>, CheckError> {
 
 // ------------------------------------------------------------------------- fetching an update
 
-/// The key the releases are signed with: the updater's public key of `src-tauri/tauri.conf.json`
-/// (`plugins.updater.pubkey`), a minisign public key file in base64. A test keeps the two alike.
-pub const PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExNzg4MzZFNUM5RjUxMEIKUldRTFVaOWNib040RVdueGp0Zyt4WWFEYXoyOUoweDBUL1hRY2YyczNVekoxdnBsc3F1d0o2SVUK";
+/// Base64-encoded minisign public key shared with the release manifest verifier.
+pub const PUBLIC_KEY: &str = include_str!("../updater.pub").trim_ascii();
 /// The hosts an update's file comes from: GitHub's release download, and the host GitHub serves
 /// a release's file from.
 pub const DOWNLOAD_HOSTS: [&str; 2] = ["github.com", "release-assets.githubusercontent.com"];
@@ -2851,9 +2850,7 @@ mod tests {
     }
 
     #[test]
-    fn the_key_is_the_shipping_updaters_and_reads_as_a_minisign_key() {
-        let config: Value = serde_json::from_str(include_str!("../../../src-tauri/tauri.conf.json")).expect("tauri.conf.json is JSON");
-        assert_eq!(config["plugins"]["updater"]["pubkey"].as_str(), Some(PUBLIC_KEY), "the two apps check updates against the same key");
+    fn the_release_key_reads_as_a_minisign_key() {
         let text = text_of_base64(PUBLIC_KEY).expect("base64 of a text");
         assert!(PublicKey::decode(&text).is_ok());
         // The file's hosts are among the ones a check may be forwarded through.
