@@ -66,7 +66,7 @@ jobs:
           fi
       # The CLI's version follows Bencher Cloud, as Bencher advises for it.
       - if: steps.ready.outputs.send == 'true'
-        uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
+        uses: bencherdev/bencher@ee597380226aee1d6a6e09646842ccbe3921878a # v0.6.18
       # A failure to send is not a failure of the default branch or of the pull request.
       # Only latency-p50 has a threshold (#738, decided 2026-11-21): latency-p95 is the second
       # slowest of 40 utterances, so one hiccup of a runner makes it jump, and 21 of the first 22

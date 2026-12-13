@@ -17,7 +17,7 @@ jobs:
       BENCHER_PROJECT: ${{ vars.BENCHER_PROJECT }}
     steps:
       # The same CLI as pipeline-latency.yml.
-      - uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
+      - uses: bencherdev/bencher@ee597380226aee1d6a6e09646842ccbe3921878a # v0.6.18
       - name: Create the measures or give them their units
         env:
           BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
