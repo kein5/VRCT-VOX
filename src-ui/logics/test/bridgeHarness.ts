@@ -124,7 +124,7 @@ export const loadBridgeSettings = async ({ runtime, stores, jotai }: BridgeStore
     });
     return await loadModule<typeof import("../configs/config_page_setter/ui_config_setter.ts")>(new URL("../configs/config_page_setter/ui_config_setter.ts", import.meta.url), runtime, {
         jotai, "@store": stores, "../../common/pendingRequestRecovery.ts": recovery,
-        "../../../views/vr/vr_layout.json": {},
+        "../../../../tests/contracts/vr_layout.json": {},
         "@ui_configs": { ui_configs: { send_message_format_parts: messageFormat, received_message_format_parts: messageFormat },
             ctranslate2_weight_type_status: [] },
         "./useSettingsLogics": settingsLogics,

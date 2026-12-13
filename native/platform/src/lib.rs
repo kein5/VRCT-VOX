@@ -12,10 +12,13 @@ pub mod hotkey;
 pub mod hotkey_x11;
 pub mod noop;
 pub mod opener;
+#[cfg(target_os = "linux")]
+pub mod portal;
 pub mod screen_share;
 pub mod tray;
 pub mod tray_sni;
 pub mod updater;
+pub mod wait;
 pub mod window_chrome;
 
 use std::sync::Arc;

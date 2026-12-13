@@ -9,6 +9,7 @@ on:
     paths: &paths
       - '.github/workflows/app-tests-windows.yml'
       - 'src-tauri/**'
+      - 'distribution/**'
       - 'native/**'
       # The root Cargo workspace (#1353): a dependency update changes only these two.
       - 'Cargo.toml'

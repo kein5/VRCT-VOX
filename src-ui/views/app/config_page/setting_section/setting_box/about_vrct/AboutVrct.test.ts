@@ -175,7 +175,8 @@ test("every picture of the About page carries the natural size of its file", asy
     const source = readFileSync(new URL("./AboutVrct.tsx", import.meta.url), "utf8");
     const files = Object.fromEntries([...source.matchAll(/import (\w+) from "@images\/([^"]+\.(?:png|svg))";/g)].map(([, name, path]) => [name, path]));
     const sizeOf = (path: string): [number, number] => {
-        const data = readFileSync(new URL(`../../../../../assets/${path}`, import.meta.url));
+        const root = path.startsWith("brand/") ? "../../../../../../../distribution" : "../../../../../assets";
+        const data = readFileSync(new URL(`${root}/${path}`, import.meta.url));
         if (path.endsWith(".png")) return [data.readUInt32BE(16), data.readUInt32BE(20)];
         const svg = data.toString("utf8", 0, 600);
         return [Number(/\swidth="(\d+)"/.exec(svg)?.[1]), Number(/\sheight="(\d+)"/.exec(svg)?.[1])];

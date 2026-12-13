@@ -107,25 +107,10 @@ fn the_writes_of_what_start_up_checks_wait_for_it_to_end() {
     assert!(writers.len() > 40, "the writers are found by their lock keys: {writers:?}");
 }
 
-/// `VR_PANEL_RELAY_PATHS` as the UI writes it (`src-ui/logics/common/vrPanelWire.ts`): path
-/// strings and `toggle("name")` pairs.
+/// The reviewed relay allowlist, also checked against the browser's live routes.
 fn ui_vr_panel_list() -> BTreeSet<String> {
-    let text = include_str!("../../../src-ui/logics/common/vrPanelWire.ts");
-    let block = text.split("export const VR_PANEL_RELAY_PATHS = new Set<string>([").nth(1).unwrap().split("]);").next().unwrap();
-    let mut paths = BTreeSet::new();
-    for line in block.lines() {
-        let line = line.split("//").next().unwrap();
-        for (i, piece) in line.split('"').enumerate().filter(|(i, _)| i % 2 == 1) {
-            let before = line.split('"').nth(i - 1).unwrap_or("");
-            if before.trim_end().ends_with("toggle(") {
-                paths.insert(format!("/set/enable/{piece}"));
-                paths.insert(format!("/set/disable/{piece}"));
-            } else if piece.starts_with('/') {
-                paths.insert(piece.to_string());
-            }
-        }
-    }
-    paths
+    let contract: serde_json::Value = serde_json::from_str(include_str!("../../../tests/contracts/ui.json")).unwrap();
+    serde_json::from_value(contract["relay"].clone()).unwrap()
 }
 
 #[test]
@@ -133,7 +118,7 @@ fn the_vr_panel_list_is_the_uis_and_every_entry_is_wired() {
     let ui = ui_vr_panel_list();
     assert!(ui.len() > 60, "the UI's list was not read: {ui:?}");
     let core: BTreeSet<String> = astarot_core::dispatch::vr_panel_endpoints().into_iter().collect();
-    assert_eq!(core, ui, "native/core/src/dispatch.rs and src-ui/logics/common/vrPanelWire.ts list the same requests");
+    assert_eq!(core, ui, "native/core/src/dispatch.rs and tests/contracts/ui.json list the same requests");
     let routes = routes();
     for endpoint in &core {
         assert!(routes.contains(endpoint), "{endpoint} is relayed for the VR panel but not wired");
@@ -212,11 +197,9 @@ fn the_core_refuses_the_vr_panel_keys_tokens_downloads_files_quitting_and_updati
     assert_eq!(ran.load(Ordering::SeqCst), 0, "a handler ran for the VR panel");
 }
 
-/// The endpoints the UI receives on: those of its route manifest (`src-ui/logics/ipc/route_manifest.json`),
-/// which the UI's test `routeManifest.test.ts` writes from the route table the receive routes run
-/// with, the domains' receivers among them (#1326).
+/// The browser checks its live receivers against this compatibility contract.
 fn ui_received_endpoints() -> BTreeSet<String> {
-    let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../src-ui/logics/ipc/route_manifest.json")).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(include_str!("../../../tests/contracts/route_manifest.json")).unwrap();
     manifest["routes"].as_object().expect("the manifest lists its routes").keys().cloned().collect()
 }
 
@@ -233,12 +216,12 @@ fn the_ui_receives_the_answer_of_every_voice_endpoint_the_core_serves() {
     assert_eq!(
         core.difference(&ui).collect::<Vec<_>>(),
         Vec::<&String>::new(),
-        "the core serves these voice endpoints, but the UI's routes (src-ui/logics/ipc/route_manifest.json) drop their answers"
+        "the core serves these voice endpoints, but the UI's routes (tests/contracts/route_manifest.json) drop their answers"
     );
     assert_eq!(
         ui.difference(&core).collect::<Vec<_>>(),
         Vec::<&String>::new(),
-        "the UI's routes (src-ui/logics/ipc/route_manifest.json) wait for these voice endpoints, but the core does not serve them"
+        "the UI's routes (tests/contracts/route_manifest.json) wait for these voice endpoints, but the core does not serve them"
     );
 }
 

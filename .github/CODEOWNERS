@@ -50,7 +50,7 @@
 /native/app/updater.pub @kein5
 /src-tauri/tauri.conf.json @kein5
 /src-tauri/src/app_update.rs @kein5
-/src-tauri/nsis/ @kein5
+/distribution/ @kein5
 /tools/appimage/ @kein5
 /config/pipewire/ @kein5
 /tools/build.bat @kein5

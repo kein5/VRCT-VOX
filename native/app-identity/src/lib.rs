@@ -83,7 +83,7 @@ pub const LINUX_FOLDER: Renamed = Renamed::moved("vrct-vox", "astarot");
 /// it is (`HKCU\Software\kein5\<name>`) and list it among the apps
 /// (`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<name>`), and the default install
 /// folder under `%LOCALAPPDATA%` (VRCT-VOX up to 0.5.0, ASTAROT from 0.5.1). The installer
-/// (`src-tauri/nsis/template.nsi`, which cannot read this crate) moves an install in the old
+/// (`distribution/nsis/template.nsi`, which cannot read this crate) moves an install in the old
 /// default folder to the new one, moves the keys, and leaves [`INSTALLER_MOVED_FROM`] for the app.
 pub const WINDOWS_INSTALL: Renamed = Renamed::moved("VRCT-VOX", "ASTAROT");
 
@@ -95,7 +95,7 @@ pub const INSTALLER_MOVED_FROM: &str = "installer_moved_from.txt";
 
 /// The app's executable without `.exe` (`mainBinaryName` in `src-tauri/tauri.conf.json`), and the
 /// Linux window class, which follows it (`StartupWMClass`; ADR-014, 2.5 and 2.6). The Windows
-/// installer (`src-tauri/nsis/template.nsi`) stops the executable under either name, installs the
+/// installer (`distribution/nsis/template.nsi`) stops the executable under either name, installs the
 /// one its package has, points the shortcuts it made at it and removes the other one. The Linux
 /// packages ship it under the new name only.
 pub const EXECUTABLE: Renamed = Renamed::moved("vrct-vox", "astarot");

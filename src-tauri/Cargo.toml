@@ -46,6 +46,7 @@ astarot-core = { path = "../native/core", features = ["pipewire", "onnx-translat
 astarot-app-identity = { path = "../native/app-identity" }
 # The table of the codes the app's own commands fail with, and the causes they log (#1796).
 astarot-error-codes = { path = "../native/error-codes" }
+astarot-platform = { path = "../native/platform" }
 
 [dev-dependencies]
 # Already locked through tauri-plugin-opener, which matches its URL scope with it; the tests use

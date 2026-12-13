@@ -157,9 +157,9 @@ description = "Git hooks from hk.pkl in this clone (hk install; only when asked)
 run = "python tools/dev.py setup --scope hooks"
 
 [tasks.spec]
-description = "Regenerate the spec reference (docs/spec/reference/): the core's catalog, the answers the UI decodes and the UI's routes, then the tables and the diagram pages"
-env = { VRCT_SPEC_CATALOG_WRITE = "1", VRCT_UI_PAYLOADS_WRITE = "1", VRCT_UI_ROUTES_WRITE = "1" }
-run = "cargo test --locked --manifest-path native/core/Cargo.toml --test spec_catalog --test ui_payloads && node node_modules/vitest/vitest.mjs run src-ui/logics/ipc/routeManifest.test.ts && python tools/spec_catalog.py --write && python tools/spec_diagrams.py --write"
+description = "Regenerate the spec reference (docs/spec/reference/): the core's catalog, the answers the UI decodes, then the tables and the diagram pages"
+env = { VRCT_SPEC_CATALOG_WRITE = "1", VRCT_UI_PAYLOADS_WRITE = "1" }
+run = "cargo test --locked --manifest-path native/core/Cargo.toml --test spec_catalog --test ui_payloads && python tools/spec_catalog.py --write && python tools/spec_diagrams.py --write"
 
 [tasks.adr]
 description = "Regenerate the ADR index table (docs/adr/README.md) from the front matter"

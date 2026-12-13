@@ -18,6 +18,8 @@ import sys
 LINUX_CANDIDATE_PATHS = (
     ".github/workflows/build-linux.yml",
     "src-tauri/**",
+    "tests/contracts/**",
+    "distribution/**",
     "src-ui/**",
     "packages/**",
     "locales/**",

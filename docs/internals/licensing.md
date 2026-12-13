@@ -39,7 +39,7 @@ Approval to download a model is not to be read as approval to redistribute it. s
 
 ## Notices in the Windows installer and the zeroconf version (2026-11-06)
 
-The seven notices of NScurl and its dependencies keep their original text in `src-tauri/nsis/licenses/nscurl/`,
+The seven notices of NScurl and its dependencies keep their original text in `distribution/nsis/licenses/nscurl/`,
 and they are bundled into `$PLUGINSDIR/licenses/nscurl/` inside the NSIS installer.
 Even if downloading the app itself fails, they can be read by extracting setup.exe with 7-Zip.
 They are also collected into the Windows ZIP (`VRCT-VOX.zip`, and up to 0.5 the CUDA ZIP too) as `_internal/licenses/nscurl/`,
@@ -971,7 +971,7 @@ Windows最終実物、Linux製品package、全同梱依存の最終ライセン�
 
 ## Windowsインストーラーの通知とzeroconfの版（2026-11-06）
 
-NScurlと依存部品の通知7点は、`src-tauri/nsis/licenses/nscurl/`の原文を保持し、
+NScurlと依存部品の通知7点は、`distribution/nsis/licenses/nscurl/`の原文を保持し、
 NSISインストーラー内の`$PLUGINSDIR/licenses/nscurl/`へ同梱する。
 アプリ本体の取得に失敗した場合も、setup.exeを7-Zipで展開して読める。
 WindowsのZIP（`VRCT-VOX.zip`。0.5まではCUDA版のZIPも）にも`_internal/licenses/nscurl/`として収集し、

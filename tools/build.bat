@@ -25,7 +25,10 @@ if errorlevel 1 exit /b 1
 REM The license texts of the Rust crates in astarot.exe and the worker (NOTICE.md).
 python tools/rust_licenses.py --output build/licenses/rust
 if errorlevel 1 exit /b 1
-python tools/app_resources.py --platform windows stage --output src-tauri/bin/_internal
+setlocal
+set "STAGING=build/windows/_internal"
+if "%~1"=="--tauri" set "STAGING=src-tauri/bin/_internal"
+python tools/app_resources.py --platform windows stage --output "%STAGING%"
 if errorlevel 1 exit /b 1
-python tools/check_voice_distribution.py src-tauri/bin/_internal
+python tools/check_voice_distribution.py "%STAGING%"
 if errorlevel 1 exit /b 1

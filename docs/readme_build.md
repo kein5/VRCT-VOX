@@ -51,10 +51,11 @@ uv run --frozen --only-group windows-package python tools/build_windows.py
 # The installer, with the ZIP's SHA-256 built in
 python tools/installer_package_hashes.py write --package ASTAROT.zip
 python tools/nsis_installer.py --download-tools --binary build/windows/package/astarot.exe `
-  --resources src-tauri/bin/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
+  --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-`tools/nsis_installer.py` writes the installer script from `src-tauri/nsis/template.nsi` the way the Tauri CLI does, and runs NSIS 3.13, which `--download-tools` fetches into `build/nsis-tools` after checking its SHA-256 (`tools/nsis/nsis-tools.json`). On Linux, `tools/build_linux.py` builds the CPUI app by default ([Linux build pipeline](internals/linux-build-pipeline.md)).
+The installer takes the product details from `distribution/product.json` and the version from `package.json`.
+`tools/nsis_installer.py` writes the installer script from `distribution/nsis/template.nsi` the way the Tauri CLI does, and runs NSIS 3.13, which `--download-tools` fetches into `build/nsis-tools` after checking its SHA-256 (`tools/nsis/nsis-tools.json`). On Linux, `tools/build_linux.py` builds the CPUI app by default ([Linux build pipeline](internals/linux-build-pipeline.md)).
 
 `npm run release` still builds the Tauri app's `ASTAROT.zip` and its installer in `target/release/bundle/nsis/`, as the packages up to 0.8.x were built.
 
@@ -236,10 +237,11 @@ uv run --frozen --only-group windows-package python tools/build_windows.py
 # ZIPのSHA-256を埋め込んだインストーラー
 python tools/installer_package_hashes.py write --package ASTAROT.zip
 python tools/nsis_installer.py --download-tools --binary build/windows/package/astarot.exe `
-  --resources src-tauri/bin/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
+  --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-`tools/nsis_installer.py`は、Tauri CLIと同じやり方で`src-tauri/nsis/template.nsi`からインストーラーのスクリプトを書き、NSIS 3.13を動かします。NSISは、`--download-tools`がSHA-256を確かめてから`build/nsis-tools`に取得します（`tools/nsis/nsis-tools.json`）。Linuxでは、`tools/build_linux.py`が既定でCPUIのアプリを組みます（[Linuxのビルドの手順](internals/linux-build-pipeline.md)）。
+インストーラーの製品情報は`distribution/product.json`から、版は`package.json`から読みます。
+`tools/nsis_installer.py`は、Tauri CLIと同じやり方で`distribution/nsis/template.nsi`からインストーラーのスクリプトを書き、NSIS 3.13を動かします。NSISは、`--download-tools`がSHA-256を確かめてから`build/nsis-tools`に取得します（`tools/nsis/nsis-tools.json`）。Linuxでは、`tools/build_linux.py`が既定でCPUIのアプリを組みます（[Linuxのビルドの手順](internals/linux-build-pipeline.md)）。
 
 `npm run release`は、0.8.xまでの配布物と同じく、Tauriのアプリの`ASTAROT.zip`と、`target/release/bundle/nsis/`のインストーラーを組みます。
 

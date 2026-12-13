@@ -25,7 +25,7 @@ Each task runs an existing CLI such as `python tools/dev.py`. Before that, mise 
 | `check:commits`, `check:secrets` | `python tools/dev.py check --scope <name> --base origin/HEAD` |
 | `check:vulns` | `python tools/dev.py check --scope vulns` (queries osv.dev) |
 | `setup:headless`, `setup:ui`, `setup:browser`, `setup:rust`, `setup:resources`, `setup:integration`, `setup:hooks` | `python tools/dev.py setup --scope <name>` |
-| `spec` | Rebuilds the lists in the functional specifications (rewrites the core's list `tools/spec_core_catalog.json`, the core answers `src-ui/logics/ipc/codecs/core_payloads.json` and the UI's routes `src-ui/logics/ipc/route_manifest.json`, then runs `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) |
+| `spec` | Rebuilds the lists in the functional specifications (rewrites the core's list `tools/spec_core_catalog.json` and the core answers `tests/contracts/core_payloads.json`, then runs `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) |
 | `adr` | Rebuilds the ADR index table (`python tools/adr_catalog.py --write`) |
 | `component-map` | Rebuilds the [component map](spec/reference/component-map.md) (`python tools/component_map.py --write`) |
 | `diagrams` | Rebuilds the [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) (`python tools/spec_diagrams.py --write`) |
@@ -119,6 +119,8 @@ The only value in `[env]` is `ORT_DISABLE_TELEMETRY=1`. With nothing set, ONNX R
 | syft | [Syft installation](https://github.com/anchore/syft#installation) |
 
 Checking Tauri on Linux also needs development libraries such as WebKitGTK 4.1. The packages you need are listed in [the Linux build steps](internals/linux-build-pipeline.md). `doctor --scope rust` looks for the main libraries with pkg-config. On Windows, prepare the C++ build environment for Tauri and the like separately. A successful Rust compile is not the same as checking the installer on real hardware.
+
+On Linux the portal tests in `native/platform` start a private bus with `dbus-daemon`. They run without a desktop session or a running portal.
 
 For the Linux tray library, the diagnosis passes with either `ayatana-appindicator3-0.1` or `appindicator3-0.1`. It does not require the Ubuntu Ayatana package name on every other distribution. This follows [the Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and the libappindicator-sys 0.9.0 in use, whose implementation handles both libraries.
 
@@ -280,7 +282,7 @@ Under [ADR-010](adr/adr-010-frontend-stack.md), the UI moves from JavaScript to 
 
 - A part of the UI keeps its state with `createDomainStore` (`src-ui/logics/state/`, #1331): it names its fields and their first values once, and gets an atom per field that React and the receive handlers read and write, one setter per field, `reset` and the `observation_id` check of a polled snapshot (`accept`). The settings and the main switches keep `createAtomWithHook` (`store.ts`).
 - A domain that takes the core's answers says so where it is made: `receive` for its 200 answers by endpoint, `lifecycle` for what it does when the core stops (`backendStopped`) and when it has started (`backendReady`), and `poll` for what it asks again while it is busy. The receive routes (`useReceiveRoutes.ts`) run them in every window that receives the core's lines; there is no central list to add them to (#1326).
-- Name such a domain after its hook without `use` (`useGpuCheck` gives `gpuCheck`). The IPC reference names its receivers by the hook (`useGpuCheck.updateState`), from the route manifest that `mise run spec` writes.
+- Name such a domain after its hook without `use` (`useGpuCheck` gives `gpuCheck`). The IPC reference names its receivers by the hook (`useGpuCheck.updateState`), from the route manifest in `tests/contracts/`.
 - The settings take their answers the same way, by category. Each setting's template says which endpoints it takes answers on and which function takes each (`settingAnswers.ts`), and `ui_config_setter.ts` registers them for the category its hook is named after (`useTranslation`'s for `translation`). An answer no template makes, such as one that saves two settings, is written there by hand.
 - A part whose state is in `createAtomWithHook` atoms (the main switches, the message log, the meters and others) registers its answers in its module with `registerReceivers`, under its hook's name without `use`, and writes the atoms with the update `createAtomWithHook` gives for use outside React. An endpoint whose answer the UI only takes is listed in `ANSWER_ONLY_ENDPOINTS` (`useReceiveRoutes.ts`); the routes log an endpoint in neither as invalid.
 - `src-ui/logics/state/domainStores.test.ts` checks that no module makes atoms by hand, but for the factories and the derived atoms that read a domain's own.
@@ -731,7 +733,7 @@ mise run check               # 軽量チェック
 | `check:commits`、`check:secrets` | `python tools/dev.py check --scope <名前> --base origin/HEAD` |
 | `check:vulns` | `python tools/dev.py check --scope vulns`（osv.devに問い合わせる） |
 | `setup:headless`、`setup:ui`、`setup:browser`、`setup:rust`、`setup:resources`、`setup:integration`、`setup:hooks` | `python tools/dev.py setup --scope <名前>` |
-| `spec` | 機能仕様書の一覧を作り直す（中核の一覧`tools/spec_core_catalog.json`、中核の応答`src-ui/logics/ipc/codecs/core_payloads.json`、UIの経路`src-ui/logics/ipc/route_manifest.json`を書き直してから`python tools/spec_catalog.py --write`と`python tools/spec_diagrams.py --write`） |
+| `spec` | 機能仕様書の一覧を作り直す（中核の一覧`tools/spec_core_catalog.json`、中核の応答`tests/contracts/core_payloads.json`を書き直してから`python tools/spec_catalog.py --write`と`python tools/spec_diagrams.py --write`） |
 | `adr` | ADR の索引の表を作り直す（`python tools/adr_catalog.py --write`） |
 | `component-map` | [構成図](spec/reference/component-map.md#astarotの構成図日本語版)を作り直す（`python tools/component_map.py --write`） |
 | `diagrams` | [クレートの依存](spec/reference/crate-dependencies.md#クレートの依存日本語版)と[状態機械](spec/reference/state-machines.md#状態機械日本語版)を作り直す（`python tools/spec_diagrams.py --write`） |
@@ -825,6 +827,8 @@ uvはmise以外で入れたPython（uvが自分で取得したものを含む）
 | syft | [Syft installation](https://github.com/anchore/syft#installation) |
 
 LinuxのTauri検証にはWebKitGTK 4.1などの開発ライブラリも必要です。必要なパッケージは[Linuxビルド手順](internals/linux-build-pipeline.md)にあります。`doctor --scope rust` は主要ライブラリをpkg-configで調べます。WindowsではTauri用のC++ビルド環境などを別途用意します。Rustのコンパイル成功は、インストーラーの実機確認とは別です。
+
+Linuxでは、`native/platform`のポータル試験で`dbus-daemon`を使って試験専用のバスを起動します。デスクトップにログインしたり、ポータルを起動したりする必要はありません。
 
 Linuxのトレイ用ライブラリは `ayatana-appindicator3-0.1` または `appindicator3-0.1` のどちらかがあれば診断を通します。Ubuntu向けのAyatanaパッケージ名を他のディストリビューションへ一律に要求しません。[Tauriの前提条件](https://v2.tauri.app/start/prerequisites/)と、使用中のlibappindicator-sys 0.9.0が両方のライブラリを扱う実装に合わせています。
 
@@ -986,7 +990,7 @@ Tauriのアプリ（`src-tauri`）と `native/` のクレートは、ルート�
 
 - UIの一部分は、状態を `createDomainStore`（`src-ui/logics/state/`、#1331）で持ちます。フィールドと最初の値を一度だけ並べると、Reactと受信の処理が読み書きするフィールドごとのatom、フィールドごとのsetter、`reset`、問い合わせた状態の `observation_id` の確認（`accept`）ができます。設定とメインのスイッチは `createAtomWithHook`（`store.ts`）のままです。
 - 中核の応答を受け取るドメインは、作るところでそれを書きます。エンドポイントごとの200の応答は `receive`、中核が止まったとき（`backendStopped`）と起動したとき（`backendReady`）にすることは `lifecycle`、処理中に繰り返し問い合わせることは `poll` です。受信の経路（`useReceiveRoutes.ts`）が、中核の行を受け取るどのウィンドウでもこれを動かします。足すための中央の一覧はありません（#1326）。
-- そうしたドメインには、フックの名前から `use` を除いた名前を付けます（`useGpuCheck` なら `gpuCheck`）。IPCの参照は、`mise run spec` が書く経路の一覧から、受信先をフックの名前で書きます（`useGpuCheck.updateState`）。
+- そうしたドメインには、フックの名前から `use` を除いた名前を付けます（`useGpuCheck` なら `gpuCheck`）。IPCの参照は、`tests/contracts/`の経路の一覧から、受信先をフックの名前で書きます（`useGpuCheck.updateState`）。
 - 設定も同じ形で、カテゴリごとに応答を受け取ります。各設定のテンプレートが、応答を受け取るエンドポイントと、それぞれを受け取る関数を決め（`settingAnswers.ts`）、`ui_config_setter.ts` がそれを、フックの名前に当たるカテゴリに登録します（`useTranslation` の分は `translation`）。2つの設定を保存する応答のように、どのテンプレートも作らない応答は、そこに手で書きます。
 - 状態を `createAtomWithHook` のatomに持つ部分（メインのスイッチ、会話のログ、音量のメーターなど）は、モジュールの中で `registerReceivers` を使い、フックの名前から `use` を除いた名前で応答を登録します。atomには、`createAtomWithHook` が返す、Reactの外から使う更新で書きます。応答を受け取るだけのエンドポイントは `ANSWER_ONLY_ENDPOINTS`（`useReceiveRoutes.ts`）に並べます。どちらにもないエンドポイントは、受信の経路が無効なエンドポイントとしてログに書きます。
 - `src-ui/logics/state/domainStores.test.ts` が、仕組みと、ドメインのatomを読む派生のatomのほかに、atomを手で作るモジュールがないことを確かめます。

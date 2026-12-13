@@ -15,7 +15,7 @@ use astarot_core::vr_overlay::runtime::Vr;
 use astarot_core::vr_overlay::runtime::fake::FakeVr;
 
 const KEY: &str = "io.github.kein5.astarot";
-const SHIPPED: &str = include_str!("../../../src-tauri/steamvr/astarot.vrmanifest");
+const SHIPPED: &str = include_str!("../../../distribution/steamvr/astarot.vrmanifest");
 const NOTIFIED: &str = "/run/steamvr_auto_launch";
 
 /// An install in `folder`: the executable with the shipped manifest beside it.

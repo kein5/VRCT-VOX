@@ -1,14 +1,16 @@
 //! Portal lifecycle policy, independent of Tauri and D-Bus. The adapter owns
 //! Request/Session cleanup; this worker owns admission, deadlines and retries.
+#[cfg(test)]
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::task::{Context, Poll, Wake, Waker};
+#[cfg(test)]
+use std::task::Poll;
+pub use astarot_platform::wait::wait_until;
 use std::time::{Duration, Instant};
 
 use crate::code::Code;
 
-const CANCEL_POLL: Duration = Duration::from_millis(25);
 const RETRY_MIN: Duration = Duration::from_millis(250);
 const RETRY_MAX: Duration = Duration::from_secs(2);
 
@@ -49,33 +51,14 @@ impl Operation {
         self.cancelled.store(true, Ordering::Release);
     }
 
+    #[cfg(test)]
     pub fn wait<F: Future>(&self, future: F) -> Result<F::Output, Code> {
         wait_until(self.deadline, || self.check(), future)
     }
 }
 
-struct ThreadWake(std::thread::Thread);
-impl Wake for ThreadWake {
-    fn wake(self: Arc<Self>) { self.0.unpark(); }
-    fn wake_by_ref(self: &Arc<Self>) { self.0.unpark(); }
-}
-
-/// Drive zbus's runtime-independent futures on the dedicated worker. Never
-/// block in a D-Bus iterator: cancellation is checked even without a signal.
-pub fn wait_until<F: Future>(deadline: Instant, check: impl Fn() -> Result<(), Code>, future: F) -> Result<F::Output, Code> {
-    let waker = Waker::from(Arc::new(ThreadWake(std::thread::current())));
-    let mut context = Context::from_waker(&waker);
-    let mut future = std::pin::pin!(future);
-    loop {
-        check()?;
-        if Instant::now() >= deadline { return Err(Code::PortalTimeout); }
-        if let Poll::Ready(value) = future.as_mut().poll(&mut context) {
-            check()?;
-            if Instant::now() >= deadline { return Err(Code::PortalTimeout); }
-            return Ok(value);
-        }
-        std::thread::park_timeout(CANCEL_POLL.min(deadline.saturating_duration_since(Instant::now())));
-    }
+impl From<astarot_platform::wait::Timeout> for Code {
+    fn from(_: astarot_platform::wait::Timeout) -> Self { Code::PortalTimeout }
 }
 
 pub struct Job<B, A> {

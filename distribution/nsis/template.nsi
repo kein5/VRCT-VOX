@@ -99,12 +99,12 @@ ${StrLoc}
 ; page, even together with its .sha256 file. A release build sets ASTAROT_REQUIRE_PACKAGE_HASHES=1
 ; so a missing file stops the build; other builds fall back to the published .sha256 file.
 !if "$%ASTAROT_REQUIRE_PACKAGE_HASHES%" == "1"
-  !include "..\..\..\..\src-tauri\nsis\package-hashes.nsh"
+  !include "..\..\..\..\distribution\nsis\package-hashes.nsh"
   !ifndef PACKAGE_SHA256
     !error "nsis\package-hashes.nsh must define PACKAGE_SHA256"
   !endif
 !else
-  !include /NONFATAL "..\..\..\..\src-tauri\nsis\package-hashes.nsh"
+  !include /NONFATAL "..\..\..\..\distribution\nsis\package-hashes.nsh"
 !endif
 !ifdef PACKAGE_SHA256
   !echo "VRCT-VOX package checksum built in: ${PACKAGE_SHA256}"
@@ -748,7 +748,7 @@ Function .onInit
   StrCpy $download_dir "$PLUGINSDIR\package"
   Push $OUTDIR
   SetOutPath "$PLUGINSDIR\licenses\nscurl"
-  File "..\..\..\..\src-tauri\nsis\licenses\nscurl\LICENSE*.md"
+  File "..\..\..\..\distribution\nsis\licenses\nscurl\LICENSE*.md"
   Pop $0
   SetOutPath "$0"
   ClearErrors
@@ -1169,7 +1169,7 @@ Section Install
     Abort "Could not create a folder for the download in the temporary-files folder"
   ${EndIf}
 
-  !addplugindir "..\..\..\..\src-tauri\nsis\plugins\x86-unicode"
+  !addplugindir "..\..\..\..\distribution\nsis\plugins\x86-unicode"
   ; 指定のURLからファイルをダウンロード
   ; The one app package. Releases up to 0.5 also had VRCT-VOX_cuda.zip (the same
   ; files since 0.5.0); /EDITION=gpu installs this package too, also with /VERSION.

@@ -10,7 +10,7 @@ import * as routeState from "../../../../../../logics/voice/routeState.ts";
 // route controls say so until the notice is closed, and every sentence names the new microphone.
 const source = readFileSync(new URL("./VoiceRouteSettings.tsx", import.meta.url), "utf8");
 // The UI's routes and their receivers (logics/ipc/route_manifest.json, #1326).
-const routes: unknown = JSON.parse(readFileSync(new URL("../../../../../../logics/ipc/route_manifest.json", import.meta.url), "utf8")).routes;
+const routes: unknown = JSON.parse(readFileSync(new URL("../../../../../../../tests/contracts/route_manifest.json", import.meta.url), "utf8")).routes;
 
 test("the route controls show the new name of the microphone until the notice is closed", () => {
     assert.match(source, /const renamed = !!route\.managed && route\.notice === "managed_route_renamed";/);

@@ -23,7 +23,7 @@ export type HardwareState = {
 
 // A model's measured guidance (native/ops/src/downloads/guidance.rs). A model not measured yet,
 // and a voice model, has no reference memory, and its validation names no scope or device (null),
-// as the core's answers show (src-ui/logics/ipc/codecs/core_payloads.json, #1334).
+// as the core's answers show (tests/contracts/core_payloads.json, #1334).
 export type ModelValidation = { state: string; scope?: string | null; device?: string | null; sampled_peak_bytes?: number | null };
 export type ModelGuidance = { tier?: string; reference_memory_bytes: number | null; validation?: ModelValidation | null };
 export type AdvisedModel = { id: string; guidance?: ModelGuidance | null };

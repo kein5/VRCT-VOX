@@ -127,7 +127,7 @@ test("the launcher's buttons fit inside its band, which is the launcher region's
     // Five switches and the stop with no divider between them, then the log and the windows' button (#1314).
     const groups = [view.functions.length, 1, view.windowNodes.length];
     assert.deepEqual(groups, [5, 1, 2]);
-    const layout = JSON.parse(readFileSync(new URL("./vr_layout.json", import.meta.url), "utf8"));
+    const layout = JSON.parse(readFileSync(new URL("../../../tests/contracts/vr_layout.json", import.meta.url), "utf8"));
     const band: number = layout.regions.launcher[2];
     const rust = readFileSync(new URL("../../../native/vr-overlay/src/layout.rs", import.meta.url), "utf8");
     assert.match(rust, new RegExp(`pub const LAUNCHER_WIDTH_PX: u32 = ${band};`));

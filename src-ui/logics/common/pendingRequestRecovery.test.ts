@@ -158,7 +158,7 @@ test("all configured recovery reads exist in the backend mapping and have UI rou
     const mappedEndpoints = backendEndpoints();
     const settings = readFileSync(new URL("../configs/config_page_setter/ui_config_setter.ts", import.meta.url), "utf8").split("for (const setting_data")[0];
     // The UI's routes, the domains' among them (ipc/route_manifest.json, #1326).
-    const routes: unknown = JSON.parse(readFileSync(new URL("../ipc/route_manifest.json", import.meta.url), "utf8")).routes;
+    const routes: unknown = JSON.parse(readFileSync(new URL("../../../tests/contracts/route_manifest.json", import.meta.url), "utf8")).routes;
     assert.ok(routes && typeof routes === "object");
     // The features read their own state again after a failure (errors/featureRefusal.ts); their tests check those reads.
     for (const read of Object.values(staticPendingControls).map(control => "read" in control ? control.read : undefined)) if (read) {

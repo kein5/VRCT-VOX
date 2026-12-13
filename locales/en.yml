@@ -4116,6 +4116,19 @@ talk_ai:
         # A server of the user's own on another machine, reached with ws:// (#388).
         unencrypted: "The address starts with ws://, so the pictures cross your network unencrypted. Anyone who can watch that network can see them."
         agree: "Agree and share"
+    band:
+        starting: "Starting"
+        connected: "Connected"
+        ending: "Ending…"
+        retry: "Could not end. Try again."
+        audio_on: "Sending mic audio"
+        audio_off: "No mic audio sent"
+        screen_off: "Screen not shared"
+        sharing: "Sharing {{source}}"
+        screen_on: "Sharing screen"
+        output_on: "Replies to virtual mic"
+        output_off: "No virtual mic output"
+        proxy_text: "Proxy shares speech as text"
     indicator:
         title: "Talk AI"
         connecting: "Connecting to {{name}}…"
@@ -4425,6 +4438,16 @@ cpui:
     # The settings screen (native/ui/src/settings.rs).
     settings:
         heading: "Settings"
+        talk_ai:
+            provider: "AI service"
+            vision: "Allow screen sharing with this server"
+            unsaved: "Press Enter to save the address or Esc to restore the saved address."
+            hardware: "We recommend {{model}} with {{memory}} of GPU memory."
+            voice: "AI voice name"
+            instructions: "Instructions for the AI (up to 1,000 characters)"
+            interval: "Time between screenshots"
+            size: "Screenshot size"
+            detail: "Image detail for OpenAI Realtime"
         # A choice that is saved but is not among the ones offered.
         current_value: "{{value}} (current setting)"
         # The Updater page (native/ui/src/updater_page.rs). It downloads an update and checks its

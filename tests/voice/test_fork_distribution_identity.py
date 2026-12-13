@@ -63,7 +63,7 @@ def test_build_metadata_and_launchers_agree_on_renamed_binaries():
 # CT-03 (docs/spec/contracts.md): the installer script names the registry keys of the old name, and
 # its Install section has no 'Delete "$INSTDIR\config.json"' command.
 def test_windows_installer_identity_finds_previous_install_location():
-    script = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+    script = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
     # ADR-014, 2.5: the keys moved to ASTAROT; an install recorded under VRCT-VOX is still found.
     assert '!define INSTALLREGNAME "ASTAROT"' in script
     assert '!define OLDINSTALLREGNAME "VRCT-VOX"' in script
@@ -136,14 +136,14 @@ def test_tauri_uses_the_same_update_key_as_cpui():
 
 
 def test_installer_never_skips_the_package_checksum():
-    script = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+    script = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
     assert '"HTTP|404"' not in script
     assert "size-only" not in script
 
 
 def test_installer_downloads_belong_to_fork():
     # The app's own release URLs are checked by the tests in native/app/src/update.rs.
-    script = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+    script = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
     assert "ms-software/VRCT" not in script
     assert "https://github.com/kein5/astarot/releases/download/" in script
 
@@ -152,7 +152,7 @@ def test_installer_downloads_belong_to_fork():
 # release (Issue #534), so GitHub no longer forwards it. Shipped code and the release workflow
 # must name the current repository, or downloads newer than 0.5.0 return 404.
 OLD_REPOSITORY = re.compile(r"(github\.com|repos)/kein5/VRCT-VOX\b", re.IGNORECASE)
-SHIPPED = ("src-tauri", "native", "src-ui", "spec", "tools/build.bat")
+SHIPPED = ("distribution", "src-tauri", "native", "src-ui", "spec", "tools/build.bat")
 RELEASE_FILES = (".github/workflows/prepare-release.yml", ".github/workflows/release-draft-auto.yml",
                  "tools/release_candidate.py", "tools/release_automation.py",
                  "tools/updater_manifest.py", "tools/linux_packages.py")

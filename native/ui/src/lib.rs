@@ -42,6 +42,7 @@ pub mod settings;
 pub mod settings_frame;
 pub mod stream_servers;
 pub mod tab_stops;
+pub mod talk_ai_page;
 pub mod telemetry;
 pub mod transcription_page;
 pub mod translation_page;

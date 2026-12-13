@@ -34,7 +34,7 @@ def files(kind):
         'opt/vrct-vox/package-manager': (f'{kind}\n'.encode(), 0o644),
         'usr/bin/vrct-vox': (b'#!/bin/sh\nexec /opt/vrct-vox/vrct-vox "$@"\n', 0o755),
         'usr/share/applications/vrct-vox.desktop': (DESKTOP.encode(), 0o644),
-        'usr/share/icons/hicolor/256x256/apps/vrct-vox.png': ((ROOT / 'src-tauri/icons/128x128@2x.png').read_bytes(), 0o644),
+        'usr/share/icons/hicolor/256x256/apps/vrct-vox.png': ((ROOT / 'distribution/icons/128x128@2x.png').read_bytes(), 0o644),
         'usr/share/doc/vrct-vox/copyright': ((ROOT / 'LICENSE').read_bytes(), 0o644),
     }
 

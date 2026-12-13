@@ -9,7 +9,7 @@ The requests from the UI to the core and the notifications from the core to the 
 What the columns mean:
 
 - Before initialization: "waits" marks a request that is locked until initialization finishes (the core retries it for up to about 30 seconds, then returns 423 if the lock has not opened). "accepted" marks a request that the core accepts right after startup.
-- UI receiver: the UI hook that handles a 200 answer, from the UI's route table as written to `src-ui/logics/ipc/route_manifest.json`. "—" means that there is no receiver.
+- UI receiver: the browser hook that handles a 200 answer, as recorded in `tests/contracts/route_manifest.json`. "—" means that there is no receiver.
 - Masked in the log: `process.log` replaces the value with `***MASKED***` (`log::SENSITIVE_ENDPOINT_MARKERS`). The IPC on stdout itself is not masked.
 
 ## Requests (605: get 267, set 153, delete 13, enable 54, disable 57, run 61)
@@ -826,7 +826,7 @@ UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の
 列の意味:
 
 - 初期化前: 「待つ」は初期化が終わるまでロックされる要求（中核が約30秒まで入れ直し、解けなければ423を返す）。「可」は起動直後から受け付ける。
-- UIの受信先: 200の応答を処理するUIのフック（UIの経路の表から`src-ui/logics/ipc/route_manifest.json`に書き出したもの）。「—」は受信先がない。
+- UIの受信先: 200の応答を処理するブラウザー版のフック（`tests/contracts/route_manifest.json`に記録）。「—」は受信先がない。
 - ログで伏せる: `process.log`で値を`***MASKED***`に置き換える（`log::SENSITIVE_ENDPOINT_MARKERS`）。stdoutのIPCそのものは伏せない。
 
 ## 要求（605件: 取得 267、設定 153、削除 13、有効化 54、無効化 57、実行 61）

@@ -25,7 +25,7 @@ def test_the_installer_is_built_after_the_package_and_checked_against_it():
     # the package carries and the folder it installs.
     assert bundle["shell"] == "pwsh" and "tauri.js" not in bundle["run"] and "npm" not in bundle["run"]
     assert ("python tools/nsis_installer.py --download-tools --binary build/windows/package/astarot.exe "
-            "--resources src-tauri/bin/_internal") in bundle["run"]
+            "--resources build/windows/_internal") in bundle["run"]
     assert '--output "build/windows-output/ASTAROT_$($env:VERSION)_x64-setup.exe"' in bundle["run"]
     names = [step.get("name", "") for step in steps]
     assert names.index("Build and inspect ASTAROT.zip") < names.index(bundle["name"])
@@ -55,7 +55,7 @@ def test_the_package_job_uses_the_shared_steps():
     # The CPUI app, with its bundled font (beta-090-prep 1.2): no npm script, no Node.
     assert "python tools/build_windows.py --package $env:PACKAGE" in runs
     assert "npm" not in runs
-    assert "check --include-cpui-fonts src-tauri/bin/_internal" in runs
+    assert "check --include-cpui-fonts build/windows/_internal" in runs
     for step in action["runs"]["steps"]:
         if "uses" in step:
             assert "@" in step["uses"] and len(step["uses"].split("@", 1)[1].split()[0]) == 40, step["uses"]

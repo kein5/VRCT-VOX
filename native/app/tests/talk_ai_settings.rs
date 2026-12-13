@@ -1,0 +1,202 @@
+//! Mount the hidden page directly in the frame. The normal menu and deep-link
+//! exclusions are exercised in astarot-ui's settings_frame and ime_and_config.
+mod support;
+
+use astarot_core::config::keys;
+use astarot_ui::core_link::{
+    CoreLink,
+    talk_ai::{Consent, Phase},
+};
+use astarot_ui::settings_frame::{FrameContext, SettingsFrame};
+use astarot_ui::talk_ai_page::TalkAiPage;
+use cpui::{App, Key, Ui, accesskit::Role};
+use segal_cpui::SegalTheme;
+use std::sync::Arc;
+use support::{Run, Stage};
+
+struct Host {
+    frame: SettingsFrame,
+    theme: SegalTheme,
+    page: TalkAiPage,
+    link: Arc<CoreLink>,
+}
+
+impl App for Host {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        let config = self.link.backend().core().config();
+        let cx = FrameContext {
+            theme: &self.theme,
+            config,
+            core: Some(&self.link),
+            width: ui.window_size().0,
+            in_scroll: false,
+            absent_sections: &[],
+            kept_pages: &[],
+        };
+        self.frame.show(ui, &cx, &mut |ui, page| {
+            self.page.show(ui, &self.theme, page, config, Some(&self.link));
+        });
+    }
+}
+
+fn mount(run: &Run, width: f32) -> Stage<Host> {
+    run.ready();
+    let theme = SegalTheme::dark_studio().with_reduced_motion(true);
+    let host = Host { frame: SettingsFrame::new(), theme, page: TalkAiPage::default(), link: run.link.clone() };
+    let mut stage = Stage::new(host, theme.to_cpui_theme(), width, 2000.);
+    stage.frames_until("provider catalog", |s| {
+        s.find(Role::ComboBox, &astarot_i18n::keys::cpui::settings::talk_ai::PROVIDER.to_string()).is_some()
+    });
+    stage
+}
+
+#[test]
+fn changing_partner_clears_the_voice_and_never_starts_a_session() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    let config = run.link.backend().core().config();
+    stage.click(Role::TextInput, "AI voice name");
+    stage.type_text("echo");
+    stage.key(Key::Enter);
+    stage.frames_until("saved voice", |_| config.read(keys::TALK_AI_VOICE) == "echo");
+    stage.tab_to(Role::ComboBox, "AI service");
+    stage.key(Key::Down);
+    stage.frames_until("local partner", |s| {
+        config.read(keys::TALK_AI_PROVIDER) == "vllm_omni"
+            && s.node(Role::TextInput, "AI voice name").value().unwrap_or_default().is_empty()
+    });
+    assert_eq!(config.read(keys::TALK_AI_VOICE), "");
+    assert!(stage.find(Role::ComboBox, "Screen to show").is_none());
+    stage.click(Role::Switch, "Allow screen sharing with this server");
+    stage.frames_until("image support", |s| s.find(Role::ComboBox, "Screen to show").is_some());
+    stage.tab_to(Role::ComboBox, "AI service");
+    stage.key(Key::Down);
+    stage.frames_until("Gemini", |_| config.read(keys::TALK_AI_PROVIDER) == "gemini");
+    stage.click(Role::TextInput, "Gemini Live model");
+    stage.type_text("models/test-live");
+    stage.key(Key::Enter);
+    stage.frames_until("model", |_| config.read(keys::TALK_AI_GEMINI_MODEL) == "models/test-live");
+    for name in
+        ["Where the answer plays", "Screen to show", "Time between screenshots", "Screenshot size", "Image detail for OpenAI Realtime"]
+    {
+        stage.tab_to(Role::ComboBox, name);
+        stage.key(Key::Down);
+    }
+    assert!(stage.says("Virtual microphone (others hear it too)"));
+    assert!(stage.says("Headset view"));
+    stage.frames_until("image options", |_| {
+        config.read(keys::TALK_AI_SCREEN_INTERVAL_MS) == 2000
+            && config.read(keys::TALK_AI_SCREEN_LONG_EDGE) == 1536
+            && config.read(keys::TALK_AI_SCREEN_DETAIL) == "low"
+    });
+    assert!(!run.received().iter().any(|e| e.contains("check_talk_ai")
+        || matches!(e.as_str(), "/set/enable/talk_ai" | "/set/enable/talk_ai_screen" | "/set/enable/talk_ai_audio")));
+}
+
+#[test]
+fn an_unsaved_or_refused_address_never_checks_the_old_server() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    stage.click(Role::TextInput, "Server address");
+    stage.type_text("?");
+    assert!(stage.node(Role::Button, "Check connection").is_disabled());
+    stage.click(Role::Button, "Check connection");
+    stage.key(Key::Enter);
+    stage.frames_until("refused address", |s| s.says("The Talk AI setting was not accepted"));
+    assert!(stage.node(Role::Button, "Check connection").is_disabled());
+    assert!(!run.received().iter().any(|e| e.contains("check_talk_ai")));
+    assert_eq!(run.read("talk_ai_local_url"), "ws://127.0.0.1:8000/v1/realtime");
+    stage.click(Role::TextInput, "Server address");
+    stage.key(Key::Escape);
+    assert!(!stage.node(Role::Button, "Check connection").is_disabled());
+}
+
+#[test]
+fn keys_are_separate_masked_and_removed_without_echo() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    for (label, id) in [("OpenAI API key", "talk_ai_auth_key"), ("Gemini API key", "talk_ai_gemini_auth_key")] {
+        let remove = format!("{label}: Remove key");
+        stage.frames_until("key status", |s| !s.node(Role::PasswordInput, label).is_disabled());
+        stage.click(Role::PasswordInput, label);
+        stage.type_text("synthetic-entry");
+        assert!(!stage.says("synthetic-entry"));
+        stage.key(Key::Enter);
+        stage.frames_until("key saved", |s| s.find(Role::Button, &remove).is_some());
+        assert_eq!(run.read(id)["configured"], true);
+        assert!(!stage.says("synthetic-entry"));
+        stage.click(Role::Button, &remove);
+        stage.frames_until("key removed", |s| s.find(Role::Button, &remove).is_none());
+        assert_eq!(run.read(id)["configured"], false);
+    }
+}
+
+#[test]
+fn connecting_locks_the_page_and_drops_an_uncommitted_edit() {
+    let _language = astarot_i18n::testing::use_language("ja");
+    // Keep the handshake pending on loopback. No audio or screen request is made.
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
+    let run = Run::start_with(|settings, _| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        settings["TALK_AI_LOCAL_URL"] = address.clone().into();
+        settings["TALK_AI_LOCAL_VISION"] = true.into();
+    });
+    let mut stage = mount(&run, 600.);
+    stage.tab_to(Role::TextInput, "AIの声の名前");
+    stage.type_text("echo");
+    assert!(run.link.start_talk_ai(Consent::Audio { provider: "vllm_omni", destination: &address }));
+    stage.frames_until("connecting", |_| run.link.talk_ai().phase == Phase::Connecting);
+    stage.key(Key::Enter);
+    for role in [Role::ComboBox, Role::TextInput, Role::PasswordInput, Role::MultilineTextInput, Role::Switch] {
+        for name in stage.labels(role).into_iter().filter(|name| name != "設定を検索") {
+            assert!(stage.node(role, &name).is_disabled(), "{role:?} {name}");
+        }
+    }
+    assert!(stage.node(Role::Button, "接続確認").is_disabled());
+    assert_eq!(run.read("talk_ai_voice"), "");
+    assert!(run.link.stop_talk_ai());
+    drop(listener);
+}
+
+#[test]
+fn only_a_press_checks_the_saved_address_and_editing_discards_its_answer() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
+    let run = Run::start_with(|settings, _| settings["TALK_AI_LOCAL_URL"] = address.into());
+    let mut stage = mount(&run, 900.);
+    assert!(stage.says("Address set (not checked)"));
+    stage.click(Role::Button, "Check connection");
+    assert!(stage.node(Role::Button, "Check connection").is_disabled());
+    stage.click(Role::TextInput, "Server address");
+    stage.type_text("?");
+    drop(listener);
+    assert_eq!(run.received().iter().filter(|e| e.as_str() == "/run/check_talk_ai_local_server").count(), 1);
+    stage.key(Key::Escape);
+    assert!(stage.says("Address set (not checked)"));
+    assert!(!stage.says("No answer"));
+}
+
+#[test]
+fn instructions_count_unicode_characters_and_save_on_leaving_the_field() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    let name = "Instructions for the AI (up to 1,000 characters)";
+    stage.click(Role::MultilineTextInput, name);
+    stage.type_text(&"あ".repeat(1001));
+    stage.key(Key::Tab);
+    assert!(stage.says("Shorten them"));
+    assert_eq!(run.read("talk_ai_instructions"), "");
+    stage.click(Role::MultilineTextInput, name);
+    stage.key(Key::End);
+    stage.key(Key::Backspace);
+    stage.key(Key::Tab);
+    stage.frames_until("1000 characters saved", |_| {
+        run.link.backend().core().config().read(keys::TALK_AI_INSTRUCTIONS).chars().count() == 1000
+    });
+}
