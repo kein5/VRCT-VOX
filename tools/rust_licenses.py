@@ -189,7 +189,7 @@ def readme(rows, target):
         'The source code of every other crate is published on crates.io at the version listed',
         '(https://crates.io/crates/<crate>/<version>). That includes the crates under the',
         'Mozilla Public License 2.0, whose source code form is available there. A crate taken from',
-        'a git repository instead (`sudachi`) is published at the repository listed.', '',
+        'a Git repository instead (`sudachi` or `segal-cpui`) has its repository URL in `crates.json`.', '',
         '| Crate | Version | License | Executables |', '|---|---|---|---|']
     for row in rows:
         license_text = 'ASTAROT' if row['local'] else (row['license'] or 'see the folder')

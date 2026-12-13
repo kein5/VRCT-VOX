@@ -33,7 +33,7 @@ const RUST_SOURCE_ROOTS = [
     "native/i18n/src",
     "native/overlay/src",
     "native/platform/src",
-    "native/segal-cpui/src",
+    ...(process.env.ASTAROT_CHECK_SEGAL === "1" ? ["target/segal/src"] : []),
     "native/ui/src",
     "native/ui-vr/src",
 ];

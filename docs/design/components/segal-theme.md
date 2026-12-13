@@ -2,15 +2,15 @@
 
 [日本語版](#cpui-版-segal-のテーマ日本語版)
 
-This document describes how Segal for CPUI (`native/segal-cpui`) gives a theme its colors: two scales of ten steps, the roles that each take one step, and the projection of the roles onto CPUI's theme. It is stage 2 of the plan to grow Segal into a shadcn/ui for CPUI, the completion of the theme projection. Stage 1 is the [component inventory](segal-inventory.md). The document also says how each of the ten rules of color that the stage follows is checked, and what CPUI does not let Segal set.
+This document describes how Segal for CPUI ([`segal-cpui`](https://github.com/kein5/segal/tree/main)) gives a theme its colors: two scales of ten steps, the roles that each take one step, and the projection of the roles onto CPUI's theme. It is stage 2 of the plan to grow Segal into a shadcn/ui for CPUI, the completion of the theme projection. Stage 1 is the [component inventory](segal-inventory.md). The document also says how each of the ten rules of color that the stage follows is checked, and what CPUI does not let Segal set.
 
 - Checked against: `main` at `f3522f1c8` (2026-12-11), with `cpui` pinned to `=0.2.0`, and the change that added this document
-- Code: `native/segal-cpui/src/tokens.rs` (the scales, the roles and the projection), `themes.rs` (the scales of the presets and of the user's own colors), `widgets.rs` (themes scoped to one widget), `rules.rs` (the tests of the ten rules)
+- Code: [`src/tokens.rs`](https://github.com/kein5/segal/blob/main/src/tokens.rs) (the scales, the roles and the projection), `themes.rs` (the scales of the presets and of the user's own colors), `widgets.rs` (themes scoped to one widget), `rules.rs` (the tests of the ten rules)
 - Related documents: `DESIGN.md` "Colors", [ADR-021](../../adr/adr-021-native-ui-on-cpui.md), [component inventory](segal-inventory.md)
 
 ## Three layers
 
-1. Two scales of ten steps, from 50 (the lightest) to 900 (the darkest). The brand scale comes from the theme's accent color, and the neutral scale from its base color, which gives the grounds, the greys, the text and the shadows their hue. In the default theme the steps are the stylesheet's tokens (`src-ui/views/app/_index_css/variables.css`). In any other theme they are the tokens the theme derivation gives, which is the Tauri app's derivation (`themes.rs`, tested against `native/segal-cpui/tests/data/theme_tokens.txt`), so the two apps have the same steps.
+1. Two scales of ten steps, from 50 (the lightest) to 900 (the darkest). The brand scale comes from the theme's accent color, and the neutral scale from its base color, which gives the grounds, the greys, the text and the shadows their hue. In the default theme the steps are the stylesheet's tokens (`src-ui/views/app/_index_css/variables.css`). In any other theme they are the tokens the theme derivation gives, which is the Tauri app's derivation (`themes.rs`, tested against [`tests/data/theme_tokens.txt`](https://github.com/kein5/segal/blob/main/tests/data/theme_tokens.txt)), so the two apps have the same steps.
 2. The roles of `SegalPalette`. A role names what a color is for, and takes one step of a scale, whole or at a fixed alpha. Only the colors that keep their meaning in every theme are outside the scales: warning, failed, the destructive fill, success and the four speakers.
 3. The projection, `SegalTheme::to_cpui_theme`. Every color of CPUI's theme takes a role. A theme scoped to one widget in `widgets.rs` narrows a color where CPUI uses one color for several jobs.
 
@@ -97,7 +97,7 @@ The themes scoped to one widget:
 
 ## The ten rules and their checks
 
-The tests are in `native/segal-cpui/src/rules.rs` unless another file is named. Each runs over the six presets and over the sweep of the user's own colors (33 × 33 pairs, the Vitest sweep of `themes.test.ts`), and a failure lists every theme and pair that falls short.
+The tests are in [`src/rules.rs`](https://github.com/kein5/segal/blob/main/src/rules.rs) unless another file is named. Each runs over the six presets and over the sweep of the user's own colors (33 × 33 pairs, the Vitest sweep of `themes.test.ts`), and a failure lists every theme and pair that falls short.
 
 | Rule | How Segal keeps it | Test |
 |---|---|---|
@@ -116,7 +116,7 @@ One pair is left out of rule 8 on purpose: `muted_foreground` on `muted` (3.9:1 
 
 ## The 60-30-10 shares on the screens
 
-Measured on the five pictures of the settings window that `the_frame_is_drawn_for_a_look` (`native/ui/tests/settings_frame.rs`) writes, 870 × 654 px, with the packaged Noto Sans JP alone and no system font. Each pixel is sorted by its OKLCH color: chroma over 0.09 is the accent, lightness under 0.25 the canvas and the rail, under 0.42 the surfaces and the edges, and the rest the text.
+Measured on the five pictures listed below from the settings window snapshots that `the_frame_is_drawn_for_a_look` (`native/ui/tests/settings_frame.rs`) writes, 870 × 654 px, with the packaged Noto Sans JP alone and no system font. Each pixel is sorted by its OKLCH color: chroma over 0.09 is the accent, lightness under 0.25 the canvas and the rail, under 0.42 the surfaces and the edges, and the rest the text.
 
 | Picture | Accent | Canvas and rail | Surfaces and edges | Text |
 |---|---|---|---|---|
@@ -155,15 +155,15 @@ The two neutral classes share the 60 and the 30 between them, and the accent sta
 
 # CPUI 版 Segal のテーマ（日本語版）
 
-この文書は、CPUI 版の Segal（`native/segal-cpui`）がテーマに色を与えるしくみを説明します。しくみは、10段の階調が2つ、それぞれが1つの段を取る役割、そして役割から CPUI のテーマへの投影からなります。Segal を CPUI 向けの shadcn/ui に育てる計画の第2段、テーマ投影の完成にあたります。第1段は[部品の棚卸し](segal-inventory.md)です。この段が従う10の色の決まりをそれぞれどう確かめるか、CPUI が Segal に決めさせない部分も、この文書に書きます。
+この文書は、CPUI 版の Segal（[`segal-cpui`](https://github.com/kein5/segal/tree/main)）がテーマに色を与えるしくみを説明します。しくみは、10段の階調が2つ、それぞれが1つの段を取る役割、そして役割から CPUI のテーマへの投影からなります。Segal を CPUI 向けの shadcn/ui に育てる計画の第2段、テーマ投影の完成にあたります。第1段は[部品の棚卸し](segal-inventory.md)です。この段が従う10の色の決まりをそれぞれどう確かめるか、CPUI が Segal に決めさせない部分も、この文書に書きます。
 
 - 照合した版: `main` の `f3522f1c8`（2026-12-11）、`cpui` は `=0.2.0` に固定。この文書を足した変更を含む
-- コード: `native/segal-cpui/src/tokens.rs`（階調、役割、投影）、`themes.rs`（プリセットと利用者の色の階調）、`widgets.rs`（1つの部品に絞ったテーマ）、`rules.rs`（10の決まりの試験）
+- コード: [`src/tokens.rs`](https://github.com/kein5/segal/blob/main/src/tokens.rs)（階調、役割、投影）、`themes.rs`（プリセットと利用者の色の階調）、`widgets.rs`（1つの部品に絞ったテーマ）、`rules.rs`（10の決まりの試験）
 - 関連する文書: `DESIGN.md` の「Colors」、[ADR-021](../../adr/adr-021-native-ui-on-cpui.md)、[部品の棚卸し](segal-inventory.md)
 
 ## 3つの層
 
-1. 10段の階調が2つあります。段は 50（いちばん明るい）から 900（いちばん暗い）までです。brand の階調はテーマのアクセント色から、neutral の階調はベース色から作ります。地、灰色、文字、影の色相はベース色から来ます。既定のテーマでは、段はスタイルシートのトークン（`src-ui/views/app/_index_css/variables.css`）そのものです。ほかのテーマでは、テーマの導出が出すトークンを使います。この導出は Tauri 版のアプリと同じもので（`themes.rs`、`native/segal-cpui/tests/data/theme_tokens.txt` と照合）、2つのアプリの段は同じになります。
+1. 10段の階調が2つあります。段は 50（いちばん明るい）から 900（いちばん暗い）までです。brand の階調はテーマのアクセント色から、neutral の階調はベース色から作ります。地、灰色、文字、影の色相はベース色から来ます。既定のテーマでは、段はスタイルシートのトークン（`src-ui/views/app/_index_css/variables.css`）そのものです。ほかのテーマでは、テーマの導出が出すトークンを使います。この導出は Tauri 版のアプリと同じもので（`themes.rs`、[`tests/data/theme_tokens.txt`](https://github.com/kein5/segal/blob/main/tests/data/theme_tokens.txt) と照合）、2つのアプリの段は同じになります。
 2. `SegalPalette` の役割です。役割は色を何に使うかを名前にし、階調の1つの段を、そのままか決まった透明度で取ります。階調の外にあるのは、どのテーマでも意味を変えない色だけです。警告、失敗、破壊的な操作の塗り、成功、4人の話者の色がそれにあたります。
 3. 投影（`SegalTheme::to_cpui_theme`）です。CPUI のテーマの色は、どれも1つの役割を取ります。CPUI が1つの色をいくつもの仕事に使うところは、`widgets.rs` で1つの部品に絞ったテーマが色を狭めます。
 
@@ -250,7 +250,7 @@ The two neutral classes share the 60 and the 30 between them, and the accent sta
 
 ## 10の決まりとその確かめ方
 
-ほかのファイルの名前を書いていない試験は `native/segal-cpui/src/rules.rs` にあります。どの試験も、6つのプリセットと、利用者の色の掃引（33 × 33 の組。`themes.test.ts` の Vitest の掃引と同じ）で流します。落ちたときは、届かなかったテーマと組をすべて挙げます。
+ほかのファイルの名前を書いていない試験は [`src/rules.rs`](https://github.com/kein5/segal/blob/main/src/rules.rs) にあります。どの試験も、6つのプリセットと、利用者の色の掃引（33 × 33 の組。`themes.test.ts` の Vitest の掃引と同じ）で流します。落ちたときは、届かなかったテーマと組をすべて挙げます。
 
 | 決まり | Segal の守り方 | 試験 |
 |---|---|---|
@@ -269,7 +269,7 @@ The two neutral classes share the 60 and the 30 between them, and the accent sta
 
 ## 画面での 60-30-10 の割合
 
-`the_frame_is_drawn_for_a_look`（`native/ui/tests/settings_frame.rs`）が書き出す設定ウィンドウの5枚の画像で測りました。大きさは 870 × 654 px で、文字は同梱の Noto Sans JP だけで描き、OS のフォントは使っていません。画素は OKLCH の色で分けました。彩度が 0.09 を超えるものをアクセント、明度が 0.25 未満を地とレール、0.42 未満を面と縁、残りを文字としています。
+`the_frame_is_drawn_for_a_look`（`native/ui/tests/settings_frame.rs`）が書き出す設定ウィンドウの画像のうち、下の表の5枚で測りました。大きさは 870 × 654 px で、文字は同梱の Noto Sans JP だけで描き、OS のフォントは使っていません。画素は OKLCH の色で分けました。彩度が 0.09 を超えるものをアクセント、明度が 0.25 未満を地とレール、0.42 未満を面と縁、残りを文字としています。
 
 | 画像 | アクセント | 地とレール | 面と縁 | 文字 |
 |---|---|---|---|---|

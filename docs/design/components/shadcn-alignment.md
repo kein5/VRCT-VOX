@@ -7,7 +7,7 @@ This document compares the app's components with the components of shadcn/ui and
 - Status: inventory (2026-11-19). The alignment is done in stages as PRs, starting with differences that need no decision and differences whose decision items below have been decided. Stage 1 (the kit) was #684. In stage 2, Select and the text fields were aligned in #691, buttons in #694, the search fields in #695, checkboxes and sliders in #697, tooltips in #721 and the Dialog parts in the kit in #775.
 - shadcn/ui compared: `apps/v4/registry/new-york-v4/ui/` in [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (commit `968d8cb9dc` on `main`, 2026-11-17). It is under the MIT license. Which style to align with is decided in D-01.
 - App compared: develop (after #676 and #677 were merged)
-- Related documents: [Settings screen component experiment](README.md) (#452, Segal in `packages/segal/`), [ADR-010](../../adr/adr-010-frontend-stack.md), [inventory of hand-built components](hand-built-inventory.md) (a list of the places where a screen builds its own element instead of using a shared component, 2026-11-23), [Segal component inventory](segal-inventory.md) (the same comparison for Segal for CPUI, `native/segal-cpui`, 2026-12-10)
+- Related documents: [Settings screen component experiment](README.md) (#452, Segal in `packages/segal/`), [ADR-010](../../adr/adr-010-frontend-stack.md), [inventory of hand-built components](hand-built-inventory.md) (a list of the places where a screen builds its own element instead of using a shared component, 2026-11-23), [Segal component inventory](segal-inventory.md) (the same comparison for Segal for CPUI, [`segal-cpui`](https://github.com/kein5/segal/tree/main), 2026-12-10)
 
 ## How to read this document
 
@@ -467,7 +467,7 @@ Kit differences (the Dialog section; of screen item 9, the part components are b
 - 状態: 棚卸し（2026-11-19）。寄せる作業は、判断の要らない差と、下の判断項目が決まった差から、段階的に PR にします。段 1（kit）は #684、段 2 のうち Select と入力欄は #691、ボタンは #694、検索欄は #695、チェックボックスとスライダーは #697、ツールチップは #721、Dialog のパーツは kit に #775 で寄せました。
 - 照合した shadcn/ui: [shadcn-ui/ui](https://github.com/shadcn-ui/ui) の `apps/v4/registry/new-york-v4/ui/`（`main` のコミット `968d8cb9dc`、2026-11-17）。MIT ライセンスです。どのスタイルに寄せるかは D-01 で決めます。
 - 照合したアプリ: develop（#676 と #677 のマージ後）
-- 関係する文書: [設定画面の部品の実験](README.md)（#452、Segal は `packages/segal/`）、[ADR-010](../../adr/adr-010-frontend-stack.md)、[手作りの部品の棚卸し](hand-built-inventory.md)（共通の部品を使わずに画面ごとに作っている箇所の一覧、2026-11-23）、[Segal の部品の棚卸し](segal-inventory.md#segal-の部品の棚卸し日本語版)（CPUI 版 Segal の `native/segal-cpui` を同じように照合したもの、2026-12-10）
+- 関係する文書: [設定画面の部品の実験](README.md)（#452、Segal は `packages/segal/`）、[ADR-010](../../adr/adr-010-frontend-stack.md)、[手作りの部品の棚卸し](hand-built-inventory.md)（共通の部品を使わずに画面ごとに作っている箇所の一覧、2026-11-23）、[Segal の部品の棚卸し](segal-inventory.md#segal-の部品の棚卸し日本語版)（CPUI 版 Segal の [`segal-cpui`](https://github.com/kein5/segal/tree/main) を同じように照合したもの、2026-12-10）
 
 ## 読み方
 

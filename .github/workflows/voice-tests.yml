@@ -103,6 +103,24 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --locked --manifest-path native/core/Cargo.toml --features pipewire --test spoken_route_live --test voice_managed_live -- --ignored
       - run: npm ci --ignore-scripts
+      # Check the same Segal revision Cargo builds, including its copy of the TypeScript fixture.
+      - name: Read the Segal revision
+        if: runner.os == 'Linux'
+        id: segal
+        run: |
+          python -c 'import tomllib; print("rev=" + tomllib.load(open("Cargo.toml", "rb"))["workspace"]["dependencies"]["segal-cpui"]["rev"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: runner.os == 'Linux'
+        with:
+          repository: kein5/segal
+          ref: ${{ steps.segal.outputs.rev }}
+          path: target/segal
+          persist-credentials: false
+      - name: Check Segal translations and theme data
+        if: runner.os == 'Linux'
+        run: |
+          cmp src-ui/logics/theme/theme_tokens.txt target/segal/tests/data/theme_tokens.txt
+          ASTAROT_CHECK_SEGAL=1 node tools/i18n_gate/check.mjs
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope ui
       # Measure UI line coverage and split Vitest results into logics (unit) vs views (integration)
       # for the README badges (published by publish-badges.yml on pushes to the default branch).
@@ -262,7 +280,6 @@ jobs:
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml --features worker --bin astarot-voicevox-worker
       # CPUI crates for the 0.9 beta. Stable 0.8 packages use Tauri.
-      - run: cargo test --locked --manifest-path native/segal-cpui/Cargo.toml
       - run: cargo test --locked --manifest-path native/platform/Cargo.toml
       # The CPUI text: every text of locales/*.yml converted to Fluent and shown as i18next shows it.
       - run: cargo test --locked --manifest-path native/i18n/Cargo.toml

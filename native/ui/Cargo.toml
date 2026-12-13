@@ -16,7 +16,7 @@ astarot-i18n = { path = "../i18n" }
 astarot-overlay = { path = "../overlay" }
 astarot-platform = { path = "../platform" }
 cpui = { workspace = true }
-segal-cpui = { path = "../segal-cpui" }
+segal-cpui = { workspace = true }
 serde_json = { workspace = true }
 unicode-normalization = "=0.1.26"
 

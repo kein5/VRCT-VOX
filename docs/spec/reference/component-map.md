@@ -28,11 +28,11 @@ flowchart TB
     forau["<b>Forau</b><br/>TTS"]
     nuberus["<b>Nuberus</b><br/>vr-overlay"]
     nebiros["<b>Nebiros</b><br/>ops"]
-    segal_kit["<b>Segal</b><br/>UI design system (kit)"]
+    segal_kit["<b>Segal</b><br/>React UI kit"]
   end
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
-  segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>future home of the UI kit"]
+  segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>CPUI design system"]
   trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (design phase)"]
   ayperos ~~~ hael
   sargatanas ~~~ humots
@@ -42,11 +42,12 @@ flowchart TB
   forau ~~~ segal_kit
   segal_kit ~~~ sergulath
   segal_kit ~~~ aglasis
+  segal_kit ~~~ segal_repository
   segal_kit ~~~ trimasel
   astarot --- sergulath
   astarot --- aglasis
   astarot --- trimasel
-  segal_kit -.-|"planned move"| segal_repository
+  astarot --- segal_repository
 ```
 
 ## Inside ASTAROT
@@ -61,7 +62,7 @@ flowchart TB
 | Forau | TTS | `native/tts` |
 | Nuberus | vr-overlay | `native/vr-overlay` |
 | Nebiros | ops | `native/ops` |
-| Segal | UI design system (kit) | `packages/segal` |
+| Segal | React UI kit | `packages/segal` |
 
 ## External repositories
 
@@ -69,7 +70,7 @@ flowchart TB
 |---|---|---|---|
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | SteamVR verification toolkit |  |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | Discord-to-Issue skill |  |
-| SEGAL | [kein5/segal](https://github.com/kein5/segal) | future home of the UI kit |  |
+| SEGAL | [kein5/segal](https://github.com/kein5/segal) | CPUI design system |  |
 | TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VR keyboard | design phase |
 
 ## Relations
@@ -79,7 +80,7 @@ flowchart TB
 | ASTAROT | SERGULATH | solid |  |
 | ASTAROT | AGLASIS | solid |  |
 | ASTAROT | TRIMASEL | solid |  |
-| Segal | SEGAL | dashed | planned move |
+| ASTAROT | SEGAL | solid |  |
 
 ## Updating this page
 
@@ -113,11 +114,11 @@ flowchart TB
     forau["<b>Forau</b><br/>TTS"]
     nuberus["<b>Nuberus</b><br/>vr-overlay"]
     nebiros["<b>Nebiros</b><br/>ops"]
-    segal_kit["<b>Segal</b><br/>UI design system (kit)"]
+    segal_kit["<b>Segal</b><br/>React UI kit"]
   end
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
-  segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>future home of the UI kit"]
+  segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>CPUI design system"]
   trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (design phase)"]
   ayperos ~~~ hael
   sargatanas ~~~ humots
@@ -127,11 +128,12 @@ flowchart TB
   forau ~~~ segal_kit
   segal_kit ~~~ sergulath
   segal_kit ~~~ aglasis
+  segal_kit ~~~ segal_repository
   segal_kit ~~~ trimasel
   astarot --- sergulath
   astarot --- aglasis
   astarot --- trimasel
-  segal_kit -.-|"planned move"| segal_repository
+  astarot --- segal_repository
 ```
 
 ## ASTAROTの中
@@ -146,7 +148,7 @@ flowchart TB
 | Forau | 読み上げ（TTS） | `native/tts` |
 | Nuberus | VRのオーバーレイ | `native/vr-overlay` |
 | Nebiros | 運用（ops） | `native/ops` |
-| Segal | UIのデザインシステム（kit） | `packages/segal` |
+| Segal | React版のUI部品 | `packages/segal` |
 
 ## 外部のリポジトリ
 
@@ -154,7 +156,7 @@ flowchart TB
 |---|---|---|---|
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | SteamVRの検証の道具一式 |  |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | DiscordからIssueを作るスキル |  |
-| SEGAL | [kein5/segal](https://github.com/kein5/segal) | UIのkitの移り先 |  |
+| SEGAL | [kein5/segal](https://github.com/kein5/segal) | CPUI版のデザインシステム |  |
 | TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VRのキーボード | 設計の段階 |
 
 ## つながり
@@ -164,7 +166,7 @@ flowchart TB
 | ASTAROT | SERGULATH | 実線 |  |
 | ASTAROT | AGLASIS | 実線 |  |
 | ASTAROT | TRIMASEL | 実線 |  |
-| Segal | SEGAL | 破線 | 移す予定 |
+| ASTAROT | SEGAL | 実線 |  |
 
 ## このページの更新
 
