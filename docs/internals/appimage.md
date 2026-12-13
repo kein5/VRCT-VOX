@@ -15,11 +15,11 @@ up to 0.6.x), so
 GUI library rewriting never changes the engine or helper bytes. The core finds them there
 (`native/core/src/resources.rs`).
 
-For the 0.9.0 beta, the GUI is the CPUI app (`tools/build_linux.py --app cpui`, the default). Its image is
+For the 0.9.0 release, the GUI is the CPUI app (`tools/build_linux.py --app cpui`, the default). Its image is
 built without the GTK plugin or WebKitGTK helpers. Outside `usr/lib/astarot`, `check_no_webkit` in `tools/build_appimage.py` rejects names starting with `libgtk-3`, `libgdk-3`, `libwebkit2gtk`, `libjavascriptcoregtk` or `webkit2gtk-4.1`. It does not check for `libglib`.
 
 What this page says about GTK, WebKit and their input method modules applies
-to images of the Tauri app (`--app tauri`), as the releases up to 0.8.x shipped them.
+to images of the Tauri app, as the releases up to 0.8.x shipped them.
 
 ## Build
 
@@ -160,7 +160,7 @@ on CachyOS carried 2.54.4 on 2026-12-11.
 
 ```sh
 ASTAROT_TEST_APPIMAGE=/absolute/path/candidate.AppImage \
-ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_NATIVE_GUI=1 \
+ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
 uv run --no-project --python /usr/bin/python3 tools/display_power_guard.py -- \
 build/dev/headless-venv/bin/python -m pytest \
   -c tests/voice/pytest.ini tests/platform/test_appimage.py -q
@@ -192,7 +192,7 @@ and opens its card, and captures the hexagram's X11 window 16 times over four se
 capture at least 15% of the window's part on the screen must be
 painted; drawn whole it is 28 to 31%. The test finds the fault described above only in an image
 that carries WebKitGTK 2.54 or later. The current AppImage CI job selects CPUI and skips this Tauri test.
-Verify the workaround separately with a Tauri image that includes WebKitGTK 2.54 or later. On Xvfb on
+For the historical Tauri workaround, the test required WebKitGTK 2.54 or later. On Xvfb on
 2026-12-11, a local build with the workaround held 31.0% in every capture, a local build without it
 fell from 26.6% to 2.4%, and the 0.8.0 release image held 28.1%. The normal-launch and hexagram
 tests move the real pointer: run them one at a time on a display, and leave the pointer alone
@@ -213,7 +213,7 @@ Linux >=6.9. AppImage does not remove these requirements.
 
 OCR weights and Mia2026 are rejected by the package policy. No speech.cpp or RVC model
 is acquired or bundled by this builder. User models stay external. Original licenses are retained;
-GTK/WebKit, runtime static dependencies and the complete native/frontend/Rust
+Static runtime dependencies and the complete native and Rust
 license/SBOM review remain a check before each release ([release candidates](release-candidates.md)). A build-tool license does not cover
 all libraries copied into the image. patchelf is a build tool only and is not
 shipped in the runtime tree.
@@ -223,6 +223,8 @@ It has no release publisher or AUR submission; release drafts are made separatel
 as described in [release candidates](release-candidates.md).
 
 ## Investigation evidence
+
+> GTK and WebKit evidence below concerns 0.8.x only.
 
 - [AppImageKit AppRun source](https://github.com/AppImage/AppImageKit/blob/master/src/AppRun.c):
   working directory is `APPDIR/usr`; this matches the GTK plugin's relocated WebKit paths.
@@ -241,9 +243,9 @@ as described in [release candidates](release-candidates.md).
 
 Linuxのビルダーはx86_64のAppImageも作れます。AppImageにはリリースビルドのGUIと、[Linuxの候補](linux-build-pipeline.md)の`_internal`フォルダーが入ります。GUIはRustのバックエンドの中核を自分のプロセスの中で動かします。`_internal`には固定したspeech.cppの2つのビルド（CPU版とVulkan版）、RVCのワーカー（`astarot-rvc-worker`）、アプリ内VOICEVOXのワーカー（`astarot-voicevox-worker`）、音声と取り込みのヘルパー、SudachiDict、ONNX Runtime、OpenVRが入っています。0.5.0からはPythonの実行環境を同梱しません。[`v0.1.0-beta.1`のプレリリース](https://github.com/kein5/astarot/releases/tag/v0.1.0-beta.1)から後に公開したリリースには、GitHubがホストするLinuxの候補のワークフローでビルドしたAppImageが入っています。手元でビルドしたイメージは公開していない候補です。Tauri版ではビルダーがGTKとWebKitの依存を配置してから、`_internal`を`usr/lib/astarot/`（0.6.xまでは`usr/lib/vrct-vox/`）の下に足します。そのため、GUIのライブラリを書き換える処理がエンジンやヘルパーのバイト列を変えることはありません。中核はエンジンとヘルパーをそこから探します（`native/core/src/resources.rs`）。
 
-0.9.0ベータのGUIはCPUI版です（既定の`tools/build_linux.py --app cpui`）。GTKのプラグインとWebKitGTKの補助プログラムを使わずに組みます。`tools/build_appimage.py`の`check_no_webkit`は`usr/lib/astarot`の外に`libgtk-3`、`libgdk-3`、`libwebkit2gtk`、`libjavascriptcoregtk`、`webkit2gtk-4.1`で始まる名前があれば拒みます。`libglib`は検査しません。
+0.9.0のGUIはCPUI版です（既定の`tools/build_linux.py --app cpui`）。GTKのプラグインとWebKitGTKの補助プログラムを使わずに組みます。`tools/build_appimage.py`の`check_no_webkit`は`usr/lib/astarot`の外に`libgtk-3`、`libgdk-3`、`libwebkit2gtk`、`libjavascriptcoregtk`、`webkit2gtk-4.1`で始まる名前があれば拒みます。`libglib`は検査しません。
 
-このページのGTK、WebKit、その入力メソッドのモジュールについての説明は、0.8.xまでのリリースが配ったTauriのアプリのイメージ（`--app tauri`）のことです。
+このページのGTK、WebKit、その入力メソッドのモジュールについての説明は、0.8.xまでのリリースが配ったTauriのアプリのイメージのことです。
 
 ## ビルド
 
@@ -307,7 +309,7 @@ NVIDIA向けのフォールバックが有効なときは、メインのウィ�
 
 ```sh
 ASTAROT_TEST_APPIMAGE=/absolute/path/candidate.AppImage \
-ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_NATIVE_GUI=1 \
+ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
 uv run --no-project --python /usr/bin/python3 tools/display_power_guard.py -- \
 build/dev/headless-venv/bin/python -m pytest \
   -c tests/voice/pytest.ini tests/platform/test_appimage.py -q
@@ -317,17 +319,19 @@ CPUIのアプリのイメージでは、`ASTAROT_TEST_NATIVE_GUI=1`の代わり�
 
 tauri-driver 2.1.0が別の場所にあるときは、`ASTAROT_TEST_DRIVER`で指定します。`tools/display_power_guard.py`を動かすシステムのPythonにはGioが要ります。試験は実際のイメージを空白を含むパスにコピーし、FUSEと展開の両方の方式でネイティブの描画と終了、設定画面の操作を確かめます。通常起動の試験にはほかにImageMagickとxdotoolも要ります。この試験はWebDriverを使わずにアプリを起動し、5秒待ってから、ポインターを動かす前とあとに実際のX11のウィンドウを撮影します。ウィンドウの内側がどれだけ描画で埋まっているかを確かめ、終了時にポインターが試験で置いた位置にあれば、元に戻します。位置の確認から復元までの間に動かした場合は、その動きが上書きされることがあります。推論に関わる部品は押しません。実際のマイクは録音せず、推論のモデルも使いません。CIはXvfbを使って展開の方式を試験します。Ubuntu 24.04でのFUSEと実際の音声の受け入れは、CIで確かめたことにしていません。
 
-六芒星の試験にはImageMagick、xdotool、システムのPython（`/usr/bin/python3`）で使えるGTK 3のGDKバインディングが要ります。X11で主モニターの作業領域をGDKから取得します。この試験は六芒星を右の辺の中央に置いて有効にし、`WEBKIT_DISABLE_DMABUF_RENDERER=1`でアプリを起動して、ポインターをその辺に置きます。六芒星が出てカードを開いたら、六芒星のX11のウィンドウを4秒の間に16回撮影します。どの撮影でも、ウィンドウの画面に出ている部分の15%以上が描かれている必要があります。全体が描かれていれば28〜31%です。この試験が上の不具合を見つけるのは、WebKitGTK 2.54以降を含むイメージだけです。現在のAppImageのCIはCPUIを選ぶため、Tauri用の六芒星試験をスキップします。回避策の動作は、WebKitGTK 2.54以降を含むTauriのイメージで別途確かめます。2026-12-11にXvfbで試すと、回避策を入れた手元のビルドはどの撮影でも31.0%を保ち、回避策のない手元のビルドは26.6%から2.4%に落ち、0.8.0のリリースのイメージは28.1%を保ちました。通常起動の試験と六芒星の試験は、実際のポインターを動かします。1つの画面では1つずつ流し、流している間はポインターを動かさないでください。
+旧版の試験記録。六芒星の試験にはImageMagick、xdotool、システムのPython（`/usr/bin/python3`）で使えるGTK 3のGDKバインディングが要ります。X11で主モニターの作業領域をGDKから取得します。この試験は六芒星を右の辺の中央に置いて有効にし、`WEBKIT_DISABLE_DMABUF_RENDERER=1`でアプリを起動して、ポインターをその辺に置きます。六芒星が出てカードを開いたら、六芒星のX11のウィンドウを4秒の間に16回撮影します。どの撮影でも、ウィンドウの画面に出ている部分の15%以上が描かれている必要があります。全体が描かれていれば28〜31%です。この試験が上の不具合を見つけるのは、WebKitGTK 2.54以降を含むイメージだけです。現在のAppImageのCIはCPUIを選ぶため、Tauri用の六芒星試験をスキップします。回避策の動作は、WebKitGTK 2.54以降を含むTauriのイメージで別途確かめます。2026-12-11にXvfbで試すと、回避策を入れた手元のビルドはどの撮影でも31.0%を保ち、回避策のない手元のビルドは26.6%から2.4%に落ち、0.8.0のリリースのイメージは28.1%を保ちました。通常起動の試験と六芒星の試験は、実際のポインターを動かします。1つの画面では1つずつ流し、流している間はポインターを動かさないでください。
 
 WebDriverの試験、通常起動の試験、六芒星の試験は、どれも`VRCT_CONFIG_DIR`を渡すので、インストール済みのアプリとは関係なく動きます。`XDG_*`のフォルダーを分けて手でAppImageを試験するときは、`ASTAROT_CONFIG_DIR`も`$XDG_CONFIG_HOME/astarot`に設定し、状態の保存先を同じに保ちます。二重起動の防止そのものの試験とそれに要るD-Busについては、[Linuxの受け入れ試験の案内](linux-build-pipeline.md#受け入れ試験と除外)を参照してください。
 
 手元のCachyOS（glibc 2.44）でビルドしたものはGLIBC_2.44への参照を含み、古いディストリビューションでは動きません。リリースのイメージは、GitHubがホストするUbuntu 24.04のワークフローで作ります。ほかの対象のPCでは別に試験する必要があります。ホストのカーネルとglibc、GPUのドライバーは、引き続き必要です。音声にはホストのPipeWireと音声のコマンドラインツールが要ります。PipeWireがなくてもアプリは起動しますが、PipeWireを通しては何も鳴りません。アプリが所有する音声のヘルパーには今のところLinux 6.9以降が必要です。AppImageにしても、これらの条件はなくなりません。
 
-OCRの重みとMia2026はパッケージの方針で拒否します。このビルダーはspeech.cppとRVCのモデルを取得も同梱もしません。利用者のモデルは外に置いたままです。元のライセンスは残します。GTKとWebKit、実行時に静的に入る依存のライセンスの確認と、ネイティブ、フロントエンド、Rustのライセンスと部品表（SBOM）全体の確認は、引き続き毎回のリリースの前の確認として残ります（[配布候補](release-candidates.md)）。ビルドツールのライセンスがイメージにコピーしたすべてのライブラリに及ぶわけではありません。patchelfはビルドにだけ使うツールで、実行時のツリーには入れません。
+OCRの重みとMia2026はパッケージの方針で拒否します。このビルダーはspeech.cppとRVCのモデルを取得も同梱もしません。利用者のモデルは外に置いたままです。元のライセンスは残します。実行時に静的に入る依存のライセンスの確認と、ネイティブとRustのライセンスと部品表（SBOM）全体の確認は、引き続き毎回のリリースの前の確認として残ります（[配布候補](release-candidates.md)）。ビルドツールのライセンスがイメージにコピーしたすべてのライブラリに及ぶわけではありません。patchelfはビルドにだけ使うツールで、実行時のツリーには入れません。
 
 ワークフローが候補をアップロードするのはビルドと受け入れ試験のステップが通ったあとだけです。ワークフローにはリリースを公開する処理もAURへ提出する処理もありません。リリースの下書きは[配布候補](release-candidates.md)にあるとおり別に作ります。
 
 ## 調査の裏付け
+
+> 以下のGTKとWebKitの資料は0.8.xだけに当てはまります。
 
 - [AppImageKitのAppRunのソース](https://github.com/AppImage/AppImageKit/blob/master/src/AppRun.c)：作業フォルダーは`APPDIR/usr`です。これはGTKのプラグインが再配置したWebKitのパスと合います。
 - [固定したGTKのプラグイン](https://github.com/tauri-apps/linuxdeploy-plugin-gtk/blob/dda522bce37387f1b853d9095713bfaa924c8423/linuxdeploy-plugin-gtk.sh)：生成する環境のフックと、WebKitのパスの書き換え。

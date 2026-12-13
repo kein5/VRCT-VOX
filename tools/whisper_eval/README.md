@@ -5,8 +5,8 @@ CER・推論時間・リアルタイム倍率を比較するためのツール�
 
 もとはローカルWhisperの評価用に作りました。ローカルWhisperは #288 で削除し、ローカルの
 音声認識は speech.cpp に一本化しました。評価セットの作成とCERの計算はエンジンに依らないので
-そのまま使えます。VRCTの統合確認（下記）は、従来の経路（Googleとクラウドのエンジン）だけを
-対象にします。speech.cpp はリアルタイムの経路で動くため、このツールの対象外です。
+そのまま使えます。Google音声認識を使う旧統合試験は0.6.0で削除しました。
+speech.cppはこのツールの対象外です。
 
 ## 方針
 
@@ -23,7 +23,7 @@ Common Voiceの日本語データセットは、Mozillaのデータカタログ�
 
 ## 必要なもの
 
-- VRCTのPython仮想環境
+- ASTAROTの開発用Python環境（`voice-test`）
 - `numpy`（`pyproject.toml`の依存に含まれる）
 - Common Voice日本語の展開済みデータ
 - MP3を変換する場合は `ffmpeg`。16kHz・モノラル・16-bit PCM WAVを入力する場合は不要

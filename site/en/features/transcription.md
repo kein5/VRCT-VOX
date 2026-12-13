@@ -4,7 +4,15 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
-The steps and screenshots show 0.8.0 unless a section specifies 0.9.0-beta.1. To download either Cohere model in the beta, open Settings → "Speech recognition (ASR)" → "On your PC (speech.cpp)". Verify the size and license before you agree to download.
+> **0.9.0** Open Settings → Speech recognition (ASR). On Windows, first choose “Local (speech.cpp)” as the recognition engine. Applying a model only selects the local engine if no engine is selected. If you already use a cloud engine, it stays selected.
+>
+> Select the bundled speech recognition server. Under “On your PC (speech.cpp)”, choose a recognition model and Silero VAD. For each missing model, review the license and size and agree to download it. Select the installed recognition model for the input you want to use.
+>
+> Open the ASTAROT control panel from the system tray. Turn on “Mic input” for your voice or “Listening” for the other person's speech. The detailed realtime caption controls below, transfer to a draft and speaker naming in the log are unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
+
 
 Turns your voice and other players' voices into text. The settings are under Settings → "Speech recognition (ASR)".
 
@@ -27,7 +35,7 @@ Neither comes with the app: download them, or point to files you have ([Model do
 | ReazonSpeech v2 | Japanese only | 0.62 GiB | Apache-2.0 |
 | Parakeet TDT 0.6B v3 | 25 European languages, detects the language (no Japanese) | 1.17 GiB | CC BY 4.0 |
 | Haas-ja v1.0 | Japanese only | 0.61 GiB | Apache-2.0 |
-| Cohere Transcribe 2.0 / 2.0 Nano (0.9.0-beta.1) | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
+| Cohere Transcribe 2.0 / 2.0 Nano (0.9.0) | 14 languages, detects the language | 2.14 / 0.46 GiB | Apache-2.0 |
 | Nemotron 3.5 Transcribe 30B-A4B | 40 languages (a large model) | 17.69 GiB | OpenMDW-1.1 |
 | Silero VAD v6.2 · F32 | (finds where speech starts and ends) | about 1.2 MB | MIT |
 
@@ -96,7 +104,7 @@ Names last while this listening session runs and are not saved. When listening s
 
 Use 0.8.0 to view, edit, import or export your dictionary. In 0.8.0 you can save up to 100 terms, counting both your own terms and built-in terms whose readings you changed.
 
-Version 0.9.0-beta.1 can apply up to 2,000 such entries from a saved dictionary but has no dictionary editor. If you return to 0.8.0 with more than 100 entries, it loads the default dictionary instead.
+Version 0.9.0 can apply up to 2,000 such entries from a saved dictionary but has no dictionary editor. If you return to 0.8.0 with more than 100 entries, it resets the dictionary and other real-time caption settings. Back them up first.
 
 Under "Term dictionary", add words you want recognized and how to write them. Common VRChat terms are built in. From 0.6.0 you can edit their readings, remove individual terms and restore the defaults. Saved changes survive app updates.
 
@@ -152,7 +160,7 @@ The Whisper that ran inside the app went away in 0.3.0. Speech is now turned int
 Whisper models downloaded by 0.2 or earlier are no longer used. From 0.6.0 the app neither counts nor removes them. To free the space, delete the `whisper` folder in `weights` inside the data folder ("Where settings and data are stored" in [Install](../guide/install)).
 
 ::: details What was checked
-Telling speakers apart was checked on Windows 11 with conversations of two to six synthetic voices, not with human voices. The results are in the developers' [record](https://github.com/kein5/astarot/blob/main/docs/records/speaker-diarization-2026-11-13.md) (in Japanese).
+Telling speakers apart was checked on Windows 11 with conversations of two to six synthetic voices, not with human voices. The results are in the developers' [record](https://github.com/kein5/astarot/blob/main/docs/records/speaker-diarization-2026-11-13.md).
 :::
 
 See [Troubleshooting](../guide/troubleshooting) for fixes by symptom.

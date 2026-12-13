@@ -25,9 +25,9 @@ Run the tests at the milestones below, together with the release steps ([skills/
 
 | Occasion | What to run | Purpose |
 |---|---|---|
-| Real-machine check after a beta is published | The SERGULATH real-machine suite (including `--slow`), and `native_acceptance.py` when needed | Check the published beta on a real PC and headset, and find the defects and check the carry-over across updates before moving up to the stable version |
-| Check before a stable or hotfix version is published | `native_acceptance.py`, the SERGULATH real-machine suite | Check the files the release candidate build puts in place and how it works on real machines |
-| Large changes to the related paths | The affected groups or cases (`--only`) | Check changes to the native GUI, Quick Chat, the VR overlay, the PipeWire virtual microphone route or the installer's updates in the real app |
+| Real-machine check after a beta is published | The SERGULATH real-machine suite (including `--slow`), and Linux CPUI package checks when needed | Check the published beta on a real PC and headset, and find the defects and check the carry-over across updates before moving up to the stable version |
+| Check before a stable or hotfix version is published | Linux CPUI package checks, the SERGULATH real-machine suite | Check the files the release candidate build puts in place and how it works on real machines |
+| Large changes to the related paths | The affected tests | Check changes to the native GUI, Quick Chat, the VR overlay, the PipeWire virtual microphone route or the installer's updates in the real app |
 
 ## 2. Prerequisites and preparation
 
@@ -41,13 +41,7 @@ Check the following before you run. Do not pass an item whose prerequisites are 
 
 ### Real-app acceptance tests (Linux)
 
-- When the display sleeps, drawing stops and tests fail for the wrong reason, so run under `tools/display_power_guard.py` (`native_acceptance.py` itself starts each group through `display_power_guard.py`).
-- Each group needs the following. A group whose prerequisites are not all in place is skipped automatically.
-  - `appimage`: runs only when you give the packaged build with `--appimage`
-  - `ui`: the real app can start in a desktop environment
-  - `vrchat`: the `--vrchat` option and the OCR models (`ASTAROT_TEST_OCR_MODELS`, by default `~/.cache/vrct-vox-chatbox-lab/models`)
-  - `vrchat-voice`: the prerequisites of `vrchat`, plus a managed virtual microphone already set up on the PC (`astarot.managed.source`) and `pw-record`
-  - `quick_chat`: a KDE desktop, `xdotool` and `xprop`
+- Use an X display, xdotool and ImageMagick. Run under `tools/display_power_guard.py`. The startup check in `tests/platform/cpui_start.py` covers drawing, not the full VRChat flow.
 
 ### SERGULATH real-machine suite (Windows PC + Steam Frame)
 
@@ -62,17 +56,23 @@ The authoritative list of prerequisites is `docs/checks/e2e-suite.md` in the SER
 
 This section does not copy the individual steps from the authoritative documents; it shows only the commands to start from. When the arguments or the list of cases change, follow the authoritative documents.
 
-### 3.1 Real-app acceptance tests (`tools/native_acceptance.py`)
+### 3.1 Linux CPUI packages
 
-1. Check the build under test (`--appimage` or `--app`) and the options (for every option, see `python tools/native_acceptance.py --help`). Add `--vrchat` only when you include the round trip through VRChat, and use `--only <group name>` to check particular groups again (you can give more than one). Use `--output` to choose where the records go.
+Replace both paths with the absolute paths of the candidates. The system Python runs the guard with Gio. The headless environment runs pytest.
 
-   ```sh
-   python tools/native_acceptance.py --appimage <path to the AppImage>
-   python tools/native_acceptance.py --app <path to the built binary> --only ui
-   python tools/native_acceptance.py --appimage <path to the AppImage> --vrchat --output <directory for the records>
-   ```
+```sh
+python tools/dev.py setup --scope headless
+export ASTAROT_TEST_APPIMAGE="/absolute/path/candidate.AppImage"
+export ASTAROT_TEST_LINUX_ARCHIVE="/absolute/path/candidate.tar.gz"
+export ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1
+/usr/bin/python3 tools/display_power_guard.py -- \
+  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini \
+  tests/platform/test_appimage.py tests/platform/test_linux_package.py -k cpui -v
+```
 
-2. Write down the exit code and each group's JUnit XML and standard output, and keep the numbers passed, failed and skipped, and the reasons for skipping.
+Record skips separately. The old `tools/native_acceptance.py` requires tauri-driver and cannot run against CPUI.
+
+Write down the exit code and standard output, and keep the numbers passed, failed and skipped, and the reasons for skipping.
 
 ### 3.2 SERGULATH real-machine suite
 

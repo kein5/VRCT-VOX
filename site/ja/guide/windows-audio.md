@@ -4,6 +4,12 @@ route: windows-audio
 
 # Windowsの音声経路
 
+> **0.9.0** [VB-CABLE](https://vb-audio.com/Cable/)をインストールしてWindowsを再起動します。ASTAROTの「設定」→「テキスト読み上げ（TTS）」で出力デバイスに「CABLE Input」を選びます。VRChatではマイクに「CABLE Output」を選びます。
+>
+> システムトレイからコントロールパネルを開き、読み上げをオンにします。音声出力のミュートを解除して短い文を送り、VRChatでマイクのメーターが動くことを確認します。おしゃべりAIは使えません。
+
+以下の手順と画面は、版の指定がなければ0.8.0のものです。
+
 テキスト読み上げやボイスチェンジャーの声をVRChatに届けるには、ASTAROTの音をVRChatのマイク入力へつなぐ必要があります。Windowsではアプリが仮想マイクを作れないので、仮想ケーブルを別に入れます。このページでは[VB-CABLE](https://vb-audio.com/Cable/)を例にします。
 
 VB-CABLEはVB-Audioの製品で、ASTAROTとは関係ありません。利用の条件は配布ページで確かめてください。

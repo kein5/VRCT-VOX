@@ -4,8 +4,8 @@ status: accepted
 era: rust-core
 validity: current
 implementation_status: partial
-implementation_checked: 2026-12-11
-implementation_note: "CPUI のクレート（native/platform、native/ui、native/ui-vr、native/overlay、native/i18n、native/app）は main にあり、cpui は 0.2.0 に固定している。segal-cpui は Cargo.toml で kein5/segal のコミットを指定する。PR #2155 で候補とリリースのビルドが CPUI のアプリ（astarot-app）に切り替わり、0.9.0 のベータの配布物は CPUI のアプリだけを入れる（本文の冒頭の決定の注記）。旧画面を削除した。2026-12-11 に確かめた範囲では、CPUI のアプリはヘッドセットの中に VR の UI を描かない。astarot-app は native/ui-vr を使わず、中核に VR パネルの描画先を渡していない（native/core/src/controller/services.rs の既定は描画先なし）。Wayland のセッションでは、グローバルのホットキーがない（native/app/src/hotkeys.rs）。ほかの画面がどこまで移ったかは確かめていない。"
+implementation_checked: 2026-12-14
+implementation_note: 0.9.0はCPUI版を配布した。native/app/src/vr_panel.rsからnative/ui-vrのログを表示する。0.9.0はWaylandのグローバルホットキー、VRでの経路切り替え、デスクトップの会話ログ、音声認識辞書の編集に未対応。
 evidence:
   - docs/adr/adr-021-native-ui-on-cpui.md
   - docs/adr/adr-010-frontend-stack.md
@@ -31,6 +31,8 @@ evidence:
 # ADR-021: Move the desktop and VR UI from React in a WebView to native Rust on CPUI
 
 [日本語版](#adr-021-デスクトップと-vr-の-ui-を-webview-の-react-から-cpui-による-rust-ネイティブへ移す日本語版)
+
+> **Implementation update (2026-12-14).** 0.9.0 shipped CPUI, including the VR log.
 
 Decision owners: the repository maintainers
 Related: [ADR-010](adr-010-frontend-stack.md) (the frontend stack, which this ADR replaces), [ADR-020](adr-020-trunk-based-development.md) (unfinished work stays off the user-facing UI), [ADR-016](adr-016-user-guide-site-on-rspress.md) (the user guide site, built on React), [ADR-017](adr-017-integration-tests-through-the-core.md) (the test layers), PR #1859 (the first CPUI crates and their measurements on Windows), PR #1861 (the UI policy in `AGENTS.md`), Issue #1892 (how the caption overlay and the VR panel are drawn), Issue #1944 (logic that both apps hold until the Tauri app retires), [DESIGN.md](../../DESIGN.md), [PRODUCT.md](../../PRODUCT.md), `AGENTS.md`
@@ -137,6 +139,8 @@ Migration approach
 ---
 
 # ADR-021: デスクトップと VR の UI を WebView の React から CPUI による Rust ネイティブへ移す（日本語版）
+
+> **実装の追記（2026-12-14）。** 0.9.0でVRログを含むCPUI版を配布しました。
 
 Decision owners: リポジトリの保守担当者
 Related: [ADR-010](adr-010-frontend-stack.md)（フロントエンドのスタック。この ADR が置き換える）、[ADR-020](adr-020-trunk-based-development.md)（未完成の作業を利用者向けの UI につながない）、[ADR-016](adr-016-user-guide-site-on-rspress.md)（React で作った利用者向けのサイト）、[ADR-017](adr-017-integration-tests-through-the-core.md)（試験の層）、PR #1859（最初の CPUI のクレートと Windows での計測）、PR #1861（`AGENTS.md` の UI の方針）、Issue #1892（字幕オーバーレイと VR パネルの描き方）、Issue #1944（Tauri のアプリをやめるまで両方のアプリが持つ処理）、[DESIGN.md](../../DESIGN.md)、[PRODUCT.md](../../PRODUCT.md)、`AGENTS.md`

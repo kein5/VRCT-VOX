@@ -1,6 +1,6 @@
 # Privacy
 
-This page covers both interfaces of ASTAROT: the one of 0.8.x, which the Stable channel offers, and the new interface that ASTAROT draws by itself, from 0.9.0-beta.1. Where the two differ, the text names the one it means.
+The stable release is 0.9.0 (CPUI). The notes about WebView2, Talk AI and Wayland window sharing apply to 0.8.x only.
 
 ## Usage data
 
@@ -37,7 +37,7 @@ Turning off usage reporting does not make every feature offline. Services you ch
 | Feature | Sent to | What is sent |
 |---|---|---|
 | Machine translation APIs (DeepL, Google Cloud, Papago) | The service you choose | The text to translate |
-| LLM translation engines (OpenAI, Gemini, Groq, OpenRouter, Plamo, OpenAI-compatible, LM Studio, Ollama) | The service or server you choose | The text to translate, plus up to five recent messages: what you said in chat or into the microphone, and what the speaker transcription heard from others. Each comes with the time it was said (hours and minutes). When the game audio's voices are told apart, the letters of the voices that spoke ("A", "B" and so on) come too, but not the names you gave them |
+| LLM translation engines (OpenAI, Gemini, Groq, OpenRouter, PLaMo, OpenAI-compatible, LM Studio, Ollama) | The service or server you choose | The text to translate, plus up to five recent messages: what you said in chat or into the microphone, and what the speaker transcription heard from others. Each comes with the time it was said (hours and minutes). When the game audio's voices are told apart, the letters of the voices that spoke ("A", "B" and so on) come too, but not the names you gave them |
 | Checking translation and speech recognition engines | Services whose API key you saved | The API key and a request for the model list. At start only to the engines you have selected; to other engines when you select them. No conversation |
 | Cloud speech recognition (Groq Whisper, OpenAI Whisper, Deepgram, a custom Whisper server) | The service or server you choose | The audio of each utterance |
 | [Talk AI](../features/talk-ai) (OpenAI Realtime, Gemini Live, or your vLLM-Omni server). 0.8.x only: the new interface cannot start it yet | The service or server you choose (each start asks for consent) | Your microphone's voice until you end the conversation, the instructions you set, and — only after you start screen sharing and agree separately — pictures of the shared window, headset view or monitor |

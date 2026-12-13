@@ -2,6 +2,8 @@
 
 [日本語版](#windowsで未確認の変更--2026-11-13日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is a list of the changes that went into `develop` after 0.1.0-beta.6 (2026-11-12, `efa73156`) and have not been checked on a real Windows machine. Development and verification moved from a Linux PC to a Windows PC on 2026-11-13.
 
 Remove a row from this list once it is checked. Write the result in the [Windows voice verification record](windows-voice-report.md) or in the relevant spec. The steps for the field tests are in [Windows field tests](windows-field-tests.md).
@@ -54,6 +56,8 @@ The items still unchecked on Linux (a real headset, desktops other than KDE and 
 ---
 
 # Windowsで未確認の変更 — 2026-11-13（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 0.1.0-beta.6（2026-11-12、`efa73156`）のあとに`develop`へ入った変更のうち、Windowsの実機で確かめていないものの一覧です。開発と検証は、2026-11-13にLinuxのPCからWindowsのPCへ移りました。
 

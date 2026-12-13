@@ -52,7 +52,7 @@ Sources: [Microsoft Store Policies 10.2.4](https://learn.microsoft.com/windows/a
 ## 5. Licenses
 
 - The terms of external speech synthesis engines (VOICEVOX, COEIROINK and others) forbid redistribution. They are not bundled; the app connects to an engine the user installed (ADR-008). AivisSpeech and SHAREVOX are handled on the same basis. Piper is MIT-licensed, so it can be bundled and redistributed.
-- Updating the approval record of the RVC base model (`rmvpe.onnx`) and checking the upstream terms of HuBERT (ContentVec) are not finished yet (Issue #322).
+- The record in `docs/records/rvc-base-artifacts.proposal.json` approves fetching rmvpe.onnx after user consent. The HuBERT terms are a separate check (#322).
 - The license texts of the bundled Rust dependencies are collected by `tools/rust_licenses.py` and placed in `_internal/licenses/rust/` of the release files by `tools/app_resources.py` (settled in Issue #322).
 
 The register is in [licensing.md](licensing.md) and `NOTICE.md`.
@@ -118,7 +118,7 @@ Linux では、PipeWire のループバック（`pw-loopback`）で、ドライ�
 ## 5. ライセンス
 
 - 外部の合成音声エンジン（VOICEVOX、COEIROINK など）の規約は再配布を禁じている。同梱せず、利用者が入れたエンジンに接続する（ADR-008）。AivisSpeech と SHAREVOX も同じ前提で扱う。Piper は MIT なので、同梱して再配布できる。
-- RVC の基礎モデル（`rmvpe.onnx`）の承認記録の更新と、HuBERT（ContentVec）の上流の条件の確認がまだ終わっていない（Issue #322）。
+- `docs/records/rvc-base-artifacts.proposal.json`で利用者の同意後のrmvpe.onnx取得を承認済みです。HuBERTの条件は別に確認します（#322）。
 - 同梱する Rust の依存のライセンス文は、`tools/rust_licenses.py` で集め、`tools/app_resources.py` が配布物の `_internal/licenses/rust/` に入れる（Issue #322 で対応済み）。
 
 台帳は [licensing.md](licensing.md) と `NOTICE.md` にある。

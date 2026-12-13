@@ -18,7 +18,7 @@ and it keeps the original [LICENSE](../../LICENSE), [NOTICE](../../NOTICE.md), c
 
 ## Publication status
 
-As of 2026-12-07, the newest stable version is [`v0.8.0`](https://github.com/kein5/astarot/releases/tag/v0.8.0), published on 2026-12-05.
+As of 2026-12-13, the newest stable version is [`v0.9.0`](https://github.com/kein5/astarot/releases/tag/v0.9.0), published on 2026-12-13.
 It contains the Windows ZIP and installer (`ASTAROT.zip`, `ASTAROT_setup.exe`) and the Linux tar.gz, AppImage, deb and rpm
 ([Names and identifiers](project-rename.md#identifiers-and-storage-locations); the 0.7.x releases also carried copies under the names used up to 0.6.x, and 0.8.0 dropped those copies). There has been no CUDA ZIP since 0.6.0
 (up to 0.5.x it was `VRCT-VOX_cuda.zip`).
@@ -56,7 +56,7 @@ for each distributed item in the [license register](licensing.md).
 
 ## 公開の状況
 
-2026-12-07の時点で、正式版の最も新しい版は2026-12-05に公開した[`v0.8.0`](https://github.com/kein5/astarot/releases/tag/v0.8.0)である。
+2026-12-13の時点で、正式版の最も新しい版は2026-12-13に公開した[`v0.9.0`](https://github.com/kein5/astarot/releases/tag/v0.9.0)である。
 WindowsのZIPとインストーラー（`ASTAROT.zip`、`ASTAROT_setup.exe`）、Linuxのtar.gz、AppImage、deb、rpmを含む
 （[名称と識別子](project-rename.md#識別子と保存先)。0.7.xのリリースには0.6.xまでの名前の写しも載せていたが、0.8.0で廃止した）。CUDA版のZIPは0.6.0からない（0.5.xまでは`VRCT-VOX_cuda.zip`）。
 ベータ版、正式版、パッチ版はいずれも`main`から切る短命の`release/X.Y`ブランチで候補を作成して公開する（[ADR-020](../adr/adr-020-trunk-based-development.md)。0.8.0まではベータ版を`develop`から、正式版を`release/X.Y.Z`ブランチの`main`統合後に作成していた）。

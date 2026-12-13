@@ -31,4 +31,4 @@ At start, the app asks GitHub, through the developers' server on Cloudflare, whe
 
 ### Components from other projects
 
-On Windows, 0.8.x draws its window with a component from Microsoft (WebView2), which connects to Microsoft's servers for its own safety checks and updates. The app's settings cannot stop it. The new interface that ASTAROT draws by itself, from 0.9.0-beta.1, does not use WebView2. If you download "ONNX Runtime · DirectML", its license says DirectML may collect information about you and your use of it and send it to Microsoft. [What is sent outside](./privacy#what-is-sent-outside) has the details.
+On Windows, 0.8.x draws its window with a component from Microsoft (WebView2), which connects to Microsoft's servers for its own safety checks and updates. The app's settings cannot stop it. The new interface that ASTAROT draws by itself, from 0.9.0, does not use WebView2. If you download "ONNX Runtime · DirectML", its license says DirectML may collect information about you and your use of it and send it to Microsoft. [What is sent outside](./privacy#what-is-sent-outside) has the details.

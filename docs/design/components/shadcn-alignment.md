@@ -2,6 +2,8 @@
 
 [日本語版](#部品の棚卸し-shadcnui-との照合日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This document compares the app's components with the components of shadcn/ui and lists the differences. It is the groundwork for the policy in the "Components" section of DESIGN.md, which aligns components with shadcn/ui (#680). At the time of the inventory, no component code had been changed. Differences aligned since then say "Aligned" in the "Handling" column, with the PR number.
 
 - Status: inventory (2026-11-19). The alignment is done in stages as PRs, starting with differences that need no decision and differences whose decision items below have been decided. Stage 1 (the kit) was #684. In stage 2, Select and the text fields were aligned in #691, buttons in #694, the search fields in #695, checkboxes and sliders in #697, tooltips in #721 and the Dialog parts in the kit in #775.
@@ -461,6 +463,8 @@ Kit differences (the Dialog section; of screen item 9, the part components are b
 ---
 
 # 部品の棚卸し: shadcn/ui との照合（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 アプリの部品を shadcn/ui の部品と照らし合わせ、差分を一覧にした文書です。DESIGN.md の「Components」の節にある、部品を shadcn/ui に寄せる方針（#680）を進めるための下調べです。棚卸しの時点では、部品のコードを変えていませんでした。その後に寄せた差は、表の「扱い」の列に PR の番号を添えて「寄せた」と書いています。
 

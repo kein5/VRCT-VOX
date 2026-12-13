@@ -8,7 +8,7 @@ This list is generated from the core's table of keys (`keys()` in `native/core/s
 
 - Type and validation: common forms (`int_in`, `one_of` and others) are put into words. Any other form shows the name of the function that validates the value, or "custom validation". The details are in `schema.rs`.
 - Default: the JSON that the core writes to `config.json`, as on Windows. Values that depend on the PC are shown as placeholders (`<app>` is the app's folder, `<data>` the folder for models and other data, `<state>` the folder for settings and logs, `<token>` a value made at the first start). The compute devices for translation are those of a PC with a CPU only.
-- The shared core and Tauri start with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.
+- The eight `TRAY_COMPANION_*` entries remain in the schema. CPUI does not read them. `VERSION` tracks the checked-out source. Under ADR-020 D4, only release branches get version bumps. The core starts with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.
 
 For chat reading, `OCR_CAPTURE_REGION` is the region for the desktop window and `OCR_VR_CAPTURE_REGION` the region for the left-eye image of SteamVR. The single region of older versions is kept for the window, and the whole image fills in for a VR region that was never saved. See [the shape of the regions and the migration](../data-and-persistence.md#chat-reading-regions).
 
@@ -264,7 +264,7 @@ State that exists only while the app runs, lists of choices and read-only values
 
 - 型・検証: よく使う形（`int_in`、`one_of`など）は言葉にした。それ以外は、検証に使う関数の名前か「独自の検証」で、中身は`schema.rs`にある。
 - 既定値: 中核が`config.json`に書くJSON。Windowsのもの。PCで決まるものは仮の値で示す（`<app>`はアプリのフォルダー、`<data>`はモデルなどのデータのフォルダー、`<state>`は設定とログのフォルダー、`<token>`は最初の起動で作る値）。翻訳の計算機器はCPUだけの場合。
-- 共有の中核とTauriでは既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。
+- スキーマに残る`TRAY_COMPANION_*`の8項目はCPUIでは読みません。`VERSION`は作業中のソースの版。ADR-020のD4に従いリリースブランチでだけ版を上げる。中核では既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。
 
 チャット読み取りの`OCR_CAPTURE_REGION`はデスクトップウィンドウ用、`OCR_VR_CAPTURE_REGION`はSteamVRの左目側の映像用。旧版の単一範囲はウィンドウ用に保持し、未保存のVR側には全体を補う。[範囲の形と移行](../data-and-persistence.md#チャット読み取りの範囲)を参照。
 

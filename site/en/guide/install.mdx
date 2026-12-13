@@ -2,15 +2,7 @@
 
 Downloads are on [GitHub Releases](https://github.com/kein5/astarot/releases). The stable release is marked "Latest"; betas are published as pre-releases. Supported operating systems and the memory, GPU and disk space each feature needs are in [System requirements](requirements).
 
-The steps below cover stable 0.8.0. We plan to switch to the new interface (CPUI) with the stable release of 0.9.0.
-
-::: info Trying 0.9.0-beta.1
-Neither update channel in 0.8.0 offers 0.9.0-beta.1. Download it manually from "Assets" on [GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1). Keep the [0.8.0 installer](https://github.com/kein5/astarot/releases/tag/v0.8.0) in case you want to switch back.
-
-0.9.0-beta.1 opens Settings. To send a message, open the ASTAROT Control Panel from the tray menu or use Quick Chat. This beta has no main window or conversation log.
-
-This beta lacks Talk AI, proxy conversation and the SteamVR controls. VR captions still work. On Linux, Wayland sessions lack hotkeys and window sharing.
-:::
+[Version 0.9.0](https://github.com/kein5/astarot/releases/tag/v0.9.0) is the stable CPUI release. It opens Settings at startup. To send a message, open the control panel from the tray menu or use Quick Chat. The desktop conversation log and Talk AI are unavailable.
 
 Windows comes first below; Linux is in [its own section](#linux).
 
@@ -18,7 +10,7 @@ Windows comes first below; Linux is in [its own section](#linux).
 
 1. On [GitHub Releases](https://github.com/kein5/astarot/releases), open the release marked "Latest" and download `ASTAROT_setup.exe` from its "Assets".
 2. Open the file you downloaded. If SmartScreen warns you, continue as the note below says.
-3. When it is installed, start ASTAROT. Version 0.8.0 starts in the system tray: open the main screen from the tray icon's menu (or the control panel) and go on to [First setup](./first-setup).
+3. Start ASTAROT and follow [First setup](./first-setup) in Settings.
 
 ::: warning SmartScreen warns on first launch
 The Windows build is not code-signed. When "Windows protected your PC" appears, press "More info" and then "Run anyway".
@@ -74,12 +66,12 @@ Without <Term tip="Lets a Linux app provide a file system without changing the k
 
 ### tar.gz
 
+Keep the unpacked `ASTAROT` folder together. Version 0.9.0 runs without GTK or WebKitGTK. Before starting the tar.gz version, install the [Linux libraries for your distribution](requirements#linux-libraries-for-the-targz-package).
+
 ```sh
 tar -xzf ASTAROT-<version>-linux-x64-release.tar.gz
 ./ASTAROT/astarot
 ```
-
-Keep the contents of the unpacked `ASTAROT` folder together, as they are (`VRCT-VOX` and `vrct-vox` up to 0.6.x). Version 0.8.x uses WebKitGTK 4.1, GTK 3, PipeWire, Vulkan and similar libraries from your system. It is not promised to work on every distribution.
 
 ::: details Where settings and data are stored (Linux)
 | Content | From 0.6.0 | Up to 0.5.x |
@@ -120,26 +112,26 @@ Files up to 0.5.0 were built before the repository was renamed to `kein5/astarot
 If it prints "Verification succeeded!", the file was built by this repository's workflow. If it fails, don't use the file, and tell us in an Issue.
 :::
 
+## Code signing policy
+
+Current Windows releases are unsigned. If SignPath Foundation approves our new application, we will submit only Windows releases that GitHub Actions builds automatically in this repository.
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- Committers and reviewers: kein5 (maintainer)
+- Approvers: kein5 (repository owner)
+
+ASTAROT sends information to other networked systems only when you ask it to, with two exceptions. It can check for updates at startup, and on Windows, WebView2 in version 0.8.x connects to Microsoft for security checks and updates.
+
 ## Updates
 
-When a new version is out, the top bar shows an update button with the new version's number; it opens the update screen. You can also check in Settings → "Updater". How you update depends on how you installed ASTAROT.
+Open Settings → “Updater” to check for updates. Where available, choose Stable (the default) or Beta under “Update channel”. Turn on “Check for updates at start” to check automatically. Switching channels does not downgrade the app.
 
 | Installed with | How to update |
 |---|---|
-| The Windows installer | Press "Update to (version) and restart" in "Updater". The update is installed only after its signature is checked, and ASTAROT restarts when it is done |
-| The AppImage | The same button replaces the AppImage file with the new one |
-| The Windows ZIP or the Linux tar.gz | The app only tells you a new version is out. Install it again from GitHub Releases |
-| deb or rpm | The app does not check. Update with your package manager |
-
-"Check for updates at start" in "Updater" turns the check at start off. A failed check does not stop the app. Your settings and downloaded models stay in the locations above.
-
-In 0.8.0, open Settings → "Updater" → "Update channel" to choose Stable (the default) or Beta.
-
-Neither update channel in 0.8.0 offers 0.9.0-beta.1. Download it manually from "Assets" on [GitHub Releases](https://github.com/kein5/astarot/releases/tag/v0.9.0-beta.1). Keep the [0.8.0 installer](https://github.com/kein5/astarot/releases/tag/v0.8.0) in case you want to switch back.
-
-Switching back to Stable does not reinstall 0.8.0.
-
-In 0.9.0-beta.1, check for updates on the Beta channel. If that channel offers a newer beta, you will see it on the "Updater" page. To check automatically at startup, turn on "Check for updates at start". If you cannot install the update in the app, download it from [GitHub Releases](https://github.com/kein5/astarot/releases). For deb and rpm, use your package manager.
+| Windows installer, writable AppImage or Linux tar.gz | Download the update in the app. Once ASTAROT verifies its signature, choose to install and restart. |
+| Windows ZIP or read-only AppImage | Download the new file from [GitHub Releases](https://github.com/kein5/astarot/releases). |
+| deb or rpm | Use your package manager. The app does not check for updates. |
 
 The Windows installer unpacks and checks the new version before it replaces the old one. If something fails on the way, it puts the old version back. Your settings, models and logs are kept.
 

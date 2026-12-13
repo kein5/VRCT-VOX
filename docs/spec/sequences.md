@@ -2,11 +2,13 @@
 
 [日本語版](#シーケンス日本語版)
 
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
+
 The exchanges in typical scenes. This is not every scene: the ones chosen show startup, frequent operations, exchanges with outside systems and the error paths. Message formats are in [IPC protocol](ipc-protocol.md), and the endpoints are in [the endpoint list](reference/ipc-endpoints.md).
 
 ## Startup
 
-This diagram shows 0.8.x Tauri. The 0.9.0 CPUI beta starts the core directly through `native/ui/src/core_link.rs` with the watchdog disabled. It skips the 20-second loop and has no 60-second watchdog timeout.
+This diagram shows 0.8.x Tauri. The 0.9.0 CPUI starts the core directly through `native/ui/src/core_link.rs` with the watchdog disabled. It skips the 20-second loop and has no 60-second watchdog timeout.
 
 ```mermaid
 sequenceDiagram
@@ -242,11 +244,13 @@ Starting and stopping classic transcription and the volume meter, Auto selection
 
 # シーケンス（日本語版）
 
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
+
 代表的な場面のやり取り。すべての場面ではなく、起動、よく使う操作、外部とのやり取り、エラーの経路が分かるものを選んでいる。メッセージの形は[IPCプロトコル](ipc-protocol.md)、エンドポイントは[一覧](reference/ipc-endpoints.md)にある。
 
 ## 起動
 
-この図は0.8.xのTauri版を示す。0.9.0ベータのCPUI版は監視を無効にして`native/ui/src/core_link.rs`から中核を直接起動する。20秒ごとの通知は送らず、60秒間通知がなくても中核は停止しない。
+この図は0.8.xのTauri版を示す。0.9.0のCPUI版は監視を無効にして`native/ui/src/core_link.rs`から中核を直接起動する。20秒ごとの通知は送らず、60秒間通知がなくても中核は停止しない。
 
 ```mermaid
 sequenceDiagram

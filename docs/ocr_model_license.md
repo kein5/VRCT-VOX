@@ -29,7 +29,7 @@ Running the model in a fork is allowed explicitly **so as not to get in the way 
 
 VRCT itself stays under MIT, and it builds and runs without the model (only chat bubble detection is turned off). A fork that wants to distribute the detection feature too can train its own detector (the procedure, the training configuration and the preprocessing scripts are all published).
 
-`rapidocr==3.9.2` is under Apache-2.0, and so are the PP-OCR weights that `tools/fetch_ocr_models.py` fetches. These impose no restriction.
+Historical 0.1.0 procedure: `rapidocr==3.9.2` is under Apache-2.0, and so are the PP-OCR weights that `tools/fetch_ocr_models.py` fetches. These impose no restriction.
 
 ## What to do when distributing
 
@@ -58,7 +58,7 @@ The replacement was completed on 2026-09-22, and `chatbox_yolov8n.onnx` was dele
 
 ## Remaining risks
 
-1. **Past releases.** From `51e60af` (2026-09) on, there was a period when `chatbox_yolov8n.onnx` was distributed without an AGPL notice. Copies already downloaded cannot be recalled. `NOTICE.md` states that a copy received under AGPL-3.0 stays under AGPL-3.0.
+1. **Past releases.** From `51e60af` (2026-09) on, there was a period when `chatbox_yolov8n.onnx` was distributed without an AGPL notice. Copies already downloaded cannot be recalled.
 2. **The VRCT-only license is not an OSS license.** It bundles a closed model with a main program under MIT, so it cannot go through redistribution channels that require the whole to be OSS, such as Linux distributions. A fork can use the model for development and testing, but it cannot distribute its own release with the model bundled; to go that far, it has to train its own detector (the procedure, settings and preprocessing scripts are all published: [docs/ocr_yolo_training.md in upstream VRCT](https://github.com/misyaguziya/VRCT/blob/develop/docs/ocr_yolo_training.md)). The terms cannot fully draw the line between where a VRCT fork ends and a separate project begins. The assumption is that if room for abuse shows up, it is handled case by case under Article 6 (Separate Licensing).
 3. **The terms were not written by a legal professional.** `LICENSE.txt` names Japanese law as the governing law and the Tokyo District Court as the court with jurisdiction. Having a lawyer review them once before publication is recommended.
 
@@ -102,7 +102,7 @@ VRCT 本体は MIT のままで、モデルが無くてもビルドも実行も�
 フォークが検出機能ごと配布したい場合は、自前で検出器を学習すればよい
 （手順・学習設定・前処理スクリプトはすべて公開してある）。
 
-`rapidocr==3.9.2` は Apache-2.0 で、`tools/fetch_ocr_models.py` が取得する
+0.1.0当時の手順。`rapidocr==3.9.2` は Apache-2.0 で、`tools/fetch_ocr_models.py` が取得する
 PP-OCR の重みも同じく Apache-2.0。こちらは制約にならない。
 
 ## 配布時にやること
@@ -155,8 +155,7 @@ VRCT はそのライセンスを持っていないので、**自分が受け取�
 ## 残っているリスク
 
 1. **過去のリリース**。`51e60af`（2026-09）以降、AGPL の表記なしで `chatbox_yolov8n.onnx` を
-   配布していた期間がある。すでに取得された分は取り消せない。`NOTICE.md` に、
-   AGPL-3.0 で受け取った複製はそのまま AGPL-3.0 である旨を書いてある。
+   配布していた期間がある。すでに取得された分は取り消せない。
 2. **VRCT 専用の利用許諾は OSS ライセンスではない**。MIT の本体にクローズドなモデルを
    同梱する形なので、Linux ディストリビューションのような「全体が OSS であること」を
    求める再配布経路には乗らない。フォークは開発・検証には使えるが、モデルを同梱した

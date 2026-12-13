@@ -9,7 +9,7 @@ The rules for the brand typeface and for setting the wordmark together with the 
 - The brand typeface is **Outfit** (Google Fonts, OFL 1.1). It is used for the wordmark and the subtitle.
 - The weight is **Bold 700**.
 - It replaced Space Grotesk on 2026-11-16.
-- The Japanese typeface of the UI stays Zen Kaku Gothic New (unchanged).
+- The CPUI app bundles Noto Sans JP.
 
 ## Making the wordmark
 
@@ -49,7 +49,7 @@ The rules for the brand typeface and for setting the wordmark together with the 
 - ブランド書体は **Outfit**（Google Fonts、OFL 1.1）。ワードマークとサブタイトルに使う。
 - ウェイトは **Bold 700**。
 - 2026-11-16 に Space Grotesk から変更した。
-- UI の日本語書体は Zen Kaku Gothic New のまま（変更なし）。
+- CPUI版にはNoto Sans JPを同梱します。
 
 ## ワードマークの作り方
 

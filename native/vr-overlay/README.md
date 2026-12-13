@@ -41,7 +41,7 @@ Python は Noto Sans の日本語・韓国語・簡体字・繁体字の 4 書�
 
 `engine/input.rs` が Python の `updateGrab` とその周りにあたります。レーザーは各コントローラの先端から 12 度上に出し、SteamVR の `ComputeOverlayIntersection` で当たりを調べます。
 
-- VR 画面ではトリガーが左クリック、スティックの上下がスクロールです。入力は `PanelSurface::pointer` で VR 画面に送ります（Windows は WebView2 の `Chrome_RenderWidgetHostHWND` への `PostMessageW`、Linux はアプリの主スレッドへの命令 `PageCommand`。どちらもアプリが同じプロセスの中で渡したページに送ります。#1491）。指している位置は `Event::Pointer` で知らせ、中核が `/run/vr_panel_pointer` で UI に送ります。
+- VR 画面ではトリガーが左クリック、スティックの上下がスクロールです。入力は `PanelSurface::pointer` で VR 画面に送ります。CPUI版の入力処理は`native/app/src/vr_panel.rs`にあります。
 - グリップで掴んで動かし、離すと `Event::Position` で保存を頼みます。掴んだままトリガーで拡大縮小、スティックで遠ざける・近づける、ログの角で大きさを変える（新しい大きさで描くまで枠を出す）ことができます。ロックしたログは掴めません。
 - ログを少し指していると、下に操作バーを出します。ホバーの吹き出しは、指している位置がボタンの上にあるときだけ出します。
 

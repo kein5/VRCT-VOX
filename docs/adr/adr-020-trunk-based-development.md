@@ -17,6 +17,8 @@ evidence:
 
 [日本語版](#adr-020-mainを本線とするトランクベース開発へ移行しreleasexyブランチからリリースを出す日本語版)
 
+> **Implementation update (2026-12-14).** Use main for integration and release/X.Y for releases. The develop transition has ended.
+
 Decision owners: the repository maintainers
 Related: Issue #1792 (migration to trunk-based development), [ADR-016](adr-016-user-guide-site-on-rspress.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), [release candidates and drafts](../internals/release-candidates.md), [cross-cutting specification](../spec/cross-cutting.md)
 Status: Accepted (2026-12-03, recorded in Issue #1792). Written after the 0.8.0 release shipped on 2026-12-05.
@@ -94,6 +96,8 @@ During migration, workflows and developer tools must work on both `develop` and 
 ---
 
 # ADR-020: mainを本線とするトランクベース開発へ移行しrelease/X.Yブランチからリリースを出す（日本語版）
+
+> **実装の追記（2026-12-14）。** 統合にはmain、公開にはrelease/X.Yを使います。developからの移行は終わりました。
 
 Decision owners: リポジトリの保守担当者
 Related: Issue #1792（トランクベース開発への移行）、[ADR-016](adr-016-user-guide-site-on-rspress.md)、[CONTRIBUTING.md](../../CONTRIBUTING.md)、[配布候補とリリース下書き](../internals/release-candidates.md)、[横断的な仕様](../spec/cross-cutting.md)

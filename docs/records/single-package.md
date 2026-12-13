@@ -2,6 +2,8 @@
 
 [日本語版](#windows-の配布物の一本化288日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 The source of truth for the requirements, decisions and acceptance criteria of issue #288, "Remove the two CPU/CUDA variants", is the issue body and the decision comments on the issue (2026-11-14 to 11-15, 2026-11-18 to 11-19). This document summarizes the state of the implementation on develop as of 2026-11-18 (after 0.5.1) and the steps for the remaining work. On 2026-11-19 all the remaining decisions were made ("Decisions made"). The implementation plan and the split into PRs are in an issue comment (2026-11-19).
 
 The related records are these.
@@ -179,6 +181,8 @@ These are the decisions recorded in issue #288, PR #616 and PR #630. "Open decis
 ---
 
 # Windows の配布物の一本化（#288）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 Issue #288「CPU/CUDA 2バリアント解消」の要件、決定、受け入れ条件の正本は、Issue の本文と Issue に付いた決定のコメント（2026-11-14〜11-15、2026-11-18〜11-19）です。この文書は 2026-11-18 の develop（0.5.1 の後）での実装の状態と、残りの作業の手順をまとめたものです。2026-11-19 に残りの判断がすべて決まりました（「決まったこと」）。実装の計画と PR の分け方は Issue のコメント（2026-11-19）にあります。
 

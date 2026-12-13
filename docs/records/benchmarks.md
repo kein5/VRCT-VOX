@@ -2,6 +2,8 @@
 
 [日本語版](#計測手順とp0設備日本語版)
 
+> **Archive.** These measurements and pending checks predate CPUI.
+
 Per-stage latency across the whole audio pipeline, from the microphone to the translated voice, is in [Measuring and reducing audio pipeline latency (2026-11-18)](pipeline-latency-2026-11-18.md).
 The setup that tracks latency p50 and p95 over time in Bencher (core timings measured in CI, and how to send values from real models) is in [Continuous tracking of audio pipeline latency](../internals/pipeline-latency-tracking.md).
 The comparison of RVC inference across execution methods (CPU, CUDA, DirectML, WebGPU) and the procedure for measuring it on a desktop PC (`tools/rvc_worker_bench.py`) are in [Comparison of execution methods for RVC inference (2026-11-20)](rvc-execution-providers-2026-11-20.md).
@@ -163,6 +165,7 @@ A P2 selection record must include p50/p95, quality, drops, VRAM, supported OSes
 
 # 計測手順とP0設備（日本語版）
 
+> **過去の記録です。** 計測と未確認事項はCPUIへの移行前のものです。
 マイクから訳した声までの音声パイプライン全体の段ごとの遅延は、[音声パイプラインの遅延の計測と短縮（2026-11-18）](pipeline-latency-2026-11-18.md)にある。
 遅延のp50とp95をBencherで時系列に追う仕組み（CIで測る中核の時間と、実モデルの値の送り方）は、[音声パイプラインの遅延の継続計測](../internals/pipeline-latency-tracking.md)にある。
 RVCの推論を実行方式（CPU、CUDA、DirectML、WebGPU）ごとに比べた結果と、デスクトップPCで測る手順（`tools/rvc_worker_bench.py`）は、[RVCの推論の実行方式の比較（2026-11-20）](rvc-execution-providers-2026-11-20.md)にある。
