@@ -2586,13 +2586,16 @@ fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
         stage
     };
     let mut stage = open(&run);
-    stage.click(Role::TextInput, name);
+    stage.tab_to(Role::TextInput, name);
     clear_field(&mut stage, name);
     stage.type_text("VRChat Beta");
     stage.key(Key::Tab);
-    stage.frames_until("focus loss saves the name", |stage| stage.app.config().read(keys::OCR_WINDOW_TITLE) == "VRChat Beta");
+    // The core changes the saved value before its reply enables the field again.
+    stage.frames_until("focus loss saves the name and the field accepts another edit", |stage| {
+        stage.app.config().read(keys::OCR_WINDOW_TITLE) == "VRChat Beta" && !stage.node(Role::TextInput, name).is_disabled()
+    });
 
-    stage.click(Role::TextInput, name);
+    stage.tab_to(Role::TextInput, name);
     clear_field(&mut stage, name);
     stage.key(Key::Tab);
     stage.frames_until("the empty name is refused", |stage| stage.says("The window name is empty."));
