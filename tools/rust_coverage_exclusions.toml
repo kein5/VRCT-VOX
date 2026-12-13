@@ -385,7 +385,7 @@ reason = "What follows the Windows branch and the Linux branch, each of which re
 crate = "src-tauri"
 file = "src/portal_shortcut_worker.rs"
 function = "LatePortal::alive"
-lines = "638"
+lines = "621"
 fingerprint = "fe92df21e507"
 kind = "unreachable"
 reason = "The test's stand-in is asked whether it is alive only before a later bind on the same connection or after a bind that held, and its one bind is cancelled."
@@ -471,28 +471,10 @@ reason = "Writes a failed call of the tray's menu to the start-up log, and nothi
 crate = "src-tauri"
 file = "src/portal_screencast.rs"
 function = "Screencast::cancel, Screencast::take, Screencast::active"
-lines = "94-100, 102-104, 106-108"
+lines = "79-85, 87-89, 91-93"
 fingerprint = "df0d1d9d84a2"
 kind = "wrapper"
 reason = "The one window share: its stop flag set, the share taken out to wait for it, and whether its thread still runs. Only `screencast_start`, which needs the XDG ScreenCast portal on the session bus, makes a share."
-
-[[exclusions]]
-crate = "src-tauri"
-file = "src/portal_shortcut_worker.rs"
-function = "ThreadWake::wake, ThreadWake::wake_by_ref"
-lines = "59, 60"
-fingerprint = "2ec3767957aa"
-kind = "wrapper"
-reason = "Pass a wake-up on to `Thread::unpark`. The tests' futures are ready at once or never, so none wakes the thread; `wait_until` polls again within 25 ms whether woken or not."
-
-[[exclusions]]
-crate = "src-tauri"
-file = "src/portal_shortcuts.rs"
-function = "failure, next"
-lines = "98-100, 358-360"
-fingerprint = "b5728a598935"
-kind = "wrapper"
-reason = "`failure` gives the closure that turns a D-Bus error into the portal's code, and `next` waits for a stream's next item. The calls and the signal streams that use them need the GlobalShortcuts portal on the session bus."
 
 [[exclusions]]
 crate = "src-tauri"
