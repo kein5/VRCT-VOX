@@ -21,6 +21,7 @@ pub fn command_for(action: TrayAction) -> AppCommand {
         TrayAction::OpenMainWindow => AppCommand::ShowMainWindow,
         TrayAction::OpenSettings => AppCommand::OpenSettings,
         TrayAction::OpenControlPanel => AppCommand::OpenControlPanel,
+        TrayAction::StopTalk(id) => AppCommand::Talk(astarot_platform::TalkAction::Stop, id),
         TrayAction::StopSpeech => AppCommand::StopSpeech,
         TrayAction::ToggleMute => AppCommand::ToggleMute,
         TrayAction::ToggleMicInput => AppCommand::ToggleMicInput,
@@ -575,7 +576,7 @@ mod tests {
         use astarot_platform::{TrayVoice, tray_menu};
         use win32::action_for_command;
 
-        let voice = TrayVoice { can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None };
+        let voice = TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None };
         let menu = tray_menu(&default_labels(), Some(voice));
         assert_eq!(action_for_command(&menu, 0), None, "0 is the menu closed without a pick");
         assert_eq!(action_for_command(&menu, 1), None, "stop speech is greyed out");

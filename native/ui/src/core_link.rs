@@ -440,6 +440,7 @@ impl State {
             Err(CoreError::refused(line.status, result))
         };
         if self.talk.answer(id, &outcome) {
+            self.clear_inactive_control();
             return true;
         }
         self.done.insert(

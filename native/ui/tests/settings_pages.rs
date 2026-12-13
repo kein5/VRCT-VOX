@@ -1472,6 +1472,9 @@ fn the_hotkeys_page_says_the_saved_keys_and_where_they_do_not_work() {
     assert!(stage.find(Role::Button, "Toggle Translation: Not set").is_none());
     stage.click(Role::Button, "More settings");
     for name in [
+        "End the Talk AI conversation: Not set",
+        "Stop the Talk AI answer: Not set",
+        "Done speaking (vLLM-Omni): Not set",
         "Toggle ASTAROT visibility: Not set",
         "Toggle Translation: Not set",
         "Toggle Mic input: Not set",
@@ -1482,6 +1485,19 @@ fn the_hotkeys_page_says_the_saved_keys_and_where_they_do_not_work() {
         assert!(stage.find(Role::Button, name).is_some(), "{name}: {:?}", stage.labels(Role::Button));
     }
 }
+#[test]
+fn talk_ai_resume_is_bound_and_shown_only_with_proxy_enabled() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let mut stage = Stage::on(PageId::Hotkeys);
+    stage.click(Role::Button, "More settings");
+    for on in [false, true, false] {
+        stage.app.config.write_json(keys::EXPERIMENTAL_FEATURES, serde_json::json!({"talk_ai_proxy":on})).unwrap();
+        stage.frames(3);
+        assert_eq!(astarot_ui::hotkeys_page::served_actions(&stage.app.config).contains(&"talk_ai_resume"), on);
+        assert_eq!(stage.find(Role::Button, "Resume the proxy conversation: Not set").is_some(), on);
+    }
+}
+
 // ------------------------------------------------------------------------- the Chat reading (OCR) page
 
 /// The catalog as the core gives it: the two models chat reading uses, and one of another feature.

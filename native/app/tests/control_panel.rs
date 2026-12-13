@@ -938,3 +938,49 @@ fn settings_window_places_toasts_beside_the_sidebar_rail() {
     );
     assert!(run.link.shutdown(TIMEOUT));
 }
+
+#[test]
+fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
+    use astarot_ui::core_link::talk_ai::{Consent, Phase};
+    use astarot_platform::TrayAction;
+    use astarot_app::tray::command_for;
+
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
+    let run = Run::start_with(|_, settings, _| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        settings["TALK_AI_LOCAL_URL"] = address.clone().into();
+    });
+    run.ready();
+    let tray = Arc::new(RecordingTray::default());
+    let mut app = app_on(&run, &tray);
+    let mut previous = None;
+    for source in ["hotkey", "tray", "direct"] {
+        assert!(run.link.start_talk_ai(Consent::Audio { provider: "vllm_omni", destination: &address }));
+        eventually("connecting", || run.link.talk_ai().phase == Phase::Connecting);
+        app.sync_voice();
+        let (generation, proxy) = tray.last().unwrap().talk.unwrap();
+        assert!(!proxy);
+        if let Some(old) = previous {
+            app.apply_command(old);
+            assert_eq!(run.link.talk_ai().phase, Phase::Connecting);
+        }
+        let stop = command_for(TrayAction::StopTalk(generation));
+        let key = astarot_app::hotkeys::command_for(&HotkeyId("talk_ai_stop".into()), &run.link);
+        assert_eq!(key, stop);
+        previous = Some(key.clone());
+        let command = match source {
+            "hotkey" => key,
+            "tray" => stop,
+            _ => AppCommand::Hotkey(HotkeyId("talk_ai_stop".into())),
+        };
+        app.apply_command(command);
+        eventually("conversation ended", || run.link.talk_ai().phase == Phase::Idle);
+        app.sync_voice();
+        assert_eq!(tray.last().unwrap().talk, None);
+    }
+    let requests = received(&run);
+    assert_eq!(requests.iter().filter(|e| *e == "/set/disable/talk_ai").count(), 3);
+    assert!(!requests.iter().any(|e| matches!(e.as_str(), "/set/enable/talk_ai_screen" | "/set/enable/talk_ai_audio")));
+    assert!(run.link.shutdown(TIMEOUT));
+}

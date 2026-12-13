@@ -62,7 +62,7 @@ fn the_icon_follows_the_state_and_goes_with_the_service() {
     let shown_at_first = tray.is_available();
 
     tray.set_tooltip("ASTAROT (2 on)");
-    tray.set_voice(Some(TrayVoice { can_stop_speech: true, can_toggle_mute: true, muted: true, mic_input: None }));
+    tray.set_voice(Some(TrayVoice { talk: None, can_stop_speech: true, can_toggle_mute: true, muted: true, mic_input: None }));
     tray.set_visible(false);
     // The tray's thread takes the change in on its next message.
     std::thread::sleep(Duration::from_millis(300));

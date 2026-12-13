@@ -12,6 +12,16 @@ use std::sync::Arc;
 
 use astarot_platform::{HotkeyHandler, HotkeyService, NoopHotkeys};
 
+/// Capture the target on the hotkey thread. The UI can drain its inbox after
+/// this conversation has ended and the next one has already started.
+pub fn command_for(id: &astarot_platform::HotkeyId, link: &astarot_ui::core_link::CoreLink) -> astarot_platform::AppCommand {
+    use astarot_platform::{AppCommand, TalkAction};
+    match TalkAction::from_hotkey(&id.0) {
+        Some(action) => AppCommand::Talk(action, link.talk_ai().generation),
+        None => AppCommand::Hotkey(id.clone()),
+    }
+}
+
 /// Starts the hotkey backend of this OS. `handler` is called on the backend's own thread with
 /// the id of each hotkey pressed. Where there is no backend, or it could not start, the service
 /// answers every registration with [`HotkeyError::Unsupported`](astarot_platform::HotkeyError::Unsupported).

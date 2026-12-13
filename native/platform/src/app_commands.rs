@@ -8,6 +8,49 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+/// A start in this process, even before the core assigns the session id. Zero
+/// denotes no target. A new core run cannot reuse a previous run's menu item.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TalkTarget(u32);
+
+impl TalkTarget {
+    // dbusmenu reserves zero for the root and uses small ids for fixed items and separators.
+    const FIRST_MENU_ID: u32 = 1000;
+
+    pub fn allocate() -> Option<Self> {
+        use std::sync::atomic::AtomicU32;
+        static NEXT: AtomicU32 = AtomicU32::new(TalkTarget::FIRST_MENU_ID);
+        NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            (n <= i32::MAX as u32).then_some(n + 1)
+        }).ok().map(Self)
+    }
+
+    pub(crate) fn menu_id(self) -> i32 {
+        self.0 as i32
+    }
+}
+
+/// Controls on an existing conversation. Starting one requires consent in the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TalkAction {
+    Stop,
+    Interrupt,
+    EndTurn,
+    Resume,
+}
+
+impl TalkAction {
+    pub fn from_hotkey(name: &str) -> Option<Self> {
+        match name {
+            "talk_ai_stop" => Some(Self::Stop),
+            "talk_ai_interrupt" => Some(Self::Interrupt),
+            "talk_ai_end_turn" => Some(Self::EndTurn),
+            "talk_ai_resume" => Some(Self::Resume),
+            _ => None,
+        }
+    }
+}
+
 /// One thing the app is asked to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppCommand {
@@ -25,6 +68,8 @@ pub enum AppCommand {
     OpenQuickChat,
     /// Silence the voice that is playing.
     StopSpeech,
+    /// The conversation visible when the user pressed the control.
+    Talk(TalkAction, TalkTarget),
     /// Mute, or unmute while muted.
     ToggleMute,
     /// Turn Mic input on, or off while it is on, as the control panel's switch does.

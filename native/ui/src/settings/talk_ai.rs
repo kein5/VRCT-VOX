@@ -11,7 +11,7 @@ pub(super) fn window() -> Window {
     Window::named("talk_ai_pill")
 }
 
-fn active(s: &Snapshot) -> bool {
+pub(crate) fn visible(s: &Snapshot) -> bool {
     !matches!(s.phase, Phase::Idle | Phase::Failed)
 }
 
@@ -22,7 +22,7 @@ fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
     )
 }
 
-fn lines(s: &Snapshot) -> [String; 3] {
+pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
     let name = s
         .provider_name
         .as_deref()
@@ -64,11 +64,33 @@ fn lines(s: &Snapshot) -> [String; 3] {
         )
     };
     let screen = if s.mode == Some(Mode::Proxy) && s.phase == Phase::Ready {
+        use astarot_i18n::keys::companion::talk_ai::proxy_state as state;
+        let status = match s.proxy_state.as_deref() {
+            Some("thinking") => state::THINKING,
+            Some("answering") => state::ANSWERING,
+            Some("yielded") => state::YIELDED,
+            Some("muted") => state::MUTED,
+            Some("rate_limited") => state::RATE_LIMITED,
+            _ => state::LISTENING,
+        };
+        format!("{} · {status}", band::PROXY_TEXT)
+    } else if s.mode == Some(Mode::Proxy) && s.phase == Phase::Stopping && s.proxy_state.is_some() {
+        // Keep the last known sharing mode without claiming the worker is still answering.
         band::PROXY_TEXT.to_string()
     } else {
         screen
     };
     [heading, format!("{sound} · {output}"), screen]
+}
+
+pub(crate) fn control_error(view: &Snapshot) -> Option<String> {
+    let label = match view.control_error.as_deref()? {
+        "talk_not_ready" => band::NOT_READY,
+        "talk_automatic_turns" => band::AUTOMATIC_TURNS,
+        "talk_proxy_disabled" => band::PROXY_OFF,
+        _ => band::CONTROL_FAILED,
+    };
+    Some(label.to_string())
 }
 
 fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
@@ -113,6 +135,9 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
             ui.text(screen)
                 .text_size(theme.typography.description)
                 .w_fill();
+            if let Some(reason) = control_error(s) {
+                ui.text(reason).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
+            }
         });
     pressed
 }
@@ -120,6 +145,7 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
 #[derive(Default)]
 pub(super) struct Indicator {
     band: Option<Instant>,
+    pub(super) pill_generation: astarot_platform::TalkTarget,
     pill: Option<Instant>,
     opening: Option<Instant>,
     restoring: Option<Instant>,
@@ -193,10 +219,11 @@ impl SettingsApp {
     pub(super) fn talk_frame(&mut self, ui: &mut Ui<'_>, pill: bool) {
         let Some(link) = &self.core_link else { return };
         let view = link.talk_ai();
-        if !active(&view) {
+        if !visible(&view) {
             return;
         }
         if pill {
+            self.talk_indicator.pill_generation = view.generation;
             self.talk_indicator.pill = Some(Instant::now());
         } else {
             self.talk_indicator.band = Some(Instant::now());
@@ -204,15 +231,16 @@ impl SettingsApp {
                 self.talk_indicator.area = Some(monitor.work_area);
             }
         }
-        if draw(ui, &self.theme, &view) {
-            link.stop_talk_ai();
+        if ui.key(view.generation, |ui| draw(ui, &self.theme, &view)) {
+            link.control_talk_ai(TalkAction::Stop, view.generation);
         }
     }
 
     pub(super) fn update_talk(&mut self, app: &mut AppControl<'_>) -> Option<Duration> {
         let link = self.core_link.clone()?;
         let open = app.windows().contains(&window());
-        if !active(&link.talk_ai()) || self.ended {
+        let view = link.talk_ai();
+        if !visible(&view) || self.ended {
             self.talk_indicator = Indicator::default();
             if open {
                 app.close_window(window());
@@ -253,7 +281,7 @@ impl SettingsApp {
             Action::Close => app.close_window(window()),
             Action::Restore => self.platform.commands.send(AppCommand::ShowMainWindow),
             Action::Stop => {
-                link.stop_talk_ai();
+                link.control_talk_ai(TalkAction::Stop, view.generation);
             }
             Action::Wait => {}
         }
@@ -350,10 +378,10 @@ mod tests {
         for language in ["en", "ja"] {
             let _language = astarot_i18n::testing::use_language(language);
             let mut view = Snapshot::default();
-            assert!(!active(&view));
+            assert!(!visible(&view));
             view.phase = Phase::Connecting;
             view.provider_name = Some("Gemini Live".into());
-            assert!(active(&view));
+            assert!(visible(&view));
             let [heading, sound, screen] = lines(&view);
             assert!(heading.contains("Gemini Live"));
             assert!(sound.contains(&band::AUDIO_OFF.to_string()));
@@ -370,9 +398,9 @@ mod tests {
                 assert!(lines(&view)[2].contains(&label.to_string()));
             }
             view.phase = Phase::Stopping;
-            assert!(active(&view));
+            assert!(visible(&view));
             view.phase = Phase::Failed;
-            assert!(!active(&view));
+            assert!(!visible(&view));
         }
     }
 
@@ -426,6 +454,7 @@ mod tests {
                             phase: Phase::Ready,
                             mode: Some(mode),
                             provider_name: Some("OpenAI Realtime".into()),
+                            control_error: Some("talk_automatic_turns".into()),
                             sending_audio: mode == Mode::Direct,
                             share_output: true,
                             sending_screen: mode == Mode::Direct,
@@ -445,7 +474,7 @@ mod tests {
                         })
                         .unwrap();
                     assert!(button.1.bounds().unwrap().x1 <= width as f64);
-                    for line in lines(&host.view) {
+                    for line in lines(&host.view).into_iter().chain([band::AUTOMATIC_TURNS.to_string()]) {
                         assert!(
                             nodes.iter().any(|(_, n)| (n.label() == Some(&line)
                                 || n.value() == Some(&line))

@@ -4,7 +4,7 @@
 //! (no WebView IPC or JSON line protocol). Layout is based on the 860×640 Dark Studio PoC
 //! settings prototype while keeping every control backed by real persisted settings.
 
-mod talk_ai;
+pub(crate) mod talk_ai;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +24,7 @@ use astarot_i18n::keys::vc_runtime as runtime_text;
 use astarot_i18n::keys::{common_error, config_page, main_page, studio, voice_ui};
 use astarot_i18n::{Key, tr};
 use astarot_platform::{
-    AppCommand, ChromeButton, ChromeInput, ChromeMetrics, ChromeWaker, Platform, TrayLabels, TrayVoice, WindowRect,
+    AppCommand, TalkAction, ChromeButton, ChromeInput, ChromeMetrics, ChromeWaker, Platform, TrayLabels, TrayVoice, WindowRect,
 };
 use cpui::{Align, App, AppControl, Appearance, FontWeight, Rect, Response, Style, Ui, Waker, Window};
 use segal_cpui::{
@@ -174,6 +174,8 @@ pub fn tray_labels() -> TrayLabels {
         open_main: companion::MENU_MAIN.to_string(),
         open_settings: companion::MENU_SETTINGS.to_string(),
         open_panel: companion::MENU_PANEL.to_string(),
+        stop_talk: companion::MENU_TALK_AI_STOP.to_string(),
+        stop_proxy: companion::MENU_TALK_AI_PROXY_STOP.to_string(),
         stop_speech: voice_ui::TOPBAR_STOP.to_string(),
         mute: voice_ui::MUTE_ROW.to_string(),
         mic_on: companion::MENU_START.to_string(),
@@ -1732,6 +1734,9 @@ impl App for SettingsApp {
         }
         // The sections this run does not draw: the search leaves their settings out.
         let mut absent_sections = Vec::new();
+        if !crate::hotkeys_page::proxy_enabled(&self.config) {
+            absent_sections.push(sections::HOTKEYS_PROXY);
+        }
         if realtime_snap.is_none() {
             absent_sections.push(sections::VOICE_ROUTE);
         }
@@ -2228,7 +2233,7 @@ impl App for SettingsApp {
     fn close_requested(&mut self, window: Window) -> bool {
         if window == talk_ai::window() {
             if let Some(link) = &self.core_link {
-                link.stop_talk_ai();
+                link.control_talk_ai(TalkAction::Stop, self.talk_indicator.pill_generation);
             }
             return false;
         }
@@ -2439,11 +2444,17 @@ pub enum CommandEffect {
 impl SettingsApp {
     /// The hotkey actions (the names in `HOTKEYS`) this screen can carry out. Only these are
     /// bound: a key bound for nothing would be taken from every other program for no effect.
-    pub const SERVED_HOTKEYS: [&'static str; 9] = crate::hotkeys_page::SERVED;
+    pub const SERVED_HOTKEYS: [&'static str; 13] = crate::hotkeys_page::SERVED;
 
 
     /// Carries out the hotkey action `action`, as pressing the control on the screen does.
     fn press_hotkey(&mut self, action: &str) -> CommandEffect {
+        if let Some(control) = TalkAction::from_hotkey(action) {
+            if let Some(link) = &self.core_link {
+                link.control_talk_ai(control, link.talk_ai().generation);
+            }
+            return CommandEffect::None;
+        }
         match action {
             // Minimizes the window, or brings back the window this key minimized. A second
             // press before the window was minimized takes the first one back.
@@ -2580,6 +2591,10 @@ impl SettingsApp {
         self.hear_notices(&link);
         self.voice.poll(&link, now);
         let mut tray_voice = self.voice.state().tray_voice(link.is_ready());
+        let talk = link.talk_ai();
+        if talk.allows(TalkAction::Stop) {
+            tray_voice.talk = Some((talk.generation, talk.mode == Some(crate::core_link::talk_ai::Mode::Proxy)));
+        }
         // The menu's Mic input says what a press does, once the core is ready to take it.
         // A start on its way counts as on: a press then takes it back, as the panel's switch does.
         tray_voice.mic_input = self.realtime.as_ref().filter(|_| link.is_ready()).map(|realtime| {
@@ -3005,6 +3020,7 @@ impl SettingsApp {
                 ready,
                 ended: link.as_ref().is_some_and(|link| link.exit_code().is_some()),
                 startup_step: self.notices.startup_step(),
+                talk: link.as_ref().map(|link| link.talk_ai()),
                 voice: self.voice.state(),
                 switches: &views,
                 explained: self.switches.explained(),
@@ -3101,6 +3117,9 @@ impl SettingsApp {
                     self.frame.open_page(page);
                     self.platform.commands.send(AppCommand::OpenSettings);
                 }
+                PanelAction::Talk(control, generation) => {
+                    self.apply_command(AppCommand::Talk(control, generation));
+                }
                 PanelAction::StopSpeech => {
                     // The panel shows the stop's state, so its press is sent only while offered.
                     if let Some(link) = self.core_link.clone() {
@@ -3182,6 +3201,12 @@ impl SettingsApp {
             // Pressed from the tray menu or by a hotkey: the same press as the control panel's
             // button, with the state of this moment. Before the core is ready, or without one,
             // there is nothing to press.
+            AppCommand::Talk(action, generation) => {
+                if let Some(link) = &self.core_link {
+                    link.control_talk_ai(action, generation);
+                }
+                CommandEffect::None
+            }
             AppCommand::StopSpeech => {
                 if let Some(link) = self.core_link.clone() {
                     self.voice.press_stop_unseen(&link, Instant::now());

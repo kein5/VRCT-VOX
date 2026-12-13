@@ -130,6 +130,8 @@ pub mod sections {
     /// The font of the headset's captions.
     pub const VR_FONT: &str = "vr_font";
     /// The keys that stop and mute the app's voice, with the note that the hotkeys are paused.
+    pub const HOTKEYS_TALK: &str = "hotkeys_talk";
+    pub const HOTKEYS_PROXY: &str = "hotkeys_proxy";
     pub const HOTKEYS_STOP: &str = "hotkeys_stop";
     /// The key that opens Quick Chat, and the button that opens it.
     pub const HOTKEYS_QUICK_CHAT: &str = "hotkeys_quick_chat";
@@ -990,6 +992,26 @@ pub const SETTINGS: &[SettingEntry] = &[
             Some(quick_chat::SHORTCUT_HINT),
             &[config_page::hotkeys::SECTION_LABEL_QUICK_CHAT, quick_chat::OPEN],
         )
+    },
+    SettingEntry {
+        advanced: true,
+        ..entry("hotkeys.talk_ai_stop", PageId::Hotkeys, sections::HOTKEYS_TALK,
+            config_page::hotkeys::talk_ai_stop::LABEL, None, &[config_page::side_menu_labels::TALK_AI])
+    },
+    SettingEntry {
+        advanced: true,
+        ..entry("hotkeys.talk_ai_interrupt", PageId::Hotkeys, sections::HOTKEYS_TALK,
+            config_page::hotkeys::talk_ai_interrupt::LABEL, None, &[config_page::side_menu_labels::TALK_AI])
+    },
+    SettingEntry {
+        advanced: true,
+        ..entry("hotkeys.talk_ai_end_turn", PageId::Hotkeys, sections::HOTKEYS_TALK,
+            config_page::hotkeys::talk_ai_end_turn::LABEL, None, &[config_page::side_menu_labels::TALK_AI])
+    },
+    SettingEntry {
+        advanced: true,
+        ..entry("hotkeys.talk_ai_resume", PageId::Hotkeys, sections::HOTKEYS_PROXY,
+            config_page::hotkeys::talk_ai_resume::LABEL, None, &[config_page::side_menu_labels::TALK_AI])
     },
     // The switches' keys are found by the part they stand in: their names carry the names of
     // the features, which the features' own pages are found by.

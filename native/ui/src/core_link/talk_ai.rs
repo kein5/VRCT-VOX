@@ -2,6 +2,7 @@
 //! Consume notifications as they arrive, before the bounded push history can lose them.
 //! No status transition starts a microphone, shares a screen or grants consent.
 
+use astarot_platform::{TalkAction, TalkTarget};
 use serde_json::{Value, json};
 
 use super::{CoreError, CoreLink, RequestId, State};
@@ -26,6 +27,8 @@ pub enum Phase {
 /// The indicator and controls read the same snapshot, even with settings closed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
+    /// Local identity from the start request, before the core assigns a session id.
+    pub generation: TalkTarget,
     pub phase: Phase,
     pub mode: Option<Mode>,
     pub session_id: Option<u64>,
@@ -38,6 +41,8 @@ pub struct Snapshot {
     pub share_output: bool,
     pub manual_turns: bool,
     pub error: Option<String>,
+    /// Refusal of the latest control, independent of session status and stop errors.
+    pub control_error: Option<String>,
 }
 
 impl Snapshot {
@@ -56,6 +61,7 @@ impl Snapshot {
         };
         let string = |key: &str| value[key].as_str().map(str::to_owned);
         Some(Self {
+            generation: TalkTarget::default(),
             phase,
             mode: Some(mode),
             session_id: Some(value["session_id"].as_u64()?),
@@ -68,7 +74,25 @@ impl Snapshot {
             share_output: value["share_output"] == true,
             manual_turns: value["manual_turns"] == true,
             error: string("error"),
+            control_error: None,
         })
+    }
+
+    pub fn allows(&self, action: TalkAction) -> bool {
+        if action == TalkAction::Stop {
+            return self.mode.is_some() && (self.active() || self.phase == Phase::Starting
+                || (self.phase == Phase::Stopping && self.error.is_some()));
+        }
+        if self.phase != Phase::Ready || self.session_id.is_none() {
+            return false;
+        }
+        match (self.mode, action) {
+            (Some(Mode::Direct), TalkAction::Interrupt) => true,
+            (Some(Mode::Direct), TalkAction::EndTurn) => self.manual_turns && self.sending_audio,
+            (Some(Mode::Proxy), TalkAction::Interrupt) => matches!(self.proxy_state.as_deref(), Some("thinking" | "answering")),
+            (Some(Mode::Proxy), TalkAction::Resume) => matches!(self.proxy_state.as_deref(), Some("yielded" | "rate_limited")),
+            _ => false,
+        }
     }
 
     fn active(&self) -> bool {
@@ -94,13 +118,14 @@ pub enum Consent<'a> {
 enum Command<'a> {
     Start(Consent<'a>),
     Refresh,
-    Stop,
+    Control(TalkAction, TalkTarget),
 }
 
 #[derive(Default)]
 pub(super) struct Session {
     view: Snapshot,
     pending: Option<RequestId>,
+    control: Option<RequestId>,
     // A ready or closed notification can beat the reply that identifies the session.
     early: Option<Snapshot>,
 }
@@ -126,11 +151,18 @@ impl Session {
         if self.view.phase == Phase::Stopping && !next.active() {
             self.view = Snapshot::default();
         } else if self.view.active() && !(self.view.phase == Phase::Ready && next.phase == Phase::Connecting) {
-            self.view = next;
+            let control_error = self.view.control_error.take();
+            self.view = Snapshot { generation: self.view.generation, control_error, ..next };
         }
     }
 
     pub(super) fn answer(&mut self, id: RequestId, outcome: &Result<Value, CoreError>) -> bool {
+        if self.control == Some(id) {
+            self.control = None;
+            self.view.control_error = outcome.as_ref().err()
+                .map(|error| error.error_code().unwrap_or("talk_request_failed").to_owned());
+            return true;
+        }
         if self.pending != Some(id) {
             return false;
         }
@@ -161,6 +193,7 @@ impl Session {
                 if let Some(next) = early.filter(|s| s.session_id == started.session_id && started.active()) {
                     started = next;
                 }
+                started.generation = self.view.generation;
                 self.view = started;
             }
             Phase::Stopping => {
@@ -199,10 +232,23 @@ impl State {
             self.pending.remove(&id);
         }
         self.talk.notify(next);
+        self.clear_inactive_control();
+    }
+
+    pub(super) fn clear_inactive_control(&mut self) {
+        if !self.talk.view.active() {
+            self.talk.view.control_error = None;
+            if let Some(id) = self.talk.control.take() {
+                self.pending.remove(&id);
+            }
+        }
     }
 
     pub(super) fn reset_talk(&mut self) {
         if let Some(id) = self.talk.pending {
+            self.pending.remove(&id);
+        }
+        if let Some(id) = self.talk.control {
             self.pending.remove(&id);
         }
         self.talk = Session::default();
@@ -237,6 +283,7 @@ impl State {
                     _ => return None,
                 };
                 *view = Snapshot {
+                    generation: TalkTarget::allocate()?,
                     phase: Phase::Starting,
                     provider_id: Some(provider.to_owned()),
                     mode: Some(mode),
@@ -247,11 +294,25 @@ impl State {
             Command::Refresh if view.active() && self.talk.pending.is_none() => {
                 ("/get/data/talk_ai_status", Value::Null)
             }
-            Command::Stop
-                if view.active()
-                    || view.phase == Phase::Starting
-                    || (view.phase == Phase::Stopping && view.error.is_some() && self.talk.pending.is_none()) =>
-            {
+            Command::Control(action, generation) if generation == view.generation && view.allows(action) => {
+                if action != TalkAction::Stop {
+                    let endpoint = match (view.mode?, action) {
+                        (Mode::Direct, TalkAction::Interrupt) => "/set/data/talk_ai_interrupt",
+                        (Mode::Direct, TalkAction::EndTurn) => "/set/data/talk_ai_end_turn",
+                        (Mode::Proxy, TalkAction::Interrupt) => "/set/data/talk_ai_proxy_stop_answer",
+                        (Mode::Proxy, TalkAction::Resume) => "/set/data/talk_ai_proxy_resume",
+                        _ => return None,
+                    };
+                    // Only the latest press may change the message. A status read can
+                    // complete independently, even while the control is in flight.
+                    let data = json!({"session_id": view.session_id?});
+                    let id = self.allocate_id();
+                    if let Some(old) = self.talk.control.replace(id) {
+                        self.pending.remove(&old);
+                    }
+                    self.pending.insert(id, endpoint.to_owned());
+                    return Some((id, endpoint, data));
+                }
                 view.phase = Phase::Stopping;
                 view.error = None;
 
@@ -263,6 +324,7 @@ impl State {
             }
             _ => return None,
         };
+        self.clear_inactive_control();
         let id = self.allocate_id();
         if let Some(old) = self.talk.pending.replace(id) {
             self.pending.remove(&old);
@@ -283,7 +345,11 @@ impl CoreLink {
     }
 
     pub fn stop_talk_ai(&self) -> bool {
-        self.talk_command(Command::Stop)
+        self.control_talk_ai(TalkAction::Stop, self.talk_ai().generation)
+    }
+
+    pub fn control_talk_ai(&self, action: TalkAction, generation: TalkTarget) -> bool {
+        self.talk_command(Command::Control(action, generation))
     }
 
     pub fn refresh_talk_ai(&self) -> bool {
@@ -398,9 +464,9 @@ mod tests {
     fn stopping_before_the_start_reply_blocks_late_ready_and_double_presses() {
         let run = Run::ready();
         let start = run.start();
-        let (stop, endpoint, _) = run.send(Command::Stop).unwrap();
+        let (stop, endpoint, _) = run.send(Command::Control(TalkAction::Stop, run.view().generation)).unwrap();
         assert_eq!(endpoint, "/set/disable/talk_ai");
-        assert!(run.send(Command::Stop).is_none());
+        assert!(run.send(Command::Control(TalkAction::Stop, run.view().generation)).is_none());
         assert!(run.send(direct()).is_none());
         run.push(status(1, "ready"));
         assert_eq!(run.view().phase, Phase::Stopping);
@@ -444,11 +510,11 @@ mod tests {
         run.receive(Some(run.start()), 409, json!({"error_code":"talk_key_required"}));
         assert_eq!(run.view().error.as_deref(), Some("talk_key_required"));
         run.reply(run.start(), status(1, "ready"));
-        let stop = run.send(Command::Stop).unwrap().0;
+        let stop = run.send(Command::Control(TalkAction::Stop, run.view().generation)).unwrap().0;
         run.receive(Some(stop), 500, Value::Null);
         run.push(status(1, "ready"));
         assert_eq!(run.view().phase, Phase::Stopping);
-        assert!(run.send(Command::Stop).is_some());
+        assert!(run.send(Command::Control(TalkAction::Stop, run.view().generation)).is_some());
     }
 
     #[test]
@@ -477,6 +543,94 @@ mod tests {
     }
 
     #[test]
+    fn controls_follow_the_session_and_do_not_displace_a_status_read() {
+        use TalkAction::*;
+        let run = Run::ready();
+        let start = run.start();
+        let old = run.view().generation;
+        let press = |action| run.send(Command::Control(action, old));
+        assert!(press(Interrupt).is_none());
+        run.reply(start, status(17, "ready"));
+        assert!(press(Resume).is_none());
+        assert!(press(EndTurn).is_none());
+        let mut ready = status(17, "ready");
+        ready["sending_audio"] = true.into();
+        run.push(ready.clone());
+        assert!(press(EndTurn).is_none());
+        ready["manual_turns"] = true.into();
+        run.push(ready);
+        let read = run.send(Command::Refresh).unwrap().0;
+        for (action, expected) in [(Interrupt, "/set/data/talk_ai_interrupt"), (EndTurn, "/set/data/talk_ai_end_turn")] {
+            let (_, endpoint, data) = press(action).unwrap();
+            assert_eq!(endpoint, expected);
+            assert_eq!(data, json!({"session_id":17}));
+        }
+        assert_eq!(run.0.lock().talk.pending, Some(read));
+        run.push(status(17, "idle"));
+        assert!(press(Stop).is_none());
+        let next = run.start();
+        assert!(press(Stop).is_none());
+        run.reply(next, status(18, "ready"));
+        assert!(press(Interrupt).is_none());
+        assert!(press(Stop).is_none());
+        assert_eq!(run.view().phase, Phase::Ready);
+    }
+
+    #[test]
+    fn control_refusals_survive_status_updates_until_a_newer_press_succeeds() {
+        let run = Run::ready();
+        run.reply(run.start(), status(3, "ready"));
+        let press = || run.send(Command::Control(TalkAction::Interrupt, run.view().generation)).unwrap().0;
+        let read = run.send(Command::Refresh).unwrap().0;
+        let refused = press();
+        run.receive(Some(refused), 409, json!({"error_code":"talk_not_ready"}));
+        assert_eq!(run.0.lock().talk.pending, Some(read));
+        run.reply(read, status(3, "ready"));
+        run.push(status(3, "ready"));
+        assert_eq!(run.view().control_error.as_deref(), Some("talk_not_ready"));
+        assert_eq!(run.view().error, None);
+
+        let older = press();
+        let newer = press();
+        run.push(status(3, "ready"));
+        run.reply(newer, json!(true));
+        run.receive(Some(older), 409, Value::Null);
+        assert_eq!(run.view().control_error, None);
+        let last = press();
+        run.push(status(3, "idle"));
+        assert!(run.0.lock().pending.is_empty());
+        run.reply(run.start(), status(4, "ready"));
+        run.receive(Some(last), 409, Value::Null);
+        assert_eq!(run.view().control_error, None);
+        assert!(run.0.lock().done.is_empty());
+    }
+
+    #[test]
+    fn proxy_controls_only_apply_while_answering_or_holding_back() {
+        use TalkAction::*;
+        let run = Run::ready();
+        let start = run.send(Command::Start(Consent::Proxy {
+            backend: "test", destination: "test", virtual_mic_ack: true, indicator_visible: true,
+        })).unwrap().0;
+        run.reply(start, json!({"mode":"proxy", "session_id":12, "phase":"connecting"}));
+        for state in ["listening", "thinking", "answering", "yielded", "rate_limited", "muted", "unknown"] {
+            run.push(json!({"mode":"proxy", "session_id":12, "phase":"ready", "proxy_state":state}));
+            for (action, allowed, expected) in [
+                (Interrupt, matches!(state, "thinking" | "answering"), "/set/data/talk_ai_proxy_stop_answer"),
+                (Resume, matches!(state, "yielded" | "rate_limited"), "/set/data/talk_ai_proxy_resume"),
+                (EndTurn, false, ""),
+            ] {
+                let request = run.send(Command::Control(action, run.view().generation));
+                assert_eq!(request.is_some(), allowed, "{action:?} in {state}");
+                if let Some((_, endpoint, data)) = request {
+                    assert_eq!(endpoint, expected);
+                    assert_eq!(data, json!({"session_id":12}));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn proxy_requires_both_confirmations_and_waits_for_worker_exit_in_either_order() {
         for closed_first in [false, true] {
             let run = Run::ready();
@@ -494,7 +648,7 @@ mod tests {
             assert_eq!(endpoint, "/set/enable/talk_ai_proxy");
             assert_eq!(data["consent"]["proxy"], true);
             assert!(run.send(direct()).is_none());
-            let (stop, endpoint, _) = run.send(Command::Stop).unwrap();
+            let (stop, endpoint, _) = run.send(Command::Control(TalkAction::Stop, run.view().generation)).unwrap();
             assert_eq!(endpoint, "/set/disable/talk_ai_proxy");
             let closed = json!({"session_id":1,"mode":"proxy","phase":"idle"});
             if closed_first {
