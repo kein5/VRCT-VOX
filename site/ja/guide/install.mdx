@@ -120,6 +120,17 @@ gh attestation verify ASTAROT_setup.exe --repo kein5/astarot
 「Verification succeeded!」と出れば、そのファイルはこのリポジトリのワークフローで作られています。失敗した場合は、そのファイルを使わずにIssueで知らせてください。
 :::
 
+## コード署名のポリシー
+
+現在配布しているWindows版にはコード署名がありません。SignPath Foundationへの再申請が認められた場合、このリポジトリのGitHub Actionsで自動ビルドしたWindows版の配布ファイルだけを署名に出します。
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- コミットとレビューの担当はkein5（保守担当者）です。
+- 署名の承認者はkein5（リポジトリの所有者）です。
+
+ASTAROTは、ご自身が求めた場合を除き、ネットワーク上のほかのシステムに情報を送りません。例外は起動時の更新確認と、Windows版の0.8.xでWebView2が安全性の確認や更新のためにMicrosoftへ接続する場合です。
+
 ## 更新
 
 新しいバージョンが出ると、画面上部のバーに、印の付いた更新のアイコンと、「更新 0.6.1」のように新しいバージョンの番号が出ます。押すと更新の画面が開きます。「設定」→「アップデート」でも確かめられます。どう更新するかは、入れ方で変わります。

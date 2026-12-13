@@ -110,6 +110,17 @@ AURでの配布は予定していますが、まだ登録していません。
 - Linux版の動作を確認したのはKDE Plasma（Wayland）だけです。VR UIとヘッドセットの画面からのチャット読み取りは、SteamVRを模した試験環境で確認しました。実際のヘッドセットでは確認していません。
 - Google・Bing・PapagoのWeb翻訳は使えません（ライセンスの項を参照）。
 
+## コード署名のポリシー
+
+現在配布しているWindows版にはコード署名がありません。SignPath Foundationへの再申請が認められた場合、このリポジトリのGitHub Actionsで自動ビルドしたWindows版の配布ファイルだけを署名に出します。
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- コミットとレビューの担当はkein5（保守担当者）です。
+- 署名の承認者はkein5（リポジトリの所有者）です。
+
+ASTAROTは、ご自身が求めた場合を除き、ネットワーク上のほかのシステムに情報を送りません。例外は起動時の更新確認と、Windows版の0.8.xでWebView2が安全性の確認や更新のためにMicrosoftへ接続する場合です。
+
 ## ドキュメント
 
 - [English README](../../README.md)
