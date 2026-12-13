@@ -193,6 +193,9 @@ class AreaTest(unittest.TestCase):
         self.assertEqual(self.label("docs", "write the component map in plain language", path), "spec")
         self.assertEqual(self.label("docs", "generate a component map", path), "dev")
         self.assertEqual(self.label("docs", "describe how to regenerate the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain regenerating the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain regeneration of the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain the component map", path), "spec")
 
     def test_a_kind_can_be_kept_to_some_types(self):
         # A test that pins mutants keeps the area it tests.
