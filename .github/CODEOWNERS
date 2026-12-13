@@ -47,6 +47,7 @@
 
 # What the packages hold: the bundle and update settings, the installer and the AppImage, the
 # PipeWire template of the Linux packages, and the tools that gather and check the files that go in.
+/native/app/updater.pub @kein5
 /src-tauri/tauri.conf.json @kein5
 /src-tauri/src/app_update.rs @kein5
 /src-tauri/nsis/ @kein5

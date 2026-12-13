@@ -162,7 +162,7 @@ So "Release: verified draft" checks the setting before anything else, and makes 
 
 ## Updater signatures and latest.json
 
-For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updates)), the job that makes the draft adds Tauri updater signatures to the `ASTAROT_setup.exe`, AppImage and tar.gz verified above (not to the copies under the old names). This signature is separate from code signing and is verified with the public key built into the app (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, key ID `1178836E5C9F510B`).
+For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updates)), the job that makes the draft adds Tauri updater signatures to the `ASTAROT_setup.exe`, AppImage and tar.gz verified above (not to the copies under the old names). This signature is separate from code signing. The CPUI build and the release draft job read the same public key from `native/app/updater.pub` (key ID `1178836E5C9F510B`). The Tauri app carries the same key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
 
 - In `latest.json`, `tools/updater_manifest.py` writes `windows-x86_64` and `windows-x86_64-cpui` for the installer, `linux-x86_64` and `linux-x86_64-cpui` for the AppImage and `linux-x86_64-cpui-archive` for the tar.gz. CPUI checks its own entry first, including `linux-x86_64-cpui-archive` for `LinuxArchive`. With only the legacy Tauri entry, it can announce the version but cannot install it.
 - The private key is the secret `TAURI_SIGNING_PRIVATE_KEY` (the contents of the key file) of the environment `release`, which only `release/*` branches may use, and its password is `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` there (empty if the key has no password). Only one step reads the secrets: the step that signs and makes `latest.json` (`tests/voice/test_security_regressions.py` checks this). Candidate builds and PR runs do not read them.
@@ -640,7 +640,7 @@ immutable releasesは有効のままにします。設定を切っている間�
 
 ## updaterの署名とlatest.json
 
-アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別のもので、アプリに組み込んだ公開鍵（`src-tauri/tauri.conf.json`の`plugins.updater.pubkey`、鍵ID `1178836E5C9F510B`）で検証します。
+アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別です。CPUI版のビルドとリリースの下書きを作るジョブは、同じ公開鍵を`native/app/updater.pub`から読みます（鍵ID `1178836E5C9F510B`）。Tauri版では同じ鍵を`src-tauri/tauri.conf.json`の`plugins.updater.pubkey`に入れています。
 
 - `tools/updater_manifest.py`はインストーラー用の`windows-x86_64`と`windows-x86_64-cpui`、AppImage用の`linux-x86_64`と`linux-x86_64-cpui`、tar.gz用の`linux-x86_64-cpui-archive`を`latest.json`に書き出します。CPUI版は専用の項目を先に調べます。`LinuxArchive`では`linux-x86_64-cpui-archive`を使います。従来のTauri用の項目しかない場合は、新しい版を通知できますがインストールはできません。
 - 秘密鍵は、`release/*`ブランチだけが使えるenvironment`release`のSecretsの`TAURI_SIGNING_PRIVATE_KEY`（鍵ファイルの中身）、パスワードは同じ場所の`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（鍵にパスワードがなければ空）です。Secretsを読むのは、署名と`latest.json`の作成をする1つの手順だけです（`tests/voice/test_security_regressions.py`で確かめます）。候補のビルドとPRの実行では読みません。

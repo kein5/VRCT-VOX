@@ -63,7 +63,8 @@ def test_the_app_key_is_the_release_key():
     key_id, raw = public_key()
     # The ID minisign prints, little-endian in the key.
     assert key_id[::-1].hex().upper() == "1178836E5C9F510B"
-    assert len(raw) == 32
+    # A matching ID alone does not guarantee compatibility with installed versions.
+    assert raw.hex() == "69f18ed83ec586836b3dbd274c744ff5d071fdacdd4cc9d6fa65b2abb027a214"
 
 
 def test_latest_json_points_at_the_release_files(payload):

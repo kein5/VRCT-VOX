@@ -130,6 +130,11 @@ def test_the_updater_still_asks_the_worker_of_the_old_name():
     assert conf["plugins"]["updater"]["endpoints"] == ["https://vrct-vox-updates.kei9d09.workers.dev/latest.json"]
 
 
+def test_tauri_uses_the_same_update_key_as_cpui():
+    conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    assert conf["plugins"]["updater"]["pubkey"] == (ROOT / "native/app/updater.pub").read_text(encoding="ascii").strip()
+
+
 def test_installer_never_skips_the_package_checksum():
     script = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
     assert '"HTTP|404"' not in script
