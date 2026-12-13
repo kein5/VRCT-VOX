@@ -396,6 +396,10 @@ impl OcrPage {
                 self.save_window_title(&typed, config, link);
             }
         }
+        // CT-43: a locally rejected name belongs only to the edit on this page.
+        if self.texts.problem(rows::WINDOW_TITLE).is_some() {
+            self.texts.forget(rows::WINDOW_TITLE);
+        }
         self.sliders.clear();
         self.asked = false;
         self.capture_asked = None;
