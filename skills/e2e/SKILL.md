@@ -58,10 +58,16 @@ This section does not copy the individual steps from the authoritative documents
 
 ### 3.1 Linux CPUI packages
 
-Set `ASTAROT_TEST_APPIMAGE` and `ASTAROT_TEST_LINUX_ARCHIVE` to the two candidate files. The FUSE case also needs `ASTAROT_TEST_APPIMAGE_FUSE=1`.
+Replace both paths with the absolute paths of the candidates. The system Python runs the guard with Gio. The headless environment runs pytest.
 
 ```sh
-ASTAROT_TEST_CPUI_GUI=1 python tools/display_power_guard.py -- python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py tests/platform/test_linux_package.py
+python tools/dev.py setup --scope headless
+export ASTAROT_TEST_APPIMAGE="/absolute/path/candidate.AppImage"
+export ASTAROT_TEST_LINUX_ARCHIVE="/absolute/path/candidate.tar.gz"
+export ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1
+/usr/bin/python3 tools/display_power_guard.py -- \
+  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini \
+  tests/platform/test_appimage.py tests/platform/test_linux_package.py -k cpui -v
 ```
 
 Record skips separately. The old `tools/native_acceptance.py` requires tauri-driver and cannot run against CPUI.

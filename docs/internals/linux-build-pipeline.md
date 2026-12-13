@@ -181,7 +181,7 @@ change.
 
 Set `ASTAROT_TEST_CPUI_GUI=1` with `ASTAROT_TEST_LINUX_ARCHIVE` to check that the window renders.
 
-The CPUI test isolates settings with `ASTAROT_CONFIG_DIR`.
+The CPUI test isolates settings with `ASTAROT_CONFIG_DIR`, so it skips the single-instance guard. To test the guard separately, close ASTAROT and run `unset ASTAROT_CONFIG_DIR VRCT_CONFIG_DIR` in a test account. Start the same release binary twice from that shell in the same desktop D-Bus session. Leave the first instance running and hide its window before the second launch. Check that the first window reopens, the second process exits and only one instance remains. Without the session bus the file lock alone cannot bring the first window back.
 
 On a physical desktop run under `tools/display_power_guard.py` via system Python/Gio.
 CI explicitly uses `ASTAROT_TEST_XVFB=1` with Xvfb, checks its server and real rendering.
@@ -305,7 +305,7 @@ ASTAROT_TEST_LINUX_ARCHIVE=/absolute/path/candidate.tar.gz \
 
 `ASTAROT_TEST_LINUX_ARCHIVE`と`ASTAROT_TEST_CPUI_GUI=1`を指定して画面の描画を確かめます。
 
-CPUIの試験は`ASTAROT_CONFIG_DIR`で設定を分けます。
+CPUIの試験は`ASTAROT_CONFIG_DIR`で設定を分けるため、二重起動防止は働きません。別途確認するには、試験用アカウントでASTAROTを終了し、`unset ASTAROT_CONFIG_DIR VRCT_CONFIG_DIR`を実行します。同じデスクトップのD-Busセッションで、そのシェルから同じ配布版を2回起動します。1回目はアプリを終了せずにウィンドウを隠します。2回目の起動で最初のウィンドウが再表示され、2つ目のプロセスが終了して1つだけ残ることを確かめます。セッションバスがない場合、ファイルロックだけでは最初のウィンドウを再表示できません。
 
 実機のデスクトップでは、システムのPythonとGioで動かす`tools/display_power_guard.py`の下で実行します。CIは`ASTAROT_TEST_XVFB=1`を明示してXvfbを使い、そのサーバーと実際の描画を確かめます。Ubuntu 24.04のCIはこれらのスモークテストを流し、音声のグラフの受け入れを確かめたことにはしていません。これらの試験はどれも実際のマイクを録音せず、VRChatに接続せず、推論のモデルも読み込みません。
 

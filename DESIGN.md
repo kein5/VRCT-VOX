@@ -114,7 +114,7 @@ components:
 
 **Creative North Star: "Dark Studio"**
 
-The maintainer chose a complete redesign on 2026-10-30. Its navy palette gave way to the ASTAROT brand colors in dark plum and lilac on 2026-11-18. Conversation and audio control take precedence over visual effects. Keep familiar chat, settings and native window controls. Version 0.9.0 ships CPUI (ADR-021).
+The maintainer chose a complete redesign on 2026-10-30. Its navy palette gave way to the ASTAROT brand colors in dark plum and lilac on 2026-11-18. Conversation and audio control take precedence over visual effects. Keep familiar chat, settings and native window controls. ADR-021 chose CPUI alone for the 0.9.0 betas and left the stable release decision open pending beta testing. The stable 0.9.0 release subsequently shipped only the CPUI app for desktop and VR.
 
 > **Archive.** The React files, CSS, WebView rules, hexagram, browser mode and desktop conversation log below describe 0.8.x. CPUI opens Settings and offers the control panel from the tray.
 
@@ -362,7 +362,7 @@ The guide is a reading surface in the same Dark Studio, chosen on 2026-11-15 aft
 
 **目指す姿はDark Studio（暗いスタジオ）**
 
-保守担当者は2026-10-30に全面的な作り直しを選びました。その紺の配色は2026-11-18にASTAROTのブランドの色であるダークプラムとライラックに替わりました。見た目の効果より会話と音声の操作を優先します。使い慣れたチャット、設定、ネイティブのウィンドウの操作を保ちます。0.9.0ではCPUI版を配布します（ADR-021）。
+保守担当者は2026-10-30に全面的な作り直しを選びました。その紺の配色は2026-11-18にASTAROTのブランドの色であるダークプラムとライラックに替わりました。見た目の効果より会話と音声の操作を優先します。使い慣れたチャット、設定、ネイティブのウィンドウの操作を保ちます。ADR-021では0.9.0のベータ版に限ってCPUI版だけを配布すると決め、正式版の判断はベータ版の検証後に持ち越しました。その後、0.9.0正式版でもデスクトップとVRにCPUI版だけを配布しました。
 
 > **旧版の記録。** 以下のReactファイル、CSS、WebViewの規則、六芒星、ブラウザーモード、デスクトップの会話ログは0.8.xのものです。CPUI版では設定が開きます。操作パネルはトレイから開きます。
 

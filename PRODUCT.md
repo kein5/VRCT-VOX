@@ -6,7 +6,7 @@
 adaptive
 
 ## Product purpose
-A desktop communication application with a Rust backend (up to 0.4.x the backend was a bundled Python program). It combines chat translation, transcription, text-to-speech and optional voice conversion for VRChat. Version 0.9.0 ships the native CPUI app for desktop and VR (ADR-021).
+A desktop communication application with a Rust backend (up to 0.4.x the backend was a bundled Python program). It combines chat translation, transcription, text-to-speech and optional voice conversion for VRChat. ADR-021 chose CPUI alone for the 0.9.0 betas and left the stable release decision open pending beta testing. The stable 0.9.0 release subsequently shipped only the CPUI app for desktop and VR.
 
 In 0.9.0, users type messages in the control panel or Quick Chat. Choosing what to use filters Settings and leaves all six panel switches in place. Users can stop speech and mute output from the panel.
 
@@ -33,7 +33,7 @@ Keyboard access, visible focus, readable contrast, reduced motion, long Japanese
 adaptive
 
 ## 製品の目的
-Rustのバックエンドを持つ、デスクトップで会話に使うアプリです（0.4.xまでは、同梱したPythonのプログラムがバックエンドでした）。VRChat向けに、チャットの翻訳、音声認識、テキスト読み上げ、任意で使う声質変換をまとめています。0.9.0からデスクトップとVRにはCPUI版を配布します（ADR-021）。
+Rustのバックエンドを持つ、デスクトップで会話に使うアプリです（0.4.xまでは、同梱したPythonのプログラムがバックエンドでした）。VRChat向けに、チャットの翻訳、音声認識、テキスト読み上げ、任意で使う声質変換をまとめています。ADR-021では0.9.0のベータ版に限ってCPUI版だけを配布すると決め、正式版の判断はベータ版の検証後に持ち越しました。その後、0.9.0正式版でもデスクトップとVRにCPUI版だけを配布しました。
 
 CPUI版では、パネルかチャット入力の小窓でメッセージを入力します。用途に合わせて設定項目を絞っても、パネルには6個のスイッチが残ります。パネルから読み上げを止めたり音声出力をミュートしたりできます。
 
