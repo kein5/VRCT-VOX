@@ -1447,3 +1447,53 @@ fn a_settings_change_moves_on_the_sources_whose_session_it_changes() {
     assert_eq!(moved(&|sent| sent["speaker"]["follow_default"] = json!(false)), [false, true], "the speaker's default");
     run.ui.stop();
 }
+
+/// Run alone in a fresh process. RSS includes the test harness and both stand-ins.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "manual ASR to caption baseline, see docs/records/asr-caption-2026-12-14.md"]
+fn realtime_caption_baseline() {
+    fn observe(what: &str, ready: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !ready() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn rss_kib() -> u64 {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let rss = status.lines().find(|line| line.starts_with("VmRSS:")).unwrap();
+        rss.split_whitespace().nth(1).unwrap().parse().unwrap()
+    }
+
+    let started = Instant::now();
+    let run = start(Platform::Linux, json!({}), true);
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    let ready = started.elapsed();
+    let idle = rss_kib();
+    let enabled = Instant::now();
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+    observe("audio at the provider", || run.asr.appends.load(Ordering::SeqCst) > 0);
+    let streaming = enabled.elapsed();
+    let active = rss_kib();
+
+    let mut samples = Vec::new();
+    for n in 0..=40 {
+        let mark = run.ui.lines().len();
+        let text = format!("発話{n}");
+        *run.asr.behaviour.text.lock().unwrap() = text.clone();
+        run.asr.behaviour.realtime_announce.fetch_add(1, Ordering::SeqCst);
+        let row = run.caption(mark, "final");
+        let received = Instant::now();
+        assert_eq!(row["text"], text);
+        samples.push(received.duration_since(run.asr.behaviour.realtime_announced.lock().unwrap()[n]).as_micros());
+    }
+    let stopping = Instant::now();
+    assert_eq!(run.ui.ok("/set/disable/transcription_send", None), false);
+    observe("capture released", || run.capture.running(Source::Mic) == 0);
+    let stopped = stopping.elapsed();
+    assert_eq!(run.ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"], false);
+    println!("ready_us={} stream_us={} idle_kib={idle} active_kib={active} stop_us={} caption_us={samples:?}",
+        ready.as_micros(), streaming.as_micros(), stopped.as_micros());
+}
