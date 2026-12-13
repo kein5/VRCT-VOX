@@ -64,6 +64,8 @@ The entry point is `python tools/dev.py`. The versions of Node, Rust, Python, uv
 ```sh
 python tools/dev.py doctor                  # show missing tools and dependencies
 python tools/dev.py setup --scope headless  # prepare the dependencies for tests without models
+python tools/dev.py setup --scope ui        # install the UI test dependencies
+python tools/dev.py setup --scope rust      # fetch dependencies for offline text checks
 python tools/dev.py check                   # light checks (tooling, node, lint)
 ```
 

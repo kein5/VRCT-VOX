@@ -196,7 +196,8 @@ Use [mise](https://mise.jdx.dev/) to set up your development environment. Run `m
 1. Check your environment with `mise run doctor`.
 2. Install the headless check dependencies with `mise run setup:headless`.
 3. Install the UI dependencies with `mise run setup:ui`.
-4. Run the developer-tool, Node and lint checks with `mise run check`.
+4. Fetch the Rust dependencies for the offline text checks with `mise run setup:rust`.
+5. Run the developer-tool, Node and lint checks with `mise run check`.
 
 The [developer guide](docs/development.md) covers voice, UI, Rust, integration and repository checks, browser tests and Cocogitto. See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, commit messages and pull requests.
 

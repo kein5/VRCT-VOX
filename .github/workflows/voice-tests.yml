@@ -121,6 +121,11 @@ jobs:
         run: |
           cmp src-ui/logics/theme/theme_tokens.txt target/segal/tests/data/theme_tokens.txt
           ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n
+      # dev.py runs Cargo offline. Linux has already built text-gates for Segal.
+      # On Windows, prepare the locked test dependencies before the offline check.
+      - name: Prepare the text gate tests
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p text-gates --no-run
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope ui
       # Measure UI line coverage and split Vitest results into logics (unit) vs views (integration)
       # for the README badges (published by publish-badges.yml on pushes to the default branch).

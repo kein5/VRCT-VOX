@@ -194,7 +194,8 @@ Linuxでは0.6.0から設定とデータを`astarot`ディレクトリ（`~/.con
 1. `mise run doctor`で開発環境を確認します。
 2. `mise run setup:headless`で検査に必要な依存関係をインストールします。
 3. `mise run setup:ui`でUIの依存関係をインストールします。
-4. `mise run check`で開発ツールとNodeのテスト、lintを実行します。
+4. `mise run setup:rust`で、文章と翻訳のオフライン検査に使うRustの依存関係を取得します。
+5. `mise run check`で開発ツールとNodeのテスト、lintを実行します。
 
 [開発ガイド](/docs/development.md)では音声・バックエンド・Rustの検査、ブラウザーでのテスト、Cocogittoを説明しています。ブランチ、コミットメッセージ、PRの決まりは[CONTRIBUTING.md](/CONTRIBUTING.md)を参照してください。
 
