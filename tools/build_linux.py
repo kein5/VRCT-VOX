@@ -10,6 +10,7 @@ System dependencies are documented in docs/internals/linux-build-pipeline.md.
 """
 import argparse
 import json
+import tomllib
 import os
 from pathlib import Path
 import platform
@@ -180,7 +181,7 @@ def main():
     check_tree(candidate, require_runtime=True, include_cpui_fonts=include_cpui_fonts)
     for _, folder in SPEECH_BUILDS:
         verify_bundle(candidate / '_internal/build' / folder)
-    version = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+    version = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     report = {'schema': 1, 'version': version, 'app': args.app, 'profile': args.profile, 'variant': PACKAGE_VARIANT,
               'speech_builds': [variant for variant, _ in SPEECH_BUILDS],
               'include_cpui_fonts': include_cpui_fonts,

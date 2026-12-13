@@ -11,7 +11,6 @@ implementation_checked: 2026-12-03
 implementation_note: React 版は削除し、native/ui と native/app に切り替えた。
 evidence:
   - docs/typescript-migration.md
-  - package.json
   - native/ui
   - docs/adr/adr-021-native-ui-on-cpui.md
 ---

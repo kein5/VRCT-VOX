@@ -11,7 +11,7 @@
 //! ```
 //!
 //! The settings' defaults are those of a fixed environment, so that the file is the same on every
-//! PC: the paths are placeholders, the version is the app's own (`package.json`; the tables put
+//! PC: the paths are placeholders, the version is the app's own (`native/app/Cargo.toml`; the tables put
 //! it in), and the only compute device is the CPU.
 
 mod common;

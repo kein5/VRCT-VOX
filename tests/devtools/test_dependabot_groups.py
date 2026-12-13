@@ -31,8 +31,11 @@ def npm_groups():
 
 class DependabotGroupTests(unittest.TestCase):
     def setUp(self):
-        package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-        self.packages = {*package.get("dependencies", {}), *package.get("devDependencies", {})}
+        self.packages = set()
+        for folder in ("site", "site/motion"):
+            package = json.loads((ROOT / folder / "package.json").read_text(encoding="utf-8"))
+            self.packages.update(package.get("dependencies", {}))
+            self.packages.update(package.get("devDependencies", {}))
         self.groups = npm_groups()
 
 

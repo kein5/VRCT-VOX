@@ -13,6 +13,7 @@ Publishing a draft, and the checks on real PCs before it, stay with a maintainer
 import argparse
 import datetime
 import json
+import tomllib
 import os
 import subprocess
 import sys
@@ -174,7 +175,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     report = summary_writer()
     try:
-        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        version = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
         draft(GitHub(), args.branch, args.commit, version, wait_seconds=args.wait_minutes * 60, report=report)
     except (ReleaseAutomationError, ValueError, subprocess.CalledProcessError) as error:
         print(f"::error::{error}", flush=True)

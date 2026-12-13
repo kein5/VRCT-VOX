@@ -60,8 +60,8 @@ When a published version (`X.Y.Z`) has a bug to fix urgently, `main` may already
 
 ## Build the candidates
 
-1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `native/app/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
-   For a stable release or patch only, run `npm run changelog` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
+1. On a PR branch targeting `release/X.Y`, set the version in `native/app/Cargo.toml` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `python tools/update_version.py` to carry it into `Cargo.lock`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
+   For a stable release or patch only, run `python tools/changelog.py write` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
    Then run "Release: automatic draft" (`release-draft-auto.yml`) by hand on `release/X.Y` (`gh workflow run release-draft-auto.yml --ref release/X.Y`) to run steps 2 to 4 and [Make the draft](#make-the-draft) in one go. To build candidates by hand instead, go on from step 2.
 2. Run "Release: Linux candidate" in GitHub Actions by hand on `release/X.Y`. From 0.5.0 it builds one candidate that holds both the CPU and the Vulkan builds of speech.cpp, so there is nothing to choose. The file names are `ASTAROT-<version>-linux-x64-release` followed by `.tar.gz`, `.AppImage`, `.deb` or `.rpm` (`VRCT-VOX-<version>-…` up to 0.6.x, and `linux-x64-vulkan` or `linux-x64-cpu` up to 0.4).
 3. Run "Release: Windows candidate" by hand on the same commit of `release/X.Y` to build the Windows candidate. This workflow also runs on PRs into `release/*`, but only the result of a manual run can be used for a draft.
@@ -166,7 +166,7 @@ For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updat
 
 - In `latest.json`, `tools/updater_manifest.py` writes `windows-x86_64` and `windows-x86_64-cpui` for the installer, `linux-x86_64` and `linux-x86_64-cpui` for the AppImage and `linux-x86_64-cpui-archive` for the tar.gz. CPUI checks its own entry first, including `linux-x86_64-cpui-archive` for `LinuxArchive`. With only the legacy Tauri entry, it can announce the version but cannot install it.
 - The private key is the secret `TAURI_SIGNING_PRIVATE_KEY` (the contents of the key file) of the environment `release`, which only `release/*` branches may use, and its password is `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` there (empty if the key has no password). Only one step reads the secrets: the step that signs and makes `latest.json` (`tests/voice/test_security_regressions.py` checks this). Candidate builds and PR runs do not read them.
-- The signature is made with `tauri signer sign --app-version <version>`, which puts the version in the signature. The app does not install an update whose signed version differs from the version in `latest.json` (`requireSignedVersion`).
+- The signature is made with `updater-sign <version> <file>`, which puts the version in the signature. The app does not install an update whose signed version differs from the version in `latest.json` (`signed_version`).
 - `tools/updater_manifest.py` checks each signature's key ID and version, verifies the Ed25519 signature with `cryptography`, and then adds `latest.json` to the draft. The `.sig` files go into `latest.json`, so they are not left in the draft. If `TAURI_SIGNING_PRIVATE_KEY` is not set, or does not match the app's public key, no draft is made.
 - The stable channel reads `latest.json` from the "latest" release. The beta channel reads `beta/latest.json` on the `updater-channels` branch, through the Worker's `/beta/latest.json`. Neither is read until the draft is published.
 - When a release is published, "Release: beta update channel" (`update-channels.yml`) writes the `latest.json` of the newest published version (betas and stable releases alike) to `beta/latest.json` on `updater-channels`. If a fix for an older line is published while a newer beta exists, the file stays as it is. It writes only this one file on this branch, and writes nothing if the contents are the same (#466).
@@ -538,8 +538,8 @@ flowchart TD
 
 ## 候補を作る
 
-1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`native/app/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
-   正式版とパッチのときだけ、続けて`npm run changelog`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
+1. `release/X.Y`宛てのPRブランチで`native/app/Cargo.toml`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`python tools/update_version.py`で`Cargo.lock`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
+   正式版とパッチのときだけ、続けて`python tools/changelog.py write`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
    その後、`release/X.Y`で「Release: automatic draft」（`release-draft-auto.yml`）を手動実行すると（`gh workflow run release-draft-auto.yml --ref release/X.Y`）、次の2〜4と[下書きを作る](#下書きを作る)をまとめて進めます。候補を手動で1つずつ作る場合は2から進めます。
 2. GitHub Actionsの「Release: Linux candidate」を`release/X.Y`で手動実行します。0.5.0からはspeech.cppのCPU版とVulkan版を両方入れた候補を1つ作るので、選ぶものはありません。ファイル名は`ASTAROT-<version>-linux-x64-release`に`.tar.gz`、`.AppImage`、`.deb`、`.rpm`を付けたものです（0.6.xまでは`VRCT-VOX-<version>-…`、0.4までは`linux-x64-vulkan`か`linux-x64-cpu`）。
 3. 「Release: Windows candidate」を`release/X.Y`の同じコミットで手動実行し、Windows候補を作ります。このワークフローは`release/*`宛てのPRでも動きますが、下書きに使えるのは手動実行の結果だけです。
@@ -644,7 +644,7 @@ immutable releasesは有効のままにします。設定を切っている間�
 
 - `tools/updater_manifest.py`はインストーラー用の`windows-x86_64`と`windows-x86_64-cpui`、AppImage用の`linux-x86_64`と`linux-x86_64-cpui`、tar.gz用の`linux-x86_64-cpui-archive`を`latest.json`に書き出します。CPUI版は専用の項目を先に調べます。`LinuxArchive`では`linux-x86_64-cpui-archive`を使います。従来のTauri用の項目しかない場合は、新しい版を通知できますがインストールはできません。
 - 秘密鍵は、`release/*`ブランチだけが使えるenvironment`release`のSecretsの`TAURI_SIGNING_PRIVATE_KEY`（鍵ファイルの中身）、パスワードは同じ場所の`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（鍵にパスワードがなければ空）です。Secretsを読むのは、署名と`latest.json`の作成をする1つの手順だけです（`tests/voice/test_security_regressions.py`で確かめます）。候補のビルドとPRの実行では読みません。
-- 署名は`tauri signer sign --app-version <version>`で作り、署名に版を含めます。アプリは署名の版と`latest.json`の版が一致しないものを入れません（`requireSignedVersion`）。
+- 署名は`updater-sign <version> <file>`で作り、署名に版を含めます。アプリは署名の版と`latest.json`の版が一致しないものを入れません（`signed_version`）。
 - `tools/updater_manifest.py`が、各署名の鍵IDと版を確かめ、`cryptography`でEd25519の署名を検証してから、`latest.json`を下書きに加えます。`.sig`ファイルは`latest.json`に入るので、下書きには残しません。`TAURI_SIGNING_PRIVATE_KEY`が設定されていないとき、またはアプリの公開鍵と合わないときは、下書きを作りません。
 - 安定版のチャンネルは「latest」のリリースの`latest.json`を読みます。ベータ版のチャンネルは、Workerの`/beta/latest.json`から、ブランチ`updater-channels`の`beta/latest.json`を読みます。どちらも、下書きを公開するまでは読まれません。
 - リリースを公開すると、「Release: beta update channel」（`update-channels.yml`）が、公開済みのリリースのうち最も新しい版（ベータ版と安定版の両方）の`latest.json`を`updater-channels`の`beta/latest.json`に書きます。古い系統の修正版を公開しても、それより新しいベータ版があればそのままです。書き込むのはこのブランチの1つのファイルだけで、同じ内容なら何も書きません（#466）。

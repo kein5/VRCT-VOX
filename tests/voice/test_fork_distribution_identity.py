@@ -33,12 +33,9 @@ def test_fork_identity_and_backend_contract():
 
 
 def test_build_metadata_and_launchers_agree_on_renamed_binaries():
-    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
     cargo = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))
     cargo_lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     # The packages are astarot (ADR-014, PR 12), and so is the executable (PR 6).
-    assert package["name"] == lock["name"] == lock["packages"][""]["name"] == "astarot"
     assert cargo["package"]["name"] == "astarot-app"
     assert any(p["name"] == "astarot-app" and p["version"] == cargo["package"]["version"] for p in cargo_lock["package"])
     conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))

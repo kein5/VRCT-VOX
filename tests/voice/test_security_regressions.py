@@ -39,7 +39,9 @@ def test_workflows_pin_external_code_and_keep_inputs_out_of_scripts(workflow):
         # for this version and writes latest.json, and nothing else.
         signing = [step for step in draft["steps"] if "TAURI_SIGNING_PRIVATE_KEY" in step.get("env", {})]
         assert len(signing) == 1
-        assert "--app-version" in signing[0]["run"]
+        assert 'build/signing/release/updater-sign "$version" "$file"' in signing[0]["run"]
+        assert "cargo build --locked" in commands
+        assert "cargo " not in signing[0]["run"]
         assert "tools.updater_manifest" in signing[0]["run"]
         assert "--require-verification" in signing[0]["run"]
     elif workflow.name == "pages.yml":
@@ -326,13 +328,12 @@ NPM_INSTALLS = {"ci", "clean-install", "install-ci-test", "cit", "install", "i",
 NPM_INSTALL_LINE = re.compile(r"\bnpm\s+(?:-\S+\s+)*(?:" + "|".join(sorted(NPM_INSTALLS, key=len, reverse=True)) + r")(?:\s|$)")
 # The npm projects: the folders with a package-lock.json, each with its own .npmrc (npm reads the
 # .npmrc of the folder with the nearest package.json).
-NPM_PROJECTS = ("", "site", "site/motion")
+NPM_PROJECTS = ("site", "site/motion")
 # The dependencies whose install scripts (preinstall, install, postinstall; npm marks them
 # "hasInstallScript" in the lock file) would run without --ignore-scripts, with what the script
 # does. None of them is needed, so nothing runs them. A dependency that brings in a new one fails
 # the test below until someone has read its script and recorded it here.
 INSTALL_SCRIPTS = {
-    "": {},
     "site": {},
     "site/motion": {
         "esbuild": "Checks the platform binary (@remotion/bundler).",
@@ -383,7 +384,7 @@ def test_npm_installs_run_no_install_scripts():
                 if NPM_INSTALL_LINE.search(line):
                     tool_installs += 1
                     assert "--ignore-scripts" in line, (path.relative_to(ROOT).as_posix(), line)
-    # Only the site and release signing workflows need npm.
+    # Only the site workflow needs npm.
     assert tool_installs == 0
 
 

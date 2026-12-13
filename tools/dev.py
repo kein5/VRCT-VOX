@@ -50,7 +50,7 @@ RUSTDOC_RUNS = (("workspace", ("--workspace", "--features", "astarot-test-fakes/
 # The lock files osv-scanner reads, named so that it never wanders into node_modules or target/.
 # tools/translation_onnx/requirements.txt is left out: it pins a local torch build (+cpu) that
 # osv-scanner cannot resolve, and nothing from it ships.
-OSV_LOCKFILES = ("uv.lock", "package-lock.json", "site/package-lock.json", "site/motion/package-lock.json",
+OSV_LOCKFILES = ("uv.lock", "tools/updater-sign/Cargo.lock", "site/package-lock.json", "site/motion/package-lock.json",
                  "Cargo.lock")
 # The files that decide what osv-scanner finds: the lock files and the manifests they are made from,
 # by name wherever they are (each Cargo.toml of the workspace, each package.json), and its list of

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "tauri_cli": "2.12.6",
-  "note": "The NSIS toolset and the plugin that the Tauri CLI in package.json (@tauri-apps/cli 2.12.6) downloads for its NSIS bundles. The CLI pins each by the SHA-1 kept here; the build checks the size and the SHA-256. tests/devtools/test_nsis_installer.py keeps tauri_cli equal to package.json's.",
+  "language_source_version": "2.12.6",
+  "note": "Standalone NSIS and plugin pins. Check size and SHA-256 before use. The source version records the origin of the bundled language files.",
   "nsis": {
     "name": "nsis-3.13.zip",
     "url": "https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip",

@@ -12,6 +12,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import tomllib
 import os
 from pathlib import Path
 import re
@@ -57,7 +58,7 @@ ARCHIVE_TIME = (2026, 1, 1, 0, 0, 0)
 # The installer's own version. Installing it checks the package against the hashes built into
 # the installer (distribution/nsis/package-hashes.nsh, written by prepare); other versions check
 # the .sha256 file served next to the package.
-OWN = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+OWN = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 
 
 def package_name(version):

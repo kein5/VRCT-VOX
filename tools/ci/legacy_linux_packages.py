@@ -9,7 +9,7 @@ package name and files, none of the app. Keep it out of build/linux/artifacts, w
 the release candidate's.
 """
 import argparse
-import json
+import tomllib
 from pathlib import Path
 import shutil
 import subprocess
@@ -130,7 +130,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--formats', default='deb,rpm')
     args = parser.parse_args()
-    candidate_version = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+    candidate_version = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     version = stand_in_version(candidate_version)
     for kind in args.formats.split(','):
         print(f'Stand-in {kind}: {build(args.output_dir, kind, version)}')

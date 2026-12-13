@@ -6,17 +6,15 @@ This document describes the build steps for Windows and the current CI. On Linux
 
 ## Preparing Windows
 
-Install Git, [mise](https://mise.jdx.dev/getting-started.html) and the Visual Studio C++ tools that the Windows build needs. mise installs Node.js, Rust, Python and uv at the versions pinned in `mise.toml`. CI uses the same versions ([development guide](development.md#tools-to-install)). Dependencies are managed in `package-lock.json` and the root `Cargo.lock`, which the crates under `native/` share ([Cargo workspace](development.md#the-cargo-workspace)).
+Install Git, [mise](https://mise.jdx.dev/getting-started.html) and the Visual Studio C++ tools that the Windows build needs. mise installs Node.js, Rust, Python and uv at the versions pinned in `mise.toml`. CI uses the same versions ([development guide](development.md#tools-to-install)). Dependencies are managed in the root `Cargo.lock`, which the crates under `native/` share ([Cargo workspace](development.md#the-cargo-workspace)).
 
 ```sh
 git clone https://github.com/kein5/astarot.git
 cd astarot
 mise trust
 mise install
-mise exec -- npm ci --ignore-scripts
 ```
 
-`--ignore-scripts` keeps the dependencies' install scripts from running. None of them needs one, and CI installs the same way. The repository's `.npmrc` sets the same, so a plain `npm ci` skips them too ([preparing dependencies](development.md#preparing-dependencies)).
 
 
 From 0.5.0 the backend is the Rust core, which runs inside the app (`astarot.exe` from 0.7.0, `vrct-vox.exe` up to 0.6.x) ([core integration](internals/core-integration.md)). The packages contain no Python. Python is used only to run the build tools and the tests. The Python backend (`src-python/`) and the environment for the app's dependencies (`mise run setup:app`, `npm run setup-python`) were removed in 0.6.0.
@@ -41,7 +39,7 @@ python tools/nsis_installer.py --download-tools --binary build/windows/package/a
   --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-The installer takes the product details from `distribution/product.json` and the version from `package.json`.
+The installer takes the product details from `distribution/product.json` and the version from `native/app/Cargo.toml`.
 `tools/nsis_installer.py` writes the installer script from `distribution/nsis/template.nsi` the way the Tauri CLI does, and runs NSIS 3.13, which `--download-tools` fetches into `build/nsis-tools` after checking its SHA-256 (`tools/nsis/nsis-tools.json`). On Linux, `tools/build_linux.py` builds the CPUI app by default ([Linux build pipeline](internals/linux-build-pipeline.md)).
 
 
@@ -74,10 +72,10 @@ From 0.7.0 the package names start with `ASTAROT` (section 2.10 of ADR-014). Dur
 
 ## Version management
 
-The version is kept in `package.json`, and the following command syncs it to `native/app/Cargo.toml`, `Cargo.lock` (the `astarot` and `astarot-app` entries), `package-lock.json` and `pyproject.toml`. When `uv.lock` records another version, or is missing or cannot be read, this command also runs `uv lock` to update it. If `uv lock` fails on a damaged `uv.lock`, restore the file from Git and run the command again. The version also appears in the list of setting keys (`docs/spec/reference/config-keys.md`), which the same command regenerates with `tools/spec_catalog.py --write`. The normal build commands also run the sync.
+The version is kept in `native/app/Cargo.toml`, and the following command syncs it to `Cargo.lock` (the `astarot-app` entry) and `pyproject.toml`. When `uv.lock` records another version, or is missing or cannot be read, this command also runs `uv lock` to update it. If `uv lock` fails on a damaged `uv.lock`, restore the file from Git and run the command again. The version also appears in the list of setting keys (`docs/spec/reference/config-keys.md`), which the same command regenerates with `tools/spec_catalog.py --write`. The normal build commands also run the sync.
 
 ```sh
-npm run update-version
+python tools/update_version.py
 ```
 
 Versions count from 0.1.0, separately from upstream VRCT (3.x). Identifiers such as `0.1.0-beta.1` can be used too. The version string alone does not publish anything or switch where a release goes. The ZIP name is fixed and does not include the version, while the file names of the NSIS and Linux candidates do.
@@ -100,7 +98,7 @@ Before publishing, the packages are checked and the licenses are audited. Keep c
 
 ## Deleting build output and diagnosing problems
 
-`npm run clean` removes build output. Use `npm run clean-soft` to keep `target/`. Check the toolchain with `python tools/dev.py doctor --scope rust`.
+`python tools/clean.py` removes build output. Use `python tools/clean.py --soft` to keep `target/`. Check the toolchain with `python tools/dev.py doctor --scope rust`.
 
 ## Common development commands and making a draft
 
@@ -116,17 +114,15 @@ Windows向けのビルド手順と、現在のCIを説明します。Linuxでは
 
 ## Windowsの準備
 
-Git、[mise](https://mise.jdx.dev/getting-started.html)、Windowsビルドに必要なVisual Studio C++ツールを用意します。Node.js、Rust、Python、uvは、`mise.toml`で固定した版をmiseが入れます。CIも同じ版を使います（[開発ガイド](development.md#用意するツール)）。依存関係は`package-lock.json`と、`native/`のクレートが共有するルートの`Cargo.lock`で管理しています（[Cargoのワークスペース](development.md#cargoのワークスペース)）。
+Git、[mise](https://mise.jdx.dev/getting-started.html)、Windowsビルドに必要なVisual Studio C++ツールを用意します。Node.js、Rust、Python、uvは、`mise.toml`で固定した版をmiseが入れます。CIも同じ版を使います（[開発ガイド](development.md#用意するツール)）。依存関係は`native/`のクレートが共有するルートの`Cargo.lock`で管理しています（[Cargoのワークスペース](development.md#cargoのワークスペース)）。
 
 ```sh
 git clone https://github.com/kein5/astarot.git
 cd astarot
 mise trust
 mise install
-mise exec -- npm ci --ignore-scripts
 ```
 
-`--ignore-scripts`を付けると、依存のインストールのスクリプトが動きません。どの依存にもスクリプトは要らず、CIも同じ形で入れます。リポジトリの`.npmrc`も同じ設定なので、付け忘れた`npm ci`でもスクリプトは動きません（[依存関係の準備](development.md#依存関係の準備)）。
 
 
 0.5.0からバックエンドはアプリ（0.7.0から`astarot.exe`、0.6.xまでは`vrct-vox.exe`）の中で動くRustの中核です（[中核の統合](internals/core-integration.md)）。配布物にPythonは入りません。Pythonはビルドの道具と試験を動かすためだけに使います。Pythonのバックエンド（`src-python/`）とアプリの依存の環境（`mise run setup:app`、`npm run setup-python`）は0.6.0で消しました。
@@ -151,7 +147,7 @@ python tools/nsis_installer.py --download-tools --binary build/windows/package/a
   --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-インストーラーの製品情報は`distribution/product.json`から、版は`package.json`から読みます。
+インストーラーの製品情報は`distribution/product.json`から、版は`native/app/Cargo.toml`から読みます。
 `tools/nsis_installer.py`は、Tauri CLIと同じやり方で`distribution/nsis/template.nsi`からインストーラーのスクリプトを書き、NSIS 3.13を動かします。NSISは、`--download-tools`がSHA-256を確かめてから`build/nsis-tools`に取得します（`tools/nsis/nsis-tools.json`）。Linuxでは、`tools/build_linux.py`が既定でCPUIのアプリを組みます（[Linuxのビルドの手順](internals/linux-build-pipeline.md)）。
 
 
@@ -184,10 +180,10 @@ Windowsの配布物は1つです。0.5まではCUDA版（`VRCT-VOX_cuda.zip`）�
 
 ## バージョン管理
 
-バージョンは`package.json`で管理し、次のコマンドで`native/app/Cargo.toml`、`Cargo.lock`（`astarot`と`astarot-app`の項）、`package-lock.json`、`pyproject.toml`へ同期します。`uv.lock`に記録された版が違うときと、`uv.lock`がないか読めないときは、このコマンドが`uv lock`も実行して`uv.lock`を更新します。壊れた`uv.lock`で`uv lock`が失敗したときは、Gitからファイルを戻して、もう一度実行します。設定キーの一覧（`docs/spec/reference/config-keys.md`）にも版が載り、同じコマンドが`tools/spec_catalog.py --write`で作り直します。通常のビルドコマンドでも同期処理を実行します。
+バージョンは`native/app/Cargo.toml`で管理し、次のコマンドで`Cargo.lock`（`astarot-app`の項）、`pyproject.toml`へ同期します。`uv.lock`に記録された版が違うときと、`uv.lock`がないか読めないときは、このコマンドが`uv lock`も実行して`uv.lock`を更新します。壊れた`uv.lock`で`uv lock`が失敗したときは、Gitからファイルを戻して、もう一度実行します。設定キーの一覧（`docs/spec/reference/config-keys.md`）にも版が載り、同じコマンドが`tools/spec_catalog.py --write`で作り直します。通常のビルドコマンドでも同期処理を実行します。
 
 ```sh
-npm run update-version
+python tools/update_version.py
 ```
 
 版は上流VRCT（3.x）とは別に0.1.0から数えます。`0.1.0-beta.1`のような識別子も使えます。バージョン文字列だけで公開や配布先の切り替えは行いません。ZIP名はバージョンを含まない固定名で、NSIS・Linux候補のファイル名にはバージョンが入ります。
@@ -210,7 +206,7 @@ Windowsの更新は、インストール先の`.upd`内で取得済みパッケ�
 
 ## ビルド出力の削除と診断
 
-`npm run clean` で出力を削除します。`target/` を残す場合は `npm run clean-soft` を使います。`python tools/dev.py doctor --scope rust` で開発環境を確認できます。
+`python tools/clean.py` で出力を削除します。`target/` を残す場合は `python tools/clean.py --soft` を使います。`python tools/dev.py doctor --scope rust` で開発環境を確認できます。
 
 ## 共通の開発コマンドと下書き作成
 
