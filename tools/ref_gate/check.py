@@ -153,17 +153,21 @@ def missing_path(name, path, tree, roots, base):
     relative = posixpath.normpath(posixpath.join(parent, path))
     if path.startswith("../"):
         return relative not in tree
-    root = path.partition("/")[0]
-    if "/" not in path or (root not in roots and posixpath.join(parent, root) not in tree):
+    if "/" not in path:
         return False
-    if path in tree or relative in tree or (base and f"{base}/{path}" in tree):
-        return False
-    # Only a crate's own documents may omit its directory or src/ prefix.
+
+    # Recognize a directory and resolve its files against the same search locations.
+    locations = [parent]
+    if base:
+        locations.append(base)
     parts = name.split("/")
     if parts[0] == "native" and len(parts) >= 3:
         crate = "/".join(parts[:2])
-        return f"{crate}/{path}" not in tree and f"{crate}/src/{path}" not in tree
-    return True
+        locations.extend((crate, f"{crate}/src"))
+    root = path.partition("/")[0]
+    if root not in roots and not any(posixpath.join(folder, root) in tree for folder in locations):
+        return False
+    return path not in tree and all(posixpath.normpath(posixpath.join(folder, path)) not in tree for folder in locations)
 
 
 def scan(name, lines, tree, roots, ignored=(), base=None):
@@ -189,7 +193,10 @@ def scan(name, lines, tree, roots, ignored=(), base=None):
             for match in SCOPE.finditer(text):
                 if match[1] not in dev.SCOPES:
                     yield Finding(name, number, "unknown check scope", match[1], "see python tools/dev.py check --help")
-        for match in PATH.finditer(text):
+        # Link labels can name archived sources. Keep offsets for the retired-name spans.
+        prose = re.sub(r"\[[^]\n]*(?=\]\()", lambda m: " " * len(m[0]), line)
+        prose = LINK.sub(" ", prose)
+        for match in PATH.finditer(prose):
             path = match[0].removeprefix("./").rstrip("./")
             if any(path == ref.rstrip("/") or (ref.endswith("/") and path.startswith(ref)) for ref in ignored):
                 continue
@@ -197,6 +204,11 @@ def scan(name, lines, tree, roots, ignored=(), base=None):
                 continue
             if any(start < match.end() and end > match.start() for start, end in retired):
                 continue
+            # A table row may give the crate first and then list paths under its src/.
+            if path.startswith("src/"):
+                crates = re.findall(r"`(native/[\w-]+)(?=/|`)", prose)
+                if any(f"{crate}/{path}" in tree for crate in crates):
+                    continue
             if missing_path(name, path, tree, roots, base):
                 yield Finding(name, number, "missing path", path, "check the spelling and location with git ls-files")
 

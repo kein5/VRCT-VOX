@@ -118,3 +118,17 @@ class ReferenceTests(unittest.TestCase):
                 link.touch()
                 check.write_baseline({})
                 self.assertEqual(link.read_text(encoding="utf-8"), "{}\n")
+
+    def test_paths_known_only_under_a_source_directory(self):
+        tree = {"native/core/src/controller", "native/core/src/controller/routes.rs"}
+        lines = ["controller/routes.rs controller/does-not-exist.rs"]
+        for name, base in (("docs/spec/overview.md", "native/core/src"), ("native/core/README.md", None)):
+            with self.subTest(name=name):
+                found = check.scan(name, lines, tree, set(), base=base)
+                self.assertEqual([item.value for item in found], ["controller/does-not-exist.rs"])
+
+    def test_source_paths_in_table_rows_use_the_named_crate_only(self):
+        tree = {"native/test-fakes/src", "native/core/src/real.rs", "native/core"}
+        lines = ["| `native/core` | `src/real.rs` |", "src/real.rs", "[`src/old.rs`](https://example.org/old)"]
+        found = list(check.scan("docs/dev.md", lines, tree, {"native"}, base="native/test-fakes"))
+        self.assertEqual([(item.line, item.value) for item in found], [(2, "src/real.rs")])

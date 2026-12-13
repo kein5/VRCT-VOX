@@ -37,7 +37,6 @@
     "removed UI tree|packages/segal": 4
   },
   "docs/design/components/segal-theme.md": {
-    "missing path|tests/data/theme_tokens.txt": 2,
     "removed UI tree|src-ui": 2
   },
   "docs/design/components/shadcn-alignment.md": {
@@ -130,8 +129,6 @@
     "removed UI tree|src-tauri": 3
   },
   "docs/ocr_model_license.md": {
-    "missing path|docs/ocr_yolo_training.md": 2,
-    "missing path|docs/ocr_yolox_migration_2026-09-22.md": 2,
     "missing path|spec/backend.spec": 2,
     "missing path|spec/backend_cuda.spec": 2,
     "missing path|tools/fetch_ocr_models.py": 2,
