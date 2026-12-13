@@ -2,6 +2,8 @@
 
 [日本語版](#マニュアルサイトの棚卸し2026-11-19日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This document records how the user-facing site (`site/`) is built today. It is the basis of the [redesign proposal](README.md). The inventory was made from the files on `develop` (`3d0acb57`). The site's code was not changed.
 
 - Covered: the pages in `site/`, the theme in `site/.vitepress/`, the images and videos in `site/public/`, `site/motion/`
@@ -271,6 +273,8 @@ The strings of the guide's components are split across `config.mts` (navigation,
 ---
 
 # マニュアルサイトの棚卸し（2026-11-19）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 利用者向けのサイト（`site/`）の今の作りを記録した文書です。[再設計の提案](README.md)の前提にします。棚卸しは`develop`（`3d0acb57`）のファイルから作りました。サイトのコードは変えていません。
 

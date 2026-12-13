@@ -5,8 +5,8 @@ era: rust-core
 validity: current
 validity_note: speech.cppは0.11.0から音声だけの対話モデル（Haru）を持つ。2026-12-04にv0.12.0が加えたHaru-122B-A10B-Previewを確かめたが、画像を受け取らず、GPUとRAMを合わせて55〜80GBを使うので、6の見直す条件（画像と音声を受けて日本語の声で返すモデルが24GB級より小さい資源で動く）を満たさない。
 implementation_status: partial
-implementation_checked: 2026-12-03
-implementation_note: 接続の部品（native/talk-ai）、中核の設定、同意、音声、画面の送信（native/core/src/controller/talk_ai.rs）、設定の「おしゃべりAI」のページと送っている間の帯（src-ui）が入っている。Gemini Liveの部品も中核のカタログに載った（#1559）。ライセンス台帳には、Qwen3-Omni、MiniCPM-o 4.5、vLLM-Omniを記録した（docs/internals/licensing.md、2026-12-03）。マニュアル（段階7）は、まだない。
+implementation_checked: 2026-12-14
+implementation_note: 接続と同意は中核にある。CPUIの設定ページは非表示で、開始済みの対話の操作はnative/uiにある。
 evidence:
   - docs/adr/adr-018-talk-ai-through-external-services.md
   - docs/adr/adr-012-audio-ai-runtime-consolidation.md

@@ -2,6 +2,8 @@
 
 [日本語版](#ipcプロトコルuiと中核日本語版)
 
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
+
 > The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 The CPUI app starts the Rust core in process (`native/app/src/lib.rs`). Its screens exchange messages with the core through `native/ui/src/core_link.rs`. The React and Tauri transport below describes 0.8.x. See the [specification index](README.md) for the archived source.
@@ -202,7 +204,7 @@ sequenceDiagram
 
 The owner of the startup is held in `sessionRegistry.backend_session_owner` (`src-ui/logics/state/sessionRegistry.ts`, made by `src-ui/logics/common/sidecarSession.ts`). Several controllers, StrictMode effect re-runs and remounts from an error boundary connect to the same session and do not start a second core. For stdout, stderr, close, error and the completion of asynchronous work, it is checked that the session is the current one. Notifications from an earlier core session and completions of old writes do not change the state of the new session.
 
-In the 0.9.0 CPUI beta, if the core exits before it is ready, the app shows a startup failure dialog. Escape or a click outside dismisses it for the rest of that run. Retrying sends `AppCommand::Restart` and closes the window. The app starts a new process only after the core has stopped. If shutdown is incomplete, the app exits without restarting.
+In the 0.9.0 CPUI, if the core exits before it is ready, the app shows a startup failure dialog. Escape or a click outside dismisses it for the rest of that run. Retrying sends `AppCommand::Restart` and closes the window. The app starts a new process only after the core has stopped. If shutdown is incomplete, the app exits without restarting.
 
 In 0.8.x Tauri, a rejected start, an `error` before the core starts, and an unexpected exit before the 200 initialization-complete notification set `BackendStartupState` to `failed`. A successful start and the completion of initialization are recorded separately. An `error` while running is only recorded, and the core is not stopped. The reason for the failure (it could not start, or it exited before it was ready; for an exit, the exit code, with `signal` always `null`) is recorded in `BackendStartupFailure`, and the UI shows a persistent startup-failure dialog over the inoperable main screen, with the reason, what to do next and buttons for "Try starting again" and quitting. Readiness is derived from `BackendStartupState` and `IsBackendReady` (`src-ui/logics/common/startupPhase.ts`), with no separate state. Only when the user presses the button does the UI retry, after waiting for the failed start to complete and for the core's shutdown. While waiting, it closes the dialog, goes back to the starting display and ignores repeated presses. If the shutdown fails, it does not start another core session and goes back to the failure guidance. There is no automatic retry and no resending of uncertain writes.
 
@@ -238,7 +240,7 @@ Only for writes to `selected_your_languages`, `selected_target_languages`, `sele
 
 ## Watchdog and shutdown
 
-- In 0.8.x Tauri, the UI sends `/run/feed_watchdog` every 20 seconds. There is one timer per session: it is cleared when the last controller detaches and restarts on reconnection. If startup completes after unmount and there is no controller, no timer is created. The core stops itself if nothing arrives for 60 seconds (`WATCHDOG_TIMEOUT`, `WATCHDOG_INTERVAL`). If stopping does not finish in 30 seconds, the core records exit code 1 with `finish(1, false)`. This does not kill the OS process. The 0.9.0 CPUI beta disables the watchdog (`watchdog: None`).
+- In 0.8.x Tauri, the UI sends `/run/feed_watchdog` every 20 seconds. There is one timer per session: it is cleared when the last controller detaches and restarts on reconnection. If startup completes after unmount and there is no controller, no timer is created. The core stops itself if nothing arrives for 60 seconds (`WATCHDOG_TIMEOUT`, `WATCHDOG_INTERVAL`). If stopping does not finish in 30 seconds, the core records exit code 1 with `finish(1, false)`. This does not kill the OS process. The 0.9.0 CPUI disables the watchdog (`watchdog: None`).
 - In both versions, the close button and Alt+F4 hide the main window when the tray is available. Recording can continue. Use Quit in the tray menu to exit. When the window cannot hide in the tray, the 0.8.x Tauri UI sends `/run/shutdown` once, waits 2 seconds and then destroys the window (`WindowCloseController` in `src-ui/logics/common/useWindow.ts`). Shutdown work that has not finished in 2 seconds does not run to the end, because the core's run is stopped when the app exits (`BackendHost::shutdown`).
 - Closing UI input (`Backend::close_input`) starts the same shutdown immediately unless a stop was already requested. In Tauri the watchdog also handles an unresponsive UI that leaves input open.
 - When the core ends, the UI releases the waits of ordinary atoms, language changes, TTS/RVC, the speech server, real-time ASR and model downloads. Downloads and servers that were running are shown as unavailable, and operations that were waiting are not resent. No polling is sent after the stop.
@@ -348,6 +350,8 @@ In the UI (#1564), while the feature is on, the Talk AI page has a "Proxy conver
 ---
 
 # IPCプロトコル（UIと中核）（日本語版）
+
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
 
 > CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 

@@ -2,6 +2,8 @@
 
 [日本語版](#マニュアルサイトの再設計の提案日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is a design for reworking how the user-facing site (`site/`) is built. It merges the guide and the manual into one site, brings the look in line with the app's ASTAROT palette, and rebuilds the components after the design of shadcn/ui. The rework is split into 9 stages, not one large PR.
 
 - Status: the approach is decided (2026-11-19). The overall direction, the order of the stages and S-01 to S-11 all went to option A, the one this document recommended ([Decisions made](#decisions-made)). Implementation proceeds in order from stage 1 of section 5. On 2026-11-20 it was decided to move the site's base from VitePress to Rspress (React) ([ADR-016](../../adr/adr-016-user-guide-site-on-rspress.md)). "Base" was added to the table of decisions, and sections 2, 3 and 5 were brought in line with Rspress. Moving the base was added as stage 2, so the earlier stages 2 to 8 became stages 3 to 9. Stage 2 went in with #761. On 2026-11-22 stage 3 (tokens) was implemented. Of the light values in 3.2, `primary-hover` became `#9c72ec`, one step lower in chroma, after a check was added. Rspress draws `--rp-c-brand` as text, so it was mapped to `state-active`, not `primary`.
@@ -355,6 +357,8 @@ On 2026-11-19, all of the following went to option A, the one this document reco
 ---
 
 # マニュアルサイトの再設計の提案（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 利用者向けのサイト（`site/`）の作りを見直す設計です。ガイドとマニュアルを1つのサイトにまとめ、見た目をアプリと同じASTAROTの配色にそろえ、部品をshadcn/uiの設計にならって作り直します。作り替えは9段に分け、1つの大きなPRにはしません。
 

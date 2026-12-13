@@ -2,6 +2,8 @@
 
 [日本語版](#ユースケース日本語版)
 
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
+
 > The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 What the user does with ASTAROT. For each use case, this file gives the trigger, the main flow, what happens when things go wrong, and the related screens, endpoints and sequences. Unless stated otherwise, the actor is the user (a person who speaks Japanese in VRChat).
@@ -37,7 +39,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ## UC-01 Start the app and get it ready to use
 
 - Trigger: The user starts the app.
-- Main flow: The 0.9.0 CPUI beta opens the main window even with a tray icon. In 0.8.x Tauri, the app starts in the system tray without showing the main window (where no tray icon can be made or seen, the main window appears at startup; [Tray icon](cross-cutting.md#tray-icon)). Opening the main window from the tray icon or its control panel before initialization finishes shows placeholders of the same size for values not yet received from the core (switch states, languages, translation engine, preset tabs), and the conversation area shows the 4-stage startup progress (models are not downloaded automatically at startup; [Consent and sending data out](cross-cutting.md#consent-and-sending-data-out)). The core reads the settings, checks the API keys and local models, prepares OSC, WebSocket and OBS, and sends all settings at once. The UI replaces the placeholders with the actual values on the spot and becomes operable.
+- Main flow: The 0.9.0 CPUI opens the main window even with a tray icon. In 0.8.x Tauri, the app starts in the system tray without showing the main window (where no tray icon can be made or seen, the main window appears at startup; [Tray icon](cross-cutting.md#tray-icon)). Opening the main window from the tray icon or its control panel before initialization finishes shows placeholders of the same size for values not yet received from the core (switch states, languages, translation engine, preset tabs), and the conversation area shows the 4-stage startup progress (models are not downloaded automatically at startup; [Consent and sending data out](cross-cutting.md#consent-and-sending-data-out)). The core reads the settings, checks the API keys and local models, prepares OSC, WebSocket and OBS, and sends all settings at once. The UI replaces the placeholders with the actual values on the spot and becomes operable.
 - When it goes wrong: If the core cannot start, or exits partway through setup, a dialog appears over the main screen. It shows which of the two happened (with the code for an exit) and what to do next, and offers "Try starting again" and "Quit ASTAROT". If a model the selected engine needs is missing, then while the conversation is empty, the conversation area shows an entry point for preparing it, and the app starts with only text chat and external engines usable ([Initializing, offline and missing capabilities](cross-cutting.md#initialization-offline-use-and-missing-capabilities)). An API key that could not be verified is kept, but its engine is made unusable, and a selected translation engine falls back to CTranslate2. The speech recognition engine does not change. If the core writes an error to stderr, a notice that does not disappear is shown.
 - Related: `/run/initialization_progress`, `/run/enable_ai_models`, `/run/initialization_complete`.
 
@@ -289,6 +291,8 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ---
 
 # ユースケース（日本語版）
+
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
 
 > CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 

@@ -13,6 +13,8 @@ evidence:
 
 [日本語版](#adr-012-音声-ai-のランタイムの集約日本語版)
 
+> **Implementation update (2026-12-14).** Paths to Tauri and the old capture helper below are historical. See native/app and native/audio-routing.
+
 Status: Accepted (2026-11-17). Sets the development principles, the division of responsibilities by function and the rules for adopting new models and runtimes. Existing code does not change.
 Date: 2026-11-17
 Decision owners: The repository maintainers
@@ -264,6 +266,8 @@ Revisit this ADR or an exception ADR when:
 ---
 
 # ADR-012: 音声 AI のランタイムの集約（日本語版）
+
+> **実装の追記（2026-12-14）。** 以下のTauriと旧録音ヘルパーのパスは当時のものです。現在はnative/appとnative/audio-routingを参照してください。
 
 Status: 採用（2026-11-17）。開発の原則、機能ごとの責務の分担、新しいモデルとランタイムの採用規則を定める。既存のコードは変えない。
 Date: 2026-11-17

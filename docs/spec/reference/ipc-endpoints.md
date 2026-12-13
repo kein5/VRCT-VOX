@@ -4,12 +4,13 @@
 
 [日本語版](#ipcエンドポイント一覧日本語版)
 
-The requests from the UI to the core and the notifications from the core to the UI (`RUN_MAPPING`). This list is generated from `tools/spec_core_catalog.json`, which the core (`native/core`) writes in `tests/spec_catalog.rs`. The message format, the status codes and the rules for locks and retries are in [IPC protocol](../ipc-protocol.md).
+The requests from the UI to the core and the notifications from the core to the UI (`RUN_MAPPING`). This list is generated from `tools/spec_core_catalog.json`, which the core (`native/core`) writes in `native/core/tests/spec_catalog.rs`. The message format, the status codes and the rules for locks and retries are in [IPC protocol](../ipc-protocol.md).
 
 What the columns mean:
 
 - Before initialization: "waits" marks a request that is locked until initialization finishes (the core retries it for up to about 30 seconds, then returns 423 if the lock has not opened). "accepted" marks a request that the core accepts right after startup.
-- UI receiver: the browser hook that handles a 200 answer, as recorded in `tests/contracts/route_manifest.json`. "—" means that there is no receiver.
+- CPUI returns an empty release list for `/get/data/available_releases`. Neither `/run/update_software` nor `/run/update_cuda_software` installs anything.
+- UI receiver (frozen 0.8.x snapshot, independent of CPUI): the browser hook that handles a 200 answer, as recorded in `tests/contracts/route_manifest.json`. "—" means that there is no receiver.
 - Masked in the log: `process.log` replaces the value with `***MASKED***` (`log::SENSITIVE_ENDPOINT_MARKERS`). The IPC on stdout itself is not masked.
 
 ## Requests (605: get 267, set 153, delete 13, enable 54, disable 57, run 61)
@@ -626,7 +627,7 @@ The rows are in the order in which the core adds the routes (`controller/routes.
 
 ## Notifications (core to UI, 95)
 
-Messages that the core sends on its own, apart from the answers to requests. The core sends one with `Core::notify(name, result)`, and `RUN_MAPPING` in `controller/mod.rs` turns the name into the endpoint. A name that is not in the table is stopped when it is sent (contract CT-02, `tests/run_mapping.rs`).
+Messages that the core sends on its own, apart from the answers to requests. The core sends one with `Core::notify(name, result)`, and `RUN_MAPPING` in `controller/mod.rs` turns the name into the endpoint. A name that is not in the table is stopped when it is sent (contract CT-02, `native/core/tests/run_mapping.rs`).
 
 | Name | Endpoint | UI receiver |
 |---|---|---|
@@ -728,7 +729,7 @@ Messages that the core sends on its own, apart from the answers to requests. The
 
 ## Endpoints with no receiver in the UI (16)
 
-If one of these arrives with status 200, the UI writes it to the console as `Invalid endpoint`. Error notifications that arrive with status 400 (`/run/error_…` and others) are handled by `errorHandling_Backend` through the error routes (`errors/backendErrorRoutes.ts`), and `/run/initialization_complete` is handled separately by `receiveRoutes`, so an endpoint that is one of these does no harm.
+In the archived browser UI, if one of these arrives with status 200, the UI writes it to the console as `Invalid endpoint`. Error notifications that arrive with status 400 (`/run/error_…` and others) are handled by `errorHandling_Backend` through the error routes (`errors/backendErrorRoutes.ts`), and `/run/initialization_complete` is handled separately by `receiveRoutes`, so an endpoint that is one of these does no harm.
 
 - `/run/ctranslate2_license_notice`
 - `/run/enable_ocr_capture`
@@ -821,12 +822,13 @@ Routes that have a receiver in the UI but are not among the core's requests and 
 
 # IPCエンドポイント一覧（日本語版）
 
-UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の一覧。中核（`native/core`）が`tests/spec_catalog.rs`で書き出した`tools/spec_core_catalog.json`から生成した。メッセージの形、状態コード、ロックと再試行の規則は[IPCプロトコル](../ipc-protocol.md)にある。
+UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の一覧。中核（`native/core`）が`native/core/tests/spec_catalog.rs`で書き出した`tools/spec_core_catalog.json`から生成した。メッセージの形、状態コード、ロックと再試行の規則は[IPCプロトコル](../ipc-protocol.md)にある。
 
 列の意味:
 
 - 初期化前: 「待つ」は初期化が終わるまでロックされる要求（中核が約30秒まで入れ直し、解けなければ423を返す）。「可」は起動直後から受け付ける。
-- UIの受信先: 200の応答を処理するブラウザー版のフック（`tests/contracts/route_manifest.json`に記録）。「—」は受信先がない。
+- CPUIでは`/get/data/available_releases`は空の一覧を返す。`/run/update_software`と`/run/update_cuda_software`はインストールしない。
+- UIの受信先（0.8.xの凍結記録。CPUIは対象外）: 200の応答を処理するブラウザー版のフック（`tests/contracts/route_manifest.json`に記録）。「—」は受信先がない。
 - ログで伏せる: `process.log`で値を`***MASKED***`に置き換える（`log::SENSITIVE_ENDPOINT_MARKERS`）。stdoutのIPCそのものは伏せない。
 
 ## 要求（605件: 取得 267、設定 153、削除 13、有効化 54、無効化 57、実行 61）
@@ -1443,7 +1445,7 @@ UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の
 
 ## 通知（中核からUIへ、95件）
 
-要求への応答とは別に、中核が自分から送るメッセージ。`Core::notify(名前, 結果)`で送り、名前は`controller/mod.rs`の`RUN_MAPPING`で終点に変わる。表にない名前は送る時点で止まる（契約のCT-02、`tests/run_mapping.rs`）。
+要求への応答とは別に、中核が自分から送るメッセージ。`Core::notify(名前, 結果)`で送り、名前は`controller/mod.rs`の`RUN_MAPPING`で終点に変わる。表にない名前は送る時点で止まる（契約のCT-02、`native/core/tests/run_mapping.rs`）。
 
 | 名前 | エンドポイント | UIの受信先 |
 |---|---|---|
@@ -1545,7 +1547,7 @@ UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の
 
 ## UIに受信先がないエンドポイント（16件）
 
-200で届いた場合にUIが`Invalid endpoint`としてコンソールに出すもの。ただし、400で届くエラーの通知（`/run/error_…`など）は`errorHandling_Backend`がエラーの経路（`errors/backendErrorRoutes.ts`）で処理し、`/run/initialization_complete`は`receiveRoutes`が個別に処理するので、このどちらかに当たるものは実害がない。
+旧ブラウザー版で200で届いた場合にUIが`Invalid endpoint`としてコンソールに出すもの。ただし、400で届くエラーの通知（`/run/error_…`など）は`errorHandling_Backend`がエラーの経路（`errors/backendErrorRoutes.ts`）で処理し、`/run/initialization_complete`は`receiveRoutes`が個別に処理するので、このどちらかに当たるものは実害がない。
 
 - `/run/ctranslate2_license_notice`
 - `/run/enable_ocr_capture`

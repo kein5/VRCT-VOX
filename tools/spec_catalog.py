@@ -91,7 +91,7 @@ ENDPOINT_WORDS = {
         "intro": (
             "The requests from the UI to the core and the notifications from the core to the UI (`RUN_MAPPING`). "
             "This list is generated from `tools/spec_core_catalog.json`, which the core (`native/core`) writes in "
-            "`tests/spec_catalog.rs`. The message format, the status codes and the rules for locks and retries are "
+            "`native/core/tests/spec_catalog.rs`. The message format, the status codes and the rules for locks and retries are "
             "in [IPC protocol](../ipc-protocol.md)."
         ),
         "columns": "What the columns mean:",
@@ -99,7 +99,8 @@ ENDPOINT_WORDS = {
             "Before initialization: \"waits\" marks a request that is locked until initialization finishes (the "
             "core retries it for up to about 30 seconds, then returns 423 if the lock has not opened). \"accepted\" "
             "marks a request that the core accepts right after startup.",
-            "UI receiver: the browser hook that handles a 200 answer, as recorded in "
+            "CPUI returns an empty release list for `/get/data/available_releases`. Neither `/run/update_software` nor `/run/update_cuda_software` installs anything.",
+            "UI receiver (frozen 0.8.x snapshot, independent of CPUI): the browser hook that handles a 200 answer, as recorded in "
             "`tests/contracts/route_manifest.json`. \"—\" means that there is no receiver.",
             "Masked in the log: `process.log` replaces the value with `***MASKED***` "
             "(`log::SENSITIVE_ENDPOINT_MARKERS`). The IPC on stdout itself is not masked.",
@@ -121,12 +122,12 @@ ENDPOINT_WORDS = {
             "Messages that the core sends on its own, apart from the answers to requests. The core sends one with "
             "`Core::notify(name, result)`, and `RUN_MAPPING` in `controller/mod.rs` turns the name into the "
             "endpoint. A name that is not in the table is stopped when it is sent (contract CT-02, "
-            "`tests/run_mapping.rs`)."
+            "`native/core/tests/run_mapping.rs`)."
         ),
         "notification_columns": ("Name", "Endpoint", "UI receiver"),
         "unrouted": "Endpoints with no receiver in the UI ({count})",
         "unrouted_text": (
-            "If one of these arrives with status 200, the UI writes it to the console as `Invalid endpoint`. Error "
+            "In the archived browser UI, if one of these arrives with status 200, the UI writes it to the console as `Invalid endpoint`. Error "
             "notifications that arrive with status 400 (`/run/error_…` and others) are handled by "
             "`errorHandling_Backend` through the error routes (`errors/backendErrorRoutes.ts`), and "
             "`/run/initialization_complete` is handled separately by "
@@ -143,14 +144,15 @@ ENDPOINT_WORDS = {
         "title": "IPCエンドポイント一覧",
         "intro": (
             "UIから中核への要求と、中核からUIへの通知（`RUN_MAPPING`）の一覧。"
-            "中核（`native/core`）が`tests/spec_catalog.rs`で書き出した`tools/spec_core_catalog.json`から生成した。"
+            "中核（`native/core`）が`native/core/tests/spec_catalog.rs`で書き出した`tools/spec_core_catalog.json`から生成した。"
             "メッセージの形、状態コード、ロックと再試行の規則は[IPCプロトコル](../ipc-protocol.md)にある。"
         ),
         "columns": "列の意味:",
         "column_items": [
             "初期化前: 「待つ」は初期化が終わるまでロックされる要求（中核が約30秒まで入れ直し、解けなければ423を返す）。"
             "「可」は起動直後から受け付ける。",
-            "UIの受信先: 200の応答を処理するブラウザー版のフック（`tests/contracts/route_manifest.json`に"
+            "CPUIでは`/get/data/available_releases`は空の一覧を返す。`/run/update_software`と`/run/update_cuda_software`はインストールしない。",
+            "UIの受信先（0.8.xの凍結記録。CPUIは対象外）: 200の応答を処理するブラウザー版のフック（`tests/contracts/route_manifest.json`に"
             "記録）。「—」は受信先がない。",
             "ログで伏せる: `process.log`で値を`***MASKED***`に置き換える（`log::SENSITIVE_ENDPOINT_MARKERS`）。"
             "stdoutのIPCそのものは伏せない。",
@@ -171,12 +173,12 @@ ENDPOINT_WORDS = {
         "notifications_text": (
             "要求への応答とは別に、中核が自分から送るメッセージ。"
             "`Core::notify(名前, 結果)`で送り、名前は`controller/mod.rs`の`RUN_MAPPING`で終点に変わる。"
-            "表にない名前は送る時点で止まる（契約のCT-02、`tests/run_mapping.rs`）。"
+            "表にない名前は送る時点で止まる（契約のCT-02、`native/core/tests/run_mapping.rs`）。"
         ),
         "notification_columns": ("名前", "エンドポイント", "UIの受信先"),
         "unrouted": "UIに受信先がないエンドポイント（{count}件）",
         "unrouted_text": (
-            "200で届いた場合にUIが`Invalid endpoint`としてコンソールに出すもの。"
+            "旧ブラウザー版で200で届いた場合にUIが`Invalid endpoint`としてコンソールに出すもの。"
             "ただし、400で届くエラーの通知（`/run/error_…`など）は`errorHandling_Backend`がエラーの経路（`errors/backendErrorRoutes.ts`）で処理し、"
             "`/run/initialization_complete`は`receiveRoutes`が個別に処理するので、このどちらかに当たるものは実害がない。"
         ),
@@ -263,7 +265,7 @@ ERROR_WORDS = {
         "items": [
             "Default message: the English `message` that the core returns. In most cases the UI shows the text "
             "from `locales/` instead.",
-            "UI handling: the browser (`errors/backendErrorRoutes.ts`) has a route of its own for the code (how it is said, "
+            "UI handling (frozen 0.8.x snapshot from `tests/contracts/ui.json`, independent of CPUI): the browser (`errors/backendErrorRoutes.ts`) has a route of its own for the code (how it is said, "
             "the value it rolls back, what it reads again, the fix it leads to). A code with this cell empty is handled on another path, such as "
             "audio or model downloads, or becomes a generic notice.",
         ],
@@ -281,7 +283,7 @@ ERROR_WORDS = {
         ),
         "items": [
             "既定メッセージ: 中核が返す英語の`message`。UIは多くの場合`locales/`の文言に置き換えて表示する。",
-            "UIの個別処理: ブラウザー版の`errors/backendErrorRoutes.ts`に専用の経路（言い方、値の巻き戻し、読み直し、直しへの案内）がある。"
+            "UIの個別処理（`tests/contracts/ui.json`に凍結した0.8.xの記録。CPUIは対象外）: ブラウザー版の`errors/backendErrorRoutes.ts`に専用の経路（言い方、値の巻き戻し、読み直し、直しへの案内）がある。"
             "空欄のコードは、音声やモデル取得など別の経路で処理されるか、汎用の通知になる。",
         ],
         "codes": "コード（{count}件）",
@@ -435,7 +437,7 @@ CONFIG_WORDS = {
             "are shown as placeholders (`<app>` is the app's folder, `<data>` the folder for models and other "
             "data, `<state>` the folder for settings and logs, `<token>` a value made at the first start). The "
             "compute devices for translation are those of a PC with a CPU only.",
-            "The shared core and Tauri start with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` "
+            "`VERSION` tracks the checked-out source. Under ADR-020 D4, only release branches get version bumps. The core starts with no hotkeys. CPUI assigns Ctrl+Shift+Q to `HOTKEYS.open_quick_chat` "
             "once if both are free, then sets `QUICK_CHAT_HOTKEY_MIGRATED` to `true` even if it kept the existing keys.",
         ],
         "regions": (
@@ -468,7 +470,7 @@ CONFIG_WORDS = {
             "既定値: 中核が`config.json`に書くJSON。Windowsのもの。PCで決まるものは仮の値で示す"
             "（`<app>`はアプリのフォルダー、`<data>`はモデルなどのデータのフォルダー、`<state>`は設定とログのフォルダー、"
             "`<token>`は最初の起動で作る値）。翻訳の計算機器はCPUだけの場合。",
-            "共有の中核とTauriでは既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば"
+            "`VERSION`は作業中のソースの版。ADR-020のD4に従いリリースブランチでだけ版を上げる。中核では既定のホットキーはない。CPUIでは初回に限り、小窓にキーがなくCtrl+Shift+Qが空いていれば"
             "`HOTKEYS.open_quick_chat`に割り当てる。割り当てを変えなかった場合も`QUICK_CHAT_HOTKEY_MIGRATED`を`true`にする。",
         ],
         "regions": (
