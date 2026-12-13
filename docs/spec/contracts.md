@@ -55,7 +55,7 @@ A test that checks a contract names it in a comment just above the test, as in `
 
 | ID | Contract | Basis | Checked by |
 |---|---|---|---|
-| CT-40 | Text shown on screen lives in `locales/`, and `en.yml` and `ja.yml` are always kept in step | `AGENTS.md`, "UI" | `tools/i18n_gate/check.mjs` (the string check in `python tools/dev.py check`: every key exists in both languages and no value is empty), `src-ui/logics/configs/cloudTranscription.test.ts` |
+| CT-40 | Text shown on screen lives in `locales/`, and `en.yml` and `ja.yml` are always kept in step | `AGENTS.md`, "UI" | `tools/text-gates/src/source.rs` (the string check in `python tools/dev.py check`: every key exists in both languages and no value is empty), `src-ui/logics/configs/cloudTranscription.test.ts` |
 | CT-41 | Until the CPUI app replaces it, the shipping Tauri frontend keeps the React 19, vanilla-extract, Jotai and i18next stack. No remote fonts are added, in the Tauri UI or in the CPUI UI | `AGENTS.md`, "UI", [ADR-021](../adr/adr-021-native-ui-on-cpui.md) | Manual |
 | CT-42 | Each language change is matched to its request, and the state is read again on failure | `native/ui/src/language_settings.rs`, `src-ui/logics/main/languageMutationCoordinator.ts` | `native/app/tests/settings_pages.rs`, `languageMutationCoordinator.test.ts`, `languageMutations.test.ts` |
 | CT-43 | Settings save by themselves; leaving with a refused or unsaved value drops it without asking (#1111) | `cross-cutting.md` | `native/app/tests/settings_pages.rs`, `src-ui/logics/voice/useSettingsDraft.test.ts` (no leave guard), `src-ui/logics/configs/config_page_setter/useSettingsLogics.test.ts` (a field drawn again after leaving), `src-ui/views/app/config_page/topbar/AppliesNow.test.ts` (the top bar), `tests/integration/autoSave.spec.ts`; manual for closing the settings window of the desktop app |
@@ -117,7 +117,7 @@ A test that checks a contract names it in a comment just above the test, as in `
 
 | ID | 契約 | 根拠 | 確かめているもの |
 |---|---|---|---|
-| CT-40 | 表示する文言は`locales/`に置き、`en.yml`と`ja.yml`は必ずそろえる | `AGENTS.md`「UI」 | `tools/i18n_gate/check.mjs`（`python tools/dev.py check`の文言の検査。全キーが両方の言語にあり、値が空でないこと）、`src-ui/logics/configs/cloudTranscription.test.ts` |
+| CT-40 | 表示する文言は`locales/`に置き、`en.yml`と`ja.yml`は必ずそろえる | `AGENTS.md`「UI」 | `tools/text-gates/src/source.rs`（`python tools/dev.py check`の文言の検査。全キーが両方の言語にあり、値が空でないこと）、`src-ui/logics/configs/cloudTranscription.test.ts` |
 | CT-41 | CPUIのアプリが置き換えるまで、配布しているTauriのフロントエンドはReact 19、vanilla-extract、Jotai、i18nextの構成を保つ。TauriのUIにもCPUIのUIにも、リモートのフォントを入れない | `AGENTS.md`「UI」、[ADR-021](../adr/adr-021-native-ui-on-cpui.md) | 手動 |
 | CT-42 | 言語の変更は要求ごとに対応づけ、失敗したら読み直す | `native/ui/src/language_settings.rs`、`src-ui/logics/main/languageMutationCoordinator.ts` | `native/app/tests/settings_pages.rs`、`languageMutationCoordinator.test.ts`、`languageMutations.test.ts` |
 | CT-43 | 設定は自分で保存し、断られた値や保存していない値のまま離れると何も聞かずに捨てる（#1111） | `cross-cutting.md` | `native/app/tests/settings_pages.rs`、`src-ui/logics/voice/useSettingsDraft.test.ts`（離れるときの確認がない）、`src-ui/logics/configs/config_page_setter/useSettingsLogics.test.ts`（離れたあとに描き直した欄）、`src-ui/views/app/config_page/topbar/AppliesNow.test.ts`（上のバー）、`tests/integration/autoSave.spec.ts`。デスクトップのアプリの設定のウィンドウを閉じるときは手動で確かめる |

@@ -47,7 +47,7 @@ section 3):
 What it cannot check: whether the two versions say the same thing. A machine cannot judge that
 two sentences in different languages mean the same, so the check stops at the structure. The
 rule (English first, the Japanese in the same pull request) and review cover the rest. The UI
-text in locales/ has its own check (tools/i18n_gate).
+text in locales/ has its own check (tools/text-gates).
 
 Messages are ASCII apart from quoted headings, and stdout replaces what a Windows console
 cannot print.

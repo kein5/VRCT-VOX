@@ -73,7 +73,7 @@ fn plural_form(key: &str) -> Option<(&str, &str)> {
 }
 
 /// The plural groups of a locale: base -> category -> text. A group counts when one of its forms
-/// uses `{{count}}`, as in tools/i18n_gate/locales.mjs.
+/// uses `{{count}}`, as in tools/text-gates/src/locale.rs.
 fn plural_groups(texts: &BTreeMap<String, String>) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut groups: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (key, text) in texts {

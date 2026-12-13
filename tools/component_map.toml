@@ -166,6 +166,7 @@ line = "solid"
 # listing them here keeps component-map warnings focused on newly added crates not yet reviewed.
 [unnamed]
 paths = [
+    "tools/text-gates",
     "src-tauri",
     "native/adapters",
     "native/app",

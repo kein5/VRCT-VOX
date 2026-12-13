@@ -94,7 +94,7 @@ class ContractTestsTests(unittest.TestCase):
         cited = "// CT-01: checked here.\n"
         for name in ("native/core/tests/voice.rs", "native/audio-routing/src/voice_route/tests.rs",
                      "native/ops/src/downloads/manager_tests.rs", "src-ui/logics/a.test.ts",
-                     "tests/integration/autoSave.spec.ts", "tools/i18n_gate/i18n_gate.test.mjs",
+                     "tests/integration/autoSave.spec.ts", "tools/text-gates/src/tests.rs",
                      "tests/voice/test_ocr_distribution.py"):
             with self.subTest(name=name):
                 self.assertEqual(CITED.findall(test_part(name, cited)), ["CT-01"])

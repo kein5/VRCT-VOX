@@ -1,5 +1,5 @@
 # The one Cargo workspace of the repository (#1353): the Tauri app (src-tauri), the native crates
-# it is built from, the RVC worker's crate, the integration tests' host and the stand-ins the
+# it is built from, the text gates, the RVC worker, the integration tests' host and the stand-ins the
 # crates' tests share (native/test-fakes). They share one Cargo.lock and target/ at the
 # repository's root.
 #
@@ -14,6 +14,7 @@ exclude = ["target/segal"]
 resolver = "3"
 # tests/devtools/test_cargo_workspace.py keeps this list equal to tools/dev.py's crates.
 members = [
+    "tools/text-gates",
     "src-tauri",
     "native/adapters",
     "native/app",
@@ -102,6 +103,7 @@ uuid = "=1.29.3"
 windows = "=0.62.2"
 windows-sys = "=0.61.2"
 x11rb = { version = "=0.14.0", default-features = false }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 zbus = "=6.5.0"
 
 # Trim debug info in dev and test builds (#1849): test binaries inherit `dev`, and full debug info

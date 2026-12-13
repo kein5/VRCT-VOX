@@ -1,4 +1,4 @@
-# Documents the writing gate (tools/writing_gate/check.mjs) does not read, each with its reason.
+# Documents the writing gate (tools/text-gates/src/writing.rs) does not read, each with its reason.
 # The guidelines leave these out (docs/writing/japanese-guideline.md, "対象にしないもの";
 # docs/writing/english-guideline.md, "What they do not cover").
 #

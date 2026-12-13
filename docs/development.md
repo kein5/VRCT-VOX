@@ -10,6 +10,7 @@ mise tasks                   # list the tasks
 mise run doctor              # show missing tools and dependencies
 mise run setup:headless      # install the Python dependencies for the tests that run without models
 mise run setup:ui            # install the UI dependencies
+mise run setup:rust          # fetch locked dependencies for the offline text checks
 mise run check               # light checks
 ```
 
@@ -133,7 +134,7 @@ For the Linux tray library, the diagnosis passes with either `ayatana-appindicat
 | `headless` | Syncs only the `voice-test` group of `uv.lock` into `build/dev/headless-venv` |
 | `ui` | Prepares the root `node_modules` with `npm ci --ignore-scripts` |
 | `browser` | Syncs the `voice-ui-test` group of `uv.lock` into `build/dev/browser-venv`. Can also add to an existing venv |
-| `rust` | Fetches the dependencies that the root `Cargo.lock` pins with `cargo fetch --locked`, for every member of the [Cargo workspace](#the-cargo-workspace) (`CARGO_MEMBERS` in `tools/dev.py`: `src-tauri`, the `native/` crates in `NATIVE_CRATES`, `native/browser-core-bridge` for the integration tests and `native/test-fakes`, the stand-ins the crates' tests share) and for every system. `check --scope crates` below reads them |
+| `rust` | Fetches the dependencies that the root `Cargo.lock` pins with `cargo fetch --locked`, for every member of the [Cargo workspace](#the-cargo-workspace) (`CARGO_MEMBERS` in `tools/dev.py`: `src-tauri`, `tools/text-gates`, the `native/` crates in `NATIVE_CRATES`, `native/browser-core-bridge` for the integration tests and `native/test-fakes`, the stand-ins the crates' tests share) and for every system. `check --scope crates` below reads them |
 | `resources` | Rebuilds `src-tauri/bin/_internal` from what is in `build/` with `tools/app_resources.py stage --allow-missing` |
 | `integration` | Prepares the [integration tests](#integration-tests-playwright). Fetches the dependencies of `native/browser-core-bridge` with `cargo fetch --locked` and downloads Playwright's Chromium and WebKit (several hundred MB in total). Needs `setup --scope ui` first. Does not install the OS libraries the browsers use |
 | `hooks` | Installs the Git hooks in `hk.pkl` into this clone with `hk install` ([Git hooks](#git-hooks)). No other scope installs them |
@@ -187,10 +188,10 @@ python tools/dev.py check --scope integration
 | Scope | What it covers |
 | --- | --- |
 | `tooling` | Tests `tests/devtools` with the standard library's unittest. This includes the [check of the bilingual documents](#checking-bilingual-documents) (`tools/bilingual_docs.py`). Then names, as a warning that does not stop the plan, the ADRs whose implementation was last checked long ago (`python tools/adr_catalog.py --stale`) |
-| `node` | Runs the `.test.js` / `.test.mjs` / `.test.ts` files under `src-ui`, Segal's tests (`packages/segal/src`) and the tests of `tools/i18n_gate` and `tools/writing_gate` with Vitest (`vitest.config.js`). Starts the Vitest in `node_modules` directly with Node and fetches nothing. If Vitest is not installed, it points to `setup --scope ui` and stops. Then runs the [UI text check](#checking-ui-text-and-translations) (`tools/i18n_gate/check.mjs`) and the [prose check](#checking-prose-docswriting) (`tools/writing_gate/check.mjs`) |
+| `node` | Run `setup --scope ui` and `setup --scope rust` first. Cargo runs offline during checks. Runs the `.test.js` / `.test.mjs` / `.test.ts` files under `src-ui` and Segal's tests (`packages/segal/src`) with Vitest (`vitest.config.js`). Starts the Vitest in `node_modules` directly with Node and fetches nothing. If Vitest is not installed, it points to `setup --scope ui` and stops. Then runs `cargo test --locked --manifest-path tools/text-gates/Cargo.toml` followed by the [UI text check](#checking-ui-text-and-translations) (`tools/text-gates/src/source.rs`) and the [prose check](#checking-prose-docswriting) (`tools/text-gates/src/writing.rs`) |
 | `lint` | Checks `LINT_PATHS` in `tools/dev.py` (`tests/voice`, `tests/devtools` and the audio, distribution and development tools) with Ruff. No automatic fixes. The voice CI runs the same scope |
 | `voice` | The contract tests without models, run with `tests/voice/pytest.ini`, and the two standalone tests in `tests/platform` |
-| `ui` | The UI tests (Vitest), the lint and formatting checks of [Biome](#ui-lint-and-formatting-biome), type checking (`npm run typecheck`), `npm run vite-build` and the build of the component catalog (`npm run build:catalog`, into `build/storybook/`). No browser interaction |
+| `ui` | The `node` checks above (with the same setup), the lint and formatting checks of [Biome](#ui-lint-and-formatting-biome), type checking (`npm run typecheck`), `npm run vite-build` and the build of the component catalog (`npm run build:catalog`, into `build/storybook/`). No browser interaction |
 | `rust` | `cargo check --locked --offline` of `src-tauri`, and the tests of `native/app-identity`, `native/net-transport`, `native/server-runner`, `native/speech-server`, `native/ops`, `native/audio-routing`, `native/adapters`, `native/translation`, `native/transcription`, `native/openvr-client`, `native/onnx-runtime`, `native/vr-overlay`, `native/voice-conversion`, `native/translate-onnx`, `native/tts`, `native/core`, `native/ocr-runtime`, `native/rvc-runtime`, `native/talk-ai`, `native/error-codes`, `native/model-catalog`, `native/llama-server`, `native/voicevox`, `native/platform`, `native/i18n`, `native/ui`, `native/ui-vr`, `native/overlay` and `native/app`, run with cargo-nextest (`cargo nextest run --locked --offline`). A binary that builds only with features (`required-features` in `Cargo.toml`, such as the RVC worker `astarot-rvc-worker`) is skipped by that run, so its tests run on their own with those features (`--features <features> --bin <binary>`). nextest does not run doctests, so for the crates that have `src/lib.rs` it then runs `cargo test --doc`. Fails without the cache or the OS dependencies (on Linux, the development files of `libpipewire-0.3` and libclang; `src-tauri` also uses them, through the core) |
 | `rustdoc` | Builds the documentation of every member of the [Cargo workspace](#the-cargo-workspace) with `cargo doc --locked --offline --no-deps --document-private-items`, private items included, and fails on a link in a documentation comment (`` [`name`] ``) that names nothing or names two things (rustdoc's `broken_intra_doc_links`). It runs twice, as the Tauri app (`src-tauri`) cannot be built together with the crates on CPUI (`RUSTDOC_RUNS` in `tools/dev.py`). A module built for one system only is documented only on that system, so CI runs it on Linux and on Windows (`rust-docs.yml`). Needs the same OS dependencies and Tauri resources as `rust` |
 | `integration` | The [integration tests](#integration-tests-playwright). Builds `native/browser-core-bridge` with `cargo build --locked --offline` and runs its own tests with `cargo test --locked --offline`, builds the UI with `tests/integration/vite.config.ts`, then runs the tests in Chromium and WebKit with Playwright. Does not fetch browsers. If they are not installed, it points to `setup --scope integration` and stops |
@@ -223,7 +224,7 @@ For machine processing, use `python tools/dev.py doctor --scope voice --json`. I
 
 ### The Cargo workspace
 
-The Tauri app (`src-tauri`) and the crates in `native/` are the members of one Cargo workspace, the root `Cargo.toml` (#1353). They share one `Cargo.lock` and build into `target/` at the root. A dependency that two or more members use is declared once, with an exact version, in `[workspace.dependencies]`. Each member names it with `workspace = true` and adds the features it needs. `tests/devtools/test_cargo_workspace.py` checks this.
+The Tauri app (`src-tauri`), the crates in `native/` and the text checks in `tools/text-gates` are the members of one Cargo workspace, the root `Cargo.toml` (#1353). They share one `Cargo.lock` and build into `target/` at the root. A dependency that two or more members use is declared once, with an exact version, in `[workspace.dependencies]`. Each member names it with `workspace = true` and adds the features it needs. `tests/devtools/test_cargo_workspace.py` checks this.
 
 - Build and test one crate at a time, by its manifest or its package: `cargo nextest run --manifest-path native/core/Cargo.toml` or `cargo nextest run -p astarot-core`. Cargo then turns on only the features that the crate and its dependencies ask for, as `check --scope rust` and CI do. cargo-nextest runs each test in a process of its own, as `check --scope rust` does for every crate and CI does for `native/core`. CI runs the other crates with `cargo test`, which runs the tests of one test binary in one process, so a failure that comes from state those tests share shows up only that way. cargo-nextest runs no doctests. For a crate with a library (`src/lib.rs`), `cargo test --doc` with the same `--manifest-path` or `-p` runs them; without one, it tests the root's `default-members` instead. `--workspace` turns on the features of every member together. `ort`, for one, then gets both the ONNX Runtime that the crates' own tests link and the loading at run time that the app uses.
 - `cargo build` and `cargo run` at the root build the app (`default-members`).
@@ -292,7 +293,7 @@ Under [ADR-010](adr/adr-010-frontend-stack.md), the UI moves from JavaScript to 
 The UI tests run on Vitest. The configuration is `vitest.config.js`; it does not read the app's Vite configuration (the SVG, YAML and vanilla-extract plugins). The environment is Node, with no DOM.
 
 ```sh
-npm test                 # run every test once (same as check --scope node)
+npm test                 # run the UI tests once
 npx vitest run src-ui/logics/common/meterValue.test.ts   # narrow to one file
 npm run test:watch       # watch for changes and rerun
 npm run test:coverage    # coverage (HTML and json-summary in build/coverage/ui)
@@ -476,12 +477,12 @@ Phase 3 of [Issue #550](https://github.com/kein5/astarot/issues/550) decided the
 
 `locales/en.yml` and `locales/ja.yml` are the source of truth for the text shown to users. The UI takes text out with `t("key")` and does not write it in the code. This covers labels, buttons, descriptions, notifications, dialogs, validation messages, tooltips, the names and descriptions read out by screen readers, and the text that shows backend errors.
 
-`tools/i18n_gate/check.mjs` checks this. It is part of `check --scope node` and `check --scope ui`, and it runs in CI too. On failure it shows the file, the line and the cause.
+`tools/text-gates/src/source.rs` checks this. It is part of `check --scope node` and `check --scope ui`, and it runs in CI too. On failure it shows the file, the line and the cause.
 
 ```sh
-node tools/i18n_gate/check.mjs                    # check only
-node tools/i18n_gate/check.mjs --inventory        # count the known hard-coded text by place and kind
-node tools/i18n_gate/check.mjs --update-baseline  # rewrite the baseline after reducing hard-coded text
+cargo run --locked -p text-gates -- i18n                    # check only
+cargo run --locked -p text-gates -- i18n --inventory        # count the known hard-coded text by place and kind
+cargo run --locked -p text-gates -- i18n --update-baseline  # rewrite the baseline after reducing hard-coded text
 ```
 
 It checks the following:
@@ -491,8 +492,8 @@ It checks the following:
 - Plurals (`_one`, `_other` and so on) have every form the language needs. The target of each `$t(key)` exists.
 - The keys that the UI names exist in `en.yml`. This covers `t()`, `i18n.t()`, `i18nKey`, the fixed part of a template (`main_page` in `` t(`main_page.${id}`) ``) and strings that look like keys in a known namespace.
 - There is no new hard-coded text in JSX strings, in attributes that users see (`title`, `placeholder`, `alt`, `label`, `aria-label` and others), in the `label` of options or in similar places.
-- Linux CI checks the [Segal](https://github.com/kein5/segal/tree/main) revision pinned in `Cargo.toml`. It compares `src-ui/logics/theme/theme_tokens.txt` with Segal’s `tests/data/theme_tokens.txt` and checks the crate for hard-coded text. To repeat the text check with that revision in `target/segal`, run `ASTAROT_CHECK_SEGAL=1 node tools/i18n_gate/check.mjs`. The workspace excludes `target/segal` so that Segal uses its own lock file. From the ASTAROT root, run `cargo test --locked --manifest-path target/segal/Cargo.toml` to test that revision, including the Rust theme calculations.
-- There is no new hard-coded text in the Rust source of the CPUI crates (`native/ui`, `native/ui-vr`, `native/app`, `native/platform`, `native/overlay` and `native/i18n`). The check takes two kinds of string literal as text: one with Japanese in it, wherever it stands, and any other one handed to a call that shows it, such as `ui.button("Save")`. `UI_CALLS` in `tools/i18n_gate/rust_source.mjs` lists those calls. It does not read comments, `#[cfg(test)]` items, `#[test]` functions or a crate's `tests/` folder. A string that names a key, such as the argument of `Key::find("studio.minimize")`, must exist in `en.yml`.
+- Linux CI checks the [Segal](https://github.com/kein5/segal/tree/main) revision pinned in `Cargo.toml`. It compares `src-ui/logics/theme/theme_tokens.txt` with Segal’s `tests/data/theme_tokens.txt` and checks the crate for hard-coded text. To repeat the text check with that revision in `target/segal`, run `ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n`. The workspace excludes `target/segal` so that Segal uses its own lock file. From the ASTAROT root, run `cargo test --locked --manifest-path target/segal/Cargo.toml` to test that revision, including the Rust theme calculations.
+- There is no new hard-coded text in the Rust source of the CPUI crates (`native/ui`, `native/ui-vr`, `native/app`, `native/platform`, `native/overlay` and `native/i18n`). The check takes two kinds of string literal as text: one with Japanese in it, wherever it stands, and any other one handed to a call that shows it, such as `ui.button("Save")`. `label` in `tools/text-gates/src/rust.rs` lists those calls. It does not read comments, `#[cfg(test)]` items, `#[test]` functions or a crate's `tests/` folder. A string that names a key, such as the argument of `Key::find("studio.minimize")`, must exist in `en.yml`.
 
 The hard-coded text that existed when the check started is recorded in `tools/i18n_gate/baseline.json` as a count per file. The check fails when a count goes up. It also fails when a count goes down, until you rewrite the baseline with `--update-baseline`, so that removed hard-coded text does not come back.
 
@@ -510,19 +511,19 @@ Text that only the CPUI screens have is under `cpui` in the locale files, in one
 
 ## Checking prose (docs/writing)
 
-The rules for prose are set in [the Japanese writing guideline](writing/japanese-guideline.md) and [the English writing guideline](writing/english-guideline.md). `tools/writing_gate/check.mjs` checks the rules among them that a pattern can catch. It is part of `check --scope node`, and it runs in `check` (the light checks) and in CI as well. It shows each finding with the file, the line and the rule, marked `error` or `warning`. Only an error fails the check. A warning leaves the exit code at 0, and CI shows it as a GitHub annotation.
+The rules for prose are set in [the Japanese writing guideline](writing/japanese-guideline.md) and [the English writing guideline](writing/english-guideline.md). `tools/text-gates/src/writing.rs` checks the rules among them that a pattern can catch. It is part of `check --scope node`, and it runs in `check` (the light checks) and in CI as well. It shows each finding with the file, the line and the rule, marked `error` or `warning`. Only an error fails the check. A warning leaves the exit code at 0, and CI shows it as a GitHub annotation.
 
 ```sh
-node tools/writing_gate/check.mjs                      # check only
-node tools/writing_gate/check.mjs --inventory          # count the findings by rule and by place
-node tools/writing_gate/check.mjs --update-baseline    # rewrite the baseline after fixing violations
-node tools/writing_gate/check.mjs --file <file>        # check text outside the repository, such as a PR description or a report (--user reads it as user-facing text)
+cargo run --locked -p text-gates -- writing                      # check only
+cargo run --locked -p text-gates -- writing --inventory          # count the findings by rule and by place
+cargo run --locked -p text-gates -- writing --update-baseline    # rewrite the baseline after fixing violations
+cargo run --locked -p text-gates -- writing --file <file>        # check text outside the repository, such as a PR description or a report (--user reads it as user-facing text)
 ```
 
 - It reads the Markdown that git tracks, the manual's `.mdx` files and the text in `locales/*.yml`. It does not read code blocks, inline code, URLs, link targets, HTML or quotes (lines that start with `>`). Generated files and files brought in from elsewhere are left out through `tools/writing_gate/exceptions.yml`. Code comments fall under the guidelines, but the gate does not read them for now (decision of 2026-11-23).
-- The rules are in `tools/writing_gate/rules.mjs`, and each one notes the guideline section it comes from. The Japanese rules apply to lines that contain kana, and the English rules to lines written only in Latin script. The rules for user-facing text apply to `site/`, `docs/readmes/`, the release notes and `locales/`.
+- The rules are in `tools/text-gates/src/rules.rs`, and each one notes the guideline section it comes from. The Japanese rules apply to lines that contain kana, and the English rules to lines written only in Latin script. The rules for user-facing text apply to `site/`, `docs/readmes/`, the release notes and `locales/`.
 - A heading that gives both languages puts English first ("Summary / 概要"; decision of 2026-11-23).
-- The release notes (`docs/release-notes/<version>.md`, not its README) are also checked for line breaks, and in Japanese sections (the notes up to 0.6.0; from 0.7.0 the notes are in English only) for commas (`tools/writing_gate/release_notes.mjs`, decided on 2026-11-25 in PR #1157). A Japanese sentence with four or more 「、」 outside brackets, and a comma that only makes a pause after a short noun topic at the start of a sentence (「Windowsでは、」), are flagged; a comma after a condition or a purpose is not. A paragraph must be one line, blocks are separated by one blank line, a heading has a blank line before and after it, and no line ends in spaces or in 「：」. A beta's notes are not in the repository: copy them under `docs/release-notes/` for the check (`--file docs/release-notes/<file> --user`) and delete the copy afterwards.
+- The release notes (`docs/release-notes/<version>.md`, not its README) are also checked for line breaks, and in Japanese sections (the notes up to 0.6.0; from 0.7.0 the notes are in English only) for commas (`tools/text-gates/src/writing.rs`, decided on 2026-11-25 in PR #1157). A Japanese sentence with four or more 「、」 outside brackets, and a comma that only makes a pause after a short noun topic at the start of a sentence (「Windowsでは、」), are flagged; a comma after a condition or a purpose is not. A paragraph must be one line, blocks are separated by one blank line, a heading has a blank line before and after it, and no line ends in spaces or in 「：」. A beta's notes are not in the repository: copy them under `docs/release-notes/` for the check (`--file docs/release-notes/<file> --user`) and delete the copy afterwards.
 - Where a document lists forms to avoid as bad examples, exclude those places with markers. A reason is required.
 
   ```md
@@ -677,7 +678,7 @@ The weekly run reads the logs of the failed jobs of the workflows that run tests
 
 The job summary lists the tests that passed on a rerun in the last 28 days, as far as the weekly runs' records reach (see the limits below). Each has an owner and a deadline:
 
-- The owner is the side the test's file is on: `rust` for `native/` and `src-tauri/`, `ts` for `src-ui/`, `packages/` and `tests/integration/`, and `python` for the rest (the Python tools and their tests).
+- The owner is the side the test's file is on: `rust` for `native/`, `src-tauri/` and `tools/text-gates/`, `ts` for `src-ui/`, `packages/` and `tests/integration/`, and `python` for the rest (the Python tools and their tests).
 - The deadline is 14 days after the first failure that passed on a rerun. A test is past its deadline from the next day, counted on the day the weekly run runs (UTC).
 - A test keeps that first day while it stays in the list, also once the failure is older than 28 days: each weekly run keeps the first day it gave each test, and the next runs read it back. A test that has not failed and passed on a rerun for 28 days leaves the list.
 
@@ -724,6 +725,7 @@ mise tasks                   # タスクの一覧
 mise run doctor              # 足りないツールや依存を表示する
 mise run setup:headless      # モデルなしの試験に使うPythonの依存を入れる
 mise run setup:ui            # UIの依存を入れる
+mise run setup:rust          # オフラインで文章と翻訳を検査するために依存を取得する
 mise run check               # 軽量チェック
 ```
 
@@ -847,7 +849,7 @@ Linuxのトレイ用ライブラリは `ayatana-appindicator3-0.1` または `ap
 | `headless` | `uv.lock` の `voice-test` グループだけを `build/dev/headless-venv` に同期 |
 | `ui` | `npm ci --ignore-scripts` でルートの `node_modules` を準備 |
 | `browser` | `uv.lock` の `voice-ui-test` グループを `build/dev/browser-venv` に同期。既存venvへの追加も可 |
-| `rust` | `cargo fetch --locked` で、ルートの `Cargo.lock` に従う依存を取得。[Cargoのワークスペース](#cargoのワークスペース)のすべてのメンバー（`tools/dev.py` の `CARGO_MEMBERS`。`src-tauri`、`NATIVE_CRATES` にある `native/` のクレート、結合テストの `native/browser-core-bridge`、クレートの試験が共有する偽物の `native/test-fakes`）の、すべてのシステムの分を取る。下の `check --scope crates` が読む |
+| `rust` | `cargo fetch --locked` で、ルートの `Cargo.lock` に従う依存を取得。[Cargoのワークスペース](#cargoのワークスペース)のすべてのメンバー（`tools/dev.py` の `CARGO_MEMBERS`。`src-tauri`、`tools/text-gates`、`NATIVE_CRATES` にある `native/` のクレート、結合テストの `native/browser-core-bridge`、クレートの試験が共有する偽物の `native/test-fakes`）の、すべてのシステムの分を取る。下の `check --scope crates` が読む |
 | `resources` | `tools/app_resources.py stage --allow-missing` で `src-tauri/bin/_internal` を `build/` にあるもので作り直す |
 | `integration` | [結合テスト](#結合テストplaywright)の準備。`native/browser-core-bridge` の依存を `cargo fetch --locked` で取得し、Playwright の Chromium と WebKit を取得する（合わせて数百 MB）。先に `setup --scope ui` が要る。ブラウザが使う OS のライブラリは入れない |
 | `hooks` | `hk.pkl` のGitのフックを `hk install` でこの複製に入れる（[Gitのフック](#gitのフック)）。ほかのスコープでは入れない |
@@ -901,10 +903,10 @@ python tools/dev.py check --scope integration
 | スコープ | 内容 |
 | --- | --- |
 | `tooling` | 標準ライブラリのunittestで `tests/devtools` を検証。[2か国語の文書の検査](#2か国語の文書の検査)（`tools/bilingual_docs.py`）もここに含まれる。続けて、実装を確かめた日の古い ADR を、計画を止めない警告で挙げる（`python tools/adr_catalog.py --stale`） |
-| `node` | `src-ui` 以下の `.test.js` / `.test.mjs` / `.test.ts`、Segalの試験（`packages/segal/src`）、`tools/i18n_gate`、`tools/writing_gate` の試験を Vitest で実行（`vitest.config.js`）。`node_modules` の Vitest を Node で直接起動し、取得はしない。未導入なら `setup --scope ui` を案内して止まる。続けて[文言の検査](#uiの文言と翻訳の検査)（`tools/i18n_gate/check.mjs`）と[文章の検査](#文章の検査docswriting)（`tools/writing_gate/check.mjs`）を実行する |
+| `node` | 先に `setup --scope ui` と `setup --scope rust` を実行する。検査中は Cargo がオフラインで動く。`src-ui` 以下の `.test.js` / `.test.mjs` / `.test.ts`、Segalの試験（`packages/segal/src`）を Vitest で実行（`vitest.config.js`）。`node_modules` の Vitest を Node で直接起動し、取得はしない。未導入なら `setup --scope ui` を案内して止まる。続けて `cargo test --locked --manifest-path tools/text-gates/Cargo.toml` で検査ツールを試験し、[文言の検査](#uiの文言と翻訳の検査)（`tools/text-gates/src/source.rs`）と[文章の検査](#文章の検査docswriting)（`tools/text-gates/src/writing.rs`）を実行する |
 | `lint` | `tools/dev.py` の `LINT_PATHS`（`tests/voice`、`tests/devtools`、音声・配布・開発の道具）をRuffで検査。自動修正なし。voice CIも同じスコープを実行する |
 | `voice` | `tests/voice/pytest.ini` を使ったモデルなしの契約試験と、`tests/platform`にある単体の試験2件 |
-| `ui` | UIの試験（Vitest）、[Biome](#uiのlintと整形biome)のlintと整形の検査、型チェック（`npm run typecheck`）、`npm run vite-build`、部品のカタログのビルド（`npm run build:catalog`、`build/storybook/` へ）。ブラウザの操作は含まない |
+| `ui` | 上の `node` と同じ準備と検査、[Biome](#uiのlintと整形biome)のlintと整形の検査、型チェック（`npm run typecheck`）、`npm run vite-build`、部品のカタログのビルド（`npm run build:catalog`、`build/storybook/` へ）。ブラウザの操作は含まない |
 | `rust` | `src-tauri` の `cargo check --locked --offline` と、`native/app-identity`、`native/net-transport`、`native/server-runner`、`native/speech-server`、`native/ops`、`native/audio-routing`、`native/adapters`、`native/translation`、`native/transcription`、`native/openvr-client`、`native/onnx-runtime`、`native/vr-overlay`、`native/voice-conversion`、`native/translate-onnx`、`native/tts`、`native/core`、`native/ocr-runtime`、`native/rvc-runtime`、`native/talk-ai`、`native/error-codes`、`native/model-catalog`、`native/llama-server`、`native/voicevox`、`native/platform`、`native/i18n`、`native/ui`、`native/ui-vr`、`native/overlay`、`native/app` の試験を、cargo-nextestで実行（`cargo nextest run --locked --offline`）。機能を指定しないとビルドしないバイナリ（`Cargo.toml` の `required-features`。RVCのworker `astarot-rvc-worker` など）はこの実行で飛ばされるので、その機能を付けて別に試験する（`--features <機能> --bin <バイナリ>`）。nextestはdoctestを流さないので、`src/lib.rs` のあるクレートは続けて `cargo test --doc` を実行する。キャッシュやOS依存（Linuxでは `libpipewire-0.3` の開発ファイルとlibclang。`src-tauri` も中核を通して使う）がなければ失敗 |
 | `rustdoc` | [Cargoのワークスペース](#cargoのワークスペース)のすべてのメンバーの文書を、非公開の項目も含めて `cargo doc --locked --offline --no-deps --document-private-items` で作り、文書のコメントのリンク（`` [`名前`] ``）が何も指さないか2つのものを指すと失敗する（rustdocの `broken_intra_doc_links`）。Tauriのアプリ（`src-tauri`）はCPUIを使うクレートと一緒に組めないので、2回に分けて流す（`tools/dev.py` の `RUSTDOC_RUNS`）。1つのシステムでだけ組むモジュールはそのシステムでしか文書にならないので、CIはLinuxとWindowsの両方で流す（`rust-docs.yml`）。`rust` と同じOS依存とTauriの資源が要る |
 | `integration` | [結合テスト](#結合テストplaywright)。`native/browser-core-bridge` を `cargo build --locked --offline` で組んで、そのクレート自身の試験を `cargo test --locked --offline` で実行し、`tests/integration/vite.config.ts` で画面を組んでから、Playwright で Chromium と WebKit の試験を流す。ブラウザは取得しない。未導入なら `setup --scope integration` を案内して止まる |
@@ -937,7 +939,7 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 
 ### Cargoのワークスペース
 
-Tauriのアプリ（`src-tauri`）と `native/` のクレートは、ルートの `Cargo.toml` の1つのCargoのワークスペースのメンバーです（#1353）。`Cargo.lock` は1つを共有し、ビルドはルートの `target/` に入ります。2つ以上のメンバーが使う依存は、`[workspace.dependencies]` に1回だけ、正確な版で書きます。各メンバーは `workspace = true` で指定し、要るフィーチャーを足します。`tests/devtools/test_cargo_workspace.py` がこれを確かめます。
+Tauriのアプリ（`src-tauri`）、`native/` のクレート、文言と文章の検査（`tools/text-gates`）は、ルートの `Cargo.toml` の1つのCargoのワークスペースのメンバーです（#1353）。`Cargo.lock` は1つを共有し、ビルドはルートの `target/` に入ります。2つ以上のメンバーが使う依存は、`[workspace.dependencies]` に1回だけ、正確な版で書きます。各メンバーは `workspace = true` で指定し、要るフィーチャーを足します。`tests/devtools/test_cargo_workspace.py` がこれを確かめます。
 
 - ビルドと試験は、クレートのマニフェストかパッケージを指定して、1つずつ行います（`cargo nextest run --manifest-path native/core/Cargo.toml` か `cargo nextest run -p astarot-core`）。そうすると、Cargoはそのクレートと依存が求めるフィーチャーだけを有効にします。`check --scope rust` とCIも同じです。cargo-nextestは試験を1つずつ別のプロセスで流します。`check --scope rust` はすべてのクレートを、CIは `native/core` をこの形で流します。CIはほかのクレートを `cargo test` で流し、1つの試験の実行ファイルの試験を1つのプロセスで流します。そのため、試験が共有する状態から来る失敗は、その形でしか出ません。cargo-nextestはdoctestを流しません。ライブラリ（`src/lib.rs`）のあるクレートは、同じ `--manifest-path` か `-p` を付けた `cargo test --doc` で流します。付けないと、ルートの `default-members` を試験します。`--workspace` を付けると、すべてのメンバーのフィーチャーがまとめて有効になります。たとえば `ort` は、クレート自身の試験がリンクするONNX Runtimeと、アプリが使う実行時の読み込みの両方を持つことになります。
 - ルートでの `cargo build` と `cargo run` は、アプリをビルドします（`default-members`）。
@@ -1006,7 +1008,7 @@ Tauriのアプリ（`src-tauri`）と `native/` のクレートは、ルート�
 UIの試験は Vitest で動きます。設定は `vitest.config.js` で、アプリの Vite の設定（SVG、YAML、vanilla-extract のプラグイン）は読みません。環境は Node で、DOM はありません。
 
 ```sh
-npm test                 # 全件を1回実行する（check --scope node と同じ）
+npm test                 # UI の試験を1回実行する
 npx vitest run src-ui/logics/common/meterValue.test.ts   # ファイルを絞る
 npm run test:watch       # 変更を監視して実行する
 npm run test:coverage    # カバレッジ（build/coverage/ui に HTML と json-summary）
@@ -1190,12 +1192,12 @@ mise run mutation:changed -- --ui-only                    # 画面だけ（--rus
 
 利用者に見せる文言は `locales/en.yml` と `locales/ja.yml` が正本です。UIは `t("キー")` で取り出し、コードに直接書きません。対象はラベル、ボタン、説明、通知、ダイアログ、検証のメッセージ、ツールチップ、読み上げ用の名前と説明、バックエンドのエラーを表示する文言です。
 
-`tools/i18n_gate/check.mjs` がこれを検査します。`check --scope node` と `check --scope ui` に含まれ、CIでも動きます。失敗するとファイルと行と原因を表示します。
+`tools/text-gates/src/source.rs` がこれを検査します。`check --scope node` と `check --scope ui` に含まれ、CIでも動きます。失敗するとファイルと行と原因を表示します。
 
 ```sh
-node tools/i18n_gate/check.mjs                    # 検査だけ
-node tools/i18n_gate/check.mjs --inventory        # 既知の直書きを場所と種類ごとに数える
-node tools/i18n_gate/check.mjs --update-baseline  # 直書きを減らしたあとに基準を書き直す
+cargo run --locked -p text-gates -- i18n                    # 検査だけ
+cargo run --locked -p text-gates -- i18n --inventory        # 既知の直書きを場所と種類ごとに数える
+cargo run --locked -p text-gates -- i18n --update-baseline  # 直書きを減らしたあとに基準を書き直す
 ```
 
 検査する内容は次のとおりです。
@@ -1205,8 +1207,8 @@ node tools/i18n_gate/check.mjs --update-baseline  # 直書きを減らしたあ�
 - 複数形（`_one`、`_other` など）に、その言語が必要とする形がそろっていること。`$t(キー)` の参照先があること。
 - UIが名指しするキーが `en.yml` にあること。`t()`、`i18n.t()`、`i18nKey`、テンプレートの固定部分（`` t(`main_page.${id}`) `` なら `main_page`）、既知の名前空間のキーに見える文字列が対象です。
 - JSXの文字列、利用者に見える属性（`title`、`placeholder`、`alt`、`label`、`aria-label` など）、選択肢の `label` などに、新しい直書きがないこと。
-- LinuxのCIでは、`Cargo.toml`で指定した[Segal](https://github.com/kein5/segal/tree/main)の版を使います。`src-ui/logics/theme/theme_tokens.txt`とSegalの`tests/data/theme_tokens.txt`を照合し、文言の直書きを検査します。手元で同じ版を`target/segal`に置くと、`ASTAROT_CHECK_SEGAL=1 node tools/i18n_gate/check.mjs`で文言を検査できます。`target/segal`はASTAROTのワークスペースから除外しているので、Segal自身のロックファイルを使えます。ASTAROTのルートで`cargo test --locked --manifest-path target/segal/Cargo.toml`を実行すると、その版のテーマ計算を含むRustのテストが動きます。
-- CPUIのクレート（`native/ui`、`native/ui-vr`、`native/app`、`native/platform`、`native/overlay`、`native/i18n`）のRustのソースに、新しい直書きがないこと。検査が文言とみなす文字列リテラルは2種類です。日本語を含むものは、どこに書いてあっても対象です。それ以外は、`ui.button("Save")` のように、渡した文字列を表示する呼び出しの引数が対象です。その呼び出しは `tools/i18n_gate/rust_source.mjs` の `UI_CALLS` に挙げています。コメント、`#[cfg(test)]` の項目、`#[test]` の関数、クレートの `tests/` は読みません。`Key::find("studio.minimize")` の引数のようにキーを名指しする文字列は、`en.yml` にある必要があります。
+- LinuxのCIでは、`Cargo.toml`で指定した[Segal](https://github.com/kein5/segal/tree/main)の版を使います。`src-ui/logics/theme/theme_tokens.txt`とSegalの`tests/data/theme_tokens.txt`を照合し、文言の直書きを検査します。手元で同じ版を`target/segal`に置くと、`ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n`で文言を検査できます。`target/segal`はASTAROTのワークスペースから除外しているので、Segal自身のロックファイルを使えます。ASTAROTのルートで`cargo test --locked --manifest-path target/segal/Cargo.toml`を実行すると、その版のテーマ計算を含むRustのテストが動きます。
+- CPUIのクレート（`native/ui`、`native/ui-vr`、`native/app`、`native/platform`、`native/overlay`、`native/i18n`）のRustのソースに、新しい直書きがないこと。検査が文言とみなす文字列リテラルは2種類です。日本語を含むものは、どこに書いてあっても対象です。それ以外は、`ui.button("Save")` のように、渡した文字列を表示する呼び出しの引数が対象です。その呼び出しは `tools/text-gates/src/rust.rs` の `label` に挙げています。コメント、`#[cfg(test)]` の項目、`#[test]` の関数、クレートの `tests/` は読みません。`Key::find("studio.minimize")` の引数のようにキーを名指しする文字列は、`en.yml` にある必要があります。
 
 検査を始めたときにあった直書きは `tools/i18n_gate/baseline.json` にファイルごとの件数で記録してあります。件数が増えると失敗します。減ったときも、消した直書きが戻らないように、`--update-baseline` で基準を書き直すまで失敗します。
 
@@ -1224,19 +1226,19 @@ CPUIの画面にしかない文言は、localesの `cpui` の下に画面ごと�
 
 ## 文章の検査（docs/writing）
 
-文章の決まりの正本は [日本語の文章ルール](writing/japanese-guideline.md) と [英語の文章ルール](writing/english-guideline.md) です。そのうち形で確かめられる決まりを、`tools/writing_gate/check.mjs` が検査します。`check --scope node` に含まれ、`check`（軽量チェック）とCIでも動きます。見つけたものごとに、ファイル、行、決まりと、`error` か `warning` かを表示します。失敗にするのはエラーだけです。警告だけなら終了コードは 0 のままで、CIでは GitHub の注記として出ます。
+文章の決まりの正本は [日本語の文章ルール](writing/japanese-guideline.md) と [英語の文章ルール](writing/english-guideline.md) です。そのうち形で確かめられる決まりを、`tools/text-gates/src/writing.rs` が検査します。`check --scope node` に含まれ、`check`（軽量チェック）とCIでも動きます。見つけたものごとに、ファイル、行、決まりと、`error` か `warning` かを表示します。失敗にするのはエラーだけです。警告だけなら終了コードは 0 のままで、CIでは GitHub の注記として出ます。
 
 ```sh
-node tools/writing_gate/check.mjs                      # 検査だけ
-node tools/writing_gate/check.mjs --inventory          # 見つかったものを決まりごと、場所ごとに数える
-node tools/writing_gate/check.mjs --update-baseline    # 違反を直したあとに基準を書き直す
-node tools/writing_gate/check.mjs --file <ファイル>     # PRの本文や報告のように、リポジトリの外の文章を確かめる（--user で利用者向けとして読む）
+cargo run --locked -p text-gates -- writing                      # 検査だけ
+cargo run --locked -p text-gates -- writing --inventory          # 見つかったものを決まりごと、場所ごとに数える
+cargo run --locked -p text-gates -- writing --update-baseline    # 違反を直したあとに基準を書き直す
+cargo run --locked -p text-gates -- writing --file <ファイル>     # PRの本文や報告のように、リポジトリの外の文章を確かめる（--user で利用者向けとして読む）
 ```
 
 - 読むのは、gitが管理する Markdown、マニュアルの `.mdx`、`locales/*.yml` の文言です。コードブロック、インラインのコード、URL、リンクの行き先、HTML、引用（`>` の行）は読みません。生成するファイルと外から持ってきたファイルは `tools/writing_gate/exceptions.yml` で外します。コードのコメントは、ガイドラインの対象ですが、いまは読みません（2026-11-23 の決定）。
-- 決まりは `tools/writing_gate/rules.mjs` にあり、それぞれがガイドラインのどの節から来たかを書いています。日本語の決まりは仮名を含む行に、英語の決まりはラテン文字だけの行に当てます。利用者向けの決まりは、`site/`、`docs/readmes/`、リリースノート、`locales/` に当てます。
+- 決まりは `tools/text-gates/src/rules.rs` にあり、それぞれがガイドラインのどの節から来たかを書いています。日本語の決まりは仮名を含む行に、英語の決まりはラテン文字だけの行に当てます。利用者向けの決まりは、`site/`、`docs/readmes/`、リリースノート、`locales/` に当てます。
 - 両方の言語を並べる見出しは、英語を先に書きます（「Summary / 概要」。2026-11-23 の決定）。
-- リリースノート（`docs/release-notes/<版>.md`。README は除く）は改行も検査し、日本語の節（0.6.0 までのノート。0.7.0 からは英語のみ）は読点も検査します（`tools/writing_gate/release_notes.mjs`。2026-11-25 に PR #1157 で決定）。括弧の外に「、」が4つ以上ある日本語の文と、文の頭の短い名詞の主題のあとの間を置くだけの読点（「Windowsでは、」）を指摘します。条件や目的のあとの読点は指摘しません。段落は1行に書き、ブロックの間は空行1つにし、見出しの前後に空行を置き、行末に空白も「：」も置きません。ベータ版のノートはリポジトリにないので、`docs/release-notes/` の下にコピーして検査し（`--file docs/release-notes/<ファイル> --user`）、終わったらコピーを消します。
+- リリースノート（`docs/release-notes/<版>.md`。README は除く）は改行も検査し、日本語の節（0.6.0 までのノート。0.7.0 からは英語のみ）は読点も検査します（`tools/text-gates/src/writing.rs`。2026-11-25 に PR #1157 で決定）。括弧の外に「、」が4つ以上ある日本語の文と、文の頭の短い名詞の主題のあとの間を置くだけの読点（「Windowsでは、」）を指摘します。条件や目的のあとの読点は指摘しません。段落は1行に書き、ブロックの間は空行1つにし、見出しの前後に空行を置き、行末に空白も「：」も置きません。ベータ版のノートはリポジトリにないので、`docs/release-notes/` の下にコピーして検査し（`--file docs/release-notes/<ファイル> --user`）、終わったらコピーを消します。
 - 文書の中で、悪い例として避ける形を挙げる所は、目印で外します。理由が要ります。
 
   ```md
@@ -1391,7 +1393,7 @@ CIの `core-integration` は、`native/core` の試験をcargo-nextestの `ci` �
 
 ジョブの要約に、直近28日に再実行で通った試験を、週ごとの実行の記録が届く範囲で並べます（下の限りを見ます）。どの試験にも担当と期限が付きます。
 
-- 担当は、試験のファイルがある側です。`native/` と `src-tauri/` は `rust`、`src-ui/`、`packages/`、`tests/integration/` は `ts`、それ以外（Pythonの道具とその試験）は `python` です。
+- 担当は、試験のファイルがある側です。`native/`、`src-tauri/`、`tools/text-gates/` は `rust`、`src-ui/`、`packages/`、`tests/integration/` は `ts`、それ以外（Pythonの道具とその試験）は `python` です。
 - 期限は、再実行で通った最初の失敗から14日後です。期限の翌日から、期限を過ぎたものとして扱います。日付は週ごとの実行が動いた日（UTC）で数えます。
 - 一覧に残っている間は、その失敗が28日より古くなっても、試験は最初の日を保ちます。各回が試験ごとの最初の日を残し、次からの回がそれを読み戻すためです。28日の間、落ちて再実行で通ることがなかった試験は、一覧から外れます。
 

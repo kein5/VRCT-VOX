@@ -1,10 +1,10 @@
-# Text the i18n gate (tools/i18n_gate/check.mjs) does not ask to translate.
+# Text the i18n gate (tools/text-gates/src/source.rs) does not ask to translate.
 #
 # terms: words that read the same in every language: product and service names, protocol
 #   and format names, units. A string made only of these (plus digits and punctuation)
 #   passes; anything else in it still needs a translation.
 # paths: files or folders (ending in "/") under src-ui, packages/segal/src or the CPUI crates
-#   (native/ui and the others check.mjs lists) the gate does not scan for hard-coded text. Only
+#   (native/ui and the others source.rs lists) the gate does not scan for hard-coded text. Only
 #   for code that never reaches a user, such as developer tools.
 #
 # For one line in the code, write a comment on that line or the line above instead:

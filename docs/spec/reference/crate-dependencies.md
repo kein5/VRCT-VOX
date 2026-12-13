@@ -6,7 +6,7 @@
 
 This page shows the packages of the Cargo workspace (`Cargo.toml`, [#1353](https://github.com/kein5/astarot/issues/1353)) and the dependencies between them, as their manifests give them, with the parts of ASTAROT that are not Cargo packages. The code names of the components and the repositories kept outside ASTAROT are on the [component map](component-map.md).
 
-The workspace has 32 packages, with 97 dependencies between them in the builds: 2 apply only on some systems and 2 are optional. The diagram draws 60 of them. The manifests also name 12 dev-dependencies or build-dependencies between packages of the workspace, which only the table lists.
+The workspace has 33 packages, with 97 dependencies between them in the builds: 2 apply only on some systems and 2 are optional. The diagram draws 60 of them. The manifests also name 12 dev-dependencies or build-dependencies between packages of the workspace, which only the table lists.
 
 ## Diagram
 
@@ -26,6 +26,7 @@ flowchart TB
     astarot_app["<b>astarot-app</b><br/>native/app"]
     astarot_browser_core_bridge["<b>astarot-browser-core-bridge</b><br/>native/browser-core-bridge"]
     astarot_rvc_runtime["<b>astarot-rvc-runtime</b><br/>native/rvc-runtime"]
+    text_gates["<b>text-gates</b><br/>tools/text-gates"]
   end
   subgraph hub["Core"]
     astarot_test_fakes["<b>astarot-test-fakes</b><br/>native/test-fakes"]
@@ -127,7 +128,7 @@ flowchart TB
 
 | Layer | Packages | Rule |
 |---|---|---|
-| Entrypoints and workers | 4 | No package of the workspace depends on it |
+| Entrypoints and workers | 5 | No package of the workspace depends on it |
 | Core | 3 | Only entrypoints depend on it, and it depends on packages of the workspace |
 | Domain crates | 17 | Other packages depend on it, and it depends on packages of the workspace |
 | Foundation crates | 8 | It depends on no package of the workspace |
@@ -168,6 +169,7 @@ flowchart TB
 | `astarot-voice-conversion` | `native/voice-conversion` | Domain crates | `astarot-app-identity`, `astarot-audio-routing`, `astarot-error-codes`, `astarot-ops`, `astarot-voicevox` | `astarot-browser-core-bridge`, `astarot-core` | `astarot-test-fakes` |
 | `astarot-voicevox` | `native/voicevox` | Foundation crates |  | `astarot-core`, `astarot-tts`, `astarot-voice-conversion` |  |
 | `astarot-vr-overlay` | `native/vr-overlay` | Domain crates | `astarot-app-identity`, `astarot-openvr-client` | `astarot-core`, `astarot-ui-vr` |  |
+| `text-gates` | `tools/text-gates` | Entrypoints and workers |  |  |  |
 
 ## Outside Cargo
 
@@ -208,7 +210,7 @@ The packages and their dependencies come from the Cargo manifests: `Cargo.toml` 
 
 Cargoのワークスペース（`Cargo.toml`、[#1353](https://github.com/kein5/astarot/issues/1353)）のパッケージと、その間の依存を、マニフェストに書いてあるとおりに示す。Cargoのパッケージでない、ASTAROTの部品も載せる。コンポーネントのコードネームと、ASTAROTの外に置くリポジトリは、[構成図](component-map.md)にある。
 
-ワークスペースのパッケージは32個で、ビルドで使うその間の依存は97本である。そのうち2本は一部のOSだけ、2本は任意である。図には60本を描く。マニフェストには、ワークスペースのパッケージの間の試験とビルドだけの依存（dev-dependenciesとbuild-dependencies）も12本あり、表だけに載せる。
+ワークスペースのパッケージは33個で、ビルドで使うその間の依存は97本である。そのうち2本は一部のOSだけ、2本は任意である。図には60本を描く。マニフェストには、ワークスペースのパッケージの間の試験とビルドだけの依存（dev-dependenciesとbuild-dependencies）も12本あり、表だけに載せる。
 
 ## 図
 
@@ -228,6 +230,7 @@ flowchart TB
     astarot_app["<b>astarot-app</b><br/>native/app"]
     astarot_browser_core_bridge["<b>astarot-browser-core-bridge</b><br/>native/browser-core-bridge"]
     astarot_rvc_runtime["<b>astarot-rvc-runtime</b><br/>native/rvc-runtime"]
+    text_gates["<b>text-gates</b><br/>tools/text-gates"]
   end
   subgraph hub["Core"]
     astarot_test_fakes["<b>astarot-test-fakes</b><br/>native/test-fakes"]
@@ -329,7 +332,7 @@ flowchart TB
 
 | 層 | パッケージ | 決め方 |
 |---|---|---|
-| 入口とワーカー | 4 | ワークスペースのどのパッケージも依存しない |
+| 入口とワーカー | 5 | ワークスペースのどのパッケージも依存しない |
 | 中核 | 3 | 入口だけが依存し、ワークスペースのパッケージに依存する |
 | 機能のクレート | 17 | ほかのパッケージが依存し、ワークスペースのパッケージに依存する |
 | 土台のクレート | 8 | ワークスペースのパッケージに依存しない |
@@ -370,6 +373,7 @@ flowchart TB
 | `astarot-voice-conversion` | `native/voice-conversion` | 機能のクレート | `astarot-app-identity`、`astarot-audio-routing`、`astarot-error-codes`、`astarot-ops`、`astarot-voicevox` | `astarot-browser-core-bridge`、`astarot-core` | `astarot-test-fakes` |
 | `astarot-voicevox` | `native/voicevox` | 土台のクレート |  | `astarot-core`、`astarot-tts`、`astarot-voice-conversion` |  |
 | `astarot-vr-overlay` | `native/vr-overlay` | 機能のクレート | `astarot-app-identity`、`astarot-openvr-client` | `astarot-core`、`astarot-ui-vr` |  |
+| `text-gates` | `tools/text-gates` | 入口とワーカー |  |  |  |
 
 ## Cargoの外
 

@@ -74,7 +74,7 @@ class TestBadgesTests(unittest.TestCase):
                     "assertionResults": [{"status": "passed"}],
                 },
                 {
-                    "name": "/repo/tools/i18n_gate/i18n_gate.test.mjs",
+                    "name": "/repo/tools/example/example.test.mjs",
                     "status": "passed",
                     "assertionResults": [{"status": "passed"}],
                 },
