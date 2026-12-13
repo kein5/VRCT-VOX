@@ -33,7 +33,8 @@ pattern = '\breact \d+|\bvanilla-extract\b'
 label = "ui"
 
 [[kinds]]
-pattern = '\bcomponent (map|catalog)\b'
+# The component catalog and map generator are developer tools. The map itself also appears in specs.
+pattern = '\bcomponent catalog\b|\b(?:re)?generate (?:a |the )?component map\b'
 label = "dev"
 
 [[kinds]]
