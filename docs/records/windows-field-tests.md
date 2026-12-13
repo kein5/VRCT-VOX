@@ -2,6 +2,8 @@
 
 [日本語版](#windowsの実機試験日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 The field tests in `tools/windows_field/` started the Python backend with the Python in `.venv` and drove it. They were removed together with the backend in 0.6.0 (#285). This document is a record of the steps up to 0.5. The tools that check the same things on the core are `native/core/examples/live_speech.rs` for TTS and `native/core/examples/pipeline_latency.rs` for the latency of the whole voice pipeline. The results are recorded in the [Windows voice verification record](windows-voice-report.md).
 
 None of the tests save audio. The output checks keep only volume figures.
@@ -63,6 +65,8 @@ The threshold of the classic recording path is set to the default of 300 every t
 ---
 
 # Windowsの実機試験（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 `tools/windows_field/`の実機の試験は、Pythonのバックエンドを`.venv`のPythonで起動して動かすものでした。0.6.0でバックエンドと一緒に消しました（#285）。この文書は0.5までの手順の記録です。中核で同じことを確かめる道具は、読み上げは`native/core/examples/live_speech.rs`、音声パイプライン全体の遅延は`native/core/examples/pipeline_latency.rs`です。結果の記録は[Windows音声の検証記録](windows-voice-report.md)にあります。
 

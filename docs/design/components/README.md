@@ -2,6 +2,8 @@
 
 [日本語版](#設定画面の部品の実験452日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is the record of an experiment that rebuilds the settings screen's components in the ASTAROT design. It covers only the layer of components and their look. What goes where (the layer of how information is placed) is decided in #554 and in the [information architecture document](../information-architecture/README.md).
 
 - Status: in use on the app's screens from 2026-11-24, replacing hand-built elements row by row ([hand-built inventory](hand-built-inventory.md), H-04). The record of the experiment below is kept as it was written
@@ -105,6 +107,8 @@ The contrast of the color combinations is checked by `src-ui/views/theme/brandPa
 ---
 
 # 設定画面の部品の実験（#452）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 設定画面の部品を ASTAROT のデザインで作り直す実験の記録です。部品と見た目の層だけを扱います。何をどこに置くか（情報の置き方の層）は #554 と [情報設計の文書](../information-architecture/README.md) で決めます。
 

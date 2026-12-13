@@ -2,7 +2,7 @@
 
 [日本語版](#ユースケース日本語版)
 
-> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The descriptions of Python, React, Tauri and the former browser UI below, including their file paths, tests and pending issues, are historical. The OBS browser source in UC-15 remains available in 0.9.0. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 What the user does with ASTAROT. For each use case, this file gives the trigger, the main flow, what happens when things go wrong, and the related screens, endpoints and sequences. Unless stated otherwise, the actor is the user (a person who speaks Japanese in VRChat).
 
@@ -37,7 +37,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ## UC-01 Start the app and get it ready to use
 
 - Trigger: The user starts the app.
-- Main flow: The 0.9.0 CPUI beta opens the main window even with a tray icon. In 0.8.x Tauri, the app starts in the system tray without showing the main window (where no tray icon can be made or seen, the main window appears at startup; [Tray icon](cross-cutting.md#tray-icon)). Opening the main window from the tray icon or its control panel before initialization finishes shows placeholders of the same size for values not yet received from the core (switch states, languages, translation engine, preset tabs), and the conversation area shows the 4-stage startup progress (models are not downloaded automatically at startup; [Consent and sending data out](cross-cutting.md#consent-and-sending-data-out)). The core reads the settings, checks the API keys and local models, prepares OSC, WebSocket and OBS, and sends all settings at once. The UI replaces the placeholders with the actual values on the spot and becomes operable.
+- Main flow: The 0.9.0 CPUI opens the main window even with a tray icon. In 0.8.x Tauri, the app starts in the system tray without showing the main window (where no tray icon can be made or seen, the main window appears at startup; [Tray icon](cross-cutting.md#tray-icon)). Opening the main window from the tray icon or its control panel before initialization finishes shows placeholders of the same size for values not yet received from the core (switch states, languages, translation engine, preset tabs), and the conversation area shows the 4-stage startup progress (models are not downloaded automatically at startup; [Consent and sending data out](cross-cutting.md#consent-and-sending-data-out)). The core reads the settings, checks the API keys and local models, prepares OSC, WebSocket and OBS, and sends all settings at once. The UI replaces the placeholders with the actual values on the spot and becomes operable.
 - When it goes wrong: If the core cannot start, or exits partway through setup, a dialog appears over the main screen. It shows which of the two happened (with the code for an exit) and what to do next, and offers "Try starting again" and "Quit ASTAROT". If a model the selected engine needs is missing, then while the conversation is empty, the conversation area shows an entry point for preparing it, and the app starts with only text chat and external engines usable ([Initializing, offline and missing capabilities](cross-cutting.md#initialization-offline-use-and-missing-capabilities)). An API key that could not be verified is kept, but its engine is made unusable, and a selected translation engine falls back to CTranslate2. The speech recognition engine does not change. If the core writes an error to stderr, a notice that does not disappear is shown.
 - Related: `/run/initialization_progress`, `/run/enable_ai_models`, `/run/initialization_complete`.
 
@@ -290,7 +290,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 
 # ユースケース（日本語版）
 
-> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、旧ブラウザー版の画面の説明と関連するパス、試験、課題は当時の記録です。UC-15のOBSブラウザーソースは0.9.0でも使えます。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 利用者がASTAROTで何をするか。1件ごとに、きっかけ、主な流れ、うまくいかないとき、関係する画面・エンドポイント・シーケンスを書く。主体は特に書かない限り利用者（VRChatで日本語を話す人）である。
 
@@ -325,7 +325,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ## UC-01 起動して使える状態にする
 
 - きっかけ: アプリを起動する。
-- 主な流れ: 0.9.0ベータのCPUI版はトレイの有無にかかわらずメイン画面を開く。0.8.xのTauri版はメイン画面を出さずにシステムトレイで起動する（トレイのアイコンを作れないか見えない環境では起動時にメイン画面を出す。[トレイアイコン](cross-cutting.md#トレイアイコン)）。初期化が終わる前にトレイのアイコンやコントロールパネルからメイン画面を開くと、中核から届いていない値（スイッチの状態、言語、翻訳エンジン、プリセットのタブ）が同じ大きさの仮の表示になり、会話欄に4段階の進み具合が出る（起動時にモデルを自動では取得しない。[同意と外部への送信](cross-cutting.md#同意と外部への送信)）。中核が設定を読み、APIキーとローカルモデルを確かめ、OSC・WebSocket・OBSを用意し、全設定をまとめて送る。UIはその場で実際の値に替え、操作できる状態にする。
+- 主な流れ: 0.9.0のCPUI版はトレイの有無にかかわらずメイン画面を開く。0.8.xのTauri版はメイン画面を出さずにシステムトレイで起動する（トレイのアイコンを作れないか見えない環境では起動時にメイン画面を出す。[トレイアイコン](cross-cutting.md#トレイアイコン)）。初期化が終わる前にトレイのアイコンやコントロールパネルからメイン画面を開くと、中核から届いていない値（スイッチの状態、言語、翻訳エンジン、プリセットのタブ）が同じ大きさの仮の表示になり、会話欄に4段階の進み具合が出る（起動時にモデルを自動では取得しない。[同意と外部への送信](cross-cutting.md#同意と外部への送信)）。中核が設定を読み、APIキーとローカルモデルを確かめ、OSC・WebSocket・OBSを用意し、全設定をまとめて送る。UIはその場で実際の値に替え、操作できる状態にする。
 - うまくいかないとき: 中核を起動できない、または準備の途中で終了した場合は、メイン画面の上にダイアログを出す。どちらが起きたか（終了ならコード）と次の行動を示し、「もう一度起動する」と「ASTAROTを終了」を選べる。選んだエンジンに要るモデルがなければ、会話が空のあいだ会話欄にそれを用意する入口を出し、テキストチャットと外部エンジンだけを使える状態で起動する（[初期化中、オフライン、能力の不足](cross-cutting.md#初期化中オフライン能力の不足)）。確かめられなかったAPIキーは残したまま、そのエンジンを使えない状態にし、選んでいた翻訳エンジンはCTranslate2に戻す。音声認識のエンジンは変えない。中核がstderrにエラーを出したら、消えない通知を出す。
 - 関係: `/run/initialization_progress`、`/run/enable_ai_models`、`/run/initialization_complete`。
 

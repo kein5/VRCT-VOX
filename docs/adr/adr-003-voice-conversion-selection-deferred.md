@@ -3,7 +3,7 @@ date: 2026-10-27
 status: accepted
 era: python-sidecar
 validity: replaced
-validity_note: VC の選定は自前の実装（native/rvc-runtime と別プロセスの vrct-rvc-worker、ONNX Runtime）に決まり、ADR-012 の 6.1 が管理対象の例外として引き継いだ。VC の本体とモデルを同梱しない線引きも 6.1 に残っている。
+validity_note: VC の選定は自前の実装（native/rvc-runtime と別プロセスの astarot-rvc-worker、ONNX Runtime）に決まり、ADR-012 の 6.1 が管理対象の例外として引き継いだ。VC の本体とモデルを同梱しない線引きも 6.1 に残っている。
 superseded_by:
   - ADR-012
 implementation_status: not_applicable

@@ -2,6 +2,8 @@
 
 [日本語版](#speechcpp固定配布部品--2026-10-29日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 **The Linux CPU and Vulkan bundles are built and verified. Integration into the GUI and distribution of the whole app are not finished.**
 Work started after the 30-minute combined test passed. The code is at `bcd5c623`.
 It follows the design and the plan.
@@ -71,6 +73,8 @@ There was no publishing, push, contact with upstream or PR.
 ---
 
 # speech.cpp固定配布部品 — 2026-10-29（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 **Linux CPU/Vulkanの配布部品を作成・検証済み。GUIへの組み込みとアプリ全体の配布は未完了。**
 30分複合試験の通過後に着手。コードは`bcd5c623`。

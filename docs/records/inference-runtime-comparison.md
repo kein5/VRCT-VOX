@@ -2,6 +2,8 @@
 
 [日本語版](#推論ランタイムの比較ocrsilero-vadローカル翻訳日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is research from 2026-11-17. It is input for the decision item "which inference runtime to converge on" (item 53 of "Decisions needed" in [Core integration](../internals/core-integration.md)). The code used for the measurements and the raw data are in a working folder outside the repository.
 
 ## Assumptions
@@ -175,6 +177,8 @@ Within what was examined, option A has the smallest effect and is the only optio
 ---
 
 # 推論ランタイムの比較（OCR、Silero VAD、ローカル翻訳）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 2026-11-17 の調査です。判断項目「どの推論ランタイムに寄せるか」（[中核の統合](../internals/core-integration.md)の「判断が要ること」の 53）の材料にします。計測に使ったコードと生のデータは、リポジトリの外の作業用フォルダにあります。
 

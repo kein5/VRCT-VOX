@@ -2,6 +2,8 @@
 
 [日本語版](#メイン画面レイアウトの見直し050日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is the record of how the main page layout was revised in response to findings L-01 to L-11 of the [layout audit](../main-layout-audit/README.md). Technology choices follow [ADR-010](../../adr/adr-010-frontend-stack.md).
 
 - Compared: before the change is `develop` (`362783b2`), after the change is this branch
@@ -144,6 +146,8 @@ build/dev/browser-venv/Scripts/python.exe -m pytest -c tests/voice/pytest.ini --
 ---
 
 # メイン画面レイアウトの見直し（0.5.0）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 [レイアウト監査](../main-layout-audit/README.md)の指摘 L-01〜L-11 に対して、メイン画面の配置を見直した記録です。技術選定は [ADR-010](../../adr/adr-010-frontend-stack.md) に従います。
 

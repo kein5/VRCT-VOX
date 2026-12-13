@@ -2,6 +2,8 @@
 
 [日本語版](#情報設計の見直し554日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 As features were added, the basic features, the advanced settings and the experimental features came to sit side by side with the same weight. This document is a design proposal for deciding what goes where. It removes no features. It reorganizes how they are shown and how users reach them.
 
 - Status: the approach is decided (2026-11-18; only Q-08 is on hold). Stages 1 to 4 have been implemented. See [Decisions and implementation](#decisions-and-implementation) below.
@@ -318,6 +320,8 @@ Stages 1 to 4 of [How to proceed](#how-to-proceed) have been implemented. Stage 
 ---
 
 # 情報設計の見直し（#554）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 機能が増え、基本の機能と高度な設定と実験的な機能が同じ重さで並んでいます。この文書は何をどこに置くかを決めるための設計案です。機能は減らしません。見せ方と届け方を整理します。
 

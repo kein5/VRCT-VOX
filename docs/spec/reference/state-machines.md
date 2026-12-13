@@ -4,7 +4,7 @@
 
 [日本語版](#状態機械日本語版)
 
-This page shows state machines of ASTAROT whose transitions decide what is safe: when a server's address may be used, when the speech the app makes may be heard, what may go to a conversation service and when the tray companion's window may show. Each is drawn from its definition in `tools/state_machines/`, which a test next to the code checks against the real state machine: a definition that drifts from the code fails that test.
+This page shows state machines of ASTAROT whose transitions decide what is safe: when a server's address may be used, when the speech the app makes may be heard and what may go to a conversation service. Each is drawn from its definition in `tools/state_machines/`, which a test next to the code checks against the real state machine: a definition that drifts from the code fails that test.
 
 - [Bundled server lifecycle](#bundled-server-lifecycle)
 - [Talk AI conversation](#talk-ai-conversation)
@@ -175,7 +175,7 @@ The states and the transitions are edited only in the definitions in `tools/stat
 
 # 状態機械（日本語版）
 
-ASTAROTの状態機械のうち、遷移が安全を決めるものを示す。サーバーのアドレスを使ってよいとき、アプリが作る音声を聞こえるようにしてよいとき、会話のサービスに何を送ってよいか、トレイのコンパニオンのウィンドウを表示してよいときである。どれも`tools/state_machines/`の定義から描き、コードの隣の試験が定義を本物の状態機械と照らし合わせる。コードとずれた定義は、その試験で失敗する。
+ASTAROTの状態機械のうち、遷移が安全を決めるものを示す。サーバーのアドレスを使ってよいとき、アプリが作る音声を聞こえるようにしてよいとき、会話のサービスに何を送ってよいかである。どれも`tools/state_machines/`の定義から描き、コードの隣の試験が定義を本物の状態機械と照らし合わせる。コードとずれた定義は、その試験で失敗する。
 
 - [同梱サーバーのライフサイクル](#同梱サーバーのライフサイクル)
 - [おしゃべりAIの会話](#おしゃべりaiの会話)

@@ -2,6 +2,8 @@
 
 [日本語版](#cpui-版-segal-のテーマ日本語版)
 
+> The CPUI components and their tests are in `kein5/segal` at the revision pinned in Cargo.toml. Local React paths refer to the archived 0.8.x design.
+
 This document describes how Segal for CPUI ([`segal-cpui`](https://github.com/kein5/segal/tree/main)) gives a theme its colors: two scales of ten steps, the roles that each take one step, and the projection of the roles onto CPUI's theme. It is stage 2 of the plan to grow Segal into a shadcn/ui for CPUI, the completion of the theme projection. Stage 1 is the [component inventory](segal-inventory.md). The document also says how each of the ten rules of color that the stage follows is checked, and what CPUI does not let Segal set.
 
 - Checked against: `main` at `f3522f1c8` (2026-12-11), with `cpui` pinned to `=0.2.0`, and the change that added this document
@@ -154,6 +156,8 @@ The two neutral classes share the 60 and the 30 between them, and the accent sta
 ---
 
 # CPUI 版 Segal のテーマ（日本語版）
+
+> CPUIの部品と試験は`kein5/segal`にあります。版はCargo.tomlで固定しています。Reactのパスは0.8.xの設計記録です。
 
 この文書は、CPUI 版の Segal（[`segal-cpui`](https://github.com/kein5/segal/tree/main)）がテーマに色を与えるしくみを説明します。しくみは、10段の階調が2つ、それぞれが1つの段を取る役割、そして役割から CPUI のテーマへの投影からなります。Segal を CPUI 向けの shadcn/ui に育てる計画の第2段、テーマ投影の完成にあたります。第1段は[部品の棚卸し](segal-inventory.md)です。この段が従う10の色の決まりをそれぞれどう確かめるか、CPUI が Segal に決めさせない部分も、この文書に書きます。
 

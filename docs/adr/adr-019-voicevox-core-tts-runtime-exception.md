@@ -27,6 +27,8 @@ evidence:
 
 [日本語版](#adr-019-voicevox-core-を専用ワーカーと-c-api-の動的ロードで読み上げに組み込むadr-012-の例外日本語版)
 
+> **Implementation update (2026-12-14).** The VOICEVOX worker ships with the app.
+
 Status: Accepted (2026-11-23, the record of the decision in Issue #1061). In-app Japanese TTS with VOICEVOX CORE becomes a managed exception to ADR-012, and the chosen setup is a thin Rust child process that dynamically loads the official C API and `voicevox_onnxruntime`. Whether to start the full implementation is decided separately, after seeing the results of PoCs on real Windows and Linux hardware.
 Date: 2026-11-23
 Decision owners: The repository's maintainers
@@ -182,6 +184,8 @@ Revisit this exception ADR when any of the following applies.
 ---
 
 # ADR-019: VOICEVOX CORE を専用ワーカーと C API の動的ロードで読み上げに組み込む（ADR-012 の例外）（日本語版）
+
+> **実装の追記（2026-12-14）。** VOICEVOXのワーカーをアプリに同梱しています。
 
 Status: 採用（2026-11-23、Issue #1061 の決定の記録）。VOICEVOX CORE によるアプリ内日本語読み上げを ADR-012 の管理対象の例外とし、薄い Rust 子プロセスから公式 C API と `voicevox_onnxruntime` を動的ロードする構成を採る。実装の本着手は、Windows と Linux の実機 PoC の結果を見てから別途判断する。
 Date: 2026-11-23

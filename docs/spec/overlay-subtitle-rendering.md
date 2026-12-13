@@ -2,6 +2,8 @@
 
 [日本語版](#steamvrの字幕の画像日本語版)
 
+> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply.
+
 Since 0.5.0 the Rust core builds both subtitle textures (`native/vr-overlay`,
 mainly `src/subtitle.rs`, `src/layout.rs` and `src/fonts.rs`). This contract was
 written against the Python backend's [`src-python/models/overlay/overlay_image.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/overlay/overlay_image.py),
@@ -127,6 +129,8 @@ listed above. A separate test simulates `regex` failing to import at module load
 ---
 
 # SteamVRの字幕の画像（日本語版）
+
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。
 
 0.5.0からは、Rustの中核が2つの字幕のテクスチャを作る（`native/vr-overlay`。主に`src/subtitle.rs`、`src/layout.rs`、`src/fonts.rs`）。この契約は、0.4までテクスチャを作っていたPythonのバックエンドの[`src-python/models/overlay/overlay_image.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/overlay/overlay_image.py)を対象に書いた。以下のPythonの名前はその実装を指す。この契約が扱うのは字幕のピクセルだけである。メッセージの配送、OSCの文、保持する会話の文は変わらない。
 

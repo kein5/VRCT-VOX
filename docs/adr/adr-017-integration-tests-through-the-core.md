@@ -18,6 +18,8 @@ evidence:
 
 [日本語版](#adr-017-画面から中核まで通す試験を-playwright-の結合テストにし配布物で通す試験だけを-e2e-と呼ぶ日本語版)
 
+> **Implementation update (2026-12-14).** The browser tests are archived. Integration tests now use the native app and core.
+
 Status: Accepted (2026-11-20). The decided items are those listed under "What was decided" in Issue #821.
 Date: 2026-11-20
 Decision owners: The repository's maintainers
@@ -96,6 +98,8 @@ No test checked, on every PR, the whole path from a request the UI sends, throug
 ---
 
 # ADR-017: 画面から中核まで通す試験を Playwright の結合テストにし、配布物で通す試験だけを E2E と呼ぶ（日本語版）
+
+> **実装の追記（2026-12-14）。** ブラウザー試験は旧版の記録です。現在はネイティブアプリと中核で結合試験を行います。
 
 Status: 採用（2026-11-20）。決定の項目は Issue #821 の「決まったこと」のとおりである。
 Date: 2026-11-20

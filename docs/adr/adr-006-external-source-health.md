@@ -3,7 +3,7 @@ date: 2026-10-28
 status: accepted
 era: python-sidecar
 validity: implementation_changed
-validity_note: 外部入力の接続の確認を変換の成功と見なさない（conversion_verified を false に保つ）決定は変わらない。Python の source_bridge.py は Rust の native/audio-routing（graph.rs、pipewire/bridge.rs）に替わり、引き続き vrct-source-bridge を見張る。
+validity_note: 外部入力の接続の確認を変換の成功と見なさない（conversion_verified を false に保つ）決定は変わらない。Python の source_bridge.py は Rust の native/audio-routing（graph.rs、pipewire/bridge.rs）に替わり、引き続き astarot-source-bridge を見張る。
 implementation_status: implemented
 implementation_checked: 2026-11-18
 implementation_note: モデルの要らない基盤の部分である。原文のとおり、実際の VC エンジンの採用と P2 全体の受け入れは済んでいない。

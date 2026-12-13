@@ -24,6 +24,8 @@ evidence:
 
 [日本語版](#adr-014-内部識別子を-astarot-にそろえ設定とモデルを引き継ぐ日本語版)
 
+> **Implementation update (2026-12-14).** Paths to Tauri and the old capture helper below are historical. See native/app and native/audio-routing.
+
 Status: Accepted (2026-11-19). The decision items follow the record of decisions in Issue #635 (2026-11-19). The implementation goes into 0.6.0 and is split into PRs as section 5 describes.
 Date: 2026-11-19
 Decision owners: the repository maintainers
@@ -312,6 +314,8 @@ VR is covered by the existing fake OpenVR. Anything that cannot be confirmed on 
 ---
 
 # ADR-014: 内部識別子を ASTAROT にそろえ、設定とモデルを引き継ぐ（日本語版）
+
+> **実装の追記（2026-12-14）。** 以下のTauriと旧録音ヘルパーのパスは当時のものです。現在はnative/appとnative/audio-routingを参照してください。
 
 Status: 採用（2026-11-19）。判断の項目は Issue #635 の決定の記録（2026-11-19）のとおりである。実装は 0.6.0 で行い、5 のとおり PR に分ける。
 Date: 2026-11-19

@@ -7,7 +7,7 @@ validity_note: React を使う決定は、画面を Rust の CPUI へ移す ADR-
 superseded_by:
   - ADR-021
 implementation_status: partial
-implementation_checked: 2026-12-03
+implementation_checked: 2026-12-14
 implementation_note: React 版は削除し、native/ui と native/app に切り替えた。
 evidence:
   - docs/typescript-migration.md
@@ -17,6 +17,8 @@ evidence:
 # ADR-010: Frontend stack (keep React and Vite, adopt TypeScript and vanilla-extract)
 
 [日本語版](#adr-010-フロントエンドのスタックreact-と-vite-を維持しtypescript-と-vanilla-extract-を採用する日本語版)
+
+> **Implementation update (2026-12-14).** React and Vite applied through 0.8.x. ADR-021 replaced this stack.
 
 Status: Accepted (2026-11-15). The migration is carried out in stages toward 0.5.0.
 Date: 2026-11-15
@@ -82,6 +84,8 @@ src-ui is built with React + JavaScript (JSX), Vite and SCSS Modules. It is stil
 ---
 
 # ADR-010: フロントエンドのスタック（React と Vite を維持し、TypeScript と vanilla-extract を採用する）（日本語版）
+
+> **実装の追記（2026-12-14）。** ReactとViteは0.8.xまでの構成です。ADR-021で置き換えました。
 
 Status: 採用（2026-11-15）。移行は 0.5.0 に向けて段階実施。
 Date: 2026-11-15
