@@ -11,7 +11,7 @@ On 2026-10-31, `v0.1.0-beta.1` (a prerelease) was published. The Linux release p
 |---|---|---|
 | VRCT code | [LICENSE](../../LICENSE), [NOTICE](../../NOTICE.md) | Keep the MIT attribution |
 | Upstream OCR detection weights | [Model license](https://github.com/kein5/astarot/blob/250cec9681752c2f897d9a15a38e647c38561842/src-python/models/ocr/onnx/LICENSE.txt) | Excluded from the fork's artifacts. Also deleted from the repository in 0.2.0 (it remains in commits up to 0.1.0) |
-| speech.cpp | [MIT of the verified v0.16.0](https://github.com/nyosegawa/speech.cpp/blob/v0.16.0/LICENSE) | After approval on 2026-10-29, the release component with the pinned CPU/Vulkan executables and the dependency notices was built and verified. It is bundled in the Linux release packages and was published in 0.1.0-beta.1. Updated to 0.11.0 on 2026-11-15, to 0.11.2 on 2026-11-22, to 0.11.4 on 2026-12-03, to 0.15.0 on 2026-12-09 and to 0.16.0 on 2026-12-11. See the additions below |
+| speech.cpp | [MIT of the verified v0.18.0](https://github.com/nyosegawa/speech.cpp/blob/v0.18.0/LICENSE) | After approval on 2026-10-29, the release component with the pinned CPU/Vulkan executables and the dependency notices was built and verified. It is bundled in the Linux release packages and was published in 0.1.0-beta.1. Updated to 0.11.0 on 2026-11-15, to 0.11.2 on 2026-11-22, to 0.11.4 on 2026-12-03, to 0.15.0 on 2026-12-09 to 0.16.0 on 2026-12-11 and to 0.18.0 on 2026-12-14. See the additions below |
 | Irodori-TTS v4.1 Small MF | [Model card](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) | Japanese only. Besides the MIT notice, checked the statements that the person whose voice is used must give explicit consent and that impersonation and misinformation are prohibited. Only voices that the user manages are used |
 | Irodori-TTS Large | [Model description](https://github.com/nyosegawa/speech.cpp/blob/main/docs/models/irodori-tts.md) | Do not confuse its conditions with those of Small. Not bundled or verified this time |
 | Qwen3-TTS | [Model description](https://github.com/nyosegawa/speech.cpp/tree/main/docs/models) | Record the conditions and hash of the weights the user chooses when they are installed on a real machine. No models downloaded |
@@ -659,6 +659,12 @@ On 2026-12-09, the model cards at the pinned revisions and the Hugging Face API 
 
 Each Cohere model has five entries, one per type of speech.cpp's catalog, with the sizes and SHA-256 that speech.cpp 0.15.0 lists. Irodori-TTS v5 has only the Q8_0 file that the name fetches (1,658,369,632 bytes, SHA-256 `b7e32a22…`), as the other Irodori entries offer one or two types, and the v4.1 entries stay. Aratako publishes v5 only as v5-Small: `Aratako/Irodori-TTS-v5` does not exist on Hugging Face, so there was no larger v5 to review. None of the three is chosen by default or recommended in place of another model; that is left to a decision (the pull request of this update). `haru-122b-preview` was not reviewed, as ADR-018 records.
 
+## speech.cpp 0.18.0 and Kanaria v1.0 (2026-12-14)
+
+The decision on 2026-12-14 made an exception to the 14-day wait for speech.cpp 0.18.0 (commit `88790e3c3e4b7879bbc090d9d524b5a499ddf9a3`). The three ZIPs matched the release checksums. The license, vendored dependencies and ggml revision are unchanged from 0.16.0.
+
+The [review record](../../licenses/speechcpp-models/NOTICE.md) lists Kanaria's sources and attribution. All five files matched the sizes and SHA-256 values at the pinned revision. Users can download them after consent. The [KLab-ASR model card](https://huggingface.co/TUT-SLP-lab/KLab-ASR-v1.0/blob/6091f0c81019a09062e80c9940a5fc718e31b4df/README.md) limits use to non-commercial research. The app omits it from downloads until it is clear whether ordinary conversation is allowed.
+
 ## Irodori-TTS v5 Small MF (2026-12-11)
 
 With the update to speech.cpp 0.16.0, the model its catalog added was reviewed and added to the downloads. Like the models above, it is not in the release packages, and it is downloaded from the pinned revision on Hugging Face after the user checks the consent screen. Its row is in [licenses/speechcpp-models/NOTICE.md](../../licenses/speechcpp-models/NOTICE.md).
@@ -947,7 +953,7 @@ The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also us
 |---|---|---|
 | VRCTコード | [LICENSE](../../LICENSE), [NOTICE](../../NOTICE.md) | MIT帰属を維持 |
 | upstream OCR検出重み | [モデルライセンス](https://github.com/kein5/astarot/blob/250cec9681752c2f897d9a15a38e647c38561842/src-python/models/ocr/onnx/LICENSE.txt) | fork成果物から除外。0.2.0でリポジトリからも削除（0.1.0までのコミットには残る） |
-| speech.cpp | [検証済みv0.16.0のMIT](https://github.com/nyosegawa/speech.cpp/blob/v0.16.0/LICENSE) | 2026-10-29承認後、固定CPU/Vulkan実行ファイルと依存通知の配布部品を作成・検証。Linux配布物に同梱し、0.1.0-beta.1で公開。2026-11-15に0.11.0、2026-11-22に0.11.2へ、2026-12-03に0.11.4へ、2026-12-09に0.15.0へ、2026-12-11に0.16.0へ更新。下記追記参照 |
+| speech.cpp | [検証済みv0.18.0のMIT](https://github.com/nyosegawa/speech.cpp/blob/v0.18.0/LICENSE) | 2026-10-29承認後、固定CPU/Vulkan実行ファイルと依存通知の配布部品を作成・検証。Linux配布物に同梱し、0.1.0-beta.1で公開。2026-11-15に0.11.0、2026-11-22に0.11.2へ、2026-12-03に0.11.4へ、2026-12-09に0.15.0へ、2026-12-11に0.16.0へ、2026-12-14に0.18.0へ更新。下記追記参照 |
 | Irodori-TTS v4.1 Small MF | [モデルカード](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) | 日本語のみ。MIT表示に加え、声の本人の明示同意・なりすまし/誤情報禁止の記載を確認。ユーザー管理のvoiceだけ利用 |
 | Irodori-TTS Large | [モデル説明](https://github.com/nyosegawa/speech.cpp/blob/main/docs/models/irodori-tts.md) | Smallと条件を混同しない。今回は同梱・検証なし |
 | Qwen3-TTS | [モデル説明](https://github.com/nyosegawa/speech.cpp/tree/main/docs/models) | ユーザーが選んだ重みの条件・hashを実機導入時に記録。モデル取得なし |
@@ -1593,6 +1599,12 @@ speech.cpp 0.15.0への更新にあわせて、そのカタログに増えたモ
 2026-12-09に、固定revisionのモデルカードとHugging FaceのAPIで確かめた。どのリポジトリもアクセス制限（gated）がなく、ログインや利用規約への同意は要らず、商用の利用を制限しない。CohereのカードはApache-2.0に利用の方針を足していない。Irodori-TTS v5 Smallのカードには、v4.1と同じ倫理上の制限がある。本人の同意のない声の模倣をしない、誤解を招く合成音声を作らない、文章だけから作った声が偶然実在の人に似ることがある、誤用に責任を負わない、の4つである。同意画面の注意書きで、v4.1と同じように伝える。文章と説明文のエンコーダーは`sbintuitions/modernbert-ja-310m`（MIT）から始めている。学習のデータの説明文は`Qwen/Qwen3.6-35B-A3B`と`google/gemma-4-26B-A4B-it`で書き直していて、このGemma 4のモデルはHugging FaceのメタデータでApache-2.0なので、Irodori-TTS v4 Largeと違ってGemmaの利用規約はかからない。Aratakoのカードによると、公式の実行環境は聞こえない透かし（SilentCipher）を入れるが、speech.cppは入れない。
 
 Cohereの2つは、speech.cppのカタログの種類ごとに5件ずつ置き、大きさとSHA-256はspeech.cpp 0.15.0の示す値である。Irodori-TTS v5は、ほかのIrodoriの項目が1〜2種類であるのに合わせて、名前が取得するQ8_0のファイル（1,658,369,632バイト、SHA-256は`b7e32a22…`）だけを置き、v4.1の項目は残す。Aratakoがv5を公開しているのはv5-Smallだけで、Hugging Faceに`Aratako/Irodori-TTS-v5`はないので、大きいv5は審査の対象がなかった。3つとも既定にはせず、ほかのモデルの代わりにも勧めない。それはこの更新のプルリクエストで判断を待つ。`haru-122b-preview`は、ADR-018にあるとおり審査していない。
+
+## speech.cpp 0.18.0とKanaria v1.0（2026-12-14）
+
+2026-12-14の決定により、speech.cpp 0.18.0（コミット`88790e3c3e4b7879bbc090d9d524b5a499ddf9a3`）は例外として公開から14日を待たずに採用した。3つのZIPのハッシュは公式の一覧と一致した。ライセンス、同梱する依存ライブラリ、ggmlのリビジョンは0.16.0から変わっていない。
+
+Kanariaの出典と帰属は[審査記録](../../licenses/speechcpp-models/NOTICE.md)にある。5形式とも容量とSHA-256が固定した版の値と一致した。利用者が同意すると取得できる。[KLab-ASRのモデルカード](https://huggingface.co/TUT-SLP-lab/KLab-ASR-v1.0/blob/6091f0c81019a09062e80c9940a5fc718e31b4df/README.md)には非商用の研究目的に限るとある。一般の会話に使えるか確認できるまで取得一覧には載せない。
 
 ## Irodori-TTS v5 Small MF（2026-12-11）
 

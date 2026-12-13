@@ -2,7 +2,7 @@
   "_comment": "Written by native/core/tests/ui_payloads.rs from the core; the UI's codecs are tested against it (contract.test.ts). Do not edit by hand.",
   "answers": {
     "/get/data/model_download_catalog": {
-      "catalog_version": "2026-12-11.1",
+      "catalog_version": "2026-12-14.1",
       "models": [
         {
           "id": "irodori-v41-f16",
@@ -290,7 +290,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -476,7 +476,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -630,7 +630,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -784,7 +784,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -908,7 +908,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1032,7 +1032,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1156,7 +1156,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1280,7 +1280,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1377,7 +1377,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1393,7 +1393,7 @@
               "parakeet-tdt_ctc-0.6b-ja"
             ],
             "talk_ai": [],
-            "memory_bytes": 790000000,
+            "memory_bytes": 869730877,
             "memory_measured_on": "Apple M5 (Metal)",
             "tier": "light",
             "cpu": "unverified",
@@ -1450,7 +1450,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1461,7 +1461,7 @@
             "recommended_for": [],
             "stronger": [],
             "talk_ai": [],
-            "memory_bytes": 1380000000,
+            "memory_bytes": 1449551462,
             "memory_measured_on": "Apple M5 (Metal)",
             "tier": "light",
             "cpu": "unverified",
@@ -1518,7 +1518,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1529,7 +1529,7 @@
             "recommended_for": [],
             "stronger": [],
             "talk_ai": [],
-            "memory_bytes": 640000000,
+            "memory_bytes": 719407022,
             "memory_measured_on": "Apple M5 (Metal)",
             "tier": "light",
             "cpu": "unverified",
@@ -1586,7 +1586,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1597,7 +1597,7 @@
             "recommended_for": [],
             "stronger": [],
             "talk_ai": [],
-            "memory_bytes": 560000000,
+            "memory_bytes": 644245094,
             "memory_measured_on": "Apple M5 (Metal)",
             "tier": "light",
             "cpu": "unverified",
@@ -1654,7 +1654,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1665,7 +1665,7 @@
             "recommended_for": [],
             "stronger": [],
             "talk_ai": [],
-            "memory_bytes": 480000000,
+            "memory_bytes": 569083167,
             "memory_measured_on": "Apple M5 (Metal)",
             "tier": "light",
             "cpu": "unverified",
@@ -1673,6 +1673,346 @@
           },
           "sources": [
             "https://huggingface.co/sakasegawa/reazonspeech-nemo-v2-GGUF/tree/ed04d9ee2cd156414982a7c0f6123c6fd1093904"
+          ],
+          "restrictions": []
+        },
+        {
+          "id": "kanaria-v10-q8",
+          "target": "asr",
+          "name": "Kanaria v1.0 · Q8_0",
+          "provider": "Parakeet Inc. / sakasegawa",
+          "repo": "sakasegawa/kanaria-GGUF",
+          "revision": "289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "license": "Apache-2.0",
+          "licenses": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/README.md",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/NOTICE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE-MIT-ModernBERT-Ja-70M.txt"
+          ],
+          "notice": "kanaria",
+          "artifacts": [
+            {
+              "filename": "Kanaria-262M-v1.0-Q8_0.gguf",
+              "size": 281774656,
+              "sha256": "733435c6e149bd9085386d4510ae6d8d2f69c59b1c98bbc677d198e387050e01",
+              "role": "model",
+              "remote": []
+            }
+          ],
+          "total_bytes": 281774656,
+          "destination": "<state>/downloaded_models/kanaria-v10-q8/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "source": "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "guidance": {
+            "tier": "unknown",
+            "reference_memory_bytes": null,
+            "validation": {
+              "state": "pending",
+              "scope": null,
+              "device": null
+            }
+          },
+          "speech": {
+            "name": "kanaria-v1.0",
+            "label": "Kanaria v1.0",
+            "type": "q8_0",
+            "default": true,
+            "languages": [
+              "ja"
+            ],
+            "detects": false,
+            "start": [],
+            "version": "0.18.0"
+          },
+          "profile": {
+            "name": "kanaria-v1.0",
+            "summary": "kanaria",
+            "languages": [
+              "ja"
+            ],
+            "recommended_for": [],
+            "stronger": [],
+            "talk_ai": [],
+            "memory_bytes": 440234148,
+            "memory_measured_on": "Apple M5 (Metal)",
+            "tier": "light",
+            "cpu": "unverified",
+            "gpu": "recommended"
+          },
+          "sources": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f"
+          ],
+          "restrictions": []
+        },
+        {
+          "id": "kanaria-v10-f16",
+          "target": "asr",
+          "name": "Kanaria v1.0 · F16",
+          "provider": "Parakeet Inc. / sakasegawa",
+          "repo": "sakasegawa/kanaria-GGUF",
+          "revision": "289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "license": "Apache-2.0",
+          "licenses": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/README.md",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/NOTICE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE-MIT-ModernBERT-Ja-70M.txt"
+          ],
+          "notice": "kanaria",
+          "artifacts": [
+            {
+              "filename": "Kanaria-262M-v1.0-F16.gguf",
+              "size": 526046624,
+              "sha256": "b4ce88e8a99b36e66c9a45de17b4123d4b74c972da5e5bc17aa580ebc49e5d05",
+              "role": "model",
+              "remote": []
+            }
+          ],
+          "total_bytes": 526046624,
+          "destination": "<state>/downloaded_models/kanaria-v10-f16/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "source": "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "guidance": {
+            "tier": "unknown",
+            "reference_memory_bytes": null,
+            "validation": {
+              "state": "pending",
+              "scope": null,
+              "device": null
+            }
+          },
+          "speech": {
+            "name": "kanaria-v1.0",
+            "label": "Kanaria v1.0",
+            "type": "f16",
+            "default": false,
+            "languages": [
+              "ja"
+            ],
+            "detects": false,
+            "start": [],
+            "version": "0.18.0"
+          },
+          "profile": {
+            "name": "kanaria-v1.0",
+            "summary": "kanaria",
+            "languages": [
+              "ja"
+            ],
+            "recommended_for": [],
+            "stronger": [],
+            "talk_ai": [],
+            "memory_bytes": 687194767,
+            "memory_measured_on": "Apple M5 (Metal)",
+            "tier": "light",
+            "cpu": "unverified",
+            "gpu": "recommended"
+          },
+          "sources": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f"
+          ],
+          "restrictions": []
+        },
+        {
+          "id": "kanaria-v10-q6",
+          "target": "asr",
+          "name": "Kanaria v1.0 · Q6_K",
+          "provider": "Parakeet Inc. / sakasegawa",
+          "repo": "sakasegawa/kanaria-GGUF",
+          "revision": "289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "license": "Apache-2.0",
+          "licenses": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/README.md",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/NOTICE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE-MIT-ModernBERT-Ja-70M.txt"
+          ],
+          "notice": "kanaria",
+          "artifacts": [
+            {
+              "filename": "Kanaria-262M-v1.0-Q6_K.gguf",
+              "size": 226536128,
+              "sha256": "cda72ad6247e3c95898c4d23021c2d552f78d4e092da8b7e6127a113b09b3ed6",
+              "role": "model",
+              "remote": []
+            }
+          ],
+          "total_bytes": 226536128,
+          "destination": "<state>/downloaded_models/kanaria-v10-q6/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "source": "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "guidance": {
+            "tier": "unknown",
+            "reference_memory_bytes": null,
+            "validation": {
+              "state": "pending",
+              "scope": null,
+              "device": null
+            }
+          },
+          "speech": {
+            "name": "kanaria-v1.0",
+            "label": "Kanaria v1.0",
+            "type": "q6_k",
+            "default": false,
+            "languages": [
+              "ja"
+            ],
+            "detects": false,
+            "start": [],
+            "version": "0.18.0"
+          },
+          "profile": {
+            "name": "kanaria-v1.0",
+            "summary": "kanaria",
+            "languages": [
+              "ja"
+            ],
+            "recommended_for": [],
+            "stronger": [],
+            "talk_ai": [],
+            "memory_bytes": 375809638,
+            "memory_measured_on": "Apple M5 (Metal)",
+            "tier": "light",
+            "cpu": "unverified",
+            "gpu": "recommended"
+          },
+          "sources": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f"
+          ],
+          "restrictions": []
+        },
+        {
+          "id": "kanaria-v10-q5",
+          "target": "asr",
+          "name": "Kanaria v1.0 · Q5_K",
+          "provider": "Parakeet Inc. / sakasegawa",
+          "repo": "sakasegawa/kanaria-GGUF",
+          "revision": "289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "license": "Apache-2.0",
+          "licenses": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/README.md",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/NOTICE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE-MIT-ModernBERT-Ja-70M.txt"
+          ],
+          "notice": "kanaria",
+          "artifacts": [
+            {
+              "filename": "Kanaria-262M-v1.0-Q5_K.gguf",
+              "size": 196244032,
+              "sha256": "e071b8a71d29c236931102d4b72a0afba687502fe84c6d00ee3931e1c1c7bcf8",
+              "role": "model",
+              "remote": []
+            }
+          ],
+          "total_bytes": 196244032,
+          "destination": "<state>/downloaded_models/kanaria-v10-q5/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "source": "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "guidance": {
+            "tier": "unknown",
+            "reference_memory_bytes": null,
+            "validation": {
+              "state": "pending",
+              "scope": null,
+              "device": null
+            }
+          },
+          "speech": {
+            "name": "kanaria-v1.0",
+            "label": "Kanaria v1.0",
+            "type": "q5_k",
+            "default": false,
+            "languages": [
+              "ja"
+            ],
+            "detects": false,
+            "start": [],
+            "version": "0.18.0"
+          },
+          "profile": {
+            "name": "kanaria-v1.0",
+            "summary": "kanaria",
+            "languages": [
+              "ja"
+            ],
+            "recommended_for": [],
+            "stronger": [],
+            "talk_ai": [],
+            "memory_bytes": 354334802,
+            "memory_measured_on": "Apple M5 (Metal)",
+            "tier": "light",
+            "cpu": "unverified",
+            "gpu": "recommended"
+          },
+          "sources": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f"
+          ],
+          "restrictions": []
+        },
+        {
+          "id": "kanaria-v10-q4",
+          "target": "asr",
+          "name": "Kanaria v1.0 · Q4_K",
+          "provider": "Parakeet Inc. / sakasegawa",
+          "repo": "sakasegawa/kanaria-GGUF",
+          "revision": "289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "license": "Apache-2.0",
+          "licenses": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/README.md",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/NOTICE",
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/blob/289f179332124d1f0ef3d0288c2fd04e91ab718f/LICENSE-MIT-ModernBERT-Ja-70M.txt"
+          ],
+          "notice": "kanaria",
+          "artifacts": [
+            {
+              "filename": "Kanaria-262M-v1.0-Q4_K.gguf",
+              "size": 167733824,
+              "sha256": "bb2756a205bffc6af81e80aa6ca62c8415c28dae650f1a9ca690767345382fa2",
+              "role": "model",
+              "remote": []
+            }
+          ],
+          "total_bytes": 167733824,
+          "destination": "<state>/downloaded_models/kanaria-v10-q4/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "source": "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f",
+          "guidance": {
+            "tier": "unknown",
+            "reference_memory_bytes": null,
+            "validation": {
+              "state": "pending",
+              "scope": null,
+              "device": null
+            }
+          },
+          "speech": {
+            "name": "kanaria-v1.0",
+            "label": "Kanaria v1.0",
+            "type": "q4_k",
+            "default": false,
+            "languages": [
+              "ja"
+            ],
+            "detects": false,
+            "start": [],
+            "version": "0.18.0"
+          },
+          "profile": {
+            "name": "kanaria-v1.0",
+            "summary": "kanaria",
+            "languages": [
+              "ja"
+            ],
+            "recommended_for": [],
+            "stronger": [],
+            "talk_ai": [],
+            "memory_bytes": 322122547,
+            "memory_measured_on": "Apple M5 (Metal)",
+            "tier": "light",
+            "cpu": "unverified",
+            "gpu": "recommended"
+          },
+          "sources": [
+            "https://huggingface.co/sakasegawa/kanaria-GGUF/tree/289f179332124d1f0ef3d0288c2fd04e91ab718f"
           ],
           "restrictions": []
         },
@@ -1720,7 +2060,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -1786,7 +2126,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -1852,7 +2192,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -1918,7 +2258,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -1984,7 +2324,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2050,7 +2390,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2118,7 +2458,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2184,7 +2524,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2250,7 +2590,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2316,7 +2656,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2416,7 +2756,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -2550,7 +2890,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -2674,7 +3014,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -2798,7 +3138,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -2922,7 +3262,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -3012,7 +3352,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3078,7 +3418,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3144,7 +3484,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3210,7 +3550,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3276,7 +3616,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3381,7 +3721,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -3525,7 +3865,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -3669,7 +4009,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -3787,7 +4127,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -3879,7 +4219,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -3971,7 +4311,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4063,7 +4403,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4155,7 +4495,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4247,7 +4587,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4339,7 +4679,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4431,7 +4771,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4523,7 +4863,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4615,7 +4955,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.16.0"
+            "version": "0.18.0"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",

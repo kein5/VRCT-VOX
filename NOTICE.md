@@ -164,9 +164,15 @@ pinned Hugging Face revision only after the user agrees in Settings → Speech
 recognition (ASR). The catalog offers every file that the bundled speech.cpp
 lists for Qwen3-ASR 0.6B and 1.7B (Qwen, Apache-2.0), ReazonSpeech v2 (Reazon
 Research, Apache-2.0), Parakeet TDT-CTC 0.6B ja and Parakeet TDT 0.6B v3
-(NVIDIA, CC BY 4.0), Haas-ja v1.0 (Third Intelligence, Apache-2.0) and
+(NVIDIA, CC BY 4.0), Parakeet TDT-CTC 0.6B ja dialogue (DeNA, fine-tuned
+from NVIDIA's Japanese model, CC BY 4.0), Cohere Transcribe 2.0 and Nano
+(Cohere Labs, Apache-2.0), Kanaria v1.0 (Parakeet Inc., Apache-2.0),
+Haas-ja v1.0 (Third Intelligence, Apache-2.0) and
 Nemotron 3.5 Transcribe 30B-A4B (NVIDIA, OpenMDW-1.1), all converted to GGUF by
-sakasegawa. `licenses/speechcpp-models/NOTICE.md` lists the sources, revisions
+sakasegawa. Parakeet Inc. fine-tuned ReazonSpeech k2 v2 and exported it
+to ONNX for Kanaria. Its encoder uses ModernBERT-Ja-70M (MIT, Copyright
+(c) 2025 SB Intuitions). sakasegawa also quantized the model.
+`licenses/speechcpp-models/NOTICE.md` lists the sources, revisions
 and the license review.
 
 ## Downloadable CTranslate2 translation weights
