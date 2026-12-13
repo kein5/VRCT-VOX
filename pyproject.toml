@@ -2,7 +2,7 @@
 # Python since 0.5.0, and the Python backend (src-python) went in 0.6.0 (#285).
 #
 #   uv sync --only-group voice-test     # model-free contract tests (tools/dev.py setup --scope headless)
-#   uv sync --only-group voice-ui-test  # browser tests (tools/dev.py setup --scope browser)
+#   uv sync --only-group voice-ui-test  # legacy 0.8.0 fixtures only
 #
 # The version follows package.json; tools/update_version.py updates it and
 # uv.lock together.
@@ -46,7 +46,7 @@ windows-package = [
 installer-test = [
     "pywinauto==0.6.9",
 ]
-# Optional browser/stdio fixtures, never bundled with ASTAROT.
+# Legacy browser fixtures for 0.8.0, unused by CPUI.
 voice-ui-test = [
     {include-group = "voice-test"},
     "playwright==1.65.2",

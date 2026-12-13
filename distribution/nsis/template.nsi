@@ -415,7 +415,7 @@ FunctionEnd
 ; latest release of the channel this installer itself was published for,
 ; with no extra decisions to make.
 
-; No components page: EarlyChecks, WebView2 and Install are all required.
+; No components page: EarlyChecks and Install are all required.
 ; The page only let a user untick the WebView2 runtime or the app itself.
 
 ; 4-4. Custom page to ask user if he wants to reinstall/uninstall
@@ -685,7 +685,7 @@ FunctionEnd
 {{#each language_files}}
   !include "{{this}}"
 {{/each}}
-; Messages of this template, in the installer's languages (tauri.conf.json).
+; Messages in the installer's languages.
 !ifdef LANG_ENGLISH
   LangString anotherRunIsActive ${LANG_ENGLISH} "Another ${PRODUCTNAME} installation or update is already running. Wait until it finishes, then run this installer again."
 !endif
@@ -724,7 +724,7 @@ Var SelectedChannel
 ; The handle of INSTALLERMUTEX. It stays open until this run ends, when Windows closes it; a run
 ; that stops unexpectedly leaves nothing behind that blocks the next one.
 Var InstallerMutex
-; This run's own folder for what it downloads (the package, its checksum, WebView2): inside
+; This run's own folder for what it downloads (the package, its checksum): inside
 ; $PLUGINSDIR, a new folder under $TEMP that NSIS makes for each run (or stops the run when it
 ; cannot) and removes when the run ends. Nothing else uses the folder, so no other program and
 ; no installer of another version reads or deletes these files. A download continues (/RESUME)
@@ -883,7 +883,7 @@ FunctionEnd
 ; that is empty or "0.0.0.0" as no Runtime, so both come back empty then.
 ; Edge Update keeps the machine-wide one in the 32-bit view of HKLM (under WOW6432Node on 64-bit
 ; Windows). Read it through that view, not the WOW6432Node path, whatever view the caller has:
-; .onInit reads it before SetContext picks the 64-bit view, the WebView2 section after.
+; .onInit reads it before SetContext picks the 64-bit view.
 Function ReadWebView2Versions
   SetRegView 32
   ReadRegStr $4 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -941,64 +941,6 @@ Section EarlyChecks
   silent_downgrades_done:
   !endif
 
-SectionEnd
-
-Section WebView2
-  ; Check if Webview2 is already installed and skip this section
-  Call ReadWebView2Versions
-  StrCmp $4 "" 0 webview2_done
-  StrCmp $5 "" 0 webview2_done
-
-  ; Webview2 install modes. The bootstrapper or installer goes into this run's own folder.
-  CreateDirectory "$download_dir"
-  !if "${INSTALLWEBVIEW2MODE}" == "downloadBootstrapper"
-    Delete "$download_dir\MicrosoftEdgeWebview2Setup.exe"
-    DetailPrint "$(webview2Downloading)"
-    NSISdl::download "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$download_dir\MicrosoftEdgeWebview2Setup.exe"
-    Pop $0
-    ${If} $0 == "success"
-      DetailPrint "$(webview2DownloadSuccess)"
-    ${Else}
-      DetailPrint "$(webview2DownloadError)"
-      Abort "$(webview2AbortError)"
-    ${EndIf}
-    StrCpy $6 "$download_dir\MicrosoftEdgeWebview2Setup.exe"
-    Goto install_webview2
-  !endif
-
-  !if "${INSTALLWEBVIEW2MODE}" == "embedBootstrapper"
-    Delete "$download_dir\MicrosoftEdgeWebview2Setup.exe"
-    File "/oname=$download_dir\MicrosoftEdgeWebview2Setup.exe" "${WEBVIEW2BOOTSTRAPPERPATH}"
-    DetailPrint "$(installingWebview2)"
-    StrCpy $6 "$download_dir\MicrosoftEdgeWebview2Setup.exe"
-    Goto install_webview2
-  !endif
-
-  !if "${INSTALLWEBVIEW2MODE}" == "offlineInstaller"
-    Delete "$download_dir\MicrosoftEdgeWebView2RuntimeInstaller.exe"
-    File "/oname=$download_dir\MicrosoftEdgeWebView2RuntimeInstaller.exe" "${WEBVIEW2INSTALLERPATH}"
-    DetailPrint "$(installingWebview2)"
-    StrCpy $6 "$download_dir\MicrosoftEdgeWebView2RuntimeInstaller.exe"
-    Goto install_webview2
-  !endif
-
-  Goto webview2_done
-
-  install_webview2:
-    DetailPrint "$(installingWebview2)"
-    ; $6 holds the path to the webview2 installer, quoted: $TEMP may contain spaces.
-    ExecWait '"$6" ${WEBVIEW2INSTALLERARGS} /install' $1
-    ; The bootstrapper/offline installer is only needed for this invocation.
-    ; Remove it before handling the exit code so failure paths do not leave a
-    ; stale multi-megabyte installer in %TEMP% either.
-    Delete "$6"
-    ${If} $1 == 0
-      DetailPrint "$(webview2InstallSuccess)"
-    ${Else}
-      DetailPrint "$(webview2InstallError)"
-      Abort "$(webview2AbortError)"
-    ${EndIf}
-  webview2_done:
 SectionEnd
 
 ; Stops a process an install runs besides the main app. Aborts when it stays.
@@ -2064,7 +2006,7 @@ Function CleanupFailedInstall
   ; This run's downloads are its own, whenever it stops. The .bad archive stays in $TEMP for
   ; diagnostics.
   RMDir /r "$download_dir"
-  ; EarlyChecks/WebView2 can abort before this invocation owns any work files.
+  ; EarlyChecks can abort before this invocation owns any work files.
   ${IfThen} $install_started != "1" ${|} Return ${|}
   ${If} ${FileExists} "$INSTDIR\.upd\committing"
     Call RollbackInstall

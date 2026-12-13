@@ -1,6 +1,6 @@
 # Publishes CI auto-updated shields.io endpoint JSON files (Rust line coverage, unit and
 # integration test status, and metadata.json) to the dedicated `badges` branch after voice-tests.yml
-# completes on the default branch. Milestone badges (Rust and TypeScript mutation, future
+# completes on the default branch. Milestone badges (Rust mutation, future
 # real-machine E2E) live in docs/testing/badges/ on the default branch. See docs/testing/overview.md
 # for the schema and update flow.
 name: "Publish: test and coverage badges"

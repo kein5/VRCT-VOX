@@ -82,7 +82,7 @@
   ],
   "narrative": {
     "northStar": "Dark Studio",
-    "overview": "Conversation and audio control take precedence over visual effects. Stable 0.8.x releases use Tauri and React. The 0.9.0-beta.1 packages ship only the native CPUI app.",
+    "overview": "Conversation and audio control take precedence over visual effects. ASTAROT uses CPUI from 0.9.0.",
     "keyCharacteristics": [
       "A deep rail separates navigation from the conversation workspace.",
       "Lilac identifies primary actions, selected navigation and keyboard focus.",
@@ -95,8 +95,8 @@
         "section": "principles"
       },
       {
-        "name": "Tauri components follow shadcn/ui",
-        "body": "CPUI screens use Segal for CPUI and follow DESIGN.md for colors, roles, names and how settings are saved. Each Tauri component takes the parts, variants, look and structure of its shadcn/ui counterpart (the Radix base), written in vanilla-extract with the ASTAROT palette; where the two differ, such as the button looks (#474), a checkbox for a setting (#436), the 40px field or the focus ring, the rule in DESIGN.md stays.",
+        "name": "CPUI components use Segal",
+        "body": "Follow DESIGN.md for colors, roles, names and how settings are saved.",
         "section": "components"
       }
     ],
