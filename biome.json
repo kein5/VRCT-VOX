@@ -6,62 +6,32 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "src-ui/**/*.{ts,tsx}",
-      "packages/segal/src/**/*.{ts,tsx}",
-      ".storybook/*.ts",
-      "locales/*.ts",
-      "tools/**/*.mjs",
-      "*.js",
-      "*.mjs"
-    ]
+    "includes": ["tools/**/*.mjs"]
   },
   "formatter": {
     "enabled": true,
     "useEditorconfig": true,
-    "lineWidth": 120,
-    "includes": ["*.js", "*.mjs", "tools/**/*.mjs"]
+    "lineWidth": 120
   },
   "linter": {
     "enabled": true,
-    "domains": {
-      "playwright": "none"
-    },
     "rules": {
       "preset": "recommended",
-      "a11y": {
-        "noAutofocus": "warn",
-        "noLabelWithoutControl": "warn",
-        "noNoninteractiveTabindex": "warn",
-        "noStaticElementInteractions": "warn",
-        "noSvgWithoutTitle": "warn",
-        "useAltText": "warn",
-        "useAriaPropsSupportedByRole": "warn",
-        "useButtonType": "warn",
-        "useFocusableInteractive": "warn",
-        "useKeyWithClickEvents": "warn",
-        "useKeyWithMouseEvents": "warn",
-        "useSemanticElements": "warn"
-      },
       "complexity": {
         "noCommaOperator": "error",
         "useMathMinMax": "error",
         "useOptionalChain": "error"
       },
       "correctness": {
-        "noComponentHookFactories": "warn",
         "noUnusedFunctionParameters": "error",
         "noUnusedImports": "error",
-        "noUnusedVariables": "error",
-        "useExhaustiveDependencies": "warn",
-        "useHookAtTopLevel": "warn"
+        "noUnusedVariables": "error"
       },
       "style": {
         "noNonNullAssertion": "error",
         "useConst": "error"
       },
       "suspicious": {
-        "noArrayIndexKey": "warn",
         "noGlobalIsNan": "error",
         "noTemplateCurlyInString": "error"
       }

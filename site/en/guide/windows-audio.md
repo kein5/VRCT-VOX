@@ -4,6 +4,12 @@ route: windows-audio
 
 # Windows audio route
 
+> **0.9.0** Install [VB-CABLE](https://vb-audio.com/Cable/) and restart Windows. In ASTAROT, open Settings → Text to speech (TTS) and select “CABLE Input” as the output device. In VRChat, set the microphone to “CABLE Output”.
+>
+> From the system tray, open the control panel and turn on TTS. Leave audio unmuted. Send a short line and check the microphone meter in VRChat. Talk AI is unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 For VRChat to hear speech or your changed voice, ASTAROT's audio has to reach VRChat's microphone input. On Windows the app cannot create a virtual microphone, so you install a virtual cable. This page uses [VB-CABLE](https://vb-audio.com/Cable/) as the example.
 
 VB-CABLE is a VB-Audio product and has nothing to do with ASTAROT. Check its terms on its download page.

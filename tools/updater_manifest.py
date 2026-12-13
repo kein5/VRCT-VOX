@@ -3,7 +3,7 @@
     python -m tools.updater_manifest --payload build/release-draft/payload --version 0.4.0
 
 The release draft job signs ASTAROT_setup.exe, the AppImage and the Linux tar.gz with
-`tauri signer sign --app-version <version>`. Each gets a `.sig` beside it.
+`updater-sign <version> <file>`. Each gets a `.sig` beside it.
 latest.json names these files only, never their copies under the names up to 0.6.x
 (tools/release_candidate.py, ADR-014 2.10). This writes latest.json into the
 payload, pointing at the files where the published release will serve them, and removes the
@@ -11,7 +11,7 @@ payload, pointing at the files where the published release will serve them, and 
 
 Before writing, every signature is checked against the public key the app carries
 (native/app/updater.pub): the key ID has to match, and the signed trusted comment has to name
-this version, because the app requires that (`requireSignedVersion`). When the `cryptography`
+this version, because the app requires that (`signed_version`). When the `cryptography`
 package is present the Ed25519 signatures themselves are verified too; `--require-verification`
 makes its absence an error. A signature from another key, or for another version, stops the
 draft instead of shipping an update every user would refuse.
@@ -22,6 +22,7 @@ import base64
 import datetime
 import hashlib
 import json
+import tomllib
 from pathlib import Path
 
 from tools.release_candidate import REPOSITORY, ROOT, WINDOWS_INSTALLER, linux_stem
@@ -67,7 +68,7 @@ def parse_signature(sig_text):
 
 
 def signed_version(trusted_comment):
-    """The version `tauri signer sign --app-version` records; the app reads it the same way."""
+    """The version `updater-sign` records; the app reads it the same way."""
     for field in trusted_comment.split("\t"):
         if field.startswith("version:"):
             return field.removeprefix("version:")
@@ -138,7 +139,7 @@ def write(payload, version, now=None, key=None, require_verification=False):
     for platform, path in files.items():
         sig = path.with_name(path.name + ".sig")
         if not sig.is_file():
-            raise ManifestError(f"{path.name} has no .sig: sign it with tauri signer sign --app-version")
+            raise ManifestError(f"{path.name} has no .sig: sign it with updater-sign")
         sig_text = sig.read_text(encoding="ascii").strip()
         check_signature(path, sig_text, version, key, require_verification)
         platforms[platform] = dict(
@@ -166,7 +167,7 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--require-verification", action="store_true")
     args = parser.parse_args()
-    version = args.version or json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    version = args.version or tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     manifest = write(args.payload, version, require_verification=args.require_verification)
     print(json.dumps({key: value for key, value in manifest.items() if key != "platforms"}, indent=2))
     print("platforms:", ", ".join(manifest["platforms"]))

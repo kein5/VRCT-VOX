@@ -130,8 +130,8 @@ kind = "external"
 role = "VR keyboard"
 role_ja = "VRのキーボード"
 repository = "kein5/trimasel"
-status = "conversion adapter in development"
-status_ja = "変換アダプターを開発中"
+status = "conversion adapter and v1 keyboard client in development"
+status_ja = "変換アダプターとキーボードのv1受信部を開発中"
 
 [[relation]]
 from = "astarot"

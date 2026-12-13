@@ -11,15 +11,15 @@ On 2026-10-31, `v0.1.0-beta.1` (a prerelease) was published. The Linux release p
 |---|---|---|
 | VRCT code | [LICENSE](../../LICENSE), [NOTICE](../../NOTICE.md) | Keep the MIT attribution |
 | Upstream OCR detection weights | [Model license](https://github.com/kein5/astarot/blob/250cec9681752c2f897d9a15a38e647c38561842/src-python/models/ocr/onnx/LICENSE.txt) | Excluded from the fork's artifacts. Also deleted from the repository in 0.2.0 (it remains in commits up to 0.1.0) |
-| speech.cpp | [MIT of the verified v0.16.0](https://github.com/nyosegawa/speech.cpp/blob/v0.16.0/LICENSE) | After approval on 2026-10-29, the release component with the pinned CPU/Vulkan executables and the dependency notices was built and verified. It is bundled in the Linux release packages and was published in 0.1.0-beta.1. Updated to 0.11.0 on 2026-11-15, to 0.11.2 on 2026-11-22, to 0.11.4 on 2026-12-03, to 0.15.0 on 2026-12-09 and to 0.16.0 on 2026-12-11. See the additions below |
+| speech.cpp | [MIT of the verified v0.18.0](https://github.com/nyosegawa/speech.cpp/blob/v0.18.0/LICENSE) | After approval on 2026-10-29, the release component with the pinned CPU/Vulkan executables and the dependency notices was built and verified. It is bundled in the Linux release packages and was published in 0.1.0-beta.1. Updated to 0.11.0 on 2026-11-15, to 0.11.2 on 2026-11-22, to 0.11.4 on 2026-12-03, to 0.15.0 on 2026-12-09, to 0.16.0 on 2026-12-11 and to 0.18.0 on 2026-12-14. See the additions below |
 | Irodori-TTS v4.1 Small MF | [Model card](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) | Japanese only. Besides the MIT notice, checked the statements that the person whose voice is used must give explicit consent and that impersonation and misinformation are prohibited. Only voices that the user manages are used |
 | Irodori-TTS Large | [Model description](https://github.com/nyosegawa/speech.cpp/blob/main/docs/models/irodori-tts.md) | Do not confuse its conditions with those of Small. Not bundled or verified this time |
 | Qwen3-TTS | [Model description](https://github.com/nyosegawa/speech.cpp/tree/main/docs/models) | Record the conditions and hash of the weights the user chooses when they are installed on a real machine. No models downloaded |
 | Seed-VC Realtime | [GPL-3.0](https://github.com/jiaheguo521/seed-vc-realtime/blob/main/LICENSE) | Integrated as an external worker for development. The derived code in `integrations/seed_vc` carries GPL-3.0-only notices. A PoC was run with approved models. The final distribution conditions and the arrangement of the corresponding source are not finished |
 | Beatrice | [Terms of the v1.1 JVS version](https://github.com/w-okada/voice-changer/blob/master/server/voice_changer/Beatrice/README.md) | States that commercial use is prohibited and that redistribution needs permission. Do not generalize this to all v2 models. The conditions per version and per model are a P2 gate |
 
-`chatbox_yolox_tiny.onnx` is excluded from the extracted TOC of the CPU and CUDA PyInstaller builds,
-and stale artifacts are also refused before the Tauri build and before the ZIP is created. CI checks the ZIP and the sidecar.
+From 0.9.0 the packages ship the Rust CPUI app. After #2220 the desktop build no longer includes the Tauri WebView or React bundle. The dated entries below describe the dependencies at each review.
+The package checks exclude `chatbox_yolox_tiny.onnx` and other OCR weights.
 Without the model, the existing OCR chat-bubble detection is unavailable (the other voice and translation features are independent).
 `tools/check_voice_distribution.py` takes the path of a release package and fails if it finds a prohibited model.
 From 2026-11-23, it rejects not only OCR weights but any file in a model format (`.onnx`, `.pth`, `.gguf`, `.safetensors`, `.bin`, `.index` and others, including compressed `.onnx.zst`), whatever its name or location (`MODEL_EXTENSIONS` in `tools/distribution_policy.py`). Every model is downloaded to the data folder after consent, so none goes into the release packages. If a model is ever allowed in the release packages, its full path inside the package goes into `ALLOWED_MODELS` in the same file, with its license and the reason as the value (`MIT; shipped for #000`), and a code owner checks the entry. `tests/voice/test_model_distribution.py` checks that the license is one that lets the model ship. There are none now.
@@ -659,6 +659,12 @@ On 2026-12-09, the model cards at the pinned revisions and the Hugging Face API 
 
 Each Cohere model has five entries, one per type of speech.cpp's catalog, with the sizes and SHA-256 that speech.cpp 0.15.0 lists. Irodori-TTS v5 has only the Q8_0 file that the name fetches (1,658,369,632 bytes, SHA-256 `b7e32a22…`), as the other Irodori entries offer one or two types, and the v4.1 entries stay. Aratako publishes v5 only as v5-Small: `Aratako/Irodori-TTS-v5` does not exist on Hugging Face, so there was no larger v5 to review. None of the three is chosen by default or recommended in place of another model; that is left to a decision (the pull request of this update). `haru-122b-preview` was not reviewed, as ADR-018 records.
 
+## speech.cpp 0.18.0 and Kanaria v1.0 (2026-12-14)
+
+The decision on 2026-12-14 made an exception to the 14-day wait for speech.cpp 0.18.0 (commit `88790e3c3e4b7879bbc090d9d524b5a499ddf9a3`). The three ZIPs matched the release checksums. The license, vendored dependencies and ggml revision are unchanged from 0.16.0.
+
+The [review record](../../licenses/speechcpp-models/NOTICE.md) lists Kanaria's sources and attribution. All five files matched the sizes and SHA-256 values at the pinned revision. Users can download them after consent. The [KLab-ASR model card](https://huggingface.co/TUT-SLP-lab/KLab-ASR-v1.0/blob/6091f0c81019a09062e80c9940a5fc718e31b4df/README.md) limits use to non-commercial research. The app omits it from downloads until it is clear whether ordinary conversation is allowed.
+
 ## Irodori-TTS v5 Small MF (2026-12-11)
 
 With the update to speech.cpp 0.16.0, the model its catalog added was reviewed and added to the downloads. Like the models above, it is not in the release packages, and it is downloaded from the pinned revision on Hugging Face after the user checks the consent screen. Its row is in [licenses/speechcpp-models/NOTICE.md](../../licenses/speechcpp-models/NOTICE.md).
@@ -932,7 +938,11 @@ The native app takes [segal-cpui](https://github.com/kein5/segal/tree/0ad916d699
 
 ## TRIMASEL conversion client (2026-12-13)
 
-The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also uses `trimasel-mozc` and `trimasel-platform`. All three crates come from [TRIMASEL at 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
+The CPUI app uses `trimasel-conversion` and `trimasel-platform` on both platforms. On Windows it also uses `trimasel-mozc`. All three crates come from [TRIMASEL at 30fe6db](https://github.com/kein5/trimasel/tree/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
+
+## Desktop UI dependencies removed (2026-12-14)
+
+PR #2220 removed the Tauri and React desktop UI, including the avatar window that used three.js and @pixiv/three-vrm. Its Playwright and Storybook projects also went away. The older entries about those dependencies and build commands document previous packages. CPUI credits VOICEVOX in `native/ui/src/about_page.rs`.
 
 ---
 
@@ -947,15 +957,15 @@ The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also us
 |---|---|---|
 | VRCTコード | [LICENSE](../../LICENSE), [NOTICE](../../NOTICE.md) | MIT帰属を維持 |
 | upstream OCR検出重み | [モデルライセンス](https://github.com/kein5/astarot/blob/250cec9681752c2f897d9a15a38e647c38561842/src-python/models/ocr/onnx/LICENSE.txt) | fork成果物から除外。0.2.0でリポジトリからも削除（0.1.0までのコミットには残る） |
-| speech.cpp | [検証済みv0.16.0のMIT](https://github.com/nyosegawa/speech.cpp/blob/v0.16.0/LICENSE) | 2026-10-29承認後、固定CPU/Vulkan実行ファイルと依存通知の配布部品を作成・検証。Linux配布物に同梱し、0.1.0-beta.1で公開。2026-11-15に0.11.0、2026-11-22に0.11.2へ、2026-12-03に0.11.4へ、2026-12-09に0.15.0へ、2026-12-11に0.16.0へ更新。下記追記参照 |
+| speech.cpp | [検証済みv0.18.0のMIT](https://github.com/nyosegawa/speech.cpp/blob/v0.18.0/LICENSE) | 2026-10-29承認後、固定CPU/Vulkan実行ファイルと依存通知の配布部品を作成・検証。Linux配布物に同梱し、0.1.0-beta.1で公開。2026-11-15に0.11.0、2026-11-22に0.11.2へ、2026-12-03に0.11.4へ、2026-12-09に0.15.0へ、2026-12-11に0.16.0へ、2026-12-14に0.18.0へ更新。下記追記参照 |
 | Irodori-TTS v4.1 Small MF | [モデルカード](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small-MF) | 日本語のみ。MIT表示に加え、声の本人の明示同意・なりすまし/誤情報禁止の記載を確認。ユーザー管理のvoiceだけ利用 |
 | Irodori-TTS Large | [モデル説明](https://github.com/nyosegawa/speech.cpp/blob/main/docs/models/irodori-tts.md) | Smallと条件を混同しない。今回は同梱・検証なし |
 | Qwen3-TTS | [モデル説明](https://github.com/nyosegawa/speech.cpp/tree/main/docs/models) | ユーザーが選んだ重みの条件・hashを実機導入時に記録。モデル取得なし |
 | Seed-VC Realtime | [GPL-3.0](https://github.com/jiaheguo521/seed-vc-realtime/blob/main/LICENSE) | 開発用外部workerを統合。`integrations/seed_vc`の派生コードはGPL-3.0-only表示。承認済みモデルでPoC実施、最終配布条件と対応ソースの整理は未完了 |
 | Beatrice | [v1.1 JVS版条件](https://github.com/w-okada/voice-changer/blob/master/server/voice_changer/Beatrice/README.md) | 商用利用禁止・再配布時許諾の記載。これをv2全モデルへ一般化しない。版/モデル別条件はP2ゲート |
 
-CPU/CUDA PyInstallerの展開済みTOCから `chatbox_yolox_tiny.onnx` を除外し、
-Tauri buildとZIP作成前にも古い成果物の混入を拒否する。CIでZIP/sidecarを検査。
+0.9.0からRustのCPUI版を配布します。#2220でデスクトップ版からTauriのWebViewとReactの同梱物を外しました。以下の日付付きの記録は各確認時点のものです。
+配布物の検査では`chatbox_yolox_tiny.onnx`などのOCRの重みを除外します。
 モデル不在時、既存のOCRチャット吹き出し検出は利用不可（他の音声・翻訳機能は独立）。
 `tools/check_voice_distribution.py` は配布物のパスを受け取り、禁止モデルを見つけると失敗する。
 2026-11-23 から、OCR の重みに限らず、モデルの形式のファイル（`.onnx`、`.pth`、`.gguf`、`.safetensors`、`.bin`、`.index` など。圧縮した `.onnx.zst` も含む）は、名前や置き場所にかかわらず拒否する（`tools/distribution_policy.py` の `MODEL_EXTENSIONS`）。どのモデルも同意を得てからデータのフォルダーに取得するので、配布物には入らない。同梱を認めるモデルがあれば、同じファイルの `ALLOWED_MODELS` に配布物の中の完全なパスを書き、値にライセンスと理由（`MIT; shipped for #000`）を書いて、コードオーナーが確かめる。ライセンスが同梱を許すものかは、`tests/voice/test_model_distribution.py` が確かめる。今は 1 つもない。
@@ -1594,6 +1604,12 @@ speech.cpp 0.15.0への更新にあわせて、そのカタログに増えたモ
 
 Cohereの2つは、speech.cppのカタログの種類ごとに5件ずつ置き、大きさとSHA-256はspeech.cpp 0.15.0の示す値である。Irodori-TTS v5は、ほかのIrodoriの項目が1〜2種類であるのに合わせて、名前が取得するQ8_0のファイル（1,658,369,632バイト、SHA-256は`b7e32a22…`）だけを置き、v4.1の項目は残す。Aratakoがv5を公開しているのはv5-Smallだけで、Hugging Faceに`Aratako/Irodori-TTS-v5`はないので、大きいv5は審査の対象がなかった。3つとも既定にはせず、ほかのモデルの代わりにも勧めない。それはこの更新のプルリクエストで判断を待つ。`haru-122b-preview`は、ADR-018にあるとおり審査していない。
 
+## speech.cpp 0.18.0とKanaria v1.0（2026-12-14）
+
+2026-12-14の決定により、speech.cpp 0.18.0（コミット`88790e3c3e4b7879bbc090d9d524b5a499ddf9a3`）は例外として公開から14日を待たずに採用した。3つのZIPのハッシュは公式の一覧と一致した。ライセンス、同梱する依存ライブラリ、ggmlのリビジョンは0.16.0から変わっていない。
+
+Kanariaの出典と帰属は[審査記録](../../licenses/speechcpp-models/NOTICE.md)にある。5形式とも容量とSHA-256が固定した版の値と一致した。利用者が同意すると取得できる。[KLab-ASRのモデルカード](https://huggingface.co/TUT-SLP-lab/KLab-ASR-v1.0/blob/6091f0c81019a09062e80c9940a5fc718e31b4df/README.md)には非商用の研究目的に限るとある。一般の会話に使えるか確認できるまで取得一覧には載せない。
+
 ## Irodori-TTS v5 Small MF（2026-12-11）
 
 speech.cpp 0.16.0への更新にあわせて、そのカタログに増えたモデルを審査し、取得できるモデルに加えた。上のモデルと同じく配布物には含めず、利用者が同意画面で確認してから、Hugging Faceの固定revisionから取得する。行は[licenses/speechcpp-models/NOTICE.md](../../licenses/speechcpp-models/NOTICE.md)にある。
@@ -1867,4 +1883,8 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 
 ## TRIMASELの変換クライアント（2026-12-13）
 
-CPUIのアプリは両OSで`trimasel-conversion`を使う。Windowsでは`trimasel-mozc`と`trimasel-platform`も使う。3つのクレートはすべて[TRIMASELの6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)（MIT）から取った。Rustのライセンス一覧には、ワークスペース直下のMITの本文を載せる。Mozcのプロトコル定義から生成したコードには、`crates/trimasel-mozc/proto/LICENSE`のBSD-3-Clauseの表示も付ける。本文の写しと出典は`licenses/rust/`にある。クライアントにはMozkeyのサーバー、辞書、Zenzのモデルを含めない。
+CPUIのアプリは両OSで`trimasel-conversion`と`trimasel-platform`を使う。Windowsでは`trimasel-mozc`も使う。3つのクレートはすべて[TRIMASELの30fe6db](https://github.com/kein5/trimasel/tree/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774)（MIT）から取った。Rustのライセンス一覧には、ワークスペース直下のMITの本文を載せる。Mozcのプロトコル定義から生成したコードには、`crates/trimasel-mozc/proto/LICENSE`のBSD-3-Clauseの表示も付ける。本文の写しと出典は`licenses/rust/`にある。クライアントにはMozkeyのサーバー、辞書、Zenzのモデルを含めない。
+
+## デスクトップ画面の依存関係の削除（2026-12-14）
+
+PR #2220でTauriとReactのデスクトップ画面を削除しました。three.jsと@pixiv/three-vrmを使うアバター画面も対象です。旧画面のPlaywrightとStorybookのプロジェクトも削除しました。これらの依存関係とビルドコマンドに関する以前の記録は旧版のものです。CPUI版でVOICEVOXのクレジットを表示する箇所は`native/ui/src/about_page.rs`です。

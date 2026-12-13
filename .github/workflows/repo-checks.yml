@@ -8,7 +8,7 @@ name: "CI: repository checks"
 on:
   pull_request:
   push:
-    branches: [develop, main]
+    branches: [main]
   # commit-conventions is a required check of main, so the merge queue needs a result for it too.
   merge_group:
   # Every day at 21:37 UTC (06:37 JST), on the default branch.
@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 # Each pull request has one group, so a new push to it cancels the run of the commit before it.
-# Every other run has a group of its own: each push to develop and main, and each commit the merge
+# Every other run has a group of its own: each push to main, and each commit the merge
 # queue builds, checks the commits it added, so none may cancel another.
 concurrency:
   group: repo-checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -64,7 +64,7 @@ jobs:
               echo "::warning title=Check settings changed::Review these files for new exclusions or weaker checks. Explain any change in coverage in the PR description. Files: $files"
             fi
           }
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: 2026.11.14
           install_args: actionlint shellcheck zizmor gitleaks osv-scanner lychee hk
@@ -122,11 +122,11 @@ jobs:
           if [ -n "$REF_BASE" ]; then
             python3 -m tools.ref_gate.check --base-settings "$REF_BASE"
           fi
-  # Pull requests, the commits the merge queue builds from them, and pushes to develop and main
+  # Pull requests, the commits the merge queue builds from them, and pushes to main
   # that did not come through one, so commits made without the local commit-msg hook are checked
   # too.
   commit-conventions:
-    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'))
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -135,7 +135,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install pinned commit validator
-        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: 2026.11.14
           install_args: cocogitto

@@ -66,18 +66,13 @@ jobs:
           fi
       # The CLI's version follows Bencher Cloud, as Bencher advises for it.
       - if: steps.ready.outputs.send == 'true'
-        uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
+        uses: bencherdev/bencher@ee597380226aee1d6a6e09646842ccbe3921878a # v0.6.18
       # A failure to send is not a failure of the default branch or of the pull request.
       # Only latency-p50 has a threshold (#738, decided 2026-11-21): latency-p95 is the second
       # slowest of 40 utterances, so one hiccup of a runner makes it jump, and 21 of the first 22
       # alerts were on it. It is still sent, kept and drawn; --thresholds-reset removes its old
       # threshold, and a pull request copies the default branch's. The threshold alerts only once
-      # the default branch has 10 times of its own: fewer give limits so narrow that the runners'
-      # own spread would alert. History starts over the first time a new
-      # BENCHER_START_POINT_IDEMPOTENCY_KEY is sent; later sends with the same key add to that
-      # history. When the default branch moves to main (Issue #1792, D7), main starts from develop's
-      # history once under its own idempotency key. Change the key when the measurement changes what
-      # it counts.
+      # the default branch has at least 10 measurements of its own.
       - name: Send the default branch's times and keep its thresholds
         if: steps.ready.outputs.send == 'true' && github.event.workflow_run.event == 'push'
         continue-on-error: true
@@ -86,13 +81,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          # Since the test's fake servers set TCP_NODELAY (2026-11-21): Linux lost about 20 ms.
-          # When the default branch is main, start its history from develop once (Issue #1792, D7).
-          BENCHER_START_POINT_IDEMPOTENCY_KEY: ${{ github.event.repository.default_branch == 'main' && 'main-2026-12-tbd-from-develop' || 'develop-2026-11-21-fake-servers-tcp-nodelay' }}
-          START_POINT: ${{ github.event.repository.default_branch == 'main' && 'develop' || '' }}
         run: >-
           bencher run --branch "$DEFAULT_BRANCH" --hash "$HEAD_SHA"
-          ${START_POINT:+--start-point "$START_POINT"} --start-point-reset --adapter json --file "$RESULTS"
+          --adapter json --file "$RESULTS"
           --threshold-measure latency-p50 --threshold-test t_test --threshold-min-sample-size 10
           --threshold-max-sample-size 64 --threshold-lower-boundary _ --threshold-upper-boundary 0.99
           --thresholds-reset --github-actions "$GITHUB_TOKEN"

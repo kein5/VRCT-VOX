@@ -2,6 +2,8 @@
 
 [日本語版](#失敗したときに保つもの日本語版)
 
+> The move from config.json to secrets.json below is an earlier migration. The current destination is the OS credential store (ADR-013).
+
 This page describes what is kept when an operation on settings, models or app updates fails partway (#517). It covers the Rust core from 0.5.0 (`native/core`, `native/ops`) and CPUI (`native/app`). The Python backend up to 0.4 (`src-python/`) is not started by the app from 0.5.0, and was removed from the repository as well in 0.6.0.
 
 File formats and locations are in [Data formats and storage](data-and-persistence.md), how a failed save is reported is in [Cross-cutting behavior](cross-cutting.md#saving-in-the-core), and update destinations and signatures are in [App updates](external-interfaces.md#app-updates). This page does not repeat them and gives only the promises for failures.
@@ -12,7 +14,7 @@ The promises here assume that the OS and the file system carry out writes and re
 
 - A failure of the storage itself, a damaged file system, or changes made by other programs or the user
 - On Windows, content written just before a power loss (on Windows, nothing is used to explicitly flush the folder's record after a rename)
-- The inside of outside processes whose writing cannot be stopped partway (the NSIS installer, the AppImage replacement of `tauri-plugin-updater`). How far this is checked is in [App updates](#app-updates)
+- The inside of outside processes whose writing cannot be stopped partway (the NSIS installer, AppImage replacement in `native/app/src/update.rs`). How far this is checked is in [App updates](#app-updates)
 
 Model files have their SHA-256 checked when they are downloaded and when they are applied. The catalog list and startup look only at the size. When a speech server cannot use a downloaded file because it is damaged or cut short (`speech_server_model_unreadable` or `speech_server_model_invalid`), the app notices it at that start and offers the download again (the row "A speech server cannot use a downloaded file" below). From the versions with #2006, a file that a later speech.cpp reads, or a kind of model the bundled speech.cpp does not run, is not offered again, since getting it again does not help (the row for #2006 below). A file whose content changed while its size stayed the same, and that speech.cpp still reads (damage in its weights), goes unnoticed until the next download or apply, or until the user verifies its files from its card (the row "Verify files" below).
 
@@ -96,6 +98,8 @@ CPUI unpacks a verified Linux tar.gz beside the running copy. After the core sto
 
 # 失敗したときに保つもの（日本語版）
 
+> 以下のconfig.jsonからsecrets.jsonへの移行は以前の手順です。現在の移行先はOSの資格情報ストアです（ADR-013）。
+
 設定、モデル、アプリの更新で、操作が途中で失敗しても何を保つかを書く（#517）。対象は 0.5.0 からの Rust の中核（`native/core`、`native/ops`）と CPUI（`native/app`）である。0.4 までの Python バックエンド（`src-python/`）は、0.5.0 からアプリが起動せず、0.6.0 でリポジトリからも消した。
 
 ファイルの形と置き場所は[データ形式と保存](data-and-persistence.md)に、保存の失敗の知らせ方は[横断的な振る舞い](cross-cutting.md#中核での保存)に、更新の宛先と署名は[アプリの更新](external-interfaces.md#アプリの更新)にある。ここでは同じことを繰り返さず、失敗したときの約束だけを書く。
@@ -106,7 +110,7 @@ CPUI unpacks a verified Linux tar.gz beside the running copy. After the core sto
 
 - ストレージそのものの故障、ファイルシステムの破損、ほかのプログラムや利用者による書き換え
 - Windows で、電源断の直前に書いた内容（Windows では、名前を変えたあとのフォルダーの記録を明示的に書き出す手段を使っていない）
-- 書き込みを途中で止められない外部の処理の内部（NSIS インストーラー、`tauri-plugin-updater` の AppImage の置き換え）。どこまで確かめているかは[アプリの更新](#アプリの更新)に書く
+- 書き込みを途中で止められない外部の処理の内部（NSIS インストーラー、`native/app/src/update.rs` の AppImage の置き換え）。どこまで確かめているかは[アプリの更新](#アプリの更新)に書く
 
 モデルのファイルは、取得と適用のときに SHA-256 を確かめる。カタログの一覧と起動のときは大きさしか見ない。取得したファイルが壊れているか途中までしかなく、読み上げや認識のサーバーが使えないとき（`speech_server_model_unreadable` か `speech_server_model_invalid`）は、その起動で気づき、取得し直すよう勧める（下の表の「取得したファイルをサーバーが使えない」）。#2006を含む版からは、後の版のspeech.cppが読むファイルや、同梱のspeech.cppが動かさない種類のモデルは、取得し直しても直らないので勧めない（下の表の#2006の行）。同じ大きさのまま中身が変わり、それでも speech.cpp が読めるファイル（重みの中の壊れ）は、次に取得か適用をするまで、または利用者がカードからファイルを確かめるまで気づかない（下の表の「ファイルの確認」）。
 

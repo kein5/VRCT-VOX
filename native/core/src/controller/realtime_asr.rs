@@ -189,7 +189,12 @@ impl Drop for VadUser {
     }
 }
 
+#[cfg(test)]
+mod caption_plan;
+
 pub(crate) struct Realtime {
+    #[cfg(test)]
+    route: Mutex<caption_plan::Route>,
     state: Mutex<State>,
     settings_lock: Mutex<()>,
     toggle: Mutex<Toggle>,
@@ -202,6 +207,8 @@ impl Realtime {
     pub(crate) fn new(config: &crate::config::Config) -> Realtime {
         let settings = config.read(SETTINGS_KEY);
         Realtime {
+            #[cfg(test)]
+            route: Mutex::default(),
             state: Mutex::new(State {
                 settings,
                 generation: [0; 2],
@@ -1640,8 +1647,18 @@ impl Core {
                 let publish = {
                     let (weak, current, admitted, session, arrival) =
                         (weak.clone(), current.clone(), admitted.clone(), session.clone(), arrival.clone());
+                    #[cfg(test)]
+                    let ticket = core.as_ref().filter(|_| source == Source::Mic)
+                        .and_then(|core| core.realtime().route.lock().unwrap().ticket());
                     Arc::new(move |payload: Value| -> bool {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.as_ref()) else { return false };
+                        #[cfg(test)]
+                        if let Some(ticket) = &ticket
+                            && payload["state"] != "outcome"
+                            && (!current() || !admitted() || !ticket.publish(&payload))
+                        {
+                            return false;
+                        }
                         core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot)
                     })
                 };

@@ -1,5 +1,9 @@
 # Inputs and outputs
 
+> **0.9.0** Open Inputs and outputs on the control panel in the system tray. The animated diagram, desktop route overlay and VR routes window are unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 See, as a graph, where your voice and your chat go with the current settings. For your latest speech and chat, it also shows how long each step took. Every time is in ms (milliseconds).
 
 It only shows things. It changes no setting and no audio route.

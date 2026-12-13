@@ -2,6 +2,8 @@
 
 [日本語版](#segal-の部品の棚卸し日本語版)
 
+> The CPUI components and their tests are in `kein5/segal` at the revision pinned in Cargo.toml. Local React paths refer to the archived 0.8.x design.
+
 This document keeps the state of each component of Segal for CPUI ([`segal-cpui`](https://github.com/kein5/segal/tree/main)), compared with the usual components of shadcn/ui. It is stage 1 of the plan to grow Segal into a shadcn/ui for CPUI. Segal is grown for the components ASTAROT's screens need; covering every shadcn/ui component is not a goal.
 
 - Segal source: [0ad916d](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f), extracted from ASTAROT `4f154d70b` without changing the components.
@@ -114,6 +116,8 @@ All three closed on 2026-12-08, and CPUI 0.2.0 was published after that. ASTAROT
 ---
 
 # Segal の部品の棚卸し（日本語版）
+
+> CPUIの部品と試験は`kein5/segal`にあります。版はCargo.tomlで固定しています。Reactのパスは0.8.xの設計記録です。
 
 この文書は、CPUI 版 Segal（[`segal-cpui`](https://github.com/kein5/segal/tree/main)）の部品の状態を、shadcn/ui の定番の部品と並べて記録する。Segal を CPUI 版の shadcn/ui として育てる計画の、段1にあたる。Segal は ASTAROT の画面が必要とする部品に限って育てる。shadcn/ui の部品を網羅することは目指さない。
 

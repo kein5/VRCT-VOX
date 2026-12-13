@@ -395,9 +395,8 @@ class DeveloperCLITests(unittest.TestCase):
             run.return_value.returncode = 0
             self.assertEqual(self.call("check", "--scope", "vulns")[0], 0)
         argv = run.call_args.args[0]
-        # setUp writes a package-lock.json; site/ and the other workspaces have none here.
         self.assertEqual(argv[1:], ["scan", "source", "--config", "osv-scanner.toml", "--lockfile", "uv.lock",
-                                    "--lockfile", "package-lock.json", "--lockfile", "Cargo.lock"])
+                                    "--lockfile", "Cargo.lock"])
 
     def git(self, *args):
         # A Git hook's variables would point git at the repository that runs these tests.

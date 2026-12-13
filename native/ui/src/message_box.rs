@@ -17,6 +17,7 @@
 //! refused is put back in the box while the box is still empty, so that it is not lost.
 
 pub mod conversion;
+pub mod keyboard;
 
 use std::time::{Duration, Instant};
 

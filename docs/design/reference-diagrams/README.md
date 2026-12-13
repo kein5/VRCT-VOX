@@ -2,6 +2,8 @@
 
 [日本語版](#仕様参照ページへの図の自動生成設計提案日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This document proposes a design for generating architecture and behavior diagrams in `docs/spec/reference/` from the codebase and structured definitions, and keeping them current through automated checks. It covers which diagram types to adopt, what source of truth each diagram uses, how generation and freshness verification fit into the repository workflow and how to split implementation into issues.
 
 - Status: decided on 2026-11-29 (option A for each of `★1` to `★6`) and implemented through #1517, #1527, #1528, #1531 and #1536. Section 4 lists where the implementation differs from this proposal
@@ -356,6 +358,8 @@ flowchart LR
 ---
 
 # 仕様参照ページへの図の自動生成設計提案（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 この文書は、`docs/spec/reference/`にアーキテクチャや振る舞いの図をコードや構造化定義から生成して配置し、自動検査で鮮度を保つ仕組みの設計を提案します。採用する図の種類、図ごとの正本の持ち方、生成と鮮度検査をリポジトリの運用へ組み込む方式、実装に向けたIssue分解案をまとめます。
 

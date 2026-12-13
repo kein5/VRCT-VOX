@@ -15,7 +15,7 @@ How to install the tools and how to set up their connections differ from one wor
 
 - What it does: audits and critiques the UI. It finds problems in the look, the operation and the accessibility.
 - When to use it: when you build, fix or finish screens (`native/ui/`) or the user-facing site. Audit the current state before a change, and critique the result after it.
-- Source: [DESIGN.md](../DESIGN.md) and the `.impeccable/` settings (`config.json` holds the detection exclusions, `design.json` the design system). When you exclude something from detection, write the reason in `config.json`.
+- Source: [DESIGN.md](../DESIGN.md) and `.impeccable/design.json`.
 
 ### unslop for removing an AI-made look
 
@@ -56,9 +56,9 @@ How to install the tools and how to set up their connections differ from one wor
 
 ### Mutation testing
 
-- What it does: puts small deliberate changes (mutants) into the code and checks whether the tests fail. It measures whether the tests do find defects. The UI side uses [@mizchi/mutator](https://www.npmjs.com/package/@mizchi/mutator), and the Rust side uses [cargo-mutants](https://mutants.rs/).
-- When to use it: for a pull request that changes UI logic or the `src/` of a Rust crate, running `mise run mutation:changed` (which runs only what you changed) is recommended but not required. Run the whole set before a stable release. CI does not run it.
-- Source: when to run it, how to write it up in a pull request and where to keep the results are in "When to run mutation testing" (ミューテーションテストを回す場面) in [docs/development.md](development.md). The steps and how to read the results are in the sections "Mutation testing for the UI" (UIのミューテーションテスト), "Rust coverage and mutation testing" (Rustのカバレッジとミューテーションテスト) and "Mutation testing for changed code" (変えた所のミューテーションテスト) of the same document. The background is in [Issue #550](https://github.com/kein5/astarot/issues/550). When you report results, give the scope covered and the conditions of the measurement, and do not present the score as a guarantee of quality.
+- Use cargo-mutants to check which changes to Rust code the tests catch.
+- Run `mise run mutation:changed` for changes to Rust crates.
+- See [Mutation testing for changed code](development.md#mutation-testing-for-changed-code).
 
 ## On trial
 

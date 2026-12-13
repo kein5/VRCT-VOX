@@ -6,17 +6,15 @@ This document describes the build steps for Windows and the current CI. On Linux
 
 ## Preparing Windows
 
-Install Git, [mise](https://mise.jdx.dev/getting-started.html) and the Visual Studio C++ tools that the Windows build needs. mise installs Node.js, Rust, Python and uv at the versions pinned in `mise.toml`. CI uses the same versions ([development guide](development.md#tools-to-install)). Dependencies are managed in `package-lock.json` and the root `Cargo.lock`, which the crates under `native/` share ([Cargo workspace](development.md#the-cargo-workspace)).
+Install Git, [mise](https://mise.jdx.dev/getting-started.html) and the Visual Studio C++ tools that the Windows build needs. mise installs Node.js, Rust, Python and uv at the versions pinned in `mise.toml`. CI uses the same versions ([development guide](development.md#tools-to-install)). Dependencies are managed in the root `Cargo.lock`, which the crates under `native/` share ([Cargo workspace](development.md#the-cargo-workspace)).
 
 ```sh
 git clone https://github.com/kein5/astarot.git
 cd astarot
 mise trust
 mise install
-mise exec -- npm ci --ignore-scripts
 ```
 
-`--ignore-scripts` keeps the dependencies' install scripts from running. None of them needs one, and CI installs the same way. The repository's `.npmrc` sets the same, so a plain `npm ci` skips them too ([preparing dependencies](development.md#preparing-dependencies)).
 
 
 From 0.5.0 the backend is the Rust core, which runs inside the app (`astarot.exe` from 0.7.0, `vrct-vox.exe` up to 0.6.x) ([core integration](internals/core-integration.md)). The packages contain no Python. Python is used only to run the build tools and the tests. The Python backend (`src-python/`) and the environment for the app's dependencies (`mise run setup:app`, `npm run setup-python`) were removed in 0.6.0.
@@ -29,7 +27,7 @@ Run `cargo run --locked -p astarot-app` from the root. On Linux add `--features 
 
 ## Building release candidates
 
-For the 0.9.0 beta, the packages carry the CPUI app (`native/app`) as `astarot.exe`. On Windows, build them as the candidate workflow (`release.yml`) does:
+For the 0.9.0 release, the packages carry the CPUI app (`native/app`) as `astarot.exe`. On Windows, build them as the candidate workflow (`release.yml`) does:
 
 ```powershell
 # ASTAROT.zip: _internal (tools\build.bat with the bundled font) and the CPUI app.
@@ -41,7 +39,7 @@ python tools/nsis_installer.py --download-tools --binary build/windows/package/a
   --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-The installer takes the product details from `distribution/product.json` and the version from `package.json`.
+The installer takes the product details from `distribution/product.json` and the version from `native/app/Cargo.toml`.
 `tools/nsis_installer.py` writes the installer script from `distribution/nsis/template.nsi` the way the Tauri CLI does, and runs NSIS 3.13, which `--download-tools` fetches into `build/nsis-tools` after checking its SHA-256 (`tools/nsis/nsis-tools.json`). On Linux, `tools/build_linux.py` builds the CPUI app by default ([Linux build pipeline](internals/linux-build-pipeline.md)).
 
 
@@ -51,7 +49,7 @@ The installer takes the product details from `distribution/product.json` and the
 | Windows installer | `ASTAROT_<version>_x64-setup.exe` where `--output` puts it |
 | Linux | `ASTAROT-<version>-linux-x64-release.tar.gz` and the `.AppImage`, `.deb` and `.rpm` of the same name (`VRCT-VOX-<version>-…` up to 0.6.x). Each holds both the CPU and the Vulkan build of speech.cpp (up to 0.4, each build had its own package) |
 
-The Windows ZIP holds `astarot.exe` and `_internal/` (up to 0.6.x the executable was `vrct-vox.exe`). When the app contains a crate that links ONNX Runtime dynamically, the ZIP also holds the ONNX Runtime and DirectML DLLs that the build put next to `astarot.exe`. On Linux the executable name has no `.exe`. When the packages are built, they are checked for forbidden resources such as OCR weights. Do not turn the whole source tree into a release ZIP as it is.
+The Windows ZIP holds `astarot.exe`, `astarot.vrmanifest` and `_internal/` (up to 0.6.x the executable was `vrct-vox.exe`). When the app contains a crate that links ONNX Runtime dynamically, the ZIP also holds the ONNX Runtime and DirectML DLLs that the build put next to `astarot.exe`. On Linux the executable name has no `.exe`. When the packages are built, they are checked for forbidden resources such as OCR weights. Do not turn the whole source tree into a release ZIP as it is.
 
 Windows has one package. Up to 0.5, a CUDA package (`VRCT-VOX_cuda.zip`) was built as well. Up to 0.4 it bundled the CUDA libraries for the Python backend, and from 0.5.0 its contents were the same as the standard package. #288 dropped the CUDA package. The installer accepts the GPU choice (`/EDITION=gpu`) that apps up to 0.5 pass when they update, and downloads the single ZIP ([one package for Windows](records/single-package.md)).
 
@@ -61,6 +59,7 @@ From 0.7.0 the package names start with `ASTAROT` (section 2.10 of ADR-014). Dur
 
 | Path | Contents |
 |---|---|
+| `_internal/fonts/` | `NotoSansJP[wght].ttf` with license files in `_internal/licenses/noto-sans-jp/` |
 | `_internal/build/speechcpp/` | The executables of the Vulkan build of speech.cpp, `bundle.json` and the license texts |
 | `_internal/build/speechcpp-cpu/` (Linux) | The executables of the CPU build of speech.cpp, `bundle.json` and the license texts. It runs when "CPU" is chosen in the settings, and when "Automatic" cannot use a GPU |
 | `_internal/build/astarot-rvc-worker.exe` | The voice conversion worker (no `.exe` on Linux) |
@@ -74,25 +73,25 @@ From 0.7.0 the package names start with `ASTAROT` (section 2.10 of ADR-014). Dur
 
 ## Version management
 
-The version is kept in `package.json`, and the following command syncs it to `native/app/Cargo.toml`, `Cargo.lock` (the `astarot` and `astarot-app` entries), `package-lock.json` and `pyproject.toml`. When `uv.lock` records another version, or is missing or cannot be read, this command also runs `uv lock` to update it. If `uv lock` fails on a damaged `uv.lock`, restore the file from Git and run the command again. The version also appears in the list of setting keys (`docs/spec/reference/config-keys.md`), which the same command regenerates with `tools/spec_catalog.py --write`. The normal build commands also run the sync.
+The version is kept in `native/app/Cargo.toml`, and the following command syncs it to `Cargo.lock` (the `astarot-app` entry) and `pyproject.toml`. When `uv.lock` records another version, or is missing or cannot be read, this command also runs `uv lock` to update it. If `uv lock` fails on a damaged `uv.lock`, restore the file from Git and run the command again. The version also appears in the list of setting keys (`docs/spec/reference/config-keys.md`), which the same command regenerates with `tools/spec_catalog.py --write`. The normal build commands also run the sync.
 
 ```sh
-npm run update-version
+python tools/update_version.py
 ```
 
 Versions count from 0.1.0, separately from upstream VRCT (3.x). Identifiers such as `0.1.0-beta.1` can be used too. The version string alone does not publish anything or switch where a release goes. The ZIP name is fixed and does not include the version, while the file names of the NSIS and Linux candidates do.
 
 ## CI and where releases go
 
-[voice-tests.yml](../.github/workflows/voice-tests.yml) runs the regression tests on pull requests and on pushes to develop and main. On a branch without a pull request, you can run it by hand. [build-linux.yml](../.github/workflows/build-linux.yml) runs on all pull requests to `release/*`, on other pull requests that touch its target files and by hand, and builds and checks the Linux candidates. [release.yml](../.github/workflows/release.yml) is the workflow that builds and checks the Windows candidates. It runs by hand and on pull requests to `release/*`. Its build job makes `ASTAROT.zip` and an NSIS installer with that ZIP's SHA-256 embedded (`tools/installer_package_hashes.py`). The last job checks everything. [windows-package.yml](../.github/workflows/windows-package.yml) tries preparing `_internal` on pull requests that change `tools/build.bat` or the tools for the bundled resources, and by hand. [installer-update-tests.yml](../.github/workflows/installer-update-tests.yml) runs the Windows update tests on pull requests that change the NSIS templates or the installer tests, and by hand. [prepare-release.yml](../.github/workflows/prepare-release.yml) is a manual workflow that makes a release draft from checked candidates on a `release/X.Y` branch. [release-draft-auto.yml](../.github/workflows/release-draft-auto.yml) runs by hand on a `release/X.Y` branch to start the candidate builds and then `prepare-release.yml` ([release candidate steps](internals/release-candidates.md#make-the-draft)).
+[voice-tests.yml](../.github/workflows/voice-tests.yml) runs the regression tests on pull requests and on pushes to main. On a branch without a pull request, you can run it by hand. [build-linux.yml](../.github/workflows/build-linux.yml) runs on all pull requests to `release/*`, on other pull requests that touch its target files and by hand, and builds and checks the Linux candidates. [release.yml](../.github/workflows/release.yml) is the workflow that builds and checks the Windows candidates. It runs by hand and on pull requests to `release/*`. Its build job makes `ASTAROT.zip` and an NSIS installer with that ZIP's SHA-256 embedded (`tools/installer_package_hashes.py`). The last job checks everything. [windows-package.yml](../.github/workflows/windows-package.yml) tries preparing `_internal` on pull requests that change `tools/build.bat` or the tools for the bundled resources, and by hand. [installer-update-tests.yml](../.github/workflows/installer-update-tests.yml) runs the Windows update tests on pull requests that change the NSIS templates or the installer tests, and by hand. [prepare-release.yml](../.github/workflows/prepare-release.yml) is a manual workflow that makes a release draft from checked candidates on a `release/X.Y` branch. [release-draft-auto.yml](../.github/workflows/release-draft-auto.yml) runs by hand on a `release/X.Y` branch to start the candidate builds and then `prepare-release.yml` ([release candidate steps](internals/release-candidates.md#make-the-draft)).
 
 Build candidates are kept as GitHub Actions artifacts. These workflows do not publish to GitHub Releases or Hugging Face automatically. Pushing a tag does not start any publishing. The Windows and Linux candidate jobs have `contents: read` plus `id-token: write` and `attestations: write` for build provenance. They do not use the original project's keys for publishing or telemetry.
 
 Releases are published at [kein5/astarot Releases](https://github.com/kein5/astarot/releases). The first published version is `v0.1.0-beta.1` (a pre-release, made from develop). The NSIS installer for Windows downloads `ASTAROT.zip` from this repository's releases. When `/VERSION` names a version up to 0.6.x, it downloads that version's `VRCT-VOX.zip` (releases up to 0.5 also have `VRCT-VOX_cuda.zip`). Building a candidate does not by itself put a file at that URL.
 
-In 0.8.x Tauri, the Tauri updater reads `latest.json`. The 0.9.0 CPUI beta uses `AppUpdater` in `native/app`. The stable channel follows `releases/latest` through the project's Worker (`https://vrct-vox-updates.kei9d09.workers.dev/latest.json`). On publication, `update-channels.yml` writes only `beta/latest.json`, served by the same Worker. It selects the newest published stable or beta release with `latest.json`. A CPUI beta published without that file is skipped.
+In 0.8.x Tauri, the Tauri updater reads `latest.json`. The 0.9.0 CPUI app uses `AppUpdater` in `native/app`. The stable channel follows `releases/latest` through the project's Worker (`https://vrct-vox-updates.kei9d09.workers.dev/latest.json`). On publication, `update-channels.yml` writes only `beta/latest.json`, served by the same Worker. It selects the newest published stable or beta release with `latest.json`. A CPUI beta published without that file is skipped.
 
-The 0.9.0 CPUI beta hides update checks and the channel selector for deb and rpm installations. Use the package manager to update them. For builds that check for updates, the app version determines the default channel. You can change it under "Update channel" on the Updater page of Settings (#466, moved from Experimental in 0.8.0 via #1537; [app updates](spec/external-interfaces.md#app-updates)). The workflow that makes the draft creates `latest.json` and the signatures ([release candidate steps](internals/release-candidates.md#updater-signatures-and-latestjson)).
+The 0.9.0 CPUI app hides update checks and the channel selector for deb and rpm installations. Use the package manager to update them. For builds that check for updates, the app version determines the default channel. You can change it under "Update channel" on the Updater page of Settings (#466, moved from Experimental in 0.8.0 via #1537; [app updates](spec/external-interfaces.md#app-updates)). The workflow that makes the draft creates `latest.json` and the signatures ([release candidate steps](internals/release-candidates.md#updater-signatures-and-latestjson)).
 
 A Windows update first verifies and extracts the downloaded package in `.upd` inside the install folder, then replaces only the app's files. If downloading or extracting fails, the old version stays; if replacing fails, the old files that were moved aside are put back. Settings, models and logs are not replaced. For recovery from an interruption, what happens when restoring fails, and the Windows tests that use the real NSIS, see the [release candidate steps](internals/release-candidates.md#webview2-on-windows-and-network-access-during-installation).
 
@@ -100,11 +99,11 @@ Before publishing, the packages are checked and the licenses are audited. Keep c
 
 ## Deleting build output and diagnosing problems
 
-`npm run clean` removes build output. Use `npm run clean-soft` to keep `target/`. Check the toolchain with `python tools/dev.py doctor --scope rust`.
+`python tools/clean.py` removes build output. Use `python tools/clean.py --soft` to keep `target/`. Check the toolchain with `python tools/dev.py doctor --scope rust`.
 
 ## Common development commands and making a draft
 
-The entry points for diagnosing the environment and for the checks are collected in the [development guide](development.md). `mise run check` runs the light checks, `mise run check:voice` the voice contract tests that need no models, and `mise run check:ui` the UI tests, the type check and the Vite build.
+The entry points for diagnosing the environment and for the checks are collected in the [development guide](development.md). `mise run check` runs the light checks, `mise run check:voice` the voice contract tests that need no models, and `mise run check:ui` the text gates and Biome checks.
 
 After the candidates are checked, you can make a release draft from the Linux and Windows artifacts of the same commit by following the [release steps](internals/release-candidates.md). Publishing is a separate step.
 
@@ -116,17 +115,15 @@ Windows向けのビルド手順と、現在のCIを説明します。Linuxでは
 
 ## Windowsの準備
 
-Git、[mise](https://mise.jdx.dev/getting-started.html)、Windowsビルドに必要なVisual Studio C++ツールを用意します。Node.js、Rust、Python、uvは、`mise.toml`で固定した版をmiseが入れます。CIも同じ版を使います（[開発ガイド](development.md#用意するツール)）。依存関係は`package-lock.json`と、`native/`のクレートが共有するルートの`Cargo.lock`で管理しています（[Cargoのワークスペース](development.md#cargoのワークスペース)）。
+Git、[mise](https://mise.jdx.dev/getting-started.html)、Windowsビルドに必要なVisual Studio C++ツールを用意します。Node.js、Rust、Python、uvは、`mise.toml`で固定した版をmiseが入れます。CIも同じ版を使います（[開発ガイド](development.md#用意するツール)）。依存関係は`native/`のクレートが共有するルートの`Cargo.lock`で管理しています（[Cargoのワークスペース](development.md#cargoのワークスペース)）。
 
 ```sh
 git clone https://github.com/kein5/astarot.git
 cd astarot
 mise trust
 mise install
-mise exec -- npm ci --ignore-scripts
 ```
 
-`--ignore-scripts`を付けると、依存のインストールのスクリプトが動きません。どの依存にもスクリプトは要らず、CIも同じ形で入れます。リポジトリの`.npmrc`も同じ設定なので、付け忘れた`npm ci`でもスクリプトは動きません（[依存関係の準備](development.md#依存関係の準備)）。
 
 
 0.5.0からバックエンドはアプリ（0.7.0から`astarot.exe`、0.6.xまでは`vrct-vox.exe`）の中で動くRustの中核です（[中核の統合](internals/core-integration.md)）。配布物にPythonは入りません。Pythonはビルドの道具と試験を動かすためだけに使います。Pythonのバックエンド（`src-python/`）とアプリの依存の環境（`mise run setup:app`、`npm run setup-python`）は0.6.0で消しました。
@@ -139,7 +136,7 @@ Windowsのビルドは、固定版のspeech.cpp（Vulkan版、約29 MB）を公�
 
 ## 配布候補の作成
 
-0.9.0ベータでは配布物にCPUIのアプリ（`native/app`）が`astarot.exe`として入ります。Windowsでは、候補のワークフロー（`release.yml`）と同じように組みます。
+0.9.0では配布物にCPUIのアプリ（`native/app`）が`astarot.exe`として入ります。Windowsでは、候補のワークフロー（`release.yml`）と同じように組みます。
 
 ```powershell
 # ASTAROT.zip: _internal（同梱フォント付きのtools\build.bat）とCPUIのアプリ。
@@ -151,7 +148,7 @@ python tools/nsis_installer.py --download-tools --binary build/windows/package/a
   --resources build/windows/_internal --output build/windows-output/ASTAROT_<version>_x64-setup.exe
 ```
 
-インストーラーの製品情報は`distribution/product.json`から、版は`package.json`から読みます。
+インストーラーの製品情報は`distribution/product.json`から、版は`native/app/Cargo.toml`から読みます。
 `tools/nsis_installer.py`は、Tauri CLIと同じやり方で`distribution/nsis/template.nsi`からインストーラーのスクリプトを書き、NSIS 3.13を動かします。NSISは、`--download-tools`がSHA-256を確かめてから`build/nsis-tools`に取得します（`tools/nsis/nsis-tools.json`）。Linuxでは、`tools/build_linux.py`が既定でCPUIのアプリを組みます（[Linuxのビルドの手順](internals/linux-build-pipeline.md)）。
 
 
@@ -161,7 +158,7 @@ python tools/nsis_installer.py --download-tools --binary build/windows/package/a
 | Windowsインストーラー | `--output`で指定した場所の`ASTAROT_<version>_x64-setup.exe` |
 | Linux | `ASTAROT-<version>-linux-x64-release.tar.gz`と同名の`.AppImage`、`.deb`、`.rpm`（0.6.xまでは`VRCT-VOX-<version>-…`）。speech.cppのCPU版とVulkan版を両方入れる（0.4まではビルドごとに別の配布物） |
 
-WindowsのZIPには`astarot.exe`と`_internal/`を収めます（0.6.xまでの実行ファイルは`vrct-vox.exe`）。ONNX Runtimeを動的にリンクするクレートがアプリに入った場合は、ビルドが`astarot.exe`の隣に置いたONNX RuntimeとDirectMLのDLLも収めます。Linuxの実行名には`.exe`を付けません。配布物の作成時にはOCR重みなどの禁止資源を検査します。ソースツリー全体をそのまま配布ZIPにしないでください。
+WindowsのZIPには`astarot.exe`、`astarot.vrmanifest`と`_internal/`を収めます（0.6.xまでの実行ファイルは`vrct-vox.exe`）。ONNX Runtimeを動的にリンクするクレートがアプリに入った場合は、ビルドが`astarot.exe`の隣に置いたONNX RuntimeとDirectMLのDLLも収めます。Linuxの実行名には`.exe`を付けません。配布物の作成時にはOCR重みなどの禁止資源を検査します。ソースツリー全体をそのまま配布ZIPにしないでください。
 
 Windowsの配布物は1つです。0.5まではCUDA版（`VRCT-VOX_cuda.zip`）も作っていました。0.4まではPythonバックエンドのためにCUDAのライブラリを同梱していて、0.5.0からは標準版と同じ中身でした。#288でCUDA版をやめました。インストーラーは、0.5までのアプリが更新のときに渡すGPUの選択（`/EDITION=gpu`）を受け付け、1つのZIPを取ります（[Windowsの配布物の一本化](records/single-package.md)）。
 
@@ -171,6 +168,7 @@ Windowsの配布物は1つです。0.5まではCUDA版（`VRCT-VOX_cuda.zip`）�
 
 | パス | 内容 |
 |---|---|
+| `_internal/fonts/` | `NotoSansJP[wght].ttf`。ライセンスは`_internal/licenses/noto-sans-jp/` |
 | `_internal/build/speechcpp/` | speech.cppのVulkan版の実行ファイル、`bundle.json`、ライセンス文 |
 | `_internal/build/speechcpp-cpu/`（Linux） | speech.cppのCPU版の実行ファイル、`bundle.json`、ライセンス文。設定で「CPU」を選んだときと、「自動」でGPUを使えないときに動く |
 | `_internal/build/astarot-rvc-worker.exe` | 声質変換のworker（Linuxでは`.exe`なし） |
@@ -184,25 +182,25 @@ Windowsの配布物は1つです。0.5まではCUDA版（`VRCT-VOX_cuda.zip`）�
 
 ## バージョン管理
 
-バージョンは`package.json`で管理し、次のコマンドで`native/app/Cargo.toml`、`Cargo.lock`（`astarot`と`astarot-app`の項）、`package-lock.json`、`pyproject.toml`へ同期します。`uv.lock`に記録された版が違うときと、`uv.lock`がないか読めないときは、このコマンドが`uv lock`も実行して`uv.lock`を更新します。壊れた`uv.lock`で`uv lock`が失敗したときは、Gitからファイルを戻して、もう一度実行します。設定キーの一覧（`docs/spec/reference/config-keys.md`）にも版が載り、同じコマンドが`tools/spec_catalog.py --write`で作り直します。通常のビルドコマンドでも同期処理を実行します。
+バージョンは`native/app/Cargo.toml`で管理し、次のコマンドで`Cargo.lock`（`astarot-app`の項）、`pyproject.toml`へ同期します。`uv.lock`に記録された版が違うときと、`uv.lock`がないか読めないときは、このコマンドが`uv lock`も実行して`uv.lock`を更新します。壊れた`uv.lock`で`uv lock`が失敗したときは、Gitからファイルを戻して、もう一度実行します。設定キーの一覧（`docs/spec/reference/config-keys.md`）にも版が載り、同じコマンドが`tools/spec_catalog.py --write`で作り直します。通常のビルドコマンドでも同期処理を実行します。
 
 ```sh
-npm run update-version
+python tools/update_version.py
 ```
 
 版は上流VRCT（3.x）とは別に0.1.0から数えます。`0.1.0-beta.1`のような識別子も使えます。バージョン文字列だけで公開や配布先の切り替えは行いません。ZIP名はバージョンを含まない固定名で、NSIS・Linux候補のファイル名にはバージョンが入ります。
 
 ## CIと公開先
 
-[voice-tests.yml](../.github/workflows/voice-tests.yml)はpull requestと、developとmainへのpushで回帰試験を実行します。PRのない枝では手動で実行できます。[build-linux.yml](../.github/workflows/build-linux.yml)は`release/*`向けの全PRと手動実行でLinux候補を作成して検査します。ほかのブランチ向けのPRでは対象ファイルに変更があるときだけ候補を作ります。[release.yml](../.github/workflows/release.yml)はWindows候補を作成・検査するワークフローで、手動実行と`release/*`宛てのpull requestで動きます。ビルドのジョブが`ASTAROT.zip`と、そのSHA-256を埋め込んだNSISインストーラーを作ります（`tools/installer_package_hashes.py`）。最後のジョブで全部を検査します。[windows-package.yml](../.github/workflows/windows-package.yml)は、`tools/build.bat`や同梱資源の道具を変えたpull requestと手動実行で、`_internal`の用意を試します。[installer-update-tests.yml](../.github/workflows/installer-update-tests.yml)は、NSISのテンプレートやインストーラーの試験を変えたpull requestと手動実行で、Windowsの更新の試験を動かします。[prepare-release.yml](../.github/workflows/prepare-release.yml)は、`release/X.Y`ブランチの検査済み候補からリリースの下書きを作る手動のワークフローです。[release-draft-auto.yml](../.github/workflows/release-draft-auto.yml)は、`release/X.Y`ブランチで手動実行して候補のビルドと`prepare-release.yml`を順に始めます（[配布候補の手順](internals/release-candidates.md#下書きを作る)）。
+[voice-tests.yml](../.github/workflows/voice-tests.yml)はpull requestと、mainへのpushで回帰試験を実行します。PRのない枝では手動で実行できます。[build-linux.yml](../.github/workflows/build-linux.yml)は`release/*`向けの全PRと手動実行でLinux候補を作成して検査します。ほかのブランチ向けのPRでは対象ファイルに変更があるときだけ候補を作ります。[release.yml](../.github/workflows/release.yml)はWindows候補を作成・検査するワークフローで、手動実行と`release/*`宛てのpull requestで動きます。ビルドのジョブが`ASTAROT.zip`と、そのSHA-256を埋め込んだNSISインストーラーを作ります（`tools/installer_package_hashes.py`）。最後のジョブで全部を検査します。[windows-package.yml](../.github/workflows/windows-package.yml)は、`tools/build.bat`や同梱資源の道具を変えたpull requestと手動実行で、`_internal`の用意を試します。[installer-update-tests.yml](../.github/workflows/installer-update-tests.yml)は、NSISのテンプレートやインストーラーの試験を変えたpull requestと手動実行で、Windowsの更新の試験を動かします。[prepare-release.yml](../.github/workflows/prepare-release.yml)は、`release/X.Y`ブランチの検査済み候補からリリースの下書きを作る手動のワークフローです。[release-draft-auto.yml](../.github/workflows/release-draft-auto.yml)は、`release/X.Y`ブランチで手動実行して候補のビルドと`prepare-release.yml`を順に始めます（[配布候補の手順](internals/release-candidates.md#下書きを作る)）。
 
 ビルド候補はGitHub Actionsの成果物として保存します。これらのワークフローはGitHub ReleasesやHugging Faceへ自動公開しません。タグをpushしても公開処理は始まりません。WindowsとLinuxの候補のジョブには`contents: read`に加えて来歴証明用の`id-token: write`と`attestations: write`があります。本家の公開用キーやテレメトリー用キーは使いません。
 
 配布先は[kein5/astarot Releases](https://github.com/kein5/astarot/releases)です。最初の公開版は`v0.1.0-beta.1`（プレリリース、developから作成）です。WindowsのNSISインストーラーは、このリポジトリのリリースから`ASTAROT.zip`を取得します。`/VERSION`で0.6.xまでの版を指したときは、その版の`VRCT-VOX.zip`を取ります（0.5までのリリースには`VRCT-VOX_cuda.zip`もあります）。候補をビルドしただけでは、そのURLにファイルは存在しません。
 
-0.8.xのTauri版はTauriのupdaterで、0.9.0ベータのCPUI版は`native/app`の`AppUpdater`で`latest.json`を読む仕組みです。安定版はプロジェクトのWorker（`https://vrct-vox-updates.kei9d09.workers.dev/latest.json`）を通して`releases/latest`を参照します。公開時に`update-channels.yml`が書き換えるのは同じWorkerが配信する`beta/latest.json`だけです。安定版とベータ版のうち`latest.json`がある最新の公開版を選びます。このファイルを外して公開したCPUIのベータ版は対象外です。
+0.8.xのTauri版はTauriのupdaterで、0.9.0のCPUI版は`native/app`の`AppUpdater`で`latest.json`を読む仕組みです。安定版はプロジェクトのWorker（`https://vrct-vox-updates.kei9d09.workers.dev/latest.json`）を通して`releases/latest`を参照します。公開時に`update-channels.yml`が書き換えるのは同じWorkerが配信する`beta/latest.json`だけです。安定版とベータ版のうち`latest.json`がある最新の公開版を選びます。このファイルを外して公開したCPUIのベータ版は対象外です。
 
-0.9.0ベータのCPUI版をdebかrpmでインストールした場合は、更新の確認とチャンネルの選択が表示されません。パッケージマネージャーで更新します。アプリ内で更新を確認できる場合は、アプリの版で既定のチャンネルが決まります。設定の「アップデート」ページの「アップデートのチャンネル」で選べます（#466、0.8.0の#1537で実験的機能のページから移動。[アプリの更新](spec/external-interfaces.md#アプリの更新)）。`latest.json`と署名は下書きを作るワークフローが作ります（[配布候補の手順](internals/release-candidates.md#updaterの署名とlatestjson)）。
+0.9.0のCPUI版をdebかrpmでインストールした場合は、更新の確認とチャンネルの選択が表示されません。パッケージマネージャーで更新します。アプリ内で更新を確認できる場合は、アプリの版で既定のチャンネルが決まります。設定の「アップデート」ページの「アップデートのチャンネル」で選べます（#466、0.8.0の#1537で実験的機能のページから移動。[アプリの更新](spec/external-interfaces.md#アプリの更新)）。`latest.json`と署名は下書きを作るワークフローが作ります（[配布候補の手順](internals/release-candidates.md#updaterの署名とlatestjson)）。
 
 Windowsの更新は、インストール先の`.upd`内で取得済みパッケージを検証・展開してから、アプリのファイルだけを置き換えます。取得・展開失敗では旧版を保持し、置き換え失敗では退避した旧ファイルを戻します。設定・モデル・ログは置き換えません。中断からの復旧、復元に失敗したときの扱い、実際のNSISを使うWindows試験は[配布候補の手順](internals/release-candidates.md#windowsのwebview2とインストール時の通信)を参照してください。
 
@@ -210,10 +208,10 @@ Windowsの更新は、インストール先の`.upd`内で取得済みパッケ�
 
 ## ビルド出力の削除と診断
 
-`npm run clean` で出力を削除します。`target/` を残す場合は `npm run clean-soft` を使います。`python tools/dev.py doctor --scope rust` で開発環境を確認できます。
+`python tools/clean.py` で出力を削除します。`target/` を残す場合は `python tools/clean.py --soft` を使います。`python tools/dev.py doctor --scope rust` で開発環境を確認できます。
 
 ## 共通の開発コマンドと下書き作成
 
-環境診断と検査の入口は[開発ガイド](development.md)にまとめています。`mise run check`で軽い検査、`mise run check:voice`でモデル不要の音声契約、`mise run check:ui`でUIの試験、型チェック、Viteのビルドを実行します。
+環境診断と検査の入口は[開発ガイド](development.md)にまとめています。`mise run check`で軽い検査、`mise run check:voice`でモデル不要の音声契約、`mise run check:ui`で文言とBiomeの検査を実行します。
 
 候補の検査後は[配布手順](internals/release-candidates.md)に従い、同じコミットのLinux・Windows成果物からリリース下書きを作成できます。公開は別途行います。

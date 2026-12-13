@@ -30,8 +30,8 @@ A new checkout or worktree has no `build/`, so unless you prepare it, the bundle
 
 ```sh
 mise run build:voice-gate
-python tools/speechcpp_bundle.py --variant linux-x64-vulkan --archive /path/to/speech-0.16.0-linux-x64-vulkan.zip --output build/speechcpp
-python tools/speechcpp_bundle.py --variant linux-x64-cpu --archive /path/to/speech-0.16.0-linux-x64-cpu.zip --output build/speechcpp-cpu
+python tools/speechcpp_bundle.py --variant linux-x64-vulkan --archive /path/to/speech-0.18.0-linux-x64-vulkan.zip --output build/speechcpp
+python tools/speechcpp_bundle.py --variant linux-x64-cpu --archive /path/to/speech-0.18.0-linux-x64-cpu.zip --output build/speechcpp-cpu
 ```
 
 `build_voice_gate.py` builds `build/astarot-voice-gate`, `astarot-source-bridge` and `astarot-screen-capture`. It needs `libpipewire-0.3-dev`.
@@ -50,8 +50,6 @@ Models downloaded in a development launch are saved in `downloaded_models/` in t
 On Linux, chat reading captures the VRChat window through X11/XWayland. While SteamVR runs, it reads the headset image through OpenGL (confirmed only with a fake SteamVR). A native Wayland window can be read once the user shares it under "Chat reading" in Settings (XDG ScreenCast portal; a development build uses `build/astarot-screen-capture`). Recording for the legacy ASR is not supported.
 On 2026-11-11 this was confirmed with the real VRChat running on Proton (two clients in a local test instance) and the real PP-OCR models (CachyOS, KDE Plasma 6.8, Wayland). The X11/XWayland route read the chat that the other client sent. The sharing route read VRChat running inside a nested Xwayland (a native Wayland window as KWin sees it) once that window was shared. At the time this was recorded as "5 of 6 sentences (development build), 4 (AppImage)", but that was a mistake in the checking procedure, not a failure to read (corrected on 2026-11-12). The message log draws only the lines visible on screen, so the lines after the log filled the screen were not counted. VRChat inside gamescope and VRChat on Wine's Wayland driver have not been confirmed (with gamescope 3.17 the window crashed, and the Proton-GE build used did not accept the Wayland driver setting). For pasting in voice typing mode, the text was confirmed to arrive in the real VRChat chat box. Desktops other than KDE, such as GNOME, have not been confirmed.
 On 2026-11-12 the same setup was measured again by sending 12 sentences (Japanese and English, including sentences long enough to wrap to 2 lines) every 10 seconds (development build: develop `5d4b1a16` plus the changes of #196). Both the X11/XWayland route and the sharing route read all 12 sentences, and the time from sending to appearing in the log was 0.6 to 1.5 seconds (4.2 seconds for one sentence on X11). The speech bubble detection model was not installed, so text on signs also mixes into the results. The test world moves the speaker and the camera every few seconds, so the distance and the background differ for each sentence. During the check, the title of the speaker's window was changed so that the search by name would not pick up the speaker's window (both clients are named `VRChat`).
-This procedure downloads only the Python dependencies and does not run the download scripts for ASR/TTS/VC weights.
-Downloading Python and the package traffic need a network connection. For the system GTK/WebKitGTK dependencies, see [Tauri's official prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 Up to 0.4, `VRCT_DEV_VENV=.venv_linux` at app start selected this environment. The 0.5.0 app does not start Python, so it does not read this variable.
 `ASTAROT_CONFIG_DIR=/absolute/path/to/state` (its name up to 0.5.x, `VRCT_CONFIG_DIR`, is also read, with no version set for stopping) changes where `config.json`, the logs, `downloaded_models/` and `vc_runtimes/` are stored. Without it, the usual locations are used.
@@ -178,7 +176,7 @@ so the startup of the whole app, settings persistence and the real Model initial
    ```
 
    In versions up to 0.6.0, the template is `90-vrct-managed.conf`, which creates `vrct.managed.*` nodes.
-   While a file with that name stays in place, the app does not prepare the route automatically and reports `managed_setup_manual_config_legacy`.
+   Since 0.9.0 the app ignores this file and its route names.
    Delete the old file, then place the new template (ADR-014, 2.8).
 
 3. With a real output such as earphones connected, check `wpctl status` / `pw-link -l`.
@@ -246,8 +244,8 @@ mise run setup:resources  # build/_internal
 
 ```sh
 mise run build:voice-gate
-python tools/speechcpp_bundle.py --variant linux-x64-vulkan --archive /path/to/speech-0.16.0-linux-x64-vulkan.zip --output build/speechcpp
-python tools/speechcpp_bundle.py --variant linux-x64-cpu --archive /path/to/speech-0.16.0-linux-x64-cpu.zip --output build/speechcpp-cpu
+python tools/speechcpp_bundle.py --variant linux-x64-vulkan --archive /path/to/speech-0.18.0-linux-x64-vulkan.zip --output build/speechcpp
+python tools/speechcpp_bundle.py --variant linux-x64-cpu --archive /path/to/speech-0.18.0-linux-x64-cpu.zip --output build/speechcpp-cpu
 ```
 
 `build_voice_gate.py`は、`build/astarot-voice-gate`、`astarot-source-bridge`、`astarot-screen-capture`をビルドする。`libpipewire-0.3-dev`が必要。
@@ -266,9 +264,6 @@ Linux候補をビルド済みなら、`build/linux/build/speechcpp`と`build/lin
 Linuxのチャット読み取りは、VRChatのウィンドウをX11/XWayland経由で取り込む。SteamVRが動いている間は、ヘッドセットの映像をOpenGLで読む（偽のSteamVRでだけ確認）。Waylandネイティブのウィンドウは、利用者が設定の「チャット読み取り」で共有すると読み取れる（XDG ScreenCast portal。開発ビルドは`build/astarot-screen-capture`を使う）。従来ASRの録音は未対応。
 2026-11-11に、Protonで動く実際のVRChat（ローカルの試験インスタンスにクライアントを2つ）と、実際のPP-OCRのモデルで確認した（CachyOS、KDE Plasma 6.8、Wayland）。X11/XWaylandの経路は、もう一方のクライアントが送ったチャットを読めた。共有の経路は、入れ子のXwayland（KWinから見るとWaylandネイティブのウィンドウ）の中で動かしたVRChatを共有して読めた。このとき「6文のうち5文（開発ビルド）、4文（AppImage）」と記録したが、読めなかったのではなく、確認の手順の誤りだった（2026-11-12に訂正）。会話ログは画面に見えている行だけを描くので、ログが画面を埋めたあとの行を数えられていなかった。gamescopeの中のVRChatと、WineのWaylandドライバーで動くVRChatでは確認できていない（gamescope 3.17はウィンドウが落ち、使ったProton-GEはWaylandドライバーの指定を受け付けなかった）。音声タイピングモードの貼り付けは、実際のVRChatのチャット欄に文字が入ることを確認した。GNOMEなど、KDE以外のデスクトップでは確認できていない。
 2026-11-12に、同じ構成で12文（日本語と英語、2行に折り返す長さの文を含む）を10秒おきに送って測り直した（開発ビルド、develop `5d4b1a16`に#196の変更を足したもの）。X11/XWaylandの経路、共有の経路とも12文すべてを読み、送ってからログに出るまでは0.6〜1.5秒だった（X11の1文だけ4.2秒）。吹き出しの検出モデルは入れていないので、看板の文字も結果に混じる。試験用のワールドは数秒ごとに話し手とカメラの位置を変えるため、距離や背景は文ごとに違う。確認のときは、名前の検索が話し手側のウィンドウを拾わないよう、話し手側のウィンドウのタイトルを変えた（2つのクライアントがどちらも`VRChat`という名前になるため）。
-この手順はPython依存のみを取得し、ASR/TTS/VC重みの取得スクリプトは実行しない。
-Pythonの取得・package通信にはネットワークが必要。システムのGTK/WebKitGTK依存は
-[Tauri公式の準備手順](https://v2.tauri.app/start/prerequisites/)を参照。
 
 0.4までは、アプリの起動時に`VRCT_DEV_VENV=.venv_linux`でこの環境を選択できた。0.5.0のアプリはPythonを起動しないので、この変数を読まない。
 `ASTAROT_CONFIG_DIR=/absolute/path/to/state`は（0.5.xまでの名前`VRCT_CONFIG_DIR`も読む。やめる版は決めていない）、`config.json`、ログ、`downloaded_models/`、`vc_runtimes/`の保存先を変える。指定しなければ従来の保存先を使う。
@@ -396,7 +391,7 @@ VRCT全GUIのLinux対応完了を意味しない。後続のUI部品・stdio統�
    ```
 
    0.6.0までの版のテンプレートは`90-vrct-managed.conf`で、`vrct.managed.*`のノードを作る。
-   その名前のファイルを置いたままでは、アプリは経路を自動で準備せず、`managed_setup_manual_config_legacy`を出す。
+   0.9.0からこのファイルと旧名の経路を認識しない。
    古いファイルを消してから、新しいテンプレートを置く（ADR-014の2.8）。
 
 3. イヤホンなどの実出力を接続した状態で `wpctl status` / `pw-link -l` を確認する。

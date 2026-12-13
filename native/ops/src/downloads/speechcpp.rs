@@ -384,6 +384,31 @@ mod tests {
         assert_eq!(memory, Some(816_043_786));
     }
 
+    #[test]
+    fn kanaria_has_five_reviewed_files_and_klab_stays_out_of_downloads() {
+        let models = asr_models();
+        assert!(models.iter().all(|row| !row.id.starts_with("klab-")));
+        let repo = "sakasegawa/kanaria-GGUF";
+        let revision = "289f179332124d1f0ef3d0288c2fd04e91ab718f";
+        let rows: Vec<_> = models.iter().filter(|row| row.repo == repo).collect();
+        let ids: Vec<_> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, ["kanaria-v10-q8", "kanaria-v10-f16", "kanaria-v10-q6", "kanaria-v10-q5", "kanaria-v10-q4"]);
+        for row in &rows {
+            assert_eq!(row.revision, revision);
+            assert_eq!((row.license.as_str(), row.notice.as_str()), ("Apache-2.0", "kanaria"));
+            assert_eq!(row.licenses, ["README.md", "LICENSE", "NOTICE", "LICENSE-MIT-ModernBERT-Ja-70M.txt"]
+                .map(|file| format!("https://huggingface.co/{repo}/blob/{revision}/{file}")));
+            let speech = speech_model(&row.id);
+            assert_eq!(speech.get("languages"), Some(&Json::Array(vec![Json::from("ja")])));
+            assert_eq!(speech.get("detects"), Some(&Json::Bool(false)));
+            assert_eq!(speech.get("start"), Some(&Json::Array(Vec::new())));
+        }
+        let q8 = &rows[0].artifacts[0];
+        assert_eq!((q8.filename.as_str(), q8.size), ("Kanaria-262M-v1.0-Q8_0.gguf", 281_774_656));
+        assert_eq!(q8.sha256, "733435c6e149bd9085386d4510ae6d8d2f69c59b1c98bbc677d198e387050e01");
+        assert_eq!(model_profile(&rows[0].id).get("memory_bytes"), Some(&Json::from(440_234_148_u64)));
+    }
+
     // Cohere Transcribe 2.0 and its Nano (speech.cpp 0.13.0 added them; reviewed with the bump to
     // 0.15.0 on 2026-12-09): one entry per file, at the revision speech.cpp names, Apache-2.0 on the
     // cards and the repositories' own LICENSE, and the memory speech.cpp measured in GiB.

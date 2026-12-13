@@ -433,6 +433,21 @@ mod tests {
     }
 
     #[test]
+    fn kanaria_accepts_japanese_without_detection_or_vocabulary_hints() {
+        let (models, _) = listed(json!({ "data": [{
+            "id": "Kanaria-262M-v1.0",
+            "speech": { "task": "recognition", "languages": ["ja"], "options": [
+                { "name": "language", "default": "auto", "choices": ["ja"] },
+                { "name": "timestamps" }, { "name": "decoding" }, { "name": "decode_on_cpu" }
+            ] }
+        }] })).unwrap();
+        let model = &models[0];
+        assert!(language_supported(model, "ja"));
+        assert!(!language_supported(model, "auto"));
+        assert!(request_options(&model.options, &["VRChat".into()]).is_empty());
+    }
+
+    #[test]
     fn diarization_counts_only_on_a_gpu() {
         let recogniser = json!({ "id": "asr", "speech": { "task": "recognition", "languages": ["ja"], "options": [] } });
         for (device, want) in [(json!("Vulkan0"), true), (json!(" cuda0 "), true), (json!("CPU"), false), (json!(""), false), (Value::Null, false), (json!(7), false)] {

@@ -4,7 +4,7 @@ status: accepted
 era: rust-core
 validity: current
 implementation_status: implemented
-implementation_checked: 2026-11-23
+implementation_checked: 2026-12-14
 evidence:
   - docs/adr/adr-016-user-guide-site-on-rspress.md
   - docs/design/site-redesign/README.md
@@ -19,6 +19,8 @@ evidence:
 # ADR-016: Build the user-facing site on Rspress (React) instead of VitePress
 
 [日本語版](#adr-016-利用者向けのサイトの土台を-vitepress-から-rspressreactに替える日本語版)
+
+> **Reassessment, 2026-12-14.** Shipping CPUI in 0.9.0 triggered section 6. Keep Rspress and React for the guide. The site builds independently from `site/package.json`, with its own theme and assets in `site/public/mascot/`. It no longer shares the desktop component package.
 
 Status: Accepted (2026-11-20). Of the decisions in the site redesign (PR #701), this replaces only "keep VitePress as the base" and "build the components in Vue". The other decisions do not change.
 Date: 2026-11-20
@@ -96,6 +98,8 @@ Migration approach
 ---
 
 # ADR-016: 利用者向けのサイトの土台を VitePress から Rspress（React）に替える（日本語版）
+
+> **2026-12-14の再評価。** 0.9.0でCPUIに移行し、6節の条件を満たしました。ガイドはRspressとReactを維持します。サイトは`site/package.json`から独立してビルドでき、専用のテーマと`site/public/mascot/`の素材を使います。アプリと部品パッケージを共有する前提はなくなりました。
 
 Status: 採用（2026-11-20）。サイトの再設計（PR #701）の決定のうち、「土台は VitePress のまま」と「部品は Vue で作る」だけを置き換える。ほかの決定は変えない。
 Date: 2026-11-20

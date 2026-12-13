@@ -5,7 +5,7 @@ so `tauri bundle` cannot make its installer. The installer carries no app either
 ASTAROT.zip from the release it came from and installs that (Section Install). This tool fills in
 the template's fields with the values tauri-bundler gives them, and runs makensis on the result:
 
-- the same NSIS release and nsis_tauri_utils plugin as the Tauri CLI in package.json, pinned by
+- the same NSIS release and nsis_tauri_utils plugin as the original installer, pinned by
   size and SHA-256 in tools/nsis/nsis-tools.json;
 - the Tauri bundler's messages for the installer's two languages, in tools/nsis/languages/;
 - the script, the language files and the license at target/<profile>/nsis/x64/, where Tauri
@@ -24,6 +24,7 @@ Wine sees them, under Z:), and --render-only writes the script without building 
 import argparse
 import hashlib
 import json
+import tomllib
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -155,7 +156,7 @@ def wine_path(path):
 
 def product_config():
     config = json.loads(CONFIG.read_text(encoding='utf-8'))
-    config['version'] = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
+    config['version'] = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     return config
 
 

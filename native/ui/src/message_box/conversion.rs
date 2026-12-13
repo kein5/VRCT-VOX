@@ -26,11 +26,21 @@ pub struct Mozkey {
     pub profile_dir: PathBuf,
 }
 
+#[cfg(windows)]
+use trimasel_platform::windows::SingleInstanceLock;
+
+struct DirectEngine {
+    engine: Box<dyn ConversionEngine>,
+    // Released after Session::drop stops the child, including on a lost request.
+    #[cfg(windows)]
+    _owner: Option<SingleInstanceLock>,
+}
+
 impl Mozkey {
     #[cfg(windows)]
-    fn open(self) -> EngineResult<Box<dyn ConversionEngine>> {
+    fn config(self) -> EngineResult<trimasel_mozc::MozcBackendConfig> {
         use trimasel_conversion::EngineFlavor;
-        use trimasel_mozc::{MozcBackendConfig, WindowsMozcBackend};
+        use trimasel_mozc::MozcBackendConfig;
 
         if !self.server_dir.is_absolute() || !self.profile_dir.is_absolute() {
             return Err(EngineError::Rejected(
@@ -41,25 +51,44 @@ impl Mozkey {
             MozcBackendConfig::new(EngineFlavor::Mozkey, self.server_dir, self.profile_dir);
         config.history_learning = false;
         config.zenz.enabled = false;
-        Ok(Box::new(WindowsMozcBackend::windows(config)))
+        Ok(config)
+    }
+
+    #[cfg(windows)]
+    fn open(self) -> EngineResult<DirectEngine> {
+        self.open_with_lock(SingleInstanceLock::DEFAULT_NAME)
+    }
+
+    #[cfg(windows)]
+    fn open_with_lock(self, name: &str) -> EngineResult<DirectEngine> {
+        let config = self.config()?;
+        // Same guard as TRIMASEL run_vr. The v1 pipe reservation is separate
+        // and only exists after the overlay has started conversion.
+        let owner = SingleInstanceLock::acquire(name)
+            .map_err(|e| EngineError::Unavailable(e.to_string()))?
+            .ok_or_else(|| EngineError::Unavailable("TRIMASEL is already running".into()))?;
+        Ok(DirectEngine {
+            engine: Box::new(trimasel_mozc::WindowsMozcBackend::windows(config)),
+            _owner: Some(owner),
+        })
     }
 
     #[cfg(not(windows))]
-    fn open(self) -> EngineResult<Box<dyn ConversionEngine>> {
+    fn open(self) -> EngineResult<DirectEngine> {
         Err(EngineError::Unsupported("TRIMASEL requires Windows"))
     }
 }
 
 struct Session {
-    engine: Box<dyn ConversionEngine>,
+    direct: DirectEngine,
     handle: SessionHandle,
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         // Even if the server has stopped answering, release its process group.
-        let _ = self.engine.delete_session(self.handle);
-        self.engine.stop();
+        let _ = self.direct.engine.delete_session(self.handle);
+        self.direct.engine.stop();
     }
 }
 
@@ -99,7 +128,7 @@ impl Conversion {
     fn select_with(
         &mut self,
         method: InputMethod,
-        open: impl FnOnce() -> EngineResult<Box<dyn ConversionEngine>>,
+        open: impl FnOnce() -> EngineResult<DirectEngine>,
     ) -> EngineResult<()> {
         if method == self.selected() {
             return Ok(());
@@ -113,10 +142,11 @@ impl Conversion {
                 "recover interrupted input first".into(),
             ));
         }
-        let mut engine = open()?;
+        let mut direct = open()?;
+        let engine = &mut direct.engine;
         match engine.start().and_then(|()| engine.create_session()) {
             Ok(handle) => {
-                self.session = Some(Session { engine, handle });
+                self.session = Some(Session { direct, handle });
                 Ok(())
             }
             Err(error) => {
@@ -128,7 +158,7 @@ impl Conversion {
 
     /// None means the existing field handles the key unchanged.
     pub fn key(&mut self, key: KeyStroke) -> EngineResult<Option<ConversionState>> {
-        self.request(|s| s.engine.send_key(s.handle, key))
+        self.request(|s| s.direct.engine.send_key(s.handle, key))
     }
 
     /// None means there is no update to the current composition.
@@ -137,7 +167,7 @@ impl Conversion {
         if action == EngineAction::ResizeSegment(0) {
             return Ok(None);
         }
-        self.request(|s| s.engine.send_action(s.handle, action))
+        self.request(|s| s.direct.engine.send_action(s.handle, action))
     }
 
     fn request(
@@ -168,7 +198,13 @@ mod tests {
     fn connect(input: &mut Conversion) -> SharedEngine {
         let engine = SharedEngine::new(Box::new(AsciiFallbackEngine::new()));
         input
-            .select_with(InputMethod::Trimasel, || Ok(Box::new(engine.clone())))
+            .select_with(InputMethod::Trimasel, || {
+                Ok(DirectEngine {
+                    engine: Box::new(engine.clone()),
+                    #[cfg(windows)]
+                    _owner: None,
+                })
+            })
             .unwrap();
         engine
     }
@@ -312,5 +348,29 @@ mod tests {
         #[cfg(not(windows))]
         assert!(matches!(result, Err(EngineError::Unsupported(_))));
         assert_eq!(input.selected(), InputMethod::System);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_one_direct_owner_and_no_learning_or_rescoring() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle = || Mozkey {
+            server_dir: dir.path().join("bundle"),
+            profile_dir: dir.path().join("profile"),
+        };
+        let config = bundle().config().unwrap();
+        assert!(!config.history_learning);
+        assert!(!config.zenz.enabled);
+        let name = format!(r"Local\astarot-test-{}", std::process::id());
+        let overlay = SingleInstanceLock::acquire(&name).unwrap().unwrap();
+        assert!(matches!(
+            bundle().open_with_lock(&name),
+            Err(EngineError::Unavailable(_))
+        ));
+        drop(overlay);
+        let direct = bundle().open_with_lock(&name).unwrap();
+        assert!(SingleInstanceLock::acquire(&name).unwrap().is_none());
+        drop(direct);
+        assert!(SingleInstanceLock::acquire(&name).unwrap().is_some());
     }
 }

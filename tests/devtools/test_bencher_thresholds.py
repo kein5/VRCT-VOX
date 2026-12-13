@@ -24,7 +24,7 @@ class BencherThresholdTests(unittest.TestCase):
         step = default_branch_send()
         self.assertIn("DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}", step)
         self.assertIn('bencher run --branch "$DEFAULT_BRANCH"', step)
-        self.assertIn("START_POINT: ${{ github.event.repository.default_branch == 'main' && 'develop' || '' }}", step)
+        self.assertNotIn("--start-point", step)
         self.assertEqual(re.findall(r"--threshold-measure\s+(\S+)", step), ["latency-p50"])
         # Without the reset, the threshold latency-p95 had would stay on the branch.
         self.assertIn("--thresholds-reset", step)

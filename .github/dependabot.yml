@@ -17,7 +17,7 @@ updates:
     commit-message:
       prefix: build(deps)
   - package-ecosystem: npm
-    directory: /
+    directories: ["/", "/site", "/site/motion"]
     target-branch: main
     schedule:
       interval: weekly

@@ -60,8 +60,8 @@ When a published version (`X.Y.Z`) has a bug to fix urgently, `main` may already
 
 ## Build the candidates
 
-1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `native/app/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
-   For a stable release or patch only, run `npm run changelog` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
+1. On a PR branch targeting `release/X.Y`, set the version in `native/app/Cargo.toml` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `python tools/update_version.py` to carry it into `Cargo.lock`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
+   For a stable release or patch only, run `python tools/changelog.py write` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
    Then run "Release: automatic draft" (`release-draft-auto.yml`) by hand on `release/X.Y` (`gh workflow run release-draft-auto.yml --ref release/X.Y`) to run steps 2 to 4 and [Make the draft](#make-the-draft) in one go. To build candidates by hand instead, go on from step 2.
 2. Run "Release: Linux candidate" in GitHub Actions by hand on `release/X.Y`. From 0.5.0 it builds one candidate that holds both the CPU and the Vulkan builds of speech.cpp, so there is nothing to choose. The file names are `ASTAROT-<version>-linux-x64-release` followed by `.tar.gz`, `.AppImage`, `.deb` or `.rpm` (`VRCT-VOX-<version>-…` up to 0.6.x, and `linux-x64-vulkan` or `linux-x64-cpu` up to 0.4).
 3. Run "Release: Windows candidate" by hand on the same commit of `release/X.Y` to build the Windows candidate. This workflow also runs on PRs into `release/*`, but only the result of a manual run can be used for a draft.
@@ -107,13 +107,13 @@ A successful candidate build does not mean that everything about the release fil
 - The Linux release files are built on GitHub-hosted Ubuntu 24.04. Other distributions need to be checked separately. Even with the AppImage, the user's system needs the kernel and glibc, the GPU drivers, PipeWire and the audio command-line tools. The bundled audio helper needs Linux 6.9 or later ([AppImage](appimage.md#acceptance-and-limits)).
 - On Linux desktops, only KDE Plasma (Wayland) has been checked. The VR UI on Linux and chat reading from the headset view have been checked only with a test stand-in for SteamVR ([README](../readmes/README.ja.md)).
 - The Linux release files are for x64 ([README](../readmes/README.ja.md)).
-- Checking the licenses of GTK, WebKit and the dependencies included statically at run time, and checking the licenses and the software bill of materials (SBOM) of the native, frontend and Rust parts, are conditions to finish before publishing. The build does not check them ([AppImage](appimage.md#acceptance-and-limits)).
+- Checking the licenses of the dependencies included statically at run time, and checking the licenses and the software bill of materials (SBOM) of the native and Rust parts, are conditions to finish before publishing. The build does not check them ([AppImage](appimage.md#acceptance-and-limits)).
 
 ### Features
 
 - The 0.5.0 app cannot use Seed-VC. The core refuses it with `vc_engine_unavailable` ([Core integration](core-integration.md)).
 - In 0.8.x Tauri, the installer and AppImage support in-app updates. ZIP and tar.gz only announce updates.
-- In the 0.9.0 CPUI beta, users can install a verified update from the app for a Windows installer, a writable AppImage or a Linux tar.gz if the manifest has the matching CPUI entry. Windows ZIP and read-only AppImage users update manually. Use the package manager for deb and rpm.
+- In 0.9.0, users can install a verified update from the app for a Windows installer, a writable AppImage or a Linux tar.gz if the manifest has the matching CPUI entry. Windows ZIP and read-only AppImage users update manually. Use the package manager for deb and rpm.
 - The app does not read the draft's `latest.json` until the draft is published ([Updater signatures and latest.json](#updater-signatures-and-latestjson)).
 
 ## Make the draft
@@ -166,7 +166,7 @@ For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updat
 
 - In `latest.json`, `tools/updater_manifest.py` writes `windows-x86_64` and `windows-x86_64-cpui` for the installer, `linux-x86_64` and `linux-x86_64-cpui` for the AppImage and `linux-x86_64-cpui-archive` for the tar.gz. CPUI checks its own entry first, including `linux-x86_64-cpui-archive` for `LinuxArchive`. With only the legacy Tauri entry, it can announce the version but cannot install it.
 - The private key is the secret `TAURI_SIGNING_PRIVATE_KEY` (the contents of the key file) of the environment `release`, which only `release/*` branches may use, and its password is `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` there (empty if the key has no password). Only one step reads the secrets: the step that signs and makes `latest.json` (`tests/voice/test_security_regressions.py` checks this). Candidate builds and PR runs do not read them.
-- The signature is made with `tauri signer sign --app-version <version>`, which puts the version in the signature. The app does not install an update whose signed version differs from the version in `latest.json` (`requireSignedVersion`).
+- The signature is made with `updater-sign <version> <file>`, which puts the version in the signature. The app does not install an update whose signed version differs from the version in `latest.json` (`signed_version`).
 - `tools/updater_manifest.py` checks each signature's key ID and version, verifies the Ed25519 signature with `cryptography`, and then adds `latest.json` to the draft. The `.sig` files go into `latest.json`, so they are not left in the draft. If `TAURI_SIGNING_PRIVATE_KEY` is not set, or does not match the app's public key, no draft is made.
 - The stable channel reads `latest.json` from the "latest" release. The beta channel reads `beta/latest.json` on the `updater-channels` branch, through the Worker's `/beta/latest.json`. Neither is read until the draft is published.
 - When a release is published, "Release: beta update channel" (`update-channels.yml`) writes the `latest.json` of the newest published version (betas and stable releases alike) to `beta/latest.json` on `updater-channels`. If a fix for an older line is published while a newer beta exists, the file stays as it is. It writes only this one file on this branch, and writes nothing if the contents are the same (#466).
@@ -188,13 +188,10 @@ $d = "build\release-check\<version>"
 # VRCT-VOX.zip for versions up to 0.6.x
 gh release download v<version> -R kein5/astarot -p "ASTAROT.zip" -p "ASTAROT.zip.sha256" -D "$d\dl"
 (Get-FileHash "$d\dl\ASTAROT.zip" -Algorithm SHA256).Hash.ToLower() -eq (Get-Content "$d\dl\ASTAROT.zip.sha256" -Raw).Trim()
-New-Item -ItemType Directory -Force "$d\app", "$d\state", "$d\webview" | Out-Null
+New-Item -ItemType Directory -Force "$d\app", "$d\state" | Out-Null
 tar -xf "$d\dl\ASTAROT.zip" -C "$d\app"
 
-# Start with the settings and the WebView2 data in separate working folders (both absolute paths;
-# the CPUI app from 0.9.0-beta.1 has no WebView2 data)
 $env:ASTAROT_CONFIG_DIR = (Resolve-Path "$d\state").Path
-$env:WEBVIEW2_USER_DATA_FOLDER = (Resolve-Path "$d\webview").Path
 # vrct-vox.exe for versions up to 0.6.x
 & "$d\app\astarot.exe"
 ```
@@ -217,11 +214,6 @@ gh release download v<version> -R kein5/astarot -p '*.AppImage' -p 'SHA256SUMS-l
 sha256sum -c --ignore-missing SHA256SUMS-linux
 cd <repository>
 
-# Tests that run with the app alone
-python tools/native_acceptance.py --appimage <absolute path of the AppImage>
-
-# Also include the round trip through VRChat
-python tools/native_acceptance.py --appimage <absolute path of the AppImage> --vrchat
 ```
 
 From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` drives the Tauri app's web view through `tauri-driver`, so its groups do not apply to it. Until they do, check that the draft's CPUI AppImage starts and draws its window, from an X11 session or from XWayland (the test unsets `WAYLAND_DISPLAY` and reads the window with `xdotool` and ImageMagick's `import`):
@@ -229,7 +221,7 @@ From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` 
 ```bash
 python tools/dev.py setup --scope headless
 ASTAROT_TEST_APPIMAGE=<absolute path of the AppImage> ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
-  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
+  /usr/bin/python3 tools/display_power_guard.py -- build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
 ```
 
 The text and the table below describe `tools/native_acceptance.py` with the Tauri app up to 0.8.x.
@@ -291,44 +283,15 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 In what you read back, check that `tag_name` is `v<version>`, that `target_commitish` is the commit the candidates were built from and that `draft` is `true`. `prerelease` is `false` for a stable release and `true` for a beta. If a tag with the same name already exists, do not publish.
 
-For a CPUI beta withheld from Tauri users, complete the steps under "Publish without latest.json" below before sending the publication PATCH. The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
+The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
 
 ## Publish without latest.json
 
-While the CPUI app must not reach the users of the Tauri app (decision 4 (a) of decision set 319, 2026-12-11), publish each CPUI beta without `latest.json`. `tools/update_channels.py` picks the newest published release that has `latest.json`, so publishing a release without it leaves the beta channel on the release it already pointed at. The 0.8.x updater then offers the beta on neither channel, and users download it from the release page.
-
-1. Make the draft as usual. `prepare-release.yml` signs the installer, AppImage and tar.gz and adds `latest.json`.
-2. After [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing), delete `latest.json` from the draft.
-
-   ```bash
-   gh release delete-asset v<version> latest.json --repo kein5/astarot --yes
-   ```
-
-3. Read the draft back. `isPrerelease` must be `true`, and `names` must not hold `latest.json`.
-
-   ```bash
-   gh release view v<version> --repo kein5/astarot --json isDraft,isPrerelease,assets \
-     --jq '{isDraft, isPrerelease, names: [.assets[].name]}'
-   ```
-
-4. The maintainer publishes, as the previous section says.
-5. Check that the beta channel did not move. The newest run of "Release: beta update channel" succeeds and its log ends with "The beta channel points at v<previous>; it already did.", where `v<previous>` is the newest published release that has `latest.json` (`v0.8.0` for 0.9.0-beta.1). The Worker still returns that version.
-
-   ```bash
-   gh run list --repo kein5/astarot --workflow update-channels.yml --limit 1
-   curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version
-   ```
-
-6. Go on with [Check after publishing](#check-after-publishing), which says what differs for a release without `latest.json`.
-
-- Publish later CPUI betas (beta.2 and on) the same way while the decision holds.
-- Do not add `latest.json` to a published release afterwards. The next publish would point the beta channel at it.
-- While delivery of a faulty version is stopped ([Stop delivery when a problem is found](#stop-delivery-when-a-problem-is-found), step 2), the faulty version is still the newest published release that has `latest.json`. Publishing a release without `latest.json` then points the beta channel back at the faulty version. Publish the fix that has `latest.json` first. Publish the CPUI beta after the Worker's `/beta/latest.json` returns the fix's version. When the faulty version is a beta, this is the opposite of the order in step 4 there, which is for a fixed beta that has `latest.json`.
-- The CPUI betas are not told about later betas in the app either. They learn about a new version only when a release with `latest.json` is published.
+The exception applied only to the 0.9.0 beta during the transition from Tauri. Keep `latest.json` in new drafts.
 
 ## Check after publishing
 
-After publishing, check these four points. For a release published without `latest.json` ([Publish without latest.json](#publish-without-latestjson)), points 3 and 4 differ as they say.
+After publishing, check these four points.
 
 1. The tag's commit is the commit the candidates were built from.
 
@@ -339,7 +302,7 @@ After publishing, check these four points. For a release published without `late
    ```
 
 2. The latest-release setting (`make_latest`) took effect. `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` gives `v<version>` for a stable release, and stays at the previous stable release for a beta. If it does not, PATCH `make_latest` again.
-3. The update-check Worker returns the new `latest.json`. On the stable channel, the CPUI app contacts the Worker named by `STABLE_MANIFEST` in `native/app/src/update.rs`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta. A release without `latest.json` changes neither the stable nor the beta `latest.json`, so this point only checks that both still show the version they showed before publishing.
+3. The update-check Worker returns the new `latest.json`. On the stable channel, the CPUI app contacts the Worker named by `STABLE_MANIFEST` in `native/app/src/update.rs`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta.
 
    ```bash
    url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
@@ -347,7 +310,7 @@ After publishing, check these four points. For a release published without `late
    curl -sL "$url" | jq -r .version
    ```
 
-4. The number and names of the assets match the candidates. The release assets are the assets listed in each candidate's `candidate-<platform>.json`, the `.sha256` sidecars for the Windows ZIP packages, the `candidate-<platform>.json` and `SHA256SUMS-<platform>` of each platform, and `latest.json` (`tools/prepare_release.py` and `prepare-release.yml`). The expected count is "(the sum of the `assets` counts of the two candidates) + (the number of Windows ZIP assets) + 5". For a release without `latest.json` it is one fewer, "+ 4": in the expression, write `+ []` in place of `+ ["latest.json"]`.
+4. The number and names of the assets match the candidates. The release assets are the assets listed in each candidate's `candidate-<platform>.json`, the `.sha256` sidecars for the Windows ZIP packages, the `candidate-<platform>.json` and `SHA256SUMS-<platform>` of each platform, and `latest.json` (`tools/prepare_release.py` and `prepare-release.yml`). The expected count is "(the sum of the `assets` counts of the two candidates) + (the number of Windows ZIP assets) + 5".
 
    ```bash
    d=$(mktemp -d)
@@ -393,7 +356,7 @@ Because releases ship from `release/X.Y` branches under trunk-based development 
 When a serious bug is found in a published version, stop delivering it to users who have not updated yet by pointing delivery back at the last safe version, and release the fix as a new patch version (`X.Y.(Z+1)`) (decision of 2026-11-24).
 
 - Published releases and tags are not deleted or moved.
-- Do not build a mechanism that automatically moves users who already updated to the faulty version back to the previous version (automatic downgrade). A normal update through the Tauri updater only considers versions newer than the current one, so even with delivery pointed back at the previous version, installations that already updated wait for the fix (`X.Y.(Z+1)`).
+- Do not build a mechanism that automatically moves users who already updated to the faulty version back to the previous version (automatic downgrade). A normal update through `AppUpdater` only considers versions newer than the current one, so even with delivery pointed back at the previous version, installations that already updated wait for the fix (`X.Y.(Z+1)`).
 - For the time being there is no staged rollout (delivery to a percentage of users). Releases rely on the change freeze during the beta period, the pre-release checks on real PCs and in telemetry, and this stop of delivery followed by releasing the fix (roll forward).
 
 Stop delivery in this order.
@@ -416,7 +379,7 @@ Stop delivery in this order.
 
    Overwrite `beta/latest.json` on the `updater-channels` branch with the downloaded `latest.json`, commit and push. Once it takes effect, check that `curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version` returns `<previous>`. Publishing any other release makes `update-channels.yml` rewrite it with the newest version's `latest.json` again, so continue by releasing the fix in step 4.
 
-3. At the top of the faulty version's release notes, add what the problem is, that delivery has been pointed back at the previous version, and guidance for users who already updated (workarounds and plans for the fix). Published releases are not deleted, so the faulty version stays in the GitHub Releases list and in the app's list of versions (`/get/data/available_releases`). The deb and rpm are managed by the package manager and do not use in-app updates. Tell their users through the release notes.
+3. At the top of the faulty version's release notes, add what the problem is, that delivery has been pointed back at the previous version, and guidance for users who already updated (workarounds and plans for the fix). Published releases are not deleted, so the faulty version stays in the GitHub Releases list. The deb and rpm are managed by the package manager and do not use in-app updates. Tell their users through the release notes.
 
    A CPUI beta published without `latest.json` is not announced in the app at all. When users of the CPUI app already have the faulty version, say in its notes where the fix is (the fix's release page) and how to install it by hand: run the fix's installer, which keeps the install folder, settings and models; replace the AppImage file with the new one; or install the ZIP or tar.gz again as for any update ("Updates" in the user guide's installation page). Say the same at the top of the fix's notes.
 
@@ -538,8 +501,8 @@ flowchart TD
 
 ## 候補を作る
 
-1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`native/app/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
-   正式版とパッチのときだけ、続けて`npm run changelog`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
+1. `release/X.Y`宛てのPRブランチで`native/app/Cargo.toml`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`python tools/update_version.py`で`Cargo.lock`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
+   正式版とパッチのときだけ、続けて`python tools/changelog.py write`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
    その後、`release/X.Y`で「Release: automatic draft」（`release-draft-auto.yml`）を手動実行すると（`gh workflow run release-draft-auto.yml --ref release/X.Y`）、次の2〜4と[下書きを作る](#下書きを作る)をまとめて進めます。候補を手動で1つずつ作る場合は2から進めます。
 2. GitHub Actionsの「Release: Linux candidate」を`release/X.Y`で手動実行します。0.5.0からはspeech.cppのCPU版とVulkan版を両方入れた候補を1つ作るので、選ぶものはありません。ファイル名は`ASTAROT-<version>-linux-x64-release`に`.tar.gz`、`.AppImage`、`.deb`、`.rpm`を付けたものです（0.6.xまでは`VRCT-VOX-<version>-…`、0.4までは`linux-x64-vulkan`か`linux-x64-cpu`）。
 3. 「Release: Windows candidate」を`release/X.Y`の同じコミットで手動実行し、Windows候補を作ります。このワークフローは`release/*`宛てのPRでも動きますが、下書きに使えるのは手動実行の結果だけです。
@@ -585,13 +548,13 @@ Windowsの候補は、ビルドのジョブで`ASTAROT.zip`とインストーラ
 - Linuxの配布物は、GitHubがホストするUbuntu 24.04で作ります。ほかのディストリビューションは別に確かめる必要があります。カーネルとglibc、GPUのドライバー、PipeWire、音声のコマンドラインツールは、AppImageでも利用者の環境に要ります。同梱の音声補助はLinux 6.9以降が必要です（[AppImage](appimage.md#受け入れ試験と制限)）。
 - Linuxのデスクトップでの動作確認はKDE Plasma（Wayland）だけです。LinuxのVR UIと、ヘッドセットの画面のチャット読み取りは、SteamVRの代わりになる試験用の仕組みでだけ確かめています（[README](../readmes/README.ja.md)）。
 - Linuxの配布物はx64向けです（[README](../readmes/README.ja.md)）。
-- GTK、WebKit、実行時に静的に入る依存のライセンスの確認と、ネイティブ、フロントエンド、Rustのライセンスと部品表（SBOM）の確認は、公開の前に済ませる条件です。ビルドは確かめません（[AppImage](appimage.md#受け入れ試験と制限)）。
+- 実行時に静的に入る依存のライセンスの確認と、ネイティブとRustのライセンスと部品表（SBOM）の確認は、公開の前に済ませる条件です。ビルドは確かめません（[AppImage](appimage.md#受け入れ試験と制限)）。
 
 ### 機能
 
 - 0.5.0のアプリはSeed-VCを使えません。中核が`vc_engine_unavailable`で断ります（[中核の統合](core-integration.md)）。
 - 0.8.xのTauri版ではインストーラー版とAppImage版をアプリ内で更新できます。ZIP版とtar.gz版は新しい版を知らせるだけです。
-- 0.9.0ベータのCPUI版では、マニフェストに対応するCPUI用の項目があれば署名を確認した更新をアプリ内でインストールできます。対象はWindowsのインストーラー版、書き込み可能なAppImage版、Linuxのtar.gz版です。WindowsのZIP版と読み取り専用のAppImage版は手動で更新します。debとrpmはパッケージマネージャーで更新します。
+- 0.9.0のCPUI版では、マニフェストに対応するCPUI用の項目があれば署名を確認した更新をアプリ内でインストールできます。対象はWindowsのインストーラー版、書き込み可能なAppImage版、Linuxのtar.gz版です。WindowsのZIP版と読み取り専用のAppImage版は手動で更新します。debとrpmはパッケージマネージャーで更新します。
 - 下書きの`latest.json`は公開するまでアプリから読まれません（[updaterの署名とlatest.json](#updaterの署名とlatestjson)）。
 
 ## 下書きを作る
@@ -640,11 +603,11 @@ immutable releasesは有効のままにします。設定を切っている間�
 
 ## updaterの署名とlatest.json
 
-アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別です。CPUI版のビルドとリリースの下書きを作るジョブは、同じ公開鍵を`native/app/updater.pub`から読みます（鍵ID `1178836E5C9F510B`）。Tauri版では同じ鍵を`src-tauri/tauri.conf.json`の`plugins.updater.pubkey`に入れています。
+アプリ内の更新（#330、[アプリの更新](../spec/external-interfaces.md#アプリの更新)）のために、下書きを作るジョブは、上で検証した`ASTAROT_setup.exe`、AppImage、tar.gzに、Tauriのupdaterの署名を付けます（旧名の写しには付けません）。この署名はコードサイニングとは別です。CPUI版のビルドとリリースの下書きを作るジョブは、同じ公開鍵を`native/app/updater.pub`から読みます（鍵ID `1178836E5C9F510B`）。
 
 - `tools/updater_manifest.py`はインストーラー用の`windows-x86_64`と`windows-x86_64-cpui`、AppImage用の`linux-x86_64`と`linux-x86_64-cpui`、tar.gz用の`linux-x86_64-cpui-archive`を`latest.json`に書き出します。CPUI版は専用の項目を先に調べます。`LinuxArchive`では`linux-x86_64-cpui-archive`を使います。従来のTauri用の項目しかない場合は、新しい版を通知できますがインストールはできません。
 - 秘密鍵は、`release/*`ブランチだけが使えるenvironment`release`のSecretsの`TAURI_SIGNING_PRIVATE_KEY`（鍵ファイルの中身）、パスワードは同じ場所の`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（鍵にパスワードがなければ空）です。Secretsを読むのは、署名と`latest.json`の作成をする1つの手順だけです（`tests/voice/test_security_regressions.py`で確かめます）。候補のビルドとPRの実行では読みません。
-- 署名は`tauri signer sign --app-version <version>`で作り、署名に版を含めます。アプリは署名の版と`latest.json`の版が一致しないものを入れません（`requireSignedVersion`）。
+- 署名は`updater-sign <version> <file>`で作り、署名に版を含めます。アプリは署名の版と`latest.json`の版が一致しないものを入れません（`signed_version`）。
 - `tools/updater_manifest.py`が、各署名の鍵IDと版を確かめ、`cryptography`でEd25519の署名を検証してから、`latest.json`を下書きに加えます。`.sig`ファイルは`latest.json`に入るので、下書きには残しません。`TAURI_SIGNING_PRIVATE_KEY`が設定されていないとき、またはアプリの公開鍵と合わないときは、下書きを作りません。
 - 安定版のチャンネルは「latest」のリリースの`latest.json`を読みます。ベータ版のチャンネルは、Workerの`/beta/latest.json`から、ブランチ`updater-channels`の`beta/latest.json`を読みます。どちらも、下書きを公開するまでは読まれません。
 - リリースを公開すると、「Release: beta update channel」（`update-channels.yml`）が、公開済みのリリースのうち最も新しい版（ベータ版と安定版の両方）の`latest.json`を`updater-channels`の`beta/latest.json`に書きます。古い系統の修正版を公開しても、それより新しいベータ版があればそのままです。書き込むのはこのブランチの1つのファイルだけで、同じ内容なら何も書きません（#466）。
@@ -666,13 +629,10 @@ $d = "build\release-check\<version>"
 # 0.6.xまでの版はVRCT-VOX.zip
 gh release download v<version> -R kein5/astarot -p "ASTAROT.zip" -p "ASTAROT.zip.sha256" -D "$d\dl"
 (Get-FileHash "$d\dl\ASTAROT.zip" -Algorithm SHA256).Hash.ToLower() -eq (Get-Content "$d\dl\ASTAROT.zip.sha256" -Raw).Trim()
-New-Item -ItemType Directory -Force "$d\app", "$d\state", "$d\webview" | Out-Null
+New-Item -ItemType Directory -Force "$d\app", "$d\state" | Out-Null
 tar -xf "$d\dl\ASTAROT.zip" -C "$d\app"
 
-# 設定とWebView2のデータを作業用のフォルダーへ分けて起動する（どちらも絶対パス。
-# 0.9.0-beta.1からのCPUIのアプリにはWebView2のデータはない）
 $env:ASTAROT_CONFIG_DIR = (Resolve-Path "$d\state").Path
-$env:WEBVIEW2_USER_DATA_FOLDER = (Resolve-Path "$d\webview").Path
 # 0.6.xまでの版はvrct-vox.exe
 & "$d\app\astarot.exe"
 ```
@@ -695,11 +655,6 @@ gh release download v<version> -R kein5/astarot -p '*.AppImage' -p 'SHA256SUMS-l
 sha256sum -c --ignore-missing SHA256SUMS-linux
 cd <リポジトリ>
 
-# アプリだけで動く試験
-python tools/native_acceptance.py --appimage <AppImageの絶対パス>
-
-# VRChatの往復も含める
-python tools/native_acceptance.py --appimage <AppImageの絶対パス> --vrchat
 ```
 
 0.9.0-beta.1からは、AppImageにCPUIのアプリが入ります。`tools/native_acceptance.py`は`tauri-driver`を通してTauriのアプリのWebビューを操作するので、そのグループはCPUIのアプリには当てはまりません。当てはまるようになるまでは、下書きのCPUIのAppImageが起動してウィンドウを描くことを、X11のセッションかXWaylandから確かめます（試験は`WAYLAND_DISPLAY`を外し、`xdotool`とImageMagickの`import`でウィンドウを読みます）。
@@ -707,7 +662,7 @@ python tools/native_acceptance.py --appimage <AppImageの絶対パス> --vrchat
 ```bash
 python tools/dev.py setup --scope headless
 ASTAROT_TEST_APPIMAGE=<AppImageの絶対パス> ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1 \
-  build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
+  /usr/bin/python3 tools/display_power_guard.py -- build/dev/headless-venv/bin/python -m pytest -c tests/voice/pytest.ini tests/platform/test_appimage.py -k cpui -v
 ```
 
 下の説明と表は、0.8.xまでのTauriのアプリでの`tools/native_acceptance.py`のことです。
@@ -769,44 +724,15 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 読み直した結果で、`tag_name`が`v<version>`、`target_commitish`が候補を作ったコミット、`draft`が`true`であることを確かめます。`prerelease`は正式版で`false`、ベータ版で`true`です。同じ名前のタグがすでにあったら公開しません。
 
-Tauriの利用者への配信を見合わせているCPUIのベータ版では、次節の手順で`latest.json`を外してから公開用のPATCHを送ります。公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
+公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
 
 ## latest.jsonを外して公開する
 
-CPUIのアプリをTauriのアプリの利用者に届けないあいだは（判断セット319の判断4 (a)、2026-12-11）、CPUIのベータ版を`latest.json`なしで公開します。`tools/update_channels.py`は、公開済みのリリースのうち`latest.json`を持つ最も新しいものを選びます。そのため、`latest.json`のないリリースを公開しても、ベータ版のチャンネルはそれまでのリリースを指したままです。0.8.xのアップデーターは、どちらのチャンネルでもこのベータ版を出さず、利用者はリリースのページから取得します。
-
-1. いつもどおり下書きを作ります。`prepare-release.yml`はインストーラー、AppImage、tar.gzに署名し、`latest.json`も加えます。
-2. [公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)のあとで、下書きから`latest.json`を消します。
-
-   ```bash
-   gh release delete-asset v<version> latest.json --repo kein5/astarot --yes
-   ```
-
-3. 下書きを読み直します。`isPrerelease`が`true`で、`names`に`latest.json`がないこと。
-
-   ```bash
-   gh release view v<version> --repo kein5/astarot --json isDraft,isPrerelease,assets \
-     --jq '{isDraft, isPrerelease, names: [.assets[].name]}'
-   ```
-
-4. 前の節のとおり、保守担当者が公開します。
-5. ベータ版のチャンネルが動いていないことを確かめます。「Release: beta update channel」の最新の実行が成功し、ログの最後が「The beta channel points at v<前版>; it already did.」であること。`v<前版>`は、公開済みのリリースのうち`latest.json`を持つ最も新しいものです（0.9.0-beta.1では`v0.8.0`）。Workerもその版を返します。
-
-   ```bash
-   gh run list --repo kein5/astarot --workflow update-channels.yml --limit 1
-   curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version
-   ```
-
-6. [公開してから確かめる](#公開してから確かめる)に進みます。`latest.json`のないリリースで違うところは、そこに書いてあります。
-
-- この判断が続くあいだは、あとのCPUIのベータ版（beta.2から）も同じ手順で公開します。
-- 公開済みのリリースに、あとから`latest.json`を足さないでください。次の公開で、ベータ版のチャンネルがそれを指します。
-- 問題の見つかった版の配信を止めているあいだは（[問題が見つかったときに配信を止める](#問題が見つかったときに配信を止める)の2）、その版が、`latest.json`を持つ公開済みのリリースのうち最も新しいものです。そのため`latest.json`のないリリースを公開すると、ベータ版のチャンネルは問題の版に戻ります。`latest.json`を持つ修正版を先に公開します。CPUIのベータ版は、Workerの`/beta/latest.json`が修正版の版を返すのを確かめてから公開します。問題の版がベータ版のときは、そこの4の順番と逆になります。4の順番は、`latest.json`を持つ修正したベータ版のためのものです。
-- CPUIのベータ版にも、あとのベータ版はアプリの中で知らされません。`latest.json`を持つリリースが公開されたときに、初めて新しい版が知らされます。
+この例外はTauriから移行した0.9.0ベータだけに適用しました。今後の下書きには`latest.json`を残します。
 
 ## 公開してから確かめる
 
-公開したら、次の4つを確かめます。`latest.json`なしで公開したリリース（[latest.jsonを外して公開する](#latestjsonを外して公開する)）では、3と4がそれぞれに書いたとおりに変わります。
+公開したら、次の4つを確かめます。
 
 1. タグのコミットが候補を作ったコミットと同じこと。
 
@@ -817,7 +743,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
    ```
 
 2. 最新版の指定（`make_latest`）が効いていること。`gh api repos/{owner}/{repo}/releases/latest --jq .tag_name`が、正式版なら`v<version>`、ベータ版なら前の正式版のままです。違うときは`make_latest`をPATCHし直します。
-3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のチャンネルでは、CPUIアプリが`native/app/src/update.rs`の`STABLE_MANIFEST`にあるWorkerへ問い合わせ、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。`latest.json`のないリリースは、安定版とベータ版のどちらの`latest.json`も変えません。そのため、どちらも公開の前と同じ版を返すことだけを確かめます。
+3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のチャンネルでは、CPUIアプリが`native/app/src/update.rs`の`STABLE_MANIFEST`にあるWorkerへ問い合わせ、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。
 
    ```bash
    url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
@@ -825,7 +751,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
    curl -sL "$url" | jq -r .version
    ```
 
-4. 資産の件数と名前が候補と合うこと。リリースの資産は、各候補の`candidate-<platform>.json`にある資産、WindowsのZIPの`.sha256`、プラットフォームごとの`candidate-<platform>.json`と`SHA256SUMS-<platform>`、`latest.json`です（`tools/prepare_release.py`と`prepare-release.yml`）。期待する件数は「（2つの候補の`assets`の数の合計）+（WindowsのZIPの件数）+ 5」です。`latest.json`のないリリースでは1つ少ない「+ 4」です。式の`+ ["latest.json"]`を`+ []`に書き換えて比べます。
+4. 資産の件数と名前が候補と合うこと。リリースの資産は、各候補の`candidate-<platform>.json`にある資産、WindowsのZIPの`.sha256`、プラットフォームごとの`candidate-<platform>.json`と`SHA256SUMS-<platform>`、`latest.json`です（`tools/prepare_release.py`と`prepare-release.yml`）。期待する件数は「（2つの候補の`assets`の数の合計）+（WindowsのZIPの件数）+ 5」です。
 
    ```bash
    d=$(mktemp -d)
@@ -871,7 +797,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
 公開した版で重大な不具合が見つかったときは、未更新の利用者への配信を直前の安全な版へ戻して止め、修正版を新しいパッチ版（`X.Y.(Z+1)`）として出し直します（2026-11-24の決定）。
 
 - 公開済みのリリースとタグは消したり動かしたりしません。
-- すでに問題のある版へ更新した利用者を自動で前の版へ戻す仕組み（自動ダウングレード）は作りません。Tauriのupdaterの通常更新は現在より新しい版だけを候補にするため、配信先を前の版へ戻しても、すでに更新した環境では修正版（`X.Y.(Z+1)`）を待つ形になります。
+- すでに問題のある版へ更新した利用者を自動で前の版へ戻す仕組み（自動ダウングレード）は作りません。`AppUpdater`の通常更新は現在より新しい版だけを候補にするため、配信先を前の版へ戻しても、すでに更新した環境では修正版（`X.Y.(Z+1)`）を待つ形になります。
 - 段階公開（割合配信）の仕組みは当面設けず、ベータ期間の変更凍結、公開前の実機とテレメトリの確認、およびこの配信停止と修正版の出し直し（ロールフォワード）で運用します。
 
 配信の停止は次の順で進めます。
@@ -894,7 +820,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
 
    取得した`latest.json`で`updater-channels`ブランチの`beta/latest.json`を上書きしてコミットし、pushします。反映後、`curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version`で`<前版>`が返ることを確かめます。次に別のリリースを公開すると`update-channels.yml`が再び最新版の`latest.json`で書き直すため、4の修正版を出して進めます。
 
-3. 問題のある版のリリースノートの先頭に、見つかった問題の内容、配信を前版へ戻していること、すでに更新した利用者向けの案内（回避策や修正版の予定）を書き足します。公開済みのリリースは消さないため、GitHub Releasesの一覧とアプリ内のバージョン一覧（`/get/data/available_releases`）には問題のある版が残ります。debとrpmはパッケージマネージャー管理のためアプリ内更新を使いません。案内はリリースノートで知らせます。
+3. 問題のある版のリリースノートの先頭に、見つかった問題の内容、配信を前版へ戻していること、すでに更新した利用者向けの案内（回避策や修正版の予定）を書き足します。公開済みのリリースは消さないため、GitHub Releasesの一覧には問題のある版が残ります。debとrpmはパッケージマネージャー管理のためアプリ内更新を使いません。案内はリリースノートで知らせます。
 
    `latest.json`なしで公開したCPUIのベータ版は、アプリの中では通知されません。CPUIのアプリの利用者がすでに問題の版を使っているときは、問題の版のノートに、修正版の場所（修正版のリリースのページ）と、手で入れる方法を書きます。修正版のインストーラーを実行する（インストール先のフォルダー、設定、モデルはそのまま）、AppImageのファイルを新しいものに置き換える、ZIPとtar.gzはふだんの更新と同じく入れ直す（利用者ガイドのインストールのページの「更新」）、のどれかです。修正版のノートの先頭にも同じことを書きます。
 

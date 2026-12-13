@@ -180,22 +180,22 @@
     "trimasel-conversion-0.1.0": {
       "license": "MIT",
       "files": {
-        "LICENSE": "https://github.com/kein5/trimasel/blob/6facd5477b05f764b8d10118eb5ecf495f8d366a/LICENSE"
+        "LICENSE": "https://github.com/kein5/trimasel/blob/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774/LICENSE"
       },
       "note": "The workspace root carries the MIT license."
     },
     "trimasel-mozc-0.1.0": {
       "license": "MIT",
       "files": {
-        "LICENSE": "https://github.com/kein5/trimasel/blob/6facd5477b05f764b8d10118eb5ecf495f8d366a/LICENSE",
-        "LICENSE-Mozc": "https://github.com/kein5/trimasel/blob/6facd5477b05f764b8d10118eb5ecf495f8d366a/crates/trimasel-mozc/proto/LICENSE"
+        "LICENSE": "https://github.com/kein5/trimasel/blob/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774/LICENSE",
+        "LICENSE-Mozc": "https://github.com/kein5/trimasel/blob/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774/crates/trimasel-mozc/proto/LICENSE"
       },
       "note": "The workspace root carries the MIT license. The generated protocol bindings also carry the Mozc BSD-3-Clause notice."
     },
     "trimasel-platform-0.1.0": {
       "license": "MIT",
       "files": {
-        "LICENSE": "https://github.com/kein5/trimasel/blob/6facd5477b05f764b8d10118eb5ecf495f8d366a/LICENSE"
+        "LICENSE": "https://github.com/kein5/trimasel/blob/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774/LICENSE"
       },
       "note": "The workspace root carries the MIT license."
     }

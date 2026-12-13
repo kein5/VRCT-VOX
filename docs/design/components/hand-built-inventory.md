@@ -2,6 +2,8 @@
 
 [日本語版](#手作りの部品の棚卸し-画面ごとの一覧日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This document lists, screen by screen, the places where a screen builds a control by hand from native elements or a `div` even though a shared component exists. It is groundwork for deciding the order of two pieces of work: replacing those controls with components aligned with shadcn/ui (new-york-v4), and moving the styles to vanilla-extract (#957). At the time of the inventory, no code was changed.
 
 - Status: inventory (2026-11-23). How to carry out the replacement (H-01 to H-03) was decided on the same day, and the look of a replaced element (H-04) on 2026-11-24. The replacement started on 2026-11-24. When an element is replaced, write "replaced" in its row with the pull request number.
@@ -227,6 +229,8 @@ These are the decisions on how to carry out the replacement that came out of thi
 ---
 
 # 手作りの部品の棚卸し: 画面ごとの一覧（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 共通の部品があるのに、画面ごとにネイティブの要素や `div` で手作りしている箇所を、画面ごとに一覧にした文書です。shadcn/ui（new-york-v4）に寄せた部品へ置き換える作業と、スタイルの vanilla-extract への移行（#957）の順序を決めるための下調べです。棚卸しの時点では、コードを変えていません。
 

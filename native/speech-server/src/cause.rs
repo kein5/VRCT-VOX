@@ -95,7 +95,7 @@ impl EngineCode {
 /// - [`Code::SpeechServerModelUnreadable`]: any other line, as a file that is not GGUF or is cut
 ///   short.
 ///
-/// These are the words of speech.cpp 0.11.4, 0.15.0 and 0.16.0 (`src/common/model-file.cpp` and
+/// These are the words of speech.cpp 0.11.4, 0.15.0, 0.16.0 and 0.18.0 (`src/common/model-file.cpp` and
 /// `src/api/speech.cpp`), and each ends its line. Only the end of the line is read: the path comes
 /// before speech.cpp's words in every `model_file` line, so a path that holds the same words does
 /// not change the code. A release that words them otherwise falls back to the last code, as every
@@ -194,6 +194,16 @@ mod tests {
         assert_eq!(
             code("speech: model_file: the tensor x of /m/a.gguf has the type q9_9, where layout 3 of qwen3-asr stores it in q8_0, f16; speech.cpp 0.16.0-rc.1 and later read it, and this is 0.15.0"),
             Code::SpeechServerModelTooNew
+        );
+        // 0.16.0 refuses Kanaria before reading the rest of the header. 0.18.0 recognizes
+        // the family and reports a damaged file if a required key is missing.
+        assert_eq!(
+            code("speech: model_file: /m/k.gguf is a model of kanaria, which this build of speech.cpp does not run; it runs qwen3-tts, irodori-tts, drama3, fastconformer, qwen3-asr, cohere-transcribe, nemotron-transcribe, silero-vad, sortformer, semamba, haru"),
+            Code::SpeechServerModelUnsupported
+        );
+        assert_eq!(
+            code("speech: model_file: /m/k.gguf has no key speech.sample_rate, which layout 1 of kanaria requires; convert it again with reference/kanaria/convert.py, or download it again from its Hugging Face repository"),
+            Code::SpeechServerModelUnreadable
         );
         // No model of its kind runs here: a family the build lacks, as 0.11.4 refuses Cohere
         // Transcribe 2.0, and a GGUF file of another program.

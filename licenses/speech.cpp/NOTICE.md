@@ -1,14 +1,14 @@
 # speech.cpp binary component
 
 This component contains the unmodified `speech` (Linux) or `speech.exe` (Windows)
-executable extracted from an official speech.cpp 0.16.0 release. `bundle.json` records the selected
+executable extracted from an official speech.cpp 0.18.0 release. `bundle.json` records the selected
 archive, its SHA256, the source commit and the hashes of the files included here.
 No speech model, reference recording, libspeech shared library or VC engine is
 included. This is a VRCT-VOX packaging component, not an upstream release of VRCT.
 
 Upstream source: https://github.com/nyosegawa/speech.cpp
-Commit: 3df264cca15af28d5e3b43556ceb96f75ab10f51
-Release: https://github.com/nyosegawa/speech.cpp/releases/tag/v0.16.0
+Commit: 88790e3c3e4b7879bbc090d9d524b5a499ddf9a3
+Release: https://github.com/nyosegawa/speech.cpp/releases/tag/v0.18.0
 
 The executable includes the following code; preserve the accompanying notices:
 

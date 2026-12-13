@@ -16,7 +16,7 @@ flowchart LR
   c --> crates["crates under native/ (ops, adapters, speech-server …)"]
 ```
 
-- The UI talks to the backend through `sidecarSession.ts`, as before. `backendCommand.ts` hands over the core in the same shape as the shell plugin's `Command` that the Python sidecar used. The shell plugin was removed from the app.
+- The CPUI app uses `native/ui/src/core_link.rs` to communicate with the core.
 - The request and response formats, status codes, error bodies and locking rules stay as in [the IPC protocol](../spec/ipc-protocol.md). On the UI side, this switching part is the only change.
 - Settings, logs and models are stored in the same places as with the Python sidecar. The core reads and writes the same `config.json` (on Linux, 0.6.0 moved them to `~/.config/astarot` and `~/.local/share/astarot`; see [names and storage locations](project-rename.md)).
 - The files bundled in the package (speech.cpp, helper programs, license texts) are in `_internal`, and the core finds them with `native/core/src/resources.rs` (item 5 of "Decisions needed").
@@ -25,8 +25,7 @@ flowchart LR
 
 0.5.0 made the Rust core the default and removed the Python sidecar from the package (decided on 2026-11-16). During 0.4.0, the core was a trial that ran only when `VRCT_BACKEND=core` was set.
 
-- `CORE_IS_DEFAULT` in `src-tauri/src/backend_host.rs` is `true`. The UI always starts the core (`backend_kind` and `VRCT_BACKEND` are gone).
-- `tauri.conf.json` has no `externalBin`, and the capabilities grant no shell permission. The `vrct-vox-sidecar` executable is not in the package.
+- `native/app` runs the core in process. The sidecar is no longer shipped.
 - No escape hatch back to the Python sidecar for development (`VRCT_BACKEND=python`) was built (item 21 of "Decisions needed").
 - After startup, the CTranslate2 weights that Python downloaded are deleted ("Decided" under "Decisions needed"; the effect on local translation is item 1).
 - `src-python/` and its tests were kept as the specification for the port. They were deleted on 2026-11-20 (item 27). What was cleaned up with them is in "Changes that came with removing Python".
@@ -47,7 +46,7 @@ The tests run under cargo-nextest, each test in a process of its own. `python to
 | `tests/telemetry.rs` | Nothing is sent until the notice is answered, checking the answer (`telemetry_notice_invalid`), `VRCT_TELEMETRY=off`, showing what is sent, sending error codes, nothing is sent after shutdown |
 | `tests/adapters_servers.rs` | The WebSocket server and tokens (101 and 403), changing the host, port and certificate and rolling them back, the OBS page and token, resuming at startup and notifying failures, the `WEBSOCKET_*` and `OBS_BROWSER_SOURCE_*` error codes |
 | `tests/settings_endpoints.rs` | Endpoints that read and write settings of features that are not running (getting and deleting translation and speech recognition keys, changing a URL and re-entering the key, OCR and overlay settings, old Whisper weights). The error code and the value restored on rejection, saving to `config.json`, keys never appearing in logs |
-| `tests/updates.rs` | With a fake update mechanism (`SoftwareUpdates`): the release list, the startup check ("no update" without asking when `CHECK_SOFTWARE_UPDATES` is off), a successful update (no notification), a failed signature check (`UPDATE_SOFTWARE_VERIFY`), a failed download (`UPDATE_SOFTWARE_DOWNLOAD`), passing on the kind and version. The same answers as Python when there is no mechanism (an empty list, "no update", `UPDATE_SOFTWARE_DOWNLOAD`). Filtering by channel and choosing the version are unit tests in `src-tauri/src/app_update.rs` |
+| `tests/updates.rs` | With a fake update mechanism (`SoftwareUpdates`): the release list, the startup check ("no update" without asking when `CHECK_SOFTWARE_UPDATES` is off), a successful update (no notification), a failed signature check (`UPDATE_SOFTWARE_VERIFY`), a failed download (`UPDATE_SOFTWARE_DOWNLOAD`), passing on the kind and version. The same answers as Python when there is no mechanism (an empty list, "no update", `UPDATE_SOFTWARE_DOWNLOAD`). Filtering by channel and choosing the version are unit tests in `native/app/src/update.rs` |
 | `tests/adapters_osc.rs` | Checking the OSC destination, sending the typing indicator, syncing with VRChat's mute, the order of events when OSCQuery is lost, whether VRChat is present, changing nothing after shutdown |
 | `tests/engine_checks.rs` | How an engine that fails the startup check is handled (the selection of an engine that looks up its models on a server is cleared, and the API key is kept) |
 | `tests/translation.rs` | Checking and saving translation provider keys, listing and selecting models, connecting and disconnecting LM Studio and Ollama, the Ollama URL (the LAN rule, the startup check, a saved value that breaks the rule), the Google Cloud Translation key, the Papago Client ID and Secret, the OpenAI-compatible URL and key, the startup check, consent for non-commercial weights, turning translation on and loading the local model (missing, unreadable, not enough VRAM). Keys never appear in logs |
@@ -106,7 +105,7 @@ Category A tests that have been covered again:
 | `src-python/test/test_controller_message_pipeline.py`, `test_message_snapshot_and_sinks.py` (the parts on sending, translation, readings and output failures) | `messages.rs`, unit tests of `src/controller/messages.rs` |
 | `src-python/test/test_controller_translation_enable.py`, `test_translation_providers.py` and the translation key and model parts of `test_endpoints.py` | `translation.rs`, the tests of `native/translation` |
 | `src-python/test/test_translation_llm_completion.py`, `test_translation_runtime_timeouts.py`, and the model list timeout in `test_translation_ollama_timeout.py` (provider requests, timeouts, retries and the wait before them, responses cut off by length, extracting the text of a response) | The contract tests of `native/translation` (`tests/contract.rs`): the Rust providers match the requests and results recorded from the Python client. Falling back to local translation after a failure, and the notification about it, are in `translation.rs` and `messages.rs` |
-| The parts of `src-python/test/test_translation_ctranslate2_license.py` that match the UI's weight list against the licenses and check the M2M100 language codes | Unit tests of `src/controller/translation.rs` (they compare the core's table with `src-ui/logics/ui_configs.ts`) |
+| 0.8.x only — The parts of `src-python/test/test_translation_ctranslate2_license.py` that match the UI's weight list against the licenses and check the M2M100 language codes | Unit tests of `src/controller/translation.rs` (they compare the core's table with `src-ui/logics/ui_configs.ts`) |
 | `src-python/test/test_controller_overlay_running.py`, `test_controller_vr_panel_toolbar.py` (anchor target, lock, the launcher's hand and initialization, the auto-hide setting), `test_overlay_lifecycle_publication.py` (failure to turn on, and clearing when turned off) | `vr_overlay.rs` |
 | `src-python/test/test_overlay_steamvr_quit.py`, `test_overlay_shutdown_timeout.py` (waiting for SteamVR, shutdown, reconnecting) | `vr_overlay.rs` and the `engine` tests of `native/vr-overlay` |
 | `src-python/test/test_overlay_fake_vr.py` (laser and pointer, moving with the grip and saving), `test_overlay_press_cancel.py` (releasing outside the screen, not pressing again until released, losing tracking), the input part of `test_overlay_grab_move.py` (saving on grab and release, scaling, locking, the control bar, the trigger after a grab, clicks and scrolling) | `native/vr-overlay/tests/interaction.rs`, `vr_overlay.rs`. The pose and layout calculations are in the reference tests of `native/vr-overlay` (`reference_tests.rs`) |
@@ -872,7 +871,7 @@ flowchart LR
   c --> crates["native/ の各クレート（ops、adapters、speech-server …）"]
 ```
 
-- UI は今までどおり `sidecarSession.ts` でバックエンドと話します。`backendCommand.ts` が中核を、Python のサイドカーが使っていた shell プラグインの `Command` と同じ形で渡します。shell プラグインはアプリから外しました。
+- CPUI版は`native/ui/src/core_link.rs`を通して中核とやり取りします。
 - 要求と応答の形式、状態コード、エラーの本体、ロックの規則は [IPC プロトコル](../spec/ipc-protocol.md) のままです。UI 側の変更は、この切り替えの部分だけです。
 - 設定、ログ、モデルの保存先は Python のサイドカーと同じです。同じ `config.json` を読み書きします（Linux では 0.6.0 で `~/.config/astarot` と `~/.local/share/astarot` へ移しました。[名前と保存先](project-rename.md)）。
 - 配布物に同梱するファイル（speech.cpp、補助プログラム、ライセンス文）は `_internal` にあり、中核は `native/core/src/resources.rs` で探します（「判断が要ること」の 5）。
@@ -881,8 +880,7 @@ flowchart LR
 
 0.5.0 で Rust の中核を既定にし、Python のサイドカーを配布物から外しました（2026-11-16 決定）。0.4.0 の間は、中核は `VRCT_BACKEND=core` を指定したときだけの試用でした。
 
-- `src-tauri/src/backend_host.rs` の `CORE_IS_DEFAULT` は `true` です。UI はいつも中核を起動します（`backend_kind` と `VRCT_BACKEND` はなくなりました）。
-- `tauri.conf.json` に `externalBin` はなく、capability に shell の権限もありません。`vrct-vox-sidecar` の実行ファイルは配布物に入りません。
+- `native/app`のプロセス内で中核が動きます。サイドカーは配布しません。
 - 開発のときに Python のサイドカーへ戻す抜け道（`VRCT_BACKEND=python`）は作りませんでした（「判断が要ること」の 21）。
 - 起動の後で、Python が取得した CTranslate2 の重みを消します（「判断が要ること」の「決まったこと」。ローカル翻訳への影響は 1）。
 - `src-python/` とその試験は、移植の仕様として残していました。2026-11-20 に消しました（27）。一緒に片付けたものは「Python の削除に伴うもの」にあります。
@@ -903,7 +901,7 @@ flowchart LR
 | `tests/telemetry.rs` | 通知に答えるまで何も送らないこと、答えの検査（`telemetry_notice_invalid`）、`VRCT_TELEMETRY=off`、送る内容の表示、エラーコードの送信、終了後に送らないこと |
 | `tests/adapters_servers.rs` | WebSocket サーバとトークン（101 と 403）、ホスト・ポート・証明書の変更と巻き戻し、OBS のページとトークン、起動時の再開と失敗の通知、`WEBSOCKET_*` と `OBS_BROWSER_SOURCE_*` のエラーコード |
 | `tests/settings_endpoints.rs` | 動いていない機能の設定を読み書きするエンドポイント（翻訳・音声認識のキーの取得と削除、URL の変更とキーの入れ直し、OCR とオーバーレイの設定、古い Whisper の重み）。拒否したときのエラーコードと戻す値、`config.json` への保存、キーがログに出ないこと |
-| `tests/updates.rs` | 偽の更新の仕組み（`SoftwareUpdates`）で、リリースの一覧、起動時の確認（`CHECK_SOFTWARE_UPDATES` がオフなら尋ねずに「更新なし」）、更新の成功（何も通知しない）、署名の検証の失敗（`UPDATE_SOFTWARE_VERIFY`）、ダウンロードの失敗（`UPDATE_SOFTWARE_DOWNLOAD`）、種類と版の受け渡し。仕組みがないときの Python と同じ答え（一覧は空、「更新なし」、`UPDATE_SOFTWARE_DOWNLOAD`）。チャンネルでの絞り込みと版の選び方は `src-tauri/src/app_update.rs` の単体の試験 |
+| `tests/updates.rs` | 偽の更新の仕組み（`SoftwareUpdates`）で、リリースの一覧、起動時の確認（`CHECK_SOFTWARE_UPDATES` がオフなら尋ねずに「更新なし」）、更新の成功（何も通知しない）、署名の検証の失敗（`UPDATE_SOFTWARE_VERIFY`）、ダウンロードの失敗（`UPDATE_SOFTWARE_DOWNLOAD`）、種類と版の受け渡し。仕組みがないときの Python と同じ答え（一覧は空、「更新なし」、`UPDATE_SOFTWARE_DOWNLOAD`）。チャンネルでの絞り込みと版の選び方は `native/app/src/update.rs` の単体の試験 |
 | `tests/adapters_osc.rs` | OSC の送り先の検査、入力中の表示の送信、VRChat のミュートとの同期、OSCQuery を失ったときの順序、VRChat の有無、終了後に何も変えないこと |
 | `tests/engine_checks.rs` | 起動時の確認に失敗したエンジンの扱い（サーバからモデルを探すエンジンの選択を消し、API キーは残す） |
 | `tests/translation.rs` | 翻訳のプロバイダのキーの確認と保存、モデルの一覧と選択、LM Studio と Ollama の接続と切断、Ollama の URL（LAN の規則、起動時の確認、規則に合わない保存値）、Google Cloud Translation のキー、Papago の Client ID と Secret、OpenAI 互換の URL とキー、起動時の確認、非商用の重みの同意、翻訳のオンとローカルのモデルの読み込み（足りない、読めない、VRAM 不足）。キーがログに出ないこと |
@@ -962,7 +960,7 @@ flowchart LR
 | `src-python/test/test_controller_message_pipeline.py`、`test_message_snapshot_and_sinks.py`（送信、翻訳、読み、出力の失敗の部分） | `messages.rs`、`src/controller/messages.rs` の単体の試験 |
 | `src-python/test/test_controller_translation_enable.py`、`test_translation_providers.py` と `test_endpoints.py` の翻訳のキーとモデルの部分 | `translation.rs`、`native/translation` の試験 |
 | `src-python/test/test_translation_llm_completion.py`、`test_translation_runtime_timeouts.py`、`test_translation_ollama_timeout.py` のモデルの一覧の待ち時間（プロバイダの要求、待ち時間、再試行とその前の待ち、長さで切れた応答、応答の文の取り出し） | `native/translation` の契約テスト（`tests/contract.rs`）。Python のクライアントから記録した要求と結果に Rust のプロバイダが一致すること。失敗の後のローカル翻訳への切り替えと通知は `translation.rs` と `messages.rs` |
-| `src-python/test/test_translation_ctranslate2_license.py` の、UI の重みの一覧とライセンスの照合、M2M100 の言語コードの照合 | `src/controller/translation.rs` の単体の試験（中核の表と `src-ui/logics/ui_configs.ts` を照らす） |
+| 0.8.xのみ。`src-python/test/test_translation_ctranslate2_license.py` の、UI の重みの一覧とライセンスの照合、M2M100 の言語コードの照合 | `src/controller/translation.rs` の単体の試験（中核の表と `src-ui/logics/ui_configs.ts` を照らす） |
 | `src-python/test/test_controller_overlay_running.py`、`test_controller_vr_panel_toolbar.py`（固定先、ロック、ランチャーの手と初期化、自動で隠す設定）、`test_overlay_lifecycle_publication.py`（オンの失敗と切ったときの消去） | `vr_overlay.rs` |
 | `src-python/test/test_overlay_steamvr_quit.py`、`test_overlay_shutdown_timeout.py`（SteamVR を待つこと、終了、つなぎ直し） | `vr_overlay.rs` と `native/vr-overlay` の `engine` の試験 |
 | `src-python/test/test_overlay_fake_vr.py`（レーザーとポインタ、グリップで動かして保存）、`test_overlay_press_cancel.py`（画面の外で離すこと、離すまで押し直さないこと、追跡を失ったとき）、`test_overlay_grab_move.py` の操作の部分（掴んで離すと保存、拡大縮小、ロック、操作バー、掴んだ後のトリガー、クリックとスクロール） | `native/vr-overlay/tests/interaction.rs`、`vr_overlay.rs`。姿勢と並びの計算は `native/vr-overlay` の基準の試験（`reference_tests.rs`） |

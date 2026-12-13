@@ -95,12 +95,6 @@ fn the_executable_carries_the_package_version() {
 
     assert_eq!(version_string(&block, "ProductVersion").as_deref(), Some(version));
     assert_eq!(version_string(&block, "FileVersion").as_deref(), Some(version));
-    // The same version tools/update_version.py writes to every file from package.json.
-    let package: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../package.json")).expect("read package.json"),
-    )
-    .expect("package.json is JSON");
-    assert_eq!(package["version"].as_str(), Some(version));
 }
 
 #[test]

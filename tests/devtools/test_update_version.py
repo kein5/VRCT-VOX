@@ -1,8 +1,7 @@
 """tools/update_version.py: the app's version reaches Cargo.toml, Cargo.lock,
-package-lock.json and pyproject.toml, all of them or none."""
+pyproject.toml and the app lockfile."""
 from contextlib import redirect_stdout
 import io
-import json
 import os
 import sys
 import tempfile
@@ -16,7 +15,6 @@ import update_version  # noqa: E402
 
 MANIFEST = """[package]
 name = "app"
-# package.json's version
 version = "0.0.0"
 edition = "2024"
 
@@ -51,14 +49,6 @@ dependencies = [
 name = "app-core"
 version = "0.0.0"
 """
-PACKAGE_LOCK = {
-    "name": "app",
-    "version": "0.6.0",
-    "lockfileVersion": 3,
-    "requires": True,
-    "packages": {"": {"name": "app", "version": "0.6.0", "license": "MIT"},
-                 "node_modules/dep": {"version": "1.0.0"}},
-}
 PYPROJECT = '[project]\nname = "app"\nversion = "0.6.0"\n'
 UV_LOCK = 'version = 1\n\n[[package]]\nname = "app"\nversion = "0.6.0"\nsource = { virtual = "." }\n'
 
@@ -71,11 +61,10 @@ class UpdateVersionTest(unittest.TestCase):
         (self.root / "native/app").mkdir(parents=True)
         (self.root / "native/app/Cargo.toml").write_text(CPUI_MANIFEST, encoding="utf-8")
         (self.root / "Cargo.lock").write_text(LOCK, encoding="utf-8")
-        (self.root / "package-lock.json").write_text(json.dumps(PACKAGE_LOCK, indent=2) + "\n", encoding="utf-8")
         (self.root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
         self.files = [self.root / name for name in (
                                                     "native/app/Cargo.toml", "Cargo.lock",
-                                                    "package-lock.json", "pyproject.toml")]
+                                                    "pyproject.toml")]
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -105,19 +94,11 @@ class UpdateVersionTest(unittest.TestCase):
             self.update("0.10.0")
         self.assertEqual((self.root / "Cargo.lock").read_text(encoding="utf-8"), LOCK)
 
-    def test_package_lock_takes_the_version_in_both_places(self):
-        self.update("0.7.0")
-        lock = json.loads((self.root / "package-lock.json").read_text(encoding="utf-8"))
-        self.assertEqual(lock["version"], "0.7.0")
-        self.assertEqual(lock["packages"][""], {"name": "app", "version": "0.7.0", "license": "MIT"})
-        self.assertEqual(lock["packages"]["node_modules/dep"], {"version": "1.0.0"})
-        self.assertTrue((self.root / "package-lock.json").read_text(encoding="utf-8").endswith("}\n"))
-
     def test_files_that_already_hold_the_version_are_not_written(self):
-        self.assertEqual(len(self.update("0.7.0")), 4)
+        self.assertEqual(len(self.update("0.7.0")), 3)
         for path in self.files:
             os.utime(path, ns=(0, 0))
-        # An unchanged Cargo.toml keeps its time, so a build after `npm run dev` compiles nothing again.
+        # An unchanged Cargo.toml keeps its time, so a build after a version sync compiles nothing again.
         self.assertEqual(self.update("0.7.0"), [])
         self.assertEqual([path.stat().st_mtime_ns for path in self.files], [0] * len(self.files))
 
@@ -135,17 +116,9 @@ class UpdateVersionTest(unittest.TestCase):
                 self.assertEqual(self.texts(), before)
                 (self.root / "Cargo.lock").write_text(LOCK, encoding="utf-8")
 
-    def test_an_unreadable_package_lock_stops_the_update_before_any_write(self):
-        (self.root / "package-lock.json").write_text('{"version": ', encoding="utf-8")
-        before = self.texts()
-        with self.assertRaises(ValueError):
-            self.update("0.7.0")
-        # The Cargo pair, worked out before package-lock.json, is not written either.
-        self.assertEqual(self.texts(), before)
-
     def run_update_versions(self, version, uv_lock_version):
-        """The commands a full run starts, with package.json at version and uv.lock at uv_lock_version."""
-        (self.root / "package.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+        """Run the version command with the app manifest at version."""
+        (self.root / "native/app/Cargo.toml").write_text(CPUI_MANIFEST.replace("0.0.0", version), encoding="utf-8")
         (self.root / "uv.lock").write_text(UV_LOCK.replace("0.6.0", uv_lock_version), encoding="utf-8")
         with mock.patch.object(update_version.subprocess, "run") as run, redirect_stdout(io.StringIO()):
             update_version.update_versions(str(self.root))
@@ -181,14 +154,6 @@ class UpdateVersionTest(unittest.TestCase):
         self.assertNotIn(["uv", "lock"], self.run_update_versions("0.8.0-beta.1", "0.8.0b1"))
         self.assertIn(["uv", "lock"], self.run_update_versions("0.8.0-beta.2", "0.8.0b1"))
 
-    def test_the_repository_json_files_keep_their_layout(self):
-        # A run with the version they already hold must leave them byte for byte: package-lock.json
-        # as npm writes it.
-        layouts = {"package-lock.json": 2}
-        for name, indent in layouts.items():
-            with self.subTest(name=name):
-                text = (ROOT / name).read_text(encoding="utf-8")
-                self.assertEqual(json.dumps(json.loads(text), indent=indent, ensure_ascii=False) + "\n", text)
 
 
 if __name__ == "__main__":

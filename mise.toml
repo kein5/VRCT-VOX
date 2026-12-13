@@ -18,7 +18,7 @@ rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt"
 python = "3.14.10"
 uv = "0.13.10"
 cocogitto = "7.0.0"
-# Lints and formats the UI's TypeScript and JavaScript (biome.json; `python tools/dev.py check --scope ui`).
+# Lint and format JavaScript tools.
 biome = "2.6.9"
 # Checks of the repository itself. Each takes the newest release that had been out for two weeks
 # when it was added (2026-11-21; docs/development.md); CI installs only the ones a job runs
@@ -63,8 +63,7 @@ cargo-nextest = "github:nextest-rs/nextest"
 ORT_DISABLE_TELEMETRY = "1"
 
 # Every task forwards extra arguments to its command, e.g. `mise run check -- --dry-run`.
-# The shortcuts to tools/dev.py live here only; package.json keeps the scripts that need npm
-# (tests/devtools/test_dev_shortcuts.py).
+# The shortcuts to tools/dev.py live here only.
 
 [tasks.doctor]
 description = "Show missing tools and dependencies (no downloads)"
@@ -136,7 +135,7 @@ description = "Rust dependencies for text gates"
 run = "python tools/dev.py setup --scope ui"
 
 [tasks."setup:browser"]
-description = "Python packages for the browser tests (build/dev/browser-venv)"
+description = "Legacy browser fixtures for the 0.8.0 UI only"
 run = "python tools/dev.py setup --scope browser"
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 

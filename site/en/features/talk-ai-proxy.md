@@ -4,7 +4,7 @@ route: talk-ai-proxy
 
 # Proxy conversation (experimental)
 
-Use 0.8.0 for Talk AI and proxy conversation. Neither feature works in 0.9.0-beta.1.
+Use 0.8.0 for Talk AI and proxy conversation. Neither feature works in 0.9.0.
 
 While you are away from your desk or busy, the [Talk AI](./talk-ai) can answer people who call you by name in VRChat, on your behalf and in your own voice. It says that an AI answers for you, makes no promises for you, and stays quiet when it is not sure. It answers without asking you each time, so read this page before you turn it on. To talk directly with the AI by voice or show it your screen, see [Talk AI](./talk-ai).
 

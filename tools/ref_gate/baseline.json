@@ -1,27 +1,18 @@
 {
   "DESIGN.md": {
     "removed UI tree|packages/segal": 6,
-    "removed UI tree|src-ui": 14,
+    "removed UI tree|src-ui": 13,
     "removed UI tree|tests/integration": 2,
-    "retired app UI|React": 8
+    "retired app UI|React": 6
   },
   "NOTICE.md": {
     "missing path|licenses/silero-vad": 1,
     "removed UI tree|src-tauri": 1
   },
-  "PRODUCT.md": {
-    "retired app UI|React": 4
-  },
-  "docs/adr/README.md": {
-    "removed UI tree|tests/integration": 2
-  },
   "docs/adr/adr-016-user-guide-site-on-rspress.md": {
     "removed UI tree|packages/segal": 2,
     "removed UI tree|src-ui": 2,
     "retired branch|develop": 1
-  },
-  "docs/adr/adr-018-talk-ai-through-external-services.md": {
-    "removed UI tree|src-ui": 1
   },
   "docs/design/components/README.md": {
     "removed UI tree|packages/segal": 2,
@@ -96,8 +87,7 @@
   "docs/development.md": {
     "missing path|tools/fake_vr_site": 2,
     "missing path|tools/run_with_fake_vr.py": 2,
-    "removed UI tree|tests/integration": 2,
-    "retired branch|develop": 8
+    "removed UI tree|tests/integration": 2
   },
   "docs/internals/appimage.md": {
     "removed UI tree|src-tauri": 2,
@@ -122,11 +112,8 @@
   "docs/internals/model-downloads.md": {
     "removed UI tree|src-ui": 8
   },
-  "docs/internals/platform-verification.md": {
-    "removed UI tree|tests/integration": 2
-  },
   "docs/internals/release-candidates.md": {
-    "removed UI tree|src-tauri": 3
+    "removed UI tree|src-tauri": 2
   },
   "docs/ocr_model_license.md": {
     "missing path|spec/backend.spec": 2,
@@ -135,8 +122,7 @@
     "missing path|tools/ocr_dataset_collector.py": 2
   },
   "docs/readme_build.md": {
-    "missing path|licenses/VRCT": 2,
-    "retired branch|develop": 2
+    "missing path|licenses/VRCT": 2
   },
   "docs/spec/README.md": {
     "retired app UI|React": 2
@@ -178,11 +164,9 @@
   },
   "docs/testing/overview.md": {
     "removed UI tree|src-tauri": 2,
-    "removed UI tree|src-ui": 8,
+    "removed UI tree|src-ui": 4,
     "removed UI tree|tests/integration": 2,
-    "removed npm command|npm run test:coverage": 2,
-    "removed npm command|npm run test:mutation": 2,
-    "removed workflow|app-tests-windows.yml": 4
+    "removed workflow|app-tests-windows.yml": 2
   },
   "docs/typescript-migration.md": {
     "missing path|tests/devtools/test_typescript_strictness.py": 4,

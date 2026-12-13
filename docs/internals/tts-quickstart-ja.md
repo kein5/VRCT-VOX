@@ -46,7 +46,7 @@ and if it does not, leave the value empty and use ordinary TTS. Saving alone doe
 
 ## If you do not have a model
 
-Default models are available: Irodori-TTS for the Japanese slot on the TTS page, Qwen for the multilingual slot and Saisho Utane on the RVC page.
+Default models are available: Irodori-TTS for the Japanese slot on the TTS page, Qwen for the multilingual slot and Saisho Utane on the RVC page. Irodori-TTS v5 Small and v5 Small MF are also available in 0.9.0.
 Under "Download a default model" → "Review download", check the provider, terms of use, size and save location.
 Check the consent box and press "Agree and download". When the download and verification are complete, the model path is applied automatically unless that slot is currently running, the model or index path field has unsaved edits, or the saved path changed after the download started (from 0.7.0, #1308).
 You can cancel while it downloads. If auto-apply was skipped because the slot was running, the path field had unsaved edits when the download finished, or the saved path changed during the download (auto-apply is not retried after saving), stop the server or input concerned, finish or cancel any edit with Enter or Escape, and press "Apply model path" on the card. To switch later (such as after a restart) to another unused model already downloaded on your PC, stop the server or input concerned, finish or cancel any edit, and press "Use this model" on its card (#1263). Applying saves only the model path (and for RVC, its matching index path too, clearing any previously saved index path when the model has no index),
@@ -113,7 +113,7 @@ The TTS engine and the translation engine are set separately.
 ## Quick Chat
 
 Assign a key to "Open quick chat" under "Hotkeys" in the settings.
-No key is assigned at first. The "Open input window" button also opens it.
+CPUI assigns Ctrl+Shift+Q once if both the action and key are free. You can also use “Open input window”.
 Even while the main window is minimized, you can type in Quick Chat without bringing the main window back.
 Quick Chat stays on top while it is shown. When you have finished typing, you can close it with Esc.
 The hotkey opens it when you release the key.
@@ -182,7 +182,7 @@ Deviceページの **Mute now** は共通経路全体のミュートなので、
 
 ## モデルを持っていない場合
 
-TTSページの日本語枠にはIrodori-TTS、多言語枠にはQwen、RVCページにはSaisho Utaneの既定モデルを用意した。
+TTSページの日本語枠にはIrodori-TTS、多言語枠にはQwen、RVCページにはSaisho Utaneの既定モデルを用意した。0.9.0ではIrodori-TTS v5 Smallとv5 Small MFも使えます。
 「既定モデルのダウンロード」→「取得内容を確認」で、提供元・利用条件・容量・保存先を確認する。
 同意にチェックして「同意してダウンロード」を押す。取得と検証が完了すると、その枠が動作中でなく、モデルやindexのパス欄に未保存の編集がなく、取得開始後に保存済みパスが変わっていない限り、モデルパスは自動で反映される（0.7.0から、#1308）。
 取得中は取消可能。動作中だった場合や、パス欄に未保存の編集があった場合、または取得開始後に保存済みパスが変わって自動反映が見送られた場合（保存後に自動で再試行はしない）は、対象のサーバー／入力を停止し、編集中の欄があればEnterで保存するかEscで元に戻してからカードの「モデルパスを適用」を押す。あとから（再起動後など）PCに取得済みの未使用の別モデルへ切り替える場合は、同様に対象を停止・編集を解消してからカードの「このモデルを使う」を押す（#1263）。適用で保存するのはモデルのパスだけで（RVCモデルでは対応するindexのパスも同時に保存し、indexがないモデルでは保存済みのindexパスを空にする）、
@@ -249,7 +249,7 @@ TTSエンジンと翻訳エンジンの設定は別。
 ## チャット入力の小窓
 
 設定の「ホットキー」から「チャット入力の小窓を開く」にキーを割り当てます。
-初期状態では未割り当てです。「入力の小窓を開く」ボタンでも開けます。
+小窓とキーがともに未割り当てなら初回にCtrl+Shift+Qを割り当てます。「入力の小窓を開く」でも開けます。
 本体が最小化されていても、本体を戻さずに小窓へ入力できます。
 小窓は表示中、最前面に保たれます。入力を終えたらEscで閉じられます。
 ホットキーはキーを離すと開きます。

@@ -2,6 +2,8 @@
 
 [日本語版](#チャット入力の小窓日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This design describes Tauri 0.8.x. CPUI 0.9.x assigns Ctrl+Shift+Q once if both Quick Chat and the shortcut are free (see [CT-13](../spec/contracts.md)).
 
 A key you set opens an input-only window without bringing the main window to the front. By default no key is
@@ -94,6 +96,8 @@ The AppImage's SHA-256 is `11c9d3e8cd34836223e9b48fb42c78754fee59aa5f8b26aa55d9f
 ---
 
 # チャット入力の小窓（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 この設計はTauri版の0.8.xを対象とする。CPUI版の0.9.xでは、小窓にキーがなく、ほかの操作もCtrl+Shift+Qを使っていなければ、初回に限り小窓にCtrl+Shift+Qを割り当てる（[CT-13](../spec/contracts.md)）。
 

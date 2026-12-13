@@ -1,6 +1,8 @@
 # Avatar parameters
 
-ASTAROT can send your own avatar in VRChat whether speech is being read aloud, whether translation and the voice changer are on, and whether a Talk AI proxy conversation is on. The toggles of your avatar's menu can turn translation, text to speech and the single-line captions on and off, and choose the languages. This is an experimental feature: it is under Settings → "Experimental" → "Link with your avatar's parameters", and off at first.
+> The steps below apply to both 0.9.0 and 0.8.0. In 0.9.0, the proxy setting and parameter name are visible, but enabling them cannot start a proxy conversation. Only 0.8.0 can send the proxy state described below.
+
+ASTAROT can send your own avatar in VRChat whether speech is being read aloud, whether translation and the voice changer are on, and, in 0.8.0, whether a Talk AI proxy conversation is on. The toggles of your avatar's menu can turn translation, text to speech and the single-line captions on and off, and choose the languages. This is an experimental feature: it is under Settings → "Experimental" → "Link with your avatar's parameters", and off at first.
 
 ## What you need
 
@@ -18,7 +20,7 @@ ASTAROT can send your own avatar in VRChat whether speech is being read aloud, w
 | Speaking | `ASTAROT/Speaking` | Bool | On while text to speech is heard |
 | Translating | `ASTAROT/Translating` | Bool | On while translation is on |
 | Voice changer | `ASTAROT/RVC` | Bool | On while the voice changer is running |
-| Proxy conversation | `ASTAROT/Proxy` | Bool | On while a Talk AI [proxy conversation](./talk-ai-proxy) is on, from when it is ready until it ends, also while it holds back, is muted or is paused by its limit |
+| Proxy conversation (0.8.0 only) | `ASTAROT/Proxy` | Bool | On while a Talk AI [proxy conversation](./talk-ai-proxy) is on, from when it is ready until it ends, also while it holds back, is muted or is paused by its limit |
 | Toggle: translation | `ASTAROT/Toggle/Translation` | Bool, int or float | Turns translation on and off |
 | Toggle: text to speech | `ASTAROT/Toggle/TTS` | Bool, int or float | Turns text to speech on and off |
 | Toggle: single-line captions | `ASTAROT/Toggle/Captions` | Bool, int or float | Turns the single-line captions in VR on and off |
@@ -29,7 +31,7 @@ A switch follows its toggle: when the toggle turns on, the switch turns on, and 
 
 ## Check that it works
 
-With the link on, read a short text aloud and look at your avatar's parameters in VRChat's OSC debug view. Then turn one of the avatar's toggles on and off, and check that the switch follows on ASTAROT's main screen.
+With the link on, read a short text aloud and look at your avatar's parameters in VRChat's OSC debug view. Then turn one of the avatar's toggles on and off, and check that the switch follows on the control panel in 0.9.0 or the main screen in 0.8.0.
 
 ## Troubleshooting
 

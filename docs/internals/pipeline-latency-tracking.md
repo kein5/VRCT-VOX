@@ -64,7 +64,7 @@ This workflow runs on `workflow_run`, so the version on the default branch (`mai
 
 | Trigger | How it sends |
 |---|---|
-| Push to `main` | Sends to the branch `main` (starting from `develop` once under `main-2026-12-tbd-from-develop`; ADR-020 D7). Resets the thresholds to this configuration every time (`--thresholds-reset`). The history is kept separately for each value of `BENCHER_START_POINT_IDEMPOTENCY_KEY` in the workflow (see below). |
+| Push to `main` | Appends measurements to the existing history of `main`. Each push reapplies the thresholds (`--thresholds-reset`). |
 | Pull request from a branch in the same repository | Sends to the pull request's branch. The start point is the target branch and its commit, and the start point's thresholds are copied. The results and alerts appear in a comment on the pull request. |
 | Pull request from a fork, push to any other branch, merge queue | Does not send. |
 
@@ -74,7 +74,15 @@ Thresholds are set on `latency-p50` only. `latency-p95` has no threshold; its va
 - History compared: up to the latest 64 results. No alert until 10 results have accumulated (`--threshold-min-sample-size 10`), because with few results the boundary is narrow and the runner's noise alone raises alerts.
 - Upper boundary: 0.99. No alert on the lower side (when the values get faster).
 
-When what is measured changes and the values shift by a step, the `main` history is restarted from empty (or from an explicit start point). Change `BENCHER_START_POINT_IDEMPOTENCY_KEY` for the default-branch send in `pipeline-latency.yml` to a new value, and when starting from empty rather than copying `develop` again, clear `START_POINT` (or drop `--start-point`) and update `tests/devtools/test_bencher_thresholds.py` to match: the first send with the new key resets the history (`--start-point-reset`), and from the second send with the same key on, results are added to it. On 2026-11-21, the fake servers of the test got `TCP_NODELAY` (#738, #556) and the Linux values dropped by about 20 ms, so the history was restarted with `develop-2026-11-21-fake-servers-tcp-nodelay`; when `main` became the default branch, `main-2026-12-tbd-from-develop` with `START_POINT: 'develop'` carried that history forward from `develop` (ADR-020 D7).
+The default branch keeps its history. In Bencher v0.6.17, `--thresholds-reset` resets thresholds only. An idempotency key alone has no effect on history.
+
+Pushes can finish out of order. Each completed measurement triggers the publisher from the current default branch. The reset key does not filter out results from older commits.
+
+1. Before merging the measurement change and the reset together, pause other pushes to `main`. In Actions, check that all earlier `main` push runs of “CI: tests and checks” and their “Publish: pipeline latency on Bencher” runs have finished, including both OS jobs. Match each publisher to its triggering run. If a publisher is missing or queued, wait for it. Do not rerun measurements or publishers from before the change against the new history.
+2. To start an empty history, add `--start-point-reset --start-point-idempotency-key <new-key>` to the default-branch `bencher run` in `pipeline-latency.yml` for the reset. Replace `<new-key>` with a unique value for this change and reuse it on retries. Omit `--start-point` for an empty history. To seed the new head from another branch, include `--start-point <branch>`. Update `tests/devtools/test_bencher_thresholds.py` for the temporary change.
+3. Record the merge SHA. In Bencher, check that the new head contains a report for that SHA on both `ubuntu-latest` and `windows-latest` and no reports from the old method. The send step tolerates errors, so check the reports even if Actions is green. If old results appear, drain the outstanding runs and repeat the reset with a fresh key. After verification, remove the reset options, restore the test and resume normal pushes. Leave the pull request step alone. See [Bencher v0.6.17](https://github.com/bencherdev/bencher/releases/tag/v0.6.17) and `bencher run --help`.
+
+On 2026-11-21, the fake servers of the test got `TCP_NODELAY` (#738, #556) and the Linux values dropped by about 20 ms, so the history was restarted with `develop-2026-11-21-fake-servers-tcp-nodelay`. The move to main reused the existing history (ADR-020 D7).
 
 An alert does not make `bencher run` fail (`--error-on-alert` is not set). The send step has `continue-on-error`, so the workflow does not fail when Bencher cannot be reached either. Because the send uses `--github-actions`, however, Bencher creates a check called "Bencher Report", and that check fails when there is an alert. This check is not one of the required checks in the `main` ruleset, so it does not block merging.
 
@@ -275,7 +283,7 @@ ASTAROT_PIPELINE_BMF=pipeline-latency.json cargo test --locked --manifest-path n
 
 | きっかけ | 送り方 |
 |---|---|
-| `main`へのpush | ブランチ`main`に送ります（`main-2026-12-tbd-from-develop`で最初に1回`develop`から引き継ぎます。ADR-020のD7）。しきい値を毎回この設定に合わせます（`--thresholds-reset`）。履歴は、ワークフローの`BENCHER_START_POINT_IDEMPOTENCY_KEY`の値ごとに分かれます（下記）。 |
+| `main`へのpush | `main`の履歴に測定値を追加します。毎回しきい値を設定し直します（`--thresholds-reset`）。 |
 | 同じリポジトリのブランチからのプルリクエスト | プルリクエストのブランチに送ります。基点はマージ先のブランチとそのコミットで、基点のしきい値を写します。結果とアラートはプルリクエストのコメントに出ます。 |
 | フォークからのプルリクエスト、ほかのブランチへのpush、マージキュー | 送りません。 |
 
@@ -285,7 +293,15 @@ ASTAROT_PIPELINE_BMF=pipeline-latency.json cargo test --locked --manifest-path n
 - 比べる履歴: 直近の64件まで。10件たまるまではアラートを出しません（`--threshold-min-sample-size 10`）。件数が少ないうちは境界が狭く、ランナーのぶれだけでアラートが出るためです。
 - 上側の境界: 0.99。下側（速くなったとき）はアラートを出しません。
 
-測るものが変わって値が一段変わったときは、`main`の履歴を空から（または指定した基点から）やり直します。`pipeline-latency.yml`の既定ブランチの送信で`BENCHER_START_POINT_IDEMPOTENCY_KEY`を新しい値に替え、`develop`の履歴を再度写さずに空から始める場合は`START_POINT`も空にするか`--start-point`を外し、あわせて`tests/devtools/test_bencher_thresholds.py`の検査も更新します。新しいキーで最初に送ったときに履歴が切り替わり（`--start-point-reset`）、同じキーの2回目からは続きに積まれます。2026-11-21に、試験の偽のサーバーに`TCP_NODELAY`を付けて（#738、#556）、Linuxの値が約20 ms下がったので、`develop-2026-11-21-fake-servers-tcp-nodelay`でやり直しました。既定ブランチが`main`へ移ったときは、`START_POINT: 'develop'`と`main-2026-12-tbd-from-develop`で`develop`の履歴を引き継ぎました（ADR-020のD7）。
+既定ブランチの履歴は維持します。Bencher v0.6.17の`--thresholds-reset`が初期化するのはしきい値だけです。冪等性キーを変えるだけでは履歴は変わりません。
+
+pushの順番と測定が終わる順番は異なることがあります。測定が終わるたびに、その時点の既定ブランチのワークフローが結果を送ります。初期化用のキーでは以前のコミットの結果を除外できません。
+
+1. 測定方法の変更と初期化を一緒にマージする前に、`main`へのほかのpushを一時停止します。Actionsで、変更前の`main`へのpushで動いた「CI: tests and checks」と、各実行に対応する「Publish: pipeline latency on Bencher」の両OSのジョブがすべて終了したことを確認します。送信元の実行と照合し、送信がまだ始まっていない場合や待機中の場合は完了を待ちます。新しい履歴に対して変更前の測定や送信を再実行しません。
+2. 履歴を空から始める場合は、`pipeline-latency.yml`で既定ブランチの`bencher run`に一時的に`--start-point-reset --start-point-idempotency-key <new-key>`を付けます。`<new-key>`は今回専用の値に置き換え、再試行でも同じ値を使います。空から始める場合は`--start-point`を省きます。別のブランチを基点にする場合は`--start-point <branch>`を加えます。`tests/devtools/test_bencher_thresholds.py`も一時的に合わせます。
+3. マージコミットのSHAを控えます。Bencherの新しい履歴に、そのSHAの結果が`ubuntu-latest`と`windows-latest`の両方で届き、旧方式の結果が混ざっていないことを確認します。送信が失敗してもActionsは成功することがあるため、必ず結果を確認します。旧方式の結果が混ざったら、残る実行の完了を待ち、別の新しいキーで初期化をやり直します。確認後、初期化用のオプションを外し、試験を元に戻して通常のpushを再開します。プルリクエストの送信手順は変えません。[Bencher v0.6.17](https://github.com/bencherdev/bencher/releases/tag/v0.6.17)と`bencher run --help`を参照してください。
+
+2026-11-21に、試験の偽のサーバーに`TCP_NODELAY`を付けて（#738、#556）、Linuxの値が約20 ms下がったので、`develop-2026-11-21-fake-servers-tcp-nodelay`でやり直しました。既定ブランチをmainに移したときは履歴を引き継ぎました（ADR-020のD7）。
 
 アラートが出ても、`bencher run`は失敗しません（`--error-on-alert`を付けていません）。送る手順は`continue-on-error`なので、Bencherに届かないときもワークフローは失敗しません。ただし`--github-actions`を付けて送ると、Bencherが「Bencher Report」というチェックを作り、アラートがあるとそのチェックが失敗になります。このチェックは`main`のルールセットの必須のチェックに入っていないので、マージは止まりません。
 

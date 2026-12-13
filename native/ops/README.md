@@ -37,8 +37,8 @@
 
 ## Python 版と違う点
 
-- **HTTP の実装**。Python の `urllib` と `http.client` の代わりに、TCP/TLS の上に最小限の HTTP/1.1 クライアント（`net.rs`）を持ちます。取り消し時のソケットの切断、リダイレクトごとの検査、送るヘッダを Python 版と同じにするためです。
-- **証明書の信頼先**。Python 版は OS の証明書ストアを使っていました。このクレートは `webpki-roots`（Mozilla のルート証明書）を使います。アプリの `tauri-plugin-http` と同じです。Hugging Face と受け側（Cloudflare Workers）はどちらでも検証できますが、社内の独自ルート証明書だけを信頼する環境では結果が変わります。
+- **HTTP の実装**。Python の `urllib` と `http.client` の代わりに、TCP/TLS の上に最小限の HTTP/1.1 クライアント（`native/net-transport`）を持ちます。取り消し時のソケットの切断、リダイレクトごとの検査、送るヘッダを Python 版と同じにするためです。
+- **証明書の信頼先**。Python 版は OS の証明書ストアを使っていました。このクレートは `webpki-roots`（Mozilla のルート証明書）を使います。Hugging Face と受け側（Cloudflare Workers）はどちらでも検証できますが、社内の独自ルート証明書だけを信頼する環境では結果が変わります。
 - **speech.cpp の場所と子プロセスの環境**。Python 版は `bundled_binary()` で同梱の speech.cpp を探し、PyInstaller 固有の環境変数を外して起動していました。このクレートは場所を呼び出し元から受け取り（`HardwareProbe::new`、`telemetry::hardware::collect`）、環境はそのまま引き継ぎます。
 - **Windows のコンソール**。`speech devices --json` を起動するとき、ハードウェアの問い合わせでもテレメトリでも `CREATE_NO_WINDOW` を付けます（Python 版はテレメトリ側だけでした）。
 - **watchdog の停止**。Python 版は確認の間の待ち（既定20秒）を中断できませんでした。Rust 版は `stop` で待ちを打ち切ります。コールバックの例外の内容はログに書きません。

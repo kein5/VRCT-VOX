@@ -90,7 +90,7 @@ def test_the_private_pipewire_prefix_goes_to_the_next_steps(tmp_path):
 
 def candidate_version(tmp_path, package, app):
     (tmp_path / "native/app").mkdir(parents=True)
-    (tmp_path / "package.json").write_text(json.dumps({"version": package}), encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nversion = {json.dumps(package)}\n', encoding="utf-8")
     # The CPUI app's manifest, as tools/update_version.py writes it: the packages install it.
     (tmp_path / "native/app/Cargo.toml").write_text(
         f'[package]\nname = "astarot-app"\nversion = "{app}"\n', encoding="utf-8")

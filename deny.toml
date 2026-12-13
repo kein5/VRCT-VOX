@@ -27,14 +27,6 @@ allow = [
 ]
 confidence-threshold = 0.93
 exceptions = [
-    # MPL-2.0, a file-level copyleft: used unmodified, and the source of the same version is on
-    # crates.io. The ledger lists these crates; dwrote is built on Windows only.
-    { allow = ["MPL-2.0"], crate = "cssparser" },
-    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
-    { allow = ["MPL-2.0"], crate = "dtoa-short" },
-    { allow = ["MPL-2.0"], crate = "dwrote" },
-    { allow = ["MPL-2.0"], crate = "option-ext" },
-    { allow = ["MPL-2.0"], crate = "selectors" },
     # Mozilla's root certificates, derived from the CCADB data; the attribution is in NOTICE.md and
     # in the crate list tools/rust_licenses.py writes. webpki-root-certs is in a lock file but in
     # no build.
@@ -47,7 +39,6 @@ exceptions = [
 ignore = true
 
 [bans]
-# Two versions of one crate are common through the Tauri and GTK stacks; not checked for now.
 multiple-versions = "allow"
 # A dependency must name its version; this repository's own path crates need not.
 wildcards = "deny"

@@ -911,13 +911,13 @@ STATE_WORDS = {
     "title": Text("State machines", "状態機械"),
     "intro": Text(
         "This page shows state machines of ASTAROT whose transitions decide what is safe: when a server's "
-        "address may be used, when the speech the app makes may be heard, what may go to a conversation "
-        "service and when the tray companion's window may show. Each is drawn from its definition in "
+        "address may be used, when the speech the app makes may be heard and what may go to a conversation "
+        "service. Each is drawn from its definition in "
         f"`{MACHINES}/`, which a test next to the code checks against the real state machine: a definition "
         "that drifts from the code fails that test.",
         "ASTAROTの状態機械のうち、遷移が安全を決めるものを示す。サーバーのアドレスを使ってよいとき、"
-        "アプリが作る音声を聞こえるようにしてよいとき、会話のサービスに何を送ってよいか、"
-        "トレイのコンパニオンのウィンドウを表示してよいときである。"
+        "アプリが作る音声を聞こえるようにしてよいとき、会話のサービスに何を送ってよいか"
+        "である。"
         f"どれも`{MACHINES}/`の定義から描き、コードの隣の試験が定義を本物の状態機械と照らし合わせる。"
         "コードとずれた定義は、その試験で失敗する。"),
     "reading": Text(

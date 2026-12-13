@@ -2,6 +2,8 @@
 
 [日本語版](#メイン画面レイアウト監査2026-11-15日本語版)
 
+> **Archive.** The paths, commands and pending work below describe the project at the time of writing. For the CPUI app, see `native/app` and `native/ui`.
+
 This is the audit report for issue #327. It lists the problems of the current layout, ahead of the main screen layout revision in 0.5.0. This PR does not change any code.
 
 - Scope: the main screen (`src-ui/views/app/main_page/`) and the title bar above it, at `03c21f3d` on `develop` (0.4.0-beta.1)
@@ -327,6 +329,8 @@ python docs/design/main-layout-audit/audit/summarize.py build/layout-audit > doc
 ---
 
 # メイン画面レイアウト監査（2026-11-15）（日本語版）
+
+> **過去の記録です。** 以下のパス、コマンド、未完了の作業は執筆当時のものです。CPUI版の実装は`native/app`と`native/ui`にあります。
 
 Issue #327 の監査レポートです。0.5.0 でメイン画面のレイアウトを見直す前に、現状の問題を洗い出しました。この PR ではコードを直していません。
 

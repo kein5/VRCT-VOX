@@ -3,6 +3,7 @@
   {"name": "qwen3-asr-0.6b", "label": "Qwen3-ASR 0.6B", "provider": "Qwen / sakasegawa", "license": "Apache-2.0", "licenses": ["README.md", "https://www.apache.org/licenses/LICENSE-2.0"], "notice": "qwen_asr"},
   {"name": "qwen3-asr-1.7b", "label": "Qwen3-ASR 1.7B", "provider": "Qwen / sakasegawa", "license": "Apache-2.0", "licenses": ["README.md", "https://www.apache.org/licenses/LICENSE-2.0"], "notice": "qwen_asr"},
   {"name": "reazonspeech-v2", "label": "ReazonSpeech v2", "provider": "Reazon Research / sakasegawa", "license": "Apache-2.0", "licenses": ["README.md", "https://www.apache.org/licenses/LICENSE-2.0"], "notice": "reazonspeech"},
+  {"name": "kanaria-v1.0", "label": "Kanaria v1.0", "provider": "Parakeet Inc. / sakasegawa", "license": "Apache-2.0", "licenses": ["README.md", "LICENSE", "NOTICE", "LICENSE-MIT-ModernBERT-Ja-70M.txt"], "notice": "kanaria"},
   {"name": "parakeet-tdt_ctc-0.6b-ja", "label": "Parakeet TDT-CTC 0.6B ja", "provider": "NVIDIA / sakasegawa", "license": "CC BY 4.0", "licenses": ["README.md", "https://creativecommons.org/licenses/by/4.0/"], "notice": "parakeet_ja"},
   {"name": "parakeet-tdt_ctc-0.6b-ja-dialogue", "label": "Parakeet TDT-CTC 0.6B ja dialogue", "provider": "DeNA / sakasegawa", "license": "CC BY 4.0", "licenses": ["README.md", "https://creativecommons.org/licenses/by/4.0/"], "notice": "parakeet_ja_dialogue"},
   {"name": "parakeet-tdt-0.6b-v3", "label": "Parakeet TDT 0.6B v3", "provider": "NVIDIA / sakasegawa", "license": "CC BY 4.0", "licenses": ["README.md", "https://creativecommons.org/licenses/by/4.0/"], "notice": "parakeet_v3"},
@@ -18,7 +19,8 @@
  "profiles": {
   "qwen3-asr-0.6b": {"summary": "qwen3_asr_06b", "memory_measured_on": "Apple M5 (Metal)", "cpu": "slow", "gpu": "recommended", "memory": {"q8_0": 1000000000, "q6_k": 840000000, "q5_k": 750000000, "q4_k": 670000000}},
   "qwen3-asr-1.7b": {"summary": "qwen3_asr_17b", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"q8_0": 2340000000, "q6_k": 1850000000, "q5_k": 1580000000, "q4_k": 1320000000}},
-  "reazonspeech-v2": {"summary": "reazonspeech", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 1380000000, "q8_0": 790000000, "q6_k": 640000000, "q5_k": 560000000, "q4_k": 480000000}},
+  "reazonspeech-v2": {"summary": "reazonspeech", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 1449551462, "q8_0": 869730877, "q6_k": 719407022, "q5_k": 644245094, "q4_k": 569083167}},
+  "kanaria-v1.0": {"summary": "kanaria", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 687194767, "q8_0": 440234148, "q6_k": 375809638, "q5_k": 354334802, "q4_k": 322122547}},
   "parakeet-tdt_ctc-0.6b-ja": {"summary": "parakeet_ja", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 1350000000, "q8_0": 770000000, "q6_k": 620000000, "q5_k": 530000000, "q4_k": 460000000}},
   "parakeet-tdt_ctc-0.6b-ja-dialogue": {"summary": "parakeet_ja_dialogue", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 1395864371, "q8_0": 816043786, "q6_k": 665719931, "q5_k": 579820585, "q4_k": 504658657}},
   "parakeet-tdt-0.6b-v3": {"summary": "parakeet_v3", "memory_measured_on": "Apple M5 (Metal)", "cpu": "unverified", "gpu": "recommended", "memory": {"f16": 1370000000, "q8_0": 780000000, "q6_k": 630000000, "q5_k": 540000000, "q4_k": 470000000}},

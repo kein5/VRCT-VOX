@@ -3,6 +3,7 @@ tools/build_windows.py packs the CPUI app as the installer expects. Nothing is d
 makensis does not run here; release.yml builds the installer on Windows."""
 import hashlib
 import json
+import tomllib
 from pathlib import Path
 import re
 import sys
@@ -100,7 +101,7 @@ class ScriptTest(unittest.TestCase):
             english = (work / 'English.nsh').read_text(encoding='utf-8')
             japanese = (work / 'Japanese.nsh').read_text(encoding='utf-8')
             license_text = (work / 'license_file').read_text(encoding='utf-8')
-        config = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
+        config = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]
         # UTF-8 with a byte order mark and LF, as tauri-bundler writes it.
         self.assertTrue(raw.startswith(b'\xef\xbb\xbf') and b'\r\n' not in raw)
         self.assertNotIn('{{', text)
@@ -165,12 +166,9 @@ class MessagesTest(unittest.TestCase):
 
 
 class ToolsTest(unittest.TestCase):
-    def test_the_pins_follow_the_tauri_cli_in_package_json(self):
+    def test_the_nsis_pins_and_language_file_provenance(self):
         pins = json.loads(ni.TOOLS.read_text(encoding='utf-8'))
-        package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
-        cli = package['devDependencies']['@tauri-apps/cli'].lstrip('^~=')
-        # A new Tauri CLI may download another NSIS: compare its pins before changing this one.
-        self.assertEqual(pins['tauri_cli'], cli)
+        cli = pins["language_source_version"]
         for row in (pins['nsis'], pins['plugin']):
             self.assertTrue(row['url'].startswith('https://github.com/tauri-apps/'), row['url'])
             self.assertRegex(row['sha256'], r'^[0-9a-f]{64}$')

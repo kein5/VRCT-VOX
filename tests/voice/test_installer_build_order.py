@@ -41,8 +41,6 @@ def test_there_is_one_windows_package_and_no_cuda_package():
     jobs = workflow["jobs"]
     assert set(jobs) == {"changelog", "build", "candidate"}
     assert "_cuda.zip" not in text and "release-cuda" not in text and "--gpu" not in text
-    scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
-    assert "release-cuda" not in scripts and "release-all" not in scripts
 
 
 def test_the_package_job_uses_the_shared_steps():

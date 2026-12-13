@@ -40,7 +40,7 @@ def lock_files():
 
 
 def manifests():
-    return sorted(path for path in [ROOT / "tools/text-gates/Cargo.toml", *ROOT.glob("native/*/Cargo.toml")] if path.is_file())
+    return sorted(path for path in [*ROOT.glob("tools/*/Cargo.toml"), *ROOT.glob("native/*/Cargo.toml")] if path.is_file())
 
 
 def packages(lock):
@@ -79,7 +79,7 @@ def asked_for(manifest):
 
 class ChronoStaysOutTests(unittest.TestCase):
     def test_only_the_workspaces_lock_file_lists_chrono_and_only_for_serde_with(self):
-        self.assertEqual(lock_files(), [CARGO_LOCK], "the members keep no lock files of their own (#1353)")
+        self.assertEqual(lock_files(), [CARGO_LOCK, ROOT / "tools/updater-sign/Cargo.lock"], "the members keep no lock files of their own (#1353)")
         for lock in lock_files():
             with self.subTest(lock=str(lock.relative_to(ROOT))):
                 if lock == CARGO_LOCK:

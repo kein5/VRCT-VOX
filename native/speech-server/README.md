@@ -1,12 +1,12 @@
 # astarot-speech-server
 
-同梱の speech.cpp サーバ（TTS 用2つと ASR 用1つ）のプロセスを所有する Rust クレートです。起動、停止、再起動、死活監視を受け持ちます。Issue #276 の範囲で、`src-python/models/speech_server/` の置き換え先です。
+同梱の speech.cpp サーバ（TTS用2つ、ASR用1つ、聞き取り専用モデルがあればASR用にもう1つ）のプロセスを所有する Rust クレートです。起動、停止、再起動、死活監視を受け持ちます。Issue #276 の範囲で、`src-python/models/speech_server/` の置き換え先です。
 
 speech.cpp の実行ファイルは従来どおり別プロセスです。このクレートが持つのは管理層だけで、推論はしません。
 
 ## アプリとの接続
 
-0.5.0から、Tauriアプリ内の中核（`native/core`）がこのクレートを使って同梱サーバーを起動・停止します。設定と操作のエンドポイントは中核の `controller/speech.rs` にあります。
+`native/app`内の中核（`native/core`）がこのクレートを使って同梱サーバーを起動・停止します。設定と操作のエンドポイントは中核の `controller/speech.rs` にあります。
 
 ## Python 版との対応
 

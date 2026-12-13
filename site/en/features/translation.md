@@ -4,6 +4,10 @@ route: translation
 
 # Translation
 
+> **0.9.0** Choose the engine in the language controls on the control panel in the system tray. Find additional instructions directly under Translation and GPU runtimes and user models under Advanced. You cannot add an API in Settings or check results in a desktop log.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 Translates what you type and what speech recognition turns into text. Turn it on and off with "Translation" on the main screen, and choose the engine under "Translator". The settings are under Settings → "Translation". The engine can also be chosen under "Engine used for translation" at the top of that page; both are the same choice, made for each language preset.
 
 What you say is translated into the "Target language" on the main screen, and what others say into "Your language".
