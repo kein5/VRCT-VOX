@@ -1806,3 +1806,57 @@ const h = <span title={'Literal &frac12;'} />;"#,
         );
     }
 }
+
+#[test]
+fn jsx_bare_ampersands_are_text() {
+    for file in ["src-ui/A.jsx", "src-ui/A.tsx"] {
+        source_case(
+            file,
+            r#"const a = <span title="AT&T">R&D</span>;"#,
+            false,
+            &[],
+            &[],
+            &["1:23:attribute:title:AT&T", "1:30:jsx-text:R&D"],
+        );
+    }
+}
+
+#[test]
+fn jsx_recovery_preserves_javascript_operators() {
+    for file in ["src-ui/A.jsx", "src-ui/A.tsx"] {
+        source_case(
+            file,
+            r#"const bits = 3, flag1 = 1;
+const value = bits &flag1;
+const el = value && <span title="&frac12;" />;"#,
+            false,
+            &[],
+            &[],
+            &[],
+        );
+    }
+}
+
+#[test]
+fn jsx_text_combines_references_until_the_next_element_or_expression() {
+    for file in ["src-ui/A.jsx", "src-ui/A.tsx"] {
+        source_case(
+            file,
+            r#"const a = <span>&#83;&#97;&#118;&#101;</span>;
+const b = <span>Save &amp; close{n}A&#x42;<b>Hi</b>Now</span>;
+const c = <span>
+  &nbsp;Save &amp;amp; close</span>;"#,
+            false,
+            &[],
+            &[],
+            &[
+                "1:17:jsx-text:Save",
+                "2:17:jsx-text:Save & close",
+                "2:36:jsx-text:AB",
+                "2:46:jsx-text:Hi",
+                "2:52:jsx-text:Now",
+                "4:4:jsx-text:Save &amp; close",
+            ],
+        );
+    }
+}

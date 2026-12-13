@@ -80,53 +80,40 @@ fn cooked(raw: &str) -> String {
     }
     String::from_utf16_lossy(&out)
 }
-// Tree-sitter only accepts letters in named references and up to five
-// decimal digits. Retry with a same-width placeholder for the ampersand.
-// Only accept the retry inside quoted JSX attributes. The scanner still
-// reads the original source at the same byte offsets.
+// Tree-sitter rejects bare ampersands and some valid JSX references.
+// Locate JSX spans with a same-width placeholder that also parses as a
+// JS operator (&, &&, &=). Only mask JSX in the definitive parse so that
+// syntax errors elsewhere are still reported against the original source.
 pub fn parse_jsx_references(
     parser: &mut tree_sitter::Parser,
     code: &str,
 ) -> Option<tree_sitter::Tree> {
-    let references = re!(r"&(?:[A-Za-z]+[0-9][A-Za-z0-9]*|#[0-9]{6,}|#x[0-9a-fA-F]{7,});");
+    if !code.contains('&') {
+        return None;
+    }
+    let probe = code.replace('&', "|");
+    let tree = parser.parse(&probe, None)?;
     let mut masked = code.to_owned();
-    let mut offsets = Vec::new();
-    for m in references.find_iter(code) {
-        offsets.push(m.start());
-        masked.replace_range(m.start()..m.start() + 1, "_");
-    }
-    if offsets.is_empty() {
-        return None;
-    }
-    let tree = parser.parse(&masked, None)?;
-    let root = tree.root_node();
-    if root.has_error() {
-        return None;
-    }
-    // References may also occur in ordinary JS strings or comments. Put
-    // those back before accepting the parse, so JS syntax is unchanged.
-    let mut restored = false;
-    for offset in offsets {
-        let node = root.named_descendant_for_byte_range(offset, offset + 1)?;
-        let string = if node.kind() == "string_fragment" {
-            node.parent()?
-        } else {
-            node
-        };
-        if string.kind() != "string" || string.parent()?.kind() != "jsx_attribute" {
-            masked.replace_range(offset..offset + 1, "&");
-            restored = true;
+    visit(tree.root_node(), &mut |node| {
+        if node.kind() == "jsx_text"
+            || (node.kind() == "string"
+                && node.parent().is_some_and(|p| p.kind() == "jsx_attribute"))
+        {
+            let range = node.byte_range();
+            masked.replace_range(range.clone(), &probe[range]);
+            return false;
         }
+        true
+    });
+    if masked == code {
+        return None;
     }
-    if restored {
-        let original_js = parser.parse(&masked, None)?;
-        return (!original_js.root_node().has_error()).then_some(original_js);
-    }
-    Some(tree)
+    let recovered = parser.parse(&masked, None)?;
+    (!recovered.root_node().has_error()).then_some(recovered)
 }
-// Quoted JSX attributes use character references, not JS escapes. Decode
-// only the original matches so &amp;times; stays literal after one pass.
-fn jsx_attribute(body: &str) -> String {
+// Quoted attributes and JSX text use character references, not JS escapes.
+// Decode once so &amp;times; stays literal after one pass.
+fn decode_jsx(body: &str) -> String {
     re!(r"&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);")
         .replace_all(body, |m: &regex::Captures| {
             let name = &m[1];
@@ -143,12 +130,9 @@ fn jsx_attribute(body: &str) -> String {
 }
 fn literal(n: Node, s: &str) -> String {
     let raw = text(n, s);
-    if n.kind() == "jsx_text" {
-        return raw.to_owned();
-    }
     let body = &raw[1..raw.len() - 1];
     if n.parent().is_some_and(|p| p.kind() == "jsx_attribute") {
-        return jsx_attribute(body);
+        return decode_jsx(body);
     }
     if n.kind() != "template_string" {
         return cooked(body);
@@ -168,7 +152,7 @@ fn literal(n: Node, s: &str) -> String {
 }
 fn literals<'a>(n: Node<'a>, s: &str, out: &mut Vec<Node<'a>>) {
     match n.kind() {
-        "string" | "template_string" | "jsx_text" => out.push(n),
+        "string" | "template_string" => out.push(n),
         "ternary_expression" => {
             for key in ["consequence", "alternative"] {
                 if let Some(branch) = n.child_by_field_name(key) {
@@ -201,18 +185,34 @@ fn show(n: Node, kind: &str, ctx: &mut Context) {
         if !ctx.terms.needs(&s) || (!kind.starts_with("jsx-") && identifier(&s)) {
             continue;
         }
-        let mut f = ctx.at(v);
-        if v.kind() == "jsx_text" {
-            let before = &raw[..raw.len() - raw.trim_start().len()];
-            if let Some((_, tail)) = before.rsplit_once('\n') {
-                f.line += before.matches('\n').count();
-                f.column = 1 + super::units(tail)
-            } else {
-                f.column += super::units(before)
-            }
-        }
-        ctx.hard(f, kind, &s)
+        ctx.hard(ctx.at(v), kind, &s)
     }
+}
+// Babel reports one JSXText for the whole run, including any intervening
+// whitespace. Expressions and nested elements each start a new run.
+fn jsx_text(first: Node, ctx: &mut Context) {
+    let part = |node: Node| matches!(node.kind(), "jsx_text" | "html_character_reference");
+    if first.prev_named_sibling().is_some_and(part) {
+        return;
+    }
+    let mut last = first;
+    while let Some(next) = last.next_named_sibling().filter(|n| part(*n)) {
+        last = next;
+    }
+    let raw = decode_jsx(&ctx.code[first.start_byte()..last.end_byte()]);
+    let value = collapse(&raw);
+    if !ctx.terms.needs(&value) {
+        return;
+    }
+    let mut f = ctx.at(first);
+    let before = &raw[..raw.len() - raw.trim_start().len()];
+    if let Some((_, tail)) = before.rsplit_once('\n') {
+        f.line += before.matches('\n').count();
+        f.column = 1 + super::units(tail)
+    } else {
+        f.column += super::units(before)
+    }
+    ctx.hard(f, "jsx-text", &value)
 }
 fn translate(n: Node, allow_group: bool, ctx: &mut Context) {
     match n.kind() {
@@ -324,7 +324,11 @@ pub fn scan(root: Node, ctx: &mut Context) {
                     }
                 }
             }
-            "jsx_text" => show(n, "jsx-text", ctx),
+            "jsx_text" | "html_character_reference"
+                if n.parent().is_some_and(|p| p.kind() == "jsx_element") =>
+            {
+                jsx_text(n, ctx)
+            }
             "jsx_expression" if n.parent().is_some_and(|p| p.kind() == "jsx_element") => {
                 show(n, "jsx-expression", ctx)
             }
