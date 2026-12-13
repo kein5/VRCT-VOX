@@ -2,7 +2,7 @@
 
 [日本語版](#ユースケース日本語版)
 
-> **Archived sections.** The Python, React, Tauri and browser descriptions below, including their file paths, tests and pending issues, are historical. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+> **Archived sections.** The descriptions of Python, React, Tauri and the former browser UI below, including their file paths, tests and pending issues, are historical. The OBS browser source in UC-15 remains available in 0.9.0. For 0.9.0 see `native/app` (startup and updates), `native/ui` (panel and settings) and `native/ui-vr` (VR log). Core contracts still apply. See the 0.8.x [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
 
 What the user does with ASTAROT. For each use case, this file gives the trigger, the main flow, what happens when things go wrong, and the related screens, endpoints and sequences. Unless stated otherwise, the actor is the user (a person who speaks Japanese in VRChat).
 
@@ -290,7 +290,7 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 
 # ユースケース（日本語版）
 
-> **旧版の記録を含みます。** 以下のPython、React、Tauri、ブラウザーの説明と関連するパス、試験、課題は当時の記録です。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+> **旧版の記録を含みます。** 以下のPython、React、Tauri、旧ブラウザー版の画面の説明と関連するパス、試験、課題は当時の記録です。UC-15のOBSブラウザーソースは0.9.0でも使えます。0.9.0の起動と更新は`native/app`、パネルと設定は`native/ui`、VRログは`native/ui-vr`にあります。中核の契約は引き続き有効です。0.8.xの実装は[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 利用者がASTAROTで何をするか。1件ごとに、きっかけ、主な流れ、うまくいかないとき、関係する画面・エンドポイント・シーケンスを書く。主体は特に書かない限り利用者（VRChatで日本語を話す人）である。
 
