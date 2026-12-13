@@ -283,44 +283,15 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 In what you read back, check that `tag_name` is `v<version>`, that `target_commitish` is the commit the candidates were built from and that `draft` is `true`. `prerelease` is `false` for a stable release and `true` for a beta. If a tag with the same name already exists, do not publish.
 
-For a CPUI beta withheld from Tauri users, complete the steps under "Publish without latest.json" below before sending the publication PATCH. The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
+The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
 
 ## Publish without latest.json
 
-While the CPUI app must not reach the users of the Tauri app (decision 4 (a) of decision set 319, 2026-12-11), publish each CPUI beta without `latest.json`. `tools/update_channels.py` picks the newest published release that has `latest.json`, so publishing a release without it leaves the beta channel on the release it already pointed at. The 0.8.x updater then offers the beta on neither channel, and users download it from the release page.
-
-1. Make the draft as usual. `prepare-release.yml` signs the installer, AppImage and tar.gz and adds `latest.json`.
-2. After [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing), delete `latest.json` from the draft.
-
-   ```bash
-   gh release delete-asset v<version> latest.json --repo kein5/astarot --yes
-   ```
-
-3. Read the draft back. `isPrerelease` must be `true`, and `names` must not hold `latest.json`.
-
-   ```bash
-   gh release view v<version> --repo kein5/astarot --json isDraft,isPrerelease,assets \
-     --jq '{isDraft, isPrerelease, names: [.assets[].name]}'
-   ```
-
-4. The maintainer publishes, as the previous section says.
-5. Check that the beta channel did not move. The newest run of "Release: beta update channel" succeeds and its log ends with "The beta channel points at v<previous>; it already did.", where `v<previous>` is the newest published release that has `latest.json` (`v0.8.0` for 0.9.0-beta.1). The Worker still returns that version.
-
-   ```bash
-   gh run list --repo kein5/astarot --workflow update-channels.yml --limit 1
-   curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version
-   ```
-
-6. Go on with [Check after publishing](#check-after-publishing), which says what differs for a release without `latest.json`.
-
-- Publish later CPUI betas (beta.2 and on) the same way while the decision holds.
-- Do not add `latest.json` to a published release afterwards. The next publish would point the beta channel at it.
-- While delivery of a faulty version is stopped ([Stop delivery when a problem is found](#stop-delivery-when-a-problem-is-found), step 2), the faulty version is still the newest published release that has `latest.json`. Publishing a release without `latest.json` then points the beta channel back at the faulty version. Publish the fix that has `latest.json` first. Publish the CPUI beta after the Worker's `/beta/latest.json` returns the fix's version. When the faulty version is a beta, this is the opposite of the order in step 4 there, which is for a fixed beta that has `latest.json`.
-- The CPUI betas are not told about later betas in the app either. They learn about a new version only when a release with `latest.json` is published.
+The exception applied only to the 0.9.0 beta during the transition from Tauri. Keep `latest.json` in new drafts.
 
 ## Check after publishing
 
-After publishing, check these four points. For a release published without `latest.json` ([Publish without latest.json](#publish-without-latestjson)), points 3 and 4 differ as they say.
+After publishing, check these four points.
 
 1. The tag's commit is the commit the candidates were built from.
 
@@ -331,7 +302,7 @@ After publishing, check these four points. For a release published without `late
    ```
 
 2. The latest-release setting (`make_latest`) took effect. `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` gives `v<version>` for a stable release, and stays at the previous stable release for a beta. If it does not, PATCH `make_latest` again.
-3. The update-check Worker returns the new `latest.json`. On the stable channel, the CPUI app contacts the Worker named by `STABLE_MANIFEST` in `native/app/src/update.rs`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta. A release without `latest.json` changes neither the stable nor the beta `latest.json`, so this point only checks that both still show the version they showed before publishing.
+3. The update-check Worker returns the new `latest.json`. On the stable channel, the CPUI app contacts the Worker named by `STABLE_MANIFEST` in `native/app/src/update.rs`, and the Worker redirects with a 302 to `latest.json` in `releases/latest` ([App updates](../spec/external-interfaces.md#app-updates)). It shows `<version>` for a stable release, and the previous stable release's version for a beta.
 
    ```bash
    url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
@@ -339,7 +310,7 @@ After publishing, check these four points. For a release published without `late
    curl -sL "$url" | jq -r .version
    ```
 
-4. The number and names of the assets match the candidates. The release assets are the assets listed in each candidate's `candidate-<platform>.json`, the `.sha256` sidecars for the Windows ZIP packages, the `candidate-<platform>.json` and `SHA256SUMS-<platform>` of each platform, and `latest.json` (`tools/prepare_release.py` and `prepare-release.yml`). The expected count is "(the sum of the `assets` counts of the two candidates) + (the number of Windows ZIP assets) + 5". For a release without `latest.json` it is one fewer, "+ 4": in the expression, write `+ []` in place of `+ ["latest.json"]`.
+4. The number and names of the assets match the candidates. The release assets are the assets listed in each candidate's `candidate-<platform>.json`, the `.sha256` sidecars for the Windows ZIP packages, the `candidate-<platform>.json` and `SHA256SUMS-<platform>` of each platform, and `latest.json` (`tools/prepare_release.py` and `prepare-release.yml`). The expected count is "(the sum of the `assets` counts of the two candidates) + (the number of Windows ZIP assets) + 5".
 
    ```bash
    d=$(mktemp -d)
@@ -753,44 +724,15 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 読み直した結果で、`tag_name`が`v<version>`、`target_commitish`が候補を作ったコミット、`draft`が`true`であることを確かめます。`prerelease`は正式版で`false`、ベータ版で`true`です。同じ名前のタグがすでにあったら公開しません。
 
-Tauriの利用者への配信を見合わせているCPUIのベータ版では、次節の手順で`latest.json`を外してから公開用のPATCHを送ります。公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
+公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
 
 ## latest.jsonを外して公開する
 
-CPUIのアプリをTauriのアプリの利用者に届けないあいだは（判断セット319の判断4 (a)、2026-12-11）、CPUIのベータ版を`latest.json`なしで公開します。`tools/update_channels.py`は、公開済みのリリースのうち`latest.json`を持つ最も新しいものを選びます。そのため、`latest.json`のないリリースを公開しても、ベータ版のチャンネルはそれまでのリリースを指したままです。0.8.xのアップデーターは、どちらのチャンネルでもこのベータ版を出さず、利用者はリリースのページから取得します。
-
-1. いつもどおり下書きを作ります。`prepare-release.yml`はインストーラー、AppImage、tar.gzに署名し、`latest.json`も加えます。
-2. [公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)のあとで、下書きから`latest.json`を消します。
-
-   ```bash
-   gh release delete-asset v<version> latest.json --repo kein5/astarot --yes
-   ```
-
-3. 下書きを読み直します。`isPrerelease`が`true`で、`names`に`latest.json`がないこと。
-
-   ```bash
-   gh release view v<version> --repo kein5/astarot --json isDraft,isPrerelease,assets \
-     --jq '{isDraft, isPrerelease, names: [.assets[].name]}'
-   ```
-
-4. 前の節のとおり、保守担当者が公開します。
-5. ベータ版のチャンネルが動いていないことを確かめます。「Release: beta update channel」の最新の実行が成功し、ログの最後が「The beta channel points at v<前版>; it already did.」であること。`v<前版>`は、公開済みのリリースのうち`latest.json`を持つ最も新しいものです（0.9.0-beta.1では`v0.8.0`）。Workerもその版を返します。
-
-   ```bash
-   gh run list --repo kein5/astarot --workflow update-channels.yml --limit 1
-   curl -sL https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json | jq -r .version
-   ```
-
-6. [公開してから確かめる](#公開してから確かめる)に進みます。`latest.json`のないリリースで違うところは、そこに書いてあります。
-
-- この判断が続くあいだは、あとのCPUIのベータ版（beta.2から）も同じ手順で公開します。
-- 公開済みのリリースに、あとから`latest.json`を足さないでください。次の公開で、ベータ版のチャンネルがそれを指します。
-- 問題の見つかった版の配信を止めているあいだは（[問題が見つかったときに配信を止める](#問題が見つかったときに配信を止める)の2）、その版が、`latest.json`を持つ公開済みのリリースのうち最も新しいものです。そのため`latest.json`のないリリースを公開すると、ベータ版のチャンネルは問題の版に戻ります。`latest.json`を持つ修正版を先に公開します。CPUIのベータ版は、Workerの`/beta/latest.json`が修正版の版を返すのを確かめてから公開します。問題の版がベータ版のときは、そこの4の順番と逆になります。4の順番は、`latest.json`を持つ修正したベータ版のためのものです。
-- CPUIのベータ版にも、あとのベータ版はアプリの中で知らされません。`latest.json`を持つリリースが公開されたときに、初めて新しい版が知らされます。
+この例外はTauriから移行した0.9.0ベータだけに適用しました。今後の下書きには`latest.json`を残します。
 
 ## 公開してから確かめる
 
-公開したら、次の4つを確かめます。`latest.json`なしで公開したリリース（[latest.jsonを外して公開する](#latestjsonを外して公開する)）では、3と4がそれぞれに書いたとおりに変わります。
+公開したら、次の4つを確かめます。
 
 1. タグのコミットが候補を作ったコミットと同じこと。
 
@@ -801,7 +743,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
    ```
 
 2. 最新版の指定（`make_latest`）が効いていること。`gh api repos/{owner}/{repo}/releases/latest --jq .tag_name`が、正式版なら`v<version>`、ベータ版なら前の正式版のままです。違うときは`make_latest`をPATCHし直します。
-3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のチャンネルでは、CPUIアプリが`native/app/src/update.rs`の`STABLE_MANIFEST`にあるWorkerへ問い合わせ、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。`latest.json`のないリリースは、安定版とベータ版のどちらの`latest.json`も変えません。そのため、どちらも公開の前と同じ版を返すことだけを確かめます。
+3. 更新確認のWorkerが新しい`latest.json`を返すこと。安定版のチャンネルでは、CPUIアプリが`native/app/src/update.rs`の`STABLE_MANIFEST`にあるWorkerへ問い合わせ、Workerは`releases/latest`の`latest.json`へ302で転送します（[アプリの更新](../spec/external-interfaces.md#アプリの更新)）。正式版なら`<version>`、ベータ版なら前の正式版の版が出ます。
 
    ```bash
    url=$(awk -F'"' '/^pub const STABLE_MANIFEST:/ {print $2}' native/app/src/update.rs)
@@ -809,7 +751,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
    curl -sL "$url" | jq -r .version
    ```
 
-4. 資産の件数と名前が候補と合うこと。リリースの資産は、各候補の`candidate-<platform>.json`にある資産、WindowsのZIPの`.sha256`、プラットフォームごとの`candidate-<platform>.json`と`SHA256SUMS-<platform>`、`latest.json`です（`tools/prepare_release.py`と`prepare-release.yml`）。期待する件数は「（2つの候補の`assets`の数の合計）+（WindowsのZIPの件数）+ 5」です。`latest.json`のないリリースでは1つ少ない「+ 4」です。式の`+ ["latest.json"]`を`+ []`に書き換えて比べます。
+4. 資産の件数と名前が候補と合うこと。リリースの資産は、各候補の`candidate-<platform>.json`にある資産、WindowsのZIPの`.sha256`、プラットフォームごとの`candidate-<platform>.json`と`SHA256SUMS-<platform>`、`latest.json`です（`tools/prepare_release.py`と`prepare-release.yml`）。期待する件数は「（2つの候補の`assets`の数の合計）+（WindowsのZIPの件数）+ 5」です。
 
    ```bash
    d=$(mktemp -d)
