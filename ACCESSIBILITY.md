@@ -8,6 +8,8 @@ In 0.9.0 (CPUI with AccessKit), type in the control panel or Quick Chat. The pan
 
 The focus ring follows the theme. Use arrow keys, Home and End on sliders. Page Up and Page Down do not change the value. On a closed selection field, Up and Down change the setting immediately. Press Enter or Space to inspect the choices and Escape to close them. Global shortcuts require Windows or X11. Talk AI, the desktop conversation log, Ctrl and drag controls for captions and VR text size buttons are unavailable.
 
+SteamVR receives VR captions and the VR panel as images. Screen readers cannot read them.
+
 > The remaining sections describe 0.8.0 only.
 
 ## Help the app gives
@@ -80,6 +82,8 @@ ASTAROT は字幕と読み上げとチャットの読み取りを1つにまと�
 0.9.0（CPUIとAccessKit）では、パネルかチャット入力の小窓で入力します。用途で設定項目を絞っても、パネルには6個のスイッチが残ります。読み上げの停止とミュートもパネルで操作できます。下部のボタンで設定を開く、パネルを閉じる、アプリを終了する操作ができます。
 
 フォーカス枠の色はテーマに従います。スライダーは矢印キーとHome、Endで調整します。Page UpとPage Downでは値は変わりません。閉じた選択欄で上下の矢印キーを押すと、すぐに設定が変わります。候補を見るにはEnterかスペースで開き、Escで閉じます。グローバルショートカットはWindowsかX11で使えます。おしゃべりAI、デスクトップの会話ログ、字幕のCtrl操作とドラッグ、VRの文字サイズボタンは使えません。
+
+VR字幕とVRパネルは画像としてSteamVRに送るため、スクリーンリーダーで読み取れません。
 
 > 以下は0.8.0だけの説明です。
 

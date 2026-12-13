@@ -4,7 +4,7 @@ route: chat-reading
 
 # Chat reading (OCR)
 
-> **0.9.0** Switch chat reading on or off on the control panel in the system tray. In Settings, see “Chat bubble text”. There is no conversation log or Wayland window picker.
+> **0.9.0** In Settings, open Chat reading (OCR) and find “Chat bubble text”. Review the size and license of the required PP-OCR models and agree to download them. Turn chat reading on in the control panel. There is no conversation log or Wayland window picker.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 

@@ -1,6 +1,6 @@
 # OBS and WebSocket
 
-> **0.9.0** Open Advanced for streaming settings. You cannot name speakers in a conversation log.
+> **0.9.0** In Advanced, enable the OBS browser source or WebSocket server you want to use. Both start off. Copy its URL and paste it into OBS or your WebSocket client. You cannot name speakers in a conversation log.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 

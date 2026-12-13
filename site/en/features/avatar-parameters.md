@@ -1,6 +1,6 @@
 # Avatar parameters
 
-> **0.9.0** Check switches on the control panel in the system tray. Proxy conversation is unavailable.
+> **0.9.0** In Settings, open Experimental and turn on the avatar parameter link. It starts off. Set the parameter names and check the switches on the control panel. Proxy conversation is unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 

@@ -4,7 +4,7 @@ route: windows-audio
 
 # Windows audio route
 
-> **0.9.0** Turn on TTS and mute output on the control panel in the system tray. Talk AI is unavailable.
+> **0.9.0** Turn on TTS on the control panel in the system tray. Leave ASTAROT’s audio output unmuted while using TTS. Talk AI is unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 

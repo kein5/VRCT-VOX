@@ -4,7 +4,7 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
-> **0.9.0** Choose a downloaded model under Speech recognition (ASR). The detailed realtime caption controls below, transfer to a draft for review and speaker naming in the log are unavailable.
+> **0.9.0** Choose a downloaded model under Speech recognition (ASR). Turn on microphone input or listening on the control panel. The detailed realtime caption controls below, transfer to a draft for review and speaker naming in the log are unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 
@@ -100,7 +100,7 @@ Names last while this listening session runs and are not saved. When listening s
 
 Use 0.8.0 to view, edit, import or export your dictionary. In 0.8.0 you can save up to 100 terms, counting both your own terms and built-in terms whose readings you changed.
 
-Version 0.9.0 can apply up to 2,000 such entries from a saved dictionary but has no dictionary editor. If you return to 0.8.0 with more than 100 entries, it loads the default dictionary instead.
+Version 0.9.0 can apply up to 2,000 such entries from a saved dictionary but has no dictionary editor. If you return to 0.8.0 with more than 100 entries, it resets the dictionary and other real-time caption settings. Back them up first.
 
 Under "Term dictionary", add words you want recognized and how to write them. Common VRChat terms are built in. From 0.6.0 you can edit their readings, remove individual terms and restore the defaults. Saved changes survive app updates.
 
