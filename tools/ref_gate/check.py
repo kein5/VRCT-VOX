@@ -258,10 +258,15 @@ def inventory(exception_text=None):
     dirs = {d.as_posix() for p in files for d in Path(p).parents}
     roots = {d for d in dirs if "/" not in d and d != "."}
     tree = files | dirs
-    if exception_text is None:
+    using_base_settings = exception_text is not None
+    if not using_base_settings:
         exception_text = regular_file(HERE / "exceptions.yml").read_text(encoding="utf-8")
     exceptions, references, bases = exclusions(exception_text)
     for document, base in bases.items():
+        # A PR can retire a document and its crate together. Only the old settings
+        # may still name that pair. Validate every entry in the checkout itself.
+        if using_base_settings and document not in files:
+            continue
         if base not in dirs:
             raise ValueError(f"exceptions.yml: {document}: relative_to must be a tracked directory: {base}")
     for name in documents(files, exceptions):

@@ -176,3 +176,15 @@ class ReferenceTests(unittest.TestCase):
             self.assertIsNone(check.base_settings("a" * 40))
             with self.assertRaises(ValueError):
                 check.base_settings("not-a-commit")
+
+    def test_only_base_settings_ignore_a_directory_for_a_deleted_document(self):
+        text = "paths:\n  - path: retired.md\n    relative_to: native/retired\n    reason: Crate paths\n"
+        with patch.object(check.subprocess, "check_output", return_value=b"README.md\0"), \
+                patch.object(check, "scan", return_value=[]) as scanner:
+            list(check.inventory(text))
+            self.assertEqual(scanner.call_args.args[0], "README.md")
+            with self.assertRaisesRegex(ValueError, "relative_to.*native/retired"):
+                list(check.inventory(text.replace("retired.md", "README.md")))
+            with patch.object(check, "exclusions", return_value=([], {}, {"retired.md": "native/retired"})):
+                with self.assertRaisesRegex(ValueError, "relative_to.*native/retired"):
+                    list(check.inventory())
