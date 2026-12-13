@@ -13,7 +13,7 @@
 //! - `...die...` exits with an error once `MODEL.die` exists.
 //!
 //! Whatever the stem, a model file of the command line whose content starts with `GGUF DAMAGED`
-//! makes it exit at once as speech.cpp 0.11.2 to 0.16.0 do for a file cut short (#517). One that
+//! makes it exit at once as speech.cpp 0.11.2 to 0.18.0 do for a file cut short (#517). One that
 //! starts with `GGUF NEWER` or `GGUF FOREIGN` makes it exit as speech.cpp 0.15.0 does for a file a
 //! later release reads and for a GGUF file of another program (#2006). A file that does not begin
 //! with `GGUF` never gets here: the settings' check refuses it first.

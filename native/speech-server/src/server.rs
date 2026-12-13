@@ -1049,7 +1049,7 @@ mod tests {
         assert_eq!(engine_failure(b"speech: devices: x"), None);
         assert_eq!(engine_failure(b"note speech: device: x"), None);
         assert_eq!(engine_failure(b"speech: model: x"), None);
-        // The lines speech.cpp 0.11.2 to 0.16.0 print for a file that is not GGUF and for one cut short.
+        // The lines speech.cpp 0.11.2 to 0.18.0 print for a file that is not GGUF and for one cut short.
         assert_eq!(
             engine_failure(b"speech: model_file: cannot read /m/asr.gguf as a GGUF file; check that it is a model file and that the download is complete"),
             Some(Code::SpeechServerModelUnreadable)

@@ -183,7 +183,7 @@ fn main() {
         eprint!("{message}{}", if newline { "\n" } else { "" });
         std::process::exit(1);
     };
-    // A VAD model cut short, in the words of speech.cpp 0.11.2 to 0.16.0 (#517).
+    // A VAD model cut short, in the words of speech.cpp 0.11.2 to 0.18.0 (#517).
     if stem(args.get(3)) == "vad_cut" {
         fail(&format!("speech: model_file: cannot read the tensor encoder.2.weight of {}; the file is shorter than its header says", args[3]), true);
     }
@@ -198,7 +198,7 @@ fn main() {
         "device_option" => fail("speech: device (--device): no device is named /private/Vulkan9", true),
         // A failure with no code of its own in the app: a file speech.cpp cannot open.
         "io" => fail("speech: io: cannot open /private/model.gguf; check the path and that the file can be read", true),
-        // The words of speech.cpp 0.11.2 to 0.16.0 for a model file that is not GGUF (#517).
+        // The words of speech.cpp 0.11.2 to 0.18.0 for a model file that is not GGUF (#517).
         "unreadable" => fail(&format!("speech: model_file: cannot read {} as a GGUF file; check that it is a model file and that the download is complete", args[2]), true),
         // The words of speech.cpp 0.15.0 for a file a later release reads and for a kind of model
         // it does not run (#2006).

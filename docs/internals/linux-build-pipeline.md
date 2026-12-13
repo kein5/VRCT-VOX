@@ -4,7 +4,7 @@
 
 `tools/build_linux.py` builds an x86_64 candidate: the `astarot` app (`vrct-vox` up to 0.6.x), which runs the Rust
 backend core (`native/core`) in its own process, and its `_internal` folder with both pinned
-speech.cpp 0.16.0 builds (Vulkan in `build/speechcpp`, CPU in `build/speechcpp-cpu`), the RVC worker (`astarot-rvc-worker`), the in-app VOICEVOX worker (`astarot-voicevox-worker`), the C audio and capture helpers, SudachiDict, ONNX Runtime, OpenVR, the
+speech.cpp 0.18.0 builds (Vulkan in `build/speechcpp`, CPU in `build/speechcpp-cpu`), the RVC worker (`astarot-rvc-worker`), the in-app VOICEVOX worker (`astarot-voicevox-worker`), the C audio and capture helpers, SudachiDict, ONNX Runtime, OpenVR, the
 PipeWire template and the license texts (`tools/app_resources.py` lists them). Since 0.5.0
 no Python runtime is frozen or shipped. The default output is a `tar.gz`, a SHA-256 file
 and a JSON file inventory. Keep `astarot` and `_internal` together: the core finds
@@ -96,7 +96,7 @@ before emitting PCM; compile-time checks give an explicit dependency error. This
 does not relax timestamp/discontinuity checks or validate every newer release.
 
 `--download-speech` authorizes acquisition of **only the two pinned engine archives**
-(`speech-0.16.0-linux-x64-vulkan.zip` and `speech-0.16.0-linux-x64-cpu.zip`), the pinned
+(`speech-0.18.0-linux-x64-vulkan.zip` and `speech-0.18.0-linux-x64-cpu.zip`), the pinned
 runtime libraries (`tools/runtime_libraries.py`) and the readings' dictionary, SudachiDict full
 (`sudachi-dictionary-20250825-full.zip`, `tools/sudachi_dictionary.py`); never model weights.
 Alternatively use `--speech-archive-dir /absolute/path` with the engine archives and the
@@ -128,8 +128,8 @@ each file under that name for the releases of 0.7.x ([old-name copies](release-c
 
 Until 0.4 the names carried the engine build (`linux-x64-vulkan`, `linux-x64-cpu`). Since 0.5.0
 `build-manifest.json` records `"variant": "linux-x64"` and both builds in `speech_builds`.
-Carrying both builds adds the CPU executable (10,537,776 bytes unpacked; 4,036,896 bytes
-deflated in the pinned 0.16.0 ZIP) and a second copy of the notices (about 47 KB) to each
+Carrying both builds adds the CPU executable (10,738,984 bytes unpacked; 4,125,010 bytes
+deflated in the pinned 0.18.0 ZIP) and a second copy of the notices (about 47 KB) to each
 package. The Vulkan executable is 52,770,072 bytes unpacked. These are the sizes of the files
 in the pinned archives, not of a built package.
 
@@ -232,7 +232,7 @@ These are the gates that still apply; the first releases have been published.
 
 # Linuxのビルドの手順（日本語版）
 
-`tools/build_linux.py`はx86_64の候補をビルドします。候補は`astarot`アプリ（0.6.xまでは`vrct-vox`）とその`_internal`フォルダーです。`astarot`アプリはRustのバックエンドの中核（`native/core`）を自分のプロセスの中で動かします。`_internal`には固定したspeech.cpp 0.16.0の2つのビルド（Vulkan版は`build/speechcpp`、CPU版は`build/speechcpp-cpu`）、RVCのワーカー（`astarot-rvc-worker`）、アプリ内VOICEVOXのワーカー（`astarot-voicevox-worker`）、Cで書いた音声と取り込みのヘルパー、SudachiDict、ONNX Runtime、OpenVR、PipeWireのテンプレート、ライセンスの文書が入ります（`tools/app_resources.py`がこれらを列挙しています）。0.5.0からはPythonの実行環境を固めることも同梱することもありません。既定の出力は`tar.gz`、SHA-256のファイル、JSONのファイルの一覧です。`astarot`と`_internal`は一緒に置いてください。中核は実行ファイルの隣の`_internal`からspeech.cppとヘルパーを探します。検査済みのAppImageも作るときは、`--appimage --download-appimage-tools`を足します（[AppImageのビルドと受け入れ試験](appimage.md)）。CIは両方の形式をビルドします。
+`tools/build_linux.py`はx86_64の候補をビルドします。候補は`astarot`アプリ（0.6.xまでは`vrct-vox`）とその`_internal`フォルダーです。`astarot`アプリはRustのバックエンドの中核（`native/core`）を自分のプロセスの中で動かします。`_internal`には固定したspeech.cpp 0.18.0の2つのビルド（Vulkan版は`build/speechcpp`、CPU版は`build/speechcpp-cpu`）、RVCのワーカー（`astarot-rvc-worker`）、アプリ内VOICEVOXのワーカー（`astarot-voicevox-worker`）、Cで書いた音声と取り込みのヘルパー、SudachiDict、ONNX Runtime、OpenVR、PipeWireのテンプレート、ライセンスの文書が入ります（`tools/app_resources.py`がこれらを列挙しています）。0.5.0からはPythonの実行環境を固めることも同梱することもありません。既定の出力は`tar.gz`、SHA-256のファイル、JSONのファイルの一覧です。`astarot`と`_internal`は一緒に置いてください。中核は実行ファイルの隣の`_internal`からspeech.cppとヘルパーを探します。検査済みのAppImageも作るときは、`--appimage --download-appimage-tools`を足します（[AppImageのビルドと受け入れ試験](appimage.md)）。CIは両方の形式をビルドします。
 
 0.9.0ベータでは候補の`astarot`はCPUIのアプリ（`native/app`、Cargoのパッケージ`astarot-app`）です。既定の`--app cpui`は、`--features pipewire`と`ASTAROT_LINUX_BUNDLE=1`で組みます。このビルドでは、`state_dir`の既定値は`$XDG_CONFIG_HOME/astarot`、`data_dir`の既定値は`$XDG_DATA_HOME/astarot`です。[環境変数](../spec/data-and-persistence.md#環境変数)の`ASTAROT_CONFIG_DIR`と`ASTAROT_DATA_DIR`で、それぞれの既定値を上書きできます。[旧フォルダーを移動](../spec/data-and-persistence.md#linuxの保存先の移動)できないときは、その`vrct-vox`フォルダーを使い続け、次の起動時にもう一度移動を試みます。
 
@@ -262,7 +262,7 @@ python tools/build_linux.py --download-speech
 
 ネイティブの取り込みのヘルパーはPipeWire **1.6.10**で試験したクロックのAPIを使います。Ubuntu 24.04の標準のヘッダーにはcycleとdiscontinuityのフィールドがなく、標準のパッケージだけではこのヘルパーをビルドできません。Linuxの2つのワークフローはどちらもSHA-256を確かめてから、固定したPipeWire 1.6.10とWirePlumber 0.5.18のソースを新しい独立したインストール先（prefix）にビルドします。ヘッダー、クライアントのライブラリ、ツール、モジュール、設定は、そろえて選びます。スクリプトはシステムのサービスを入れることも起動することもせず、出力先がすでにあると断ります。WirePlumber 0.5は専用の合成試験で使うポリシーだけのプロファイルを持っています。これはUbuntuの0.4のCLIと互換性がありません。すでに試験した版が入っているホストでは、代わりにシステムに入っているものを使えます。取り込みのヘルパーは、ヘッダー、リンクしたクライアントのライブラリ、接続したデーモンのすべてがPipeWire 1.6.10以降を示すことを求めます。実行時の版が古いか形式がおかしいときは、PCMを出す前に拒否します。コンパイル時の検査は依存が足りないことをはっきりしたエラーで示します。これはタイムスタンプと不連続の検査を緩めるものでも、新しい版をすべて検証したものでもありません。
 
-`--download-speech`で取得を許可するのは**固定した2つのエンジンのアーカイブだけ**（`speech-0.16.0-linux-x64-vulkan.zip`と`speech-0.16.0-linux-x64-cpu.zip`）と、固定した実行時のライブラリ（`tools/runtime_libraries.py`）、読みの辞書のSudachiDict full（`sudachi-dictionary-20250825-full.zip`、`tools/sudachi_dictionary.py`）です。モデルの重みは取得しません。代わりに、エンジンのアーカイブと辞書のアーカイブを上の名前で置いたフォルダーを`--speech-archive-dir /absolute/path`で指定することもできます。アーカイブと実行ファイルのハッシュは`tools/speechcpp-bundle-artifacts.json`と、辞書は`tools/sudachi_dictionary.py`に固定したサイズとSHA-256と照合します。0.5.0からは1つの候補に両方のビルドが入り、`--variant`はもうありません。CPUかGPUかは、利用者がspeech.cppのサーバーの設定で選びます。`cpu`ではCPU版を、`gpu`とGPUの名前を選んだときはVulkan版を動かします。`auto`では、Vulkan版が起動してGPUを一覧に出せばVulkan版を、そうでなければCPU版を動かします（`native/speech-server/src/builds.rs`）。`--offline`にはnpmとCargoのキャッシュがそろっている必要があります。エンジンのモデルも参照音声も取得しません。`--resources-only`は`_internal`を（`build/linux/internal`に）用意して検査するだけで、配布物は作りません。`--profile debug`も診断用で、通常の出力はreleaseです。
+`--download-speech`で取得を許可するのは**固定した2つのエンジンのアーカイブだけ**（`speech-0.18.0-linux-x64-vulkan.zip`と`speech-0.18.0-linux-x64-cpu.zip`）と、固定した実行時のライブラリ（`tools/runtime_libraries.py`）、読みの辞書のSudachiDict full（`sudachi-dictionary-20250825-full.zip`、`tools/sudachi_dictionary.py`）です。モデルの重みは取得しません。代わりに、エンジンのアーカイブと辞書のアーカイブを上の名前で置いたフォルダーを`--speech-archive-dir /absolute/path`で指定することもできます。アーカイブと実行ファイルのハッシュは`tools/speechcpp-bundle-artifacts.json`と、辞書は`tools/sudachi_dictionary.py`に固定したサイズとSHA-256と照合します。0.5.0からは1つの候補に両方のビルドが入り、`--variant`はもうありません。CPUかGPUかは、利用者がspeech.cppのサーバーの設定で選びます。`cpu`ではCPU版を、`gpu`とGPUの名前を選んだときはVulkan版を動かします。`auto`では、Vulkan版が起動してGPUを一覧に出せばVulkan版を、そうでなければCPU版を動かします（`native/speech-server/src/builds.rs`）。`--offline`にはnpmとCargoのキャッシュがそろっている必要があります。エンジンのモデルも参照音声も取得しません。`--resources-only`は`_internal`を（`build/linux/internal`に）用意して検査するだけで、配布物は作りません。`--profile debug`も診断用で、通常の出力はreleaseです。
 
 ビルダーはリポジトリで Cargo を `--locked` 付きで実行し、配布用のファイルを作業フォルダーに置きます。システムのライブラリと ELF の要件はホストによって変わります。
 
@@ -276,7 +276,7 @@ build/linux/artifacts/ASTAROT-<version>-linux-x64-release.manifest.json
 
 0.6.xまでのファイルの名前は`VRCT-VOX-<version>-…`でした。0.7.xのリリースでは、リリースの候補が各ファイルの写しをこの名前で足します（[旧名の写し](release-candidates.md#旧名の写し)）。
 
-0.4までは名前にエンジンのビルド（`linux-x64-vulkan`、`linux-x64-cpu`）が入っていました。0.5.0からの`build-manifest.json`は`"variant": "linux-x64"`を記録し、両方のビルドを`speech_builds`に記録します。両方のビルドを入れるので、各パッケージにはCPU版の実行ファイル（展開後に10,537,776バイト、固定した0.16.0のZIPの中ではdeflateで4,036,896バイト）と、2つ目の通知文書の写し（約47 KB）が加わります。Vulkan版の実行ファイルは展開後に52,770,072バイトです。これらは固定したアーカイブの中のファイルの大きさで、ビルドしたパッケージの大きさではありません。
+0.4までは名前にエンジンのビルド（`linux-x64-vulkan`、`linux-x64-cpu`）が入っていました。0.5.0からの`build-manifest.json`は`"variant": "linux-x64"`を記録し、両方のビルドを`speech_builds`に記録します。両方のビルドを入れるので、各パッケージにはCPU版の実行ファイル（展開後に10,738,984バイト、固定した0.18.0のZIPの中ではdeflateで4,125,010バイト）と、2つ目の通知文書の写し（約47 KB）が加わります。Vulkan版の実行ファイルは展開後に52,770,072バイトです。これらは固定したアーカイブの中のファイルの大きさで、ビルドしたパッケージの大きさではありません。
 
 ## 実行と検査
 
