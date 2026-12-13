@@ -1,6 +1,8 @@
 # Platform support
 
-Which systems ASTAROT supports, and how far each has been checked. This page describes 0.8.0 (2026-12-05).
+Which systems ASTAROT supports, and how far each has been checked. This page describes 0.9.0 (2026-12-13).
+
+We found no record of real-PC checks on the stable 0.9.0 build before publication. The versions in the tables show when each check was last recorded.
 
 Passing automated tests does not mean a feature has been seen working on a real PC. This page keeps the level of support apart from how it was checked, and says "not verified" wherever there is no record. Memory, GPU and disk space are on [System requirements](requirements).
 
@@ -34,8 +36,8 @@ How it was checked:
 | Windows 10 (x64) | The installer and the ZIP | Best effort | None | Not verified |
 | Ubuntu 24.04, Debian 13 (x64) | deb | Supported | Installed on a clean system: the libraries resolve, the bundled speech engine starts, removal leaves nothing. The window is not opened | Not verified |
 | Fedora 44 (x64) | rpm | Supported | Same as the deb | Not verified |
-| Linux (x64, glibc 2.39 or later) | AppImage | Supported | On a virtual X11 display on Ubuntu 24.04, started by extraction: start, drawing, the settings screen and shutdown. Starting through FUSE is not tested | 0.5.2: start through FUSE and by extraction, drawing, the settings screen and shutdown (CachyOS, KDE Plasma on Wayland) |
-| Linux (x64, glibc 2.39 or later) | tar.gz | Best effort | On a virtual X11 display on Ubuntu 24.04, from a read-only location: start, drawing, the settings screen and shutdown | Not verified on 0.5 |
+| Linux (x64, glibc 2.39 or later) | AppImage | Supported | On a virtual X11 display on Ubuntu 24.04, started by extraction: startup and drawing the main window. Starting through FUSE is not tested | 0.5.2: start through FUSE and by extraction, drawing, the settings screen and shutdown (CachyOS, KDE Plasma on Wayland) |
+| Linux (x64, glibc 2.39 or later) | tar.gz | Best effort | On a virtual X11 display on Ubuntu 24.04, from a read-only location: startup and drawing the main window | Not verified |
 | Other Linux (x64) | deb, rpm, AppImage, tar.gz | Best effort | None | Not verified |
 | ARM64 on Windows or Linux | None | Not supported | None | None |
 | macOS | None | Not supported | None | None |
@@ -46,18 +48,18 @@ Windows records that give the OS version come from Windows 11 Insider Preview bu
 
 | Desktop | Real PC | Notes |
 |---|---|---|
-| KDE Plasma (Wayland) | 0.5.2: start, drawing and the settings screen of the AppImage | The app window runs through XWayland. Hotkeys are registered through the desktop portal (XDG Desktop Portal) |
+| KDE Plasma (Wayland) | 0.5.2: start, drawing and the settings screen of the AppImage | The app can run on Wayland or XWayland. Global hotkeys are unavailable in a Wayland session |
 | GNOME and other desktops | Not verified | Where the tray cannot be shown, closing the main window quits the app |
 | X11 session | Not verified | CI runs on a virtual X11 display with no window manager |
 
-The desktop caption overlay runs under X11 or XWayland. Start the tar.gz with `GDK_BACKEND=x11`. On PCs with an NVIDIA GPU, the AppImage makes its window opaque to avoid a drawing fault.
+The desktop caption overlay runs under X11 or XWayland.
 
 ## What you need
 
 | System | Needs |
 |---|---|
-| Windows | The WebView2 Runtime (the installer fetches it if missing). A virtual cable to send your voice to VRChat ([Windows audio route](windows-audio)). NVIDIA driver 580 or later for RVC and local translation on an NVIDIA GPU (CUDA). AMD and Intel GPUs through DirectML (built-in DirectML for in-app VOICEVOX; the downloaded "ONNX Runtime · DirectML" runtime for RVC and local translation) |
-| Linux | glibc 2.39 or later, GTK 3, WebKitGTK 4.1 and PipeWire. The Vulkan loader and a driver for GPU calculation. An NVIDIA GPU with driver 580 or later for RVC and local translation on the GPU. FUSE for the AppImage (or `APPIMAGE_EXTRACT_AND_RUN=1`). Linux 6.9 or later and WirePlumber 0.5 for the audio route the app manages ([Linux audio route](linux-audio)) |
+| Windows | A virtual cable to send your voice to VRChat ([Windows audio route](windows-audio)). NVIDIA driver 580 or later for RVC and local translation on an NVIDIA GPU (CUDA). AMD and Intel GPUs through DirectML (built-in DirectML for in-app VOICEVOX; the downloaded "ONNX Runtime · DirectML" runtime for RVC and local translation) |
+| Linux | glibc 2.39 or later, PipeWire and a Wayland or X11 display. The Vulkan loader and a driver for GPU calculation. An NVIDIA GPU with driver 580 or later for RVC and local translation on the GPU. FUSE for the AppImage (or `APPIMAGE_EXTRACT_AND_RUN=1`). Linux 6.9 or later and WirePlumber 0.5 for the audio route the app manages ([Linux audio route](linux-audio)) |
 
 ## Features
 
@@ -65,23 +67,23 @@ The Windows and Linux columns show what has been checked on a real PC. Both buil
 
 | Feature | Windows | Linux | Checked in CI |
 |---|---|---|---|
-| Start, main screen, settings | 0.8.0: first-run setup, "Update channel" on "Updater", tray menu stop/mute and hexagram focus. Package and OS version not recorded on 0.8.0 (0.5.1 checked with installer and ZIP) | 0.5.2: start, main screen and settings of the AppImage. 0.8.0 not verified on a Linux PC | Start and settings screen of the Linux tar.gz and AppImage. UI component tests and the build on both systems. On both systems, integration tests drive the app's screens in Chromium and WebKit against the real core. No CI test opens the app's window (WebView2) on Windows |
+| Start, main screen, settings | 0.8.0: first-run setup, "Update channel" on "Updater", tray menu stop/mute and hexagram focus. Package and OS version not recorded on 0.8.0 (0.5.1 checked with installer and ZIP) | 0.5.2: start, main screen and settings of the AppImage. 0.9.0 not verified on a Linux PC | Linux tar.gz and AppImage startup and drawing. Both systems run CPUI unit tests and browser tests of the web UI. Windows CI does not open the CPUI window |
 | Microphone input, speaker output | 0.7.0: Mic input with a Steam Frame headset's microphone. Mic input's level meter with a cloud ASR engine is not verified | Not verified | Tests without devices only |
-| Virtual microphone | Not verified on 0.5–0.8. The app cannot create one, so install a virtual cable | Not verified on 0.5–0.8. Before 0.5, the voice reached VRChat's microphone. The app creates the virtual microphone with PipeWire | Linux: the audio helpers on a test PipeWire. Windows: none |
+| Virtual microphone | Not verified on 0.5–0.9. The app cannot create one, so install a virtual cable | Not verified on 0.5–0.9. Before 0.5, the voice reached VRChat's microphone. The app creates the virtual microphone with PipeWire | Linux: the audio helpers on a test PipeWire. Windows: none |
 | Translation | Not verified. From 0.6.0, local translation models (M2M100, NLLB-200) can be downloaded in the app | Not verified. Same as Windows | Tests without devices or network only |
 | Speech recognition (ASR) and realtime captions | 0.7.0: Listening on a second server with its own model, switches starting/stopping ASR servers, and first-run setup downloading both models | 0.8.0: bundled speech.cpp 0.11.4 Vulkan build. Full captions in the app not verified since 0.5 (checked before 0.5) | Tests without models only |
 | Text to speech (TTS) | 0.8.0: setting up in-app VOICEVOX and reading aloud on CPU and DirectML GPU, and bundled speech servers stopping on GPU. Reading aloud with speech.cpp in the app not verified since 0.5 (checked before 0.5) | Not verified since 0.5 (checked before 0.5). In-app VOICEVOX on Linux (CPU) not verified | Tests without models only |
 | Voice changer (RVC) | Not verified since 0.5 (checked before 0.5) | Not verified since 0.5 (checked before 0.5) | Tests without models only |
-| Talk AI and proxy conversation | 0.8.0: the Talk AI's pill during a conversation. Real Gemini Live, vLLM-Omni screen sharing, the VRM avatar window and proxy conversation in VRChat are not verified | Not verified | Tests with stand-in Realtime, Live and OpenAI-compatible servers |
+| Talk AI and proxy conversation | Unavailable in 0.9.0. 0.8.0: the Talk AI's pill during a conversation. Real Gemini Live, vLLM-Omni screen sharing, the VRM avatar window and proxy conversation in VRChat are not verified | Unavailable in 0.9.0 | Tests with stand-in Realtime, Live and OpenAI-compatible servers |
 | Saved phrases and avatar parameter link | Not verified on a real PC (avatar link in VRChat not verified) | Not verified | Core, OSC adapter and UI integration tests with stand-ins |
 | Chat reading (OCR) | 0.5.1: reading a fixed area of a test window. Detecting chat bubbles in real VRChat is not verified | Not verified since 0.5. The VRChat window is read through XWayland; a native Wayland window is read after you share it | Tests without models only |
 | Sending messages to VRChat (OSC) | 0.6.0-beta.1: used with real VRChat without a Windows Firewall prompt | Not verified | Tests without devices, and an integration test with a stand-in OSC receiver (both systems) |
-| VR caption overlay and VR UI | 0.7.0 and 0.8.0: captions, wrist launcher, and "Inputs and outputs", "VR settings" and "Routes" (including "Switch all routes" and "Volume") windows in a Steam Frame headset | Not verified. Before 0.5, checked only with a stand-in for SteamVR | Tests with a fake SteamVR |
+| VR caption overlay and VR UI | 0.9.0 has no VR route switching. 0.7.0 and 0.8.0: captions, wrist launcher, and "Inputs and outputs", "VR settings" and "Routes" (including "Switch all routes" and "Volume") windows in a Steam Frame headset | Not verified. Before 0.5, checked only with a stand-in for SteamVR | Tests with a fake SteamVR |
 | Desktop caption overlay | Not verified since 0.5. Before 0.5, shown on top of VRChat | Not verified | Settings screen component tests, and an X11 window test on Linux |
 | Hotkeys | Not verified since 0.5. Checked before 0.5 with keys sent by a program | Not verified | Settings screen component tests only |
 | In-app update | 0.5.1: updating the installer version from 0.5.0 | AppImage not verified. deb and rpm update through the package manager | Windows installer update and rollback with a small stand-in payload |
 
-How you update depends on the package. The installer and the AppImage update from inside the app. The ZIP and the tar.gz only tell you a new version is out. The deb and rpm do not check for updates ([Install](install#updates)).
+How you update depends on the package. You can update the installer version, a writable AppImage and a replaceable tar.gz folder from inside the app. The ZIP and a read-only AppImage only tell you a new version is out. The deb and rpm do not check for updates ([Install](install#updates)).
 
 ## Reporting a problem
 
