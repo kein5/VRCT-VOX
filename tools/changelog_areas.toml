@@ -34,7 +34,7 @@ label = "ui"
 
 [[kinds]]
 # The component catalog and map generator are developer tools. The map itself also appears in specs.
-pattern = '\bcomponent catalog\b|\b(?:re)?generat(?:e[sd]?|ing|ion of) (?:a |the )?component map\b'
+pattern = '\bcomponent catalog\b|\b(?:re)?generat(?:es?|ing|ion of) (?:a |the )?component map\b'
 label = "dev"
 
 [[kinds]]
