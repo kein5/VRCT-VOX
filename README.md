@@ -112,6 +112,17 @@ Known limitations
 - We tested Linux builds only on KDE Plasma (Wayland). For the VR UI and chat reading from the headset view, we used a stand-in for SteamVR. We have not tested either feature on Linux with a real headset.
 - The Google, Bing and Papago web translators are unavailable (see License).
 
+## Code signing policy
+
+Current Windows releases are unsigned. If SignPath Foundation approves our new application, we will submit only Windows releases that GitHub Actions builds automatically in this repository.
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+
+- Committers and reviewers: kein5 (maintainer)
+- Approvers: kein5 (repository owner)
+
+ASTAROT sends information to other networked systems only when you ask it to, with two exceptions. It can check for updates at startup, and on Windows, WebView2 in version 0.8.x connects to Microsoft for security checks and updates.
+
 ## Documentation
 
 - [日本語のREADME](docs/readmes/README.ja.md)
