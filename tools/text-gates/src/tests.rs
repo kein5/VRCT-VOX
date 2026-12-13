@@ -1779,3 +1779,30 @@ fn japanese_boundaries_and_utf16_columns() {
         &["1:4:ja-long-vowel-er:サーバ", "1:8:ja-long-vowel-er:サーバ"],
     );
 }
+
+#[test]
+fn jsx_attributes_decode_character_references_once_and_keep_backslashes() {
+    for file in ["src-ui/A.jsx", "src-ui/A.tsx"] {
+        source_case(
+            file,
+            r#"const a = <span title="&times;" />;
+const b = <Trans i18nKey="main&#46;title" />;
+const c = <Trans i18nKey='main&#x2e;title' />;
+const d = <span title="Save &amp; close&#33; \n &amp;times;" />;
+const e = <span title="&#x1F600; &unknown; &apos;" />;
+const f = <span title={'Save &amp; close'} />;
+const g = <span title="&frac12; &#128512; &#x000041; now" />;
+const h = <span title={'Literal &frac12;'} />;"#,
+            false,
+            &[],
+            &[],
+            &[
+                r"4:23:attribute:title:Save & close! \n &times;",
+                "5:23:attribute:title:😀 &unknown; '",
+                "6:24:attribute:title:Save &amp; close",
+                "7:23:attribute:title:½ 😀 A now",
+                "8:24:attribute:title:Literal &frac12;",
+            ],
+        );
+    }
+}

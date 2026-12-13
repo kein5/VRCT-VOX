@@ -1,5 +1,6 @@
 //! Source rules for the React frontend. Keep its i18next plural semantics
 //! separate from Key::find, which only accepts the base of a plural.
+mod entities;
 use super::source::*;
 use tree_sitter::{Language, Node};
 pub fn language(file: &str) -> Language {
@@ -79,6 +80,67 @@ fn cooked(raw: &str) -> String {
     }
     String::from_utf16_lossy(&out)
 }
+// Tree-sitter only accepts letters in named references and up to five
+// decimal digits. Retry with a same-width placeholder for the ampersand.
+// Only accept the retry inside quoted JSX attributes. The scanner still
+// reads the original source at the same byte offsets.
+pub fn parse_jsx_references(
+    parser: &mut tree_sitter::Parser,
+    code: &str,
+) -> Option<tree_sitter::Tree> {
+    let references = re!(r"&(?:[A-Za-z]+[0-9][A-Za-z0-9]*|#[0-9]{6,}|#x[0-9a-fA-F]{7,});");
+    let mut masked = code.to_owned();
+    let mut offsets = Vec::new();
+    for m in references.find_iter(code) {
+        offsets.push(m.start());
+        masked.replace_range(m.start()..m.start() + 1, "_");
+    }
+    if offsets.is_empty() {
+        return None;
+    }
+    let tree = parser.parse(&masked, None)?;
+    let root = tree.root_node();
+    if root.has_error() {
+        return None;
+    }
+    // References may also occur in ordinary JS strings or comments. Put
+    // those back before accepting the parse, so JS syntax is unchanged.
+    let mut restored = false;
+    for offset in offsets {
+        let node = root.named_descendant_for_byte_range(offset, offset + 1)?;
+        let string = if node.kind() == "string_fragment" {
+            node.parent()?
+        } else {
+            node
+        };
+        if string.kind() != "string" || string.parent()?.kind() != "jsx_attribute" {
+            masked.replace_range(offset..offset + 1, "&");
+            restored = true;
+        }
+    }
+    if restored {
+        let original_js = parser.parse(&masked, None)?;
+        return (!original_js.root_node().has_error()).then_some(original_js);
+    }
+    Some(tree)
+}
+// Quoted JSX attributes use character references, not JS escapes. Decode
+// only the original matches so &amp;times; stays literal after one pass.
+fn jsx_attribute(body: &str) -> String {
+    re!(r"&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]*);")
+        .replace_all(body, |m: &regex::Captures| {
+            let name = &m[1];
+            let decoded = if let Some(hex) = name.strip_prefix("#x") {
+                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+            } else if let Some(decimal) = name.strip_prefix('#') {
+                decimal.parse().ok().and_then(char::from_u32)
+            } else {
+                entities::named(name)
+            };
+            decoded.map_or_else(|| m[0].to_owned(), |c| c.to_string())
+        })
+        .into_owned()
+}
 fn literal(n: Node, s: &str) -> String {
     let raw = text(n, s);
     if n.kind() == "jsx_text" {
@@ -86,7 +148,7 @@ fn literal(n: Node, s: &str) -> String {
     }
     let body = &raw[1..raw.len() - 1];
     if n.parent().is_some_and(|p| p.kind() == "jsx_attribute") {
-        return body.to_owned();
+        return jsx_attribute(body);
     }
     if n.kind() != "template_string" {
         return cooked(body);

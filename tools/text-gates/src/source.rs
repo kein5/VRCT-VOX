@@ -244,7 +244,13 @@ pub fn scan_file(
         legacy::language(file)
     };
     parser.set_language(&lang)?;
-    let tree = parser.parse(code, None).ok_or("source parse interrupted")?;
+    let mut tree = parser.parse(code, None).ok_or("source parse interrupted")?;
+    if !rust
+        && tree.root_node().has_error()
+        && let Some(recovered) = legacy::parse_jsx_references(&mut parser, code)
+    {
+        tree = recovered;
+    }
     let root = tree.root_node();
     let mut ctx = Context {
         file,
