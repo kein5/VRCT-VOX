@@ -12,7 +12,7 @@ speech.cpp and the helpers in `_internal` beside the binary.
 Add `--appimage --download-appimage-tools` for an additional inspected AppImage;
 see [AppImage build and acceptance](appimage.md). The CI builds both formats.
 
-For the 0.9.0 beta, the `astarot` in the candidate is the CPUI app (`native/app`, the Cargo package
+For the 0.9.0 release, the `astarot` in the candidate is the CPUI app (`native/app`, the Cargo package
 `astarot-app`). `--app cpui`, the default, builds it with `--features pipewire` and
 `ASTAROT_LINUX_BUNDLE=1`. In this build, `state_dir` defaults to `$XDG_CONFIG_HOME/astarot`
 and `data_dir` to `$XDG_DATA_HOME/astarot`. The [environment variables](../spec/data-and-persistence.md#environment-variables)
@@ -58,15 +58,15 @@ are candidates from this workflow, published through the
 
 ## Build locally
 
-Use Linux x86_64, a C compiler and pkg-config. Node, Rust, Python and uv come from
+Use Linux x86_64, a C compiler and pkg-config. Rust, Python and uv come from
 `mise install` at the versions pinned in `mise.toml`, the same versions the workflow uses.
 Run the build from a shell where mise is active (`mise activate`), or through
 `mise run build:linux -- <options>`. Python runs the build tools only.
 Ubuntu build/runtime prerequisites (see the workflow for GUI-test dependencies):
 
 ```sh
-sudo apt-get install build-essential pkg-config binutils libwebkit2gtk-4.1-dev \
-  libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev \
+sudo apt-get install build-essential pkg-config binutils \
+  libssl-dev \
   libpipewire-0.3-dev libclang-dev pipewire-bin libvulkan1 libglfw3 libportaudio2 libasound2-dev \
   meson ninja-build libsndfile1-dev libglib2.0-dev liblua5.4-dev
 mkdir -p build
@@ -143,8 +143,7 @@ tar -xzf ASTAROT-<version>-linux-x64-release.tar.gz
 ./ASTAROT/astarot
 ```
 
-The archive unpacks to `ASTAROT` (`VRCT-VOX` up to 0.6.x). The full directory must stay together. The host supplies WebKitGTK 4.1,
-GTK3, OpenSSL, PipeWire/tools, the Vulkan loader for the GPU choices and other system
+The archive unpacks to `ASTAROT` (`VRCT-VOX` up to 0.6.x). The full directory must stay together. The host supplies OpenSSL, PipeWire/tools, the Vulkan loader for the GPU choices and other system
 ELF dependencies. This is a portable directory layout, **not** an AppImage or a
 promise of compatibility with all distributions. A build made on CachyOS may
 require newer glibc than the Ubuntu CI build; consult its manifest.
@@ -180,9 +179,9 @@ containing spaces, makes the installation read-only, checks that no Python backe
 present and that both bundled engine builds start, and verifies installation hashes did not
 change.
 
-For the default CPUI archive, set `ASTAROT_TEST_CPUI_GUI=1` to check that the main window renders. Only for Tauri, set `ASTAROT_TEST_NATIVE_GUI=1` and point `ASTAROT_TEST_DRIVER` at tauri-driver 2.1.0.
+Set `ASTAROT_TEST_CPUI_GUI=1` with `ASTAROT_TEST_LINUX_ARCHIVE` to check that the window renders.
 
-The CPUI launcher sets `ASTAROT_CONFIG_DIR` and Tauri's `NativeWebDriver` sets `VRCT_CONFIG_DIR`. Debug builds and launches with either override bypass the [single-instance guard](../spec/ipc-protocol.md#startup-and-initialization). Changing `XDG_*` alone does not bypass it. To test the guard, unset both variables and launch a release build twice on the same working D-Bus session bus.
+The CPUI test isolates settings with `ASTAROT_CONFIG_DIR`.
 
 On a physical desktop run under `tools/display_power_guard.py` via system Python/Gio.
 CI explicitly uses `ASTAROT_TEST_XVFB=1` with Xvfb, checks its server and real rendering.
@@ -205,8 +204,8 @@ OCR weights are excluded regardless.
 These are the gates that still apply; the first releases have been published.
 
 - Before each release, the checks in [release candidates](release-candidates.md):
-  - the license and SBOM review of everything the packages bundle (GTK, WebKit, static
-    runtime dependencies, native, frontend and Rust components), including the GPL/LGPL
+  - the license and SBOM review of everything the packages bundle (static
+    runtime dependencies, native and Rust components), including the GPL/LGPL
     corresponding-source and relink obligations. Collected notices alone are not
     redistribution clearance.
   - the Linux desktop check decided in #516: the AppImage on a real desktop; deb and rpm
@@ -224,7 +223,7 @@ These are the gates that still apply; the first releases have been published.
   (`LD_LIBRARY_PATH`) and GTK settings. The launcher keeps the host values in
   `ASTAROT_APPIMAGE_HOST_*`; the programs the app starts get them back
   (`astarot_app_identity::appimage`). See [AppImage](appimage.md#run).
-- [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) define the
+- Historical 0.8.x dependency: [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) define the
   native WebKitGTK build boundary; [official WebDriver CI](https://v2.tauri.app/develop/tests/webdriver/ci/)
   uses a virtual display on Linux.
 
@@ -234,21 +233,21 @@ These are the gates that still apply; the first releases have been published.
 
 `tools/build_linux.py`はx86_64の候補をビルドします。候補は`astarot`アプリ（0.6.xまでは`vrct-vox`）とその`_internal`フォルダーです。`astarot`アプリはRustのバックエンドの中核（`native/core`）を自分のプロセスの中で動かします。`_internal`には固定したspeech.cpp 0.16.0の2つのビルド（Vulkan版は`build/speechcpp`、CPU版は`build/speechcpp-cpu`）、RVCのワーカー（`astarot-rvc-worker`）、アプリ内VOICEVOXのワーカー（`astarot-voicevox-worker`）、Cで書いた音声と取り込みのヘルパー、SudachiDict、ONNX Runtime、OpenVR、PipeWireのテンプレート、ライセンスの文書が入ります（`tools/app_resources.py`がこれらを列挙しています）。0.5.0からはPythonの実行環境を固めることも同梱することもありません。既定の出力は`tar.gz`、SHA-256のファイル、JSONのファイルの一覧です。`astarot`と`_internal`は一緒に置いてください。中核は実行ファイルの隣の`_internal`からspeech.cppとヘルパーを探します。検査済みのAppImageも作るときは、`--appimage --download-appimage-tools`を足します（[AppImageのビルドと受け入れ試験](appimage.md)）。CIは両方の形式をビルドします。
 
-0.9.0ベータでは候補の`astarot`はCPUIのアプリ（`native/app`、Cargoのパッケージ`astarot-app`）です。既定の`--app cpui`は、`--features pipewire`と`ASTAROT_LINUX_BUNDLE=1`で組みます。このビルドでは、`state_dir`の既定値は`$XDG_CONFIG_HOME/astarot`、`data_dir`の既定値は`$XDG_DATA_HOME/astarot`です。[環境変数](../spec/data-and-persistence.md#環境変数)の`ASTAROT_CONFIG_DIR`と`ASTAROT_DATA_DIR`で、それぞれの既定値を上書きできます。[旧フォルダーを移動](../spec/data-and-persistence.md#linuxの保存先の移動)できないときは、その`vrct-vox`フォルダーを使い続け、次の起動時にもう一度移動を試みます。
+0.9.0では候補の`astarot`はCPUIのアプリ（`native/app`、Cargoのパッケージ`astarot-app`）です。既定の`--app cpui`は、`--features pipewire`と`ASTAROT_LINUX_BUNDLE=1`で組みます。このビルドでは、`state_dir`の既定値は`$XDG_CONFIG_HOME/astarot`、`data_dir`の既定値は`$XDG_DATA_HOME/astarot`です。[環境変数](../spec/data-and-persistence.md#環境変数)の`ASTAROT_CONFIG_DIR`と`ASTAROT_DATA_DIR`で、それぞれの既定値を上書きできます。[旧フォルダーを移動](../spec/data-and-persistence.md#linuxの保存先の移動)できないときは、その`vrct-vox`フォルダーを使い続け、次の起動時にもう一度移動を試みます。
 
 マニフェストの `app` には `cpui` を記録します。CIは`--include-cpui-fonts`も渡し、同梱のNoto Sans JPを`_internal/fonts`に入れます。CPUIのアプリはウィンドウをCPUで描き、GTKもWebKitGTKも使いません。glibcのほかにリンクするのはlibpipewireで、Wayland、X11、xkbcommon、fontconfig、EGL、Vulkanのライブラリは実行時に読み込みます。そのため、CPUIのアプリのAppImageはlinuxdeployのGTKのプラグインを使わずに組みます。
 
-CIは続けて、同じ候補のフォルダーから`.deb`と`.rpm`を作ります。コマンドは`python3 tools/linux_packages.py --candidate build/linux/candidate/ASTAROT --output-dir build/linux/artifacts`です（`dpkg-deb`と`rpmbuild`が要ります）。パッケージの名前は`astarot`です。パッケージは変更していないファイルを`/opt/astarot`の下に入れ、コマンド`/usr/bin/astarot`、デスクトップエントリ（`astarot.desktop`）、アイコン（`astarot.png`）、ライセンスの通知文書を足します。また、パッケージマネージャーで入れたことをアプリが見分けられるように、`/opt/astarot/package-manager`（`deb`か`rpm`）を書きます。0.6.xまでのパッケージの名前は`vrct-vox`で、`/opt/vrct-vox`の下に入っていました。新しいパッケージは古いパッケージを置き換えます。debは`vrct-vox`に対してconflicts、replaces、providesを宣言し、rpmはobsoletesとprovidesを宣言するので、新しいファイルを入れると古いパッケージは削除されます。0.6.xまでのコマンド`/usr/bin/vrct-vox`は、0.7.xの間は同じ実行ファイルを起動します（`tools/linux_packages.py`の`LEGACY_COMMAND_UNTIL`）。CIは先に古いパッケージの代わりになるもの（`tools/ci/legacy_linux_packages.py`）を入れ、それが置き換わることを確かめます。パッケージにはglibc（マニフェストに記録したいちばん新しい版）とlibpipewireが要ります。CPUIのアプリでは、実行時に読み込む画面のライブラリ（Waylandのクライアント、xkbcommon、X11とxcb、Xcursor、Xi、fontconfig。`tools/linux_packages.py`の`DISPLAY`）も要り、EGLを推奨の依存にします。EGLが要るのは、SteamVRのミラーからのチャット読み取りだけです。Tauriのアプリでは、代わりにGTK 3とWebKitGTK 4.1が要ります。Vulkanローダー（`libvulkan1`、`vulkan-loader`）、MesaのVulkanドライバー、PipeWireのツールは推奨の依存です。speech.cppのVulkan版はローダーをシステムから読み込み、同じパッケージのCPU版はローダーがなくても動くからです（[中核の統合](core-integration.md)の決定48）。`tools/ci/check_linux_package.sh`は各パッケージを推奨パッケージなしで、クリーンなUbuntu 24.04、Debian 13、Fedora 44のいずれかのコンテナに入れます。そして、GUIの実行ファイルのライブラリが解決できること（CPUIのアプリでは、実行時に読み込むライブラリが入っていることも）、CPU版がVulkanなしで起動すること、ローダーを入れるとVulkan版が起動すること、削除で何も残らないことを確かめます。この検査はGUIを開かないので、GUIの中にあるバックエンドの中核は代わりにtar.gzとAppImageの受け入れ試験で確かめます。
+CIは続けて、同じ候補のフォルダーから`.deb`と`.rpm`を作ります。コマンドは`python3 tools/linux_packages.py --candidate build/linux/candidate/ASTAROT --output-dir build/linux/artifacts`です（`dpkg-deb`と`rpmbuild`が要ります）。パッケージの名前は`astarot`です。パッケージは変更していないファイルを`/opt/astarot`の下に入れ、コマンド`/usr/bin/astarot`、デスクトップエントリ（`astarot.desktop`）、アイコン（`astarot.png`）、ライセンスの通知文書を足します。また、パッケージマネージャーで入れたことをアプリが見分けられるように、`/opt/astarot/package-manager`（`deb`か`rpm`）を書きます。0.6.xまでのパッケージの名前は`vrct-vox`で、`/opt/vrct-vox`の下に入っていました。新しいパッケージは古いパッケージを置き換えます。debは`vrct-vox`に対してconflicts、replaces、providesを宣言し、rpmはobsoletesとprovidesを宣言するので、新しいファイルを入れると古いパッケージは削除されます。0.6.xまでのコマンド`/usr/bin/vrct-vox`は、0.7.xの間は同じ実行ファイルを起動します（`tools/linux_packages.py`の`LEGACY_COMMAND_UNTIL`）。CIは先に古いパッケージの代わりになるもの（`tools/ci/legacy_linux_packages.py`）を入れ、それが置き換わることを確かめます。パッケージにはglibc（マニフェストに記録したいちばん新しい版）とlibpipewireが要ります。CPUIのアプリでは、実行時に読み込む画面のライブラリ（Waylandのクライアント、xkbcommon、X11とxcb、Xcursor、Xi、fontconfig。`tools/linux_packages.py`の`DISPLAY`）も要り、EGLを推奨の依存にします。EGLが要るのは、SteamVRのミラーからのチャット読み取りだけです。Vulkanローダー（`libvulkan1`、`vulkan-loader`）、MesaのVulkanドライバー、PipeWireのツールは推奨の依存です。speech.cppのVulkan版はローダーをシステムから読み込み、同じパッケージのCPU版はローダーがなくても動くからです（[中核の統合](core-integration.md)の決定48）。`tools/ci/check_linux_package.sh`は各パッケージを推奨パッケージなしで、クリーンなUbuntu 24.04、Debian 13、Fedora 44のいずれかのコンテナに入れます。そして、GUIの実行ファイルのライブラリが解決できること（CPUIのアプリでは、実行時に読み込むライブラリが入っていることも）、CPU版がVulkanなしで起動すること、ローダーを入れるとVulkan版が起動すること、削除で何も残らないことを確かめます。この検査はGUIを開かないので、GUIの中にあるバックエンドの中核は代わりにtar.gzとAppImageの受け入れ試験で確かめます。
 
 GitHub Actionsのワークフロー`Release: Linux candidate`はUbuntu 24.04を対象にします。`release/*`向けの全PRとほかのブランチ向けの関係するPRか手動実行で動き、再配置したパッケージとAppImageの展開による代わりの起動を試験します。そのあと、成功した候補を7日間保存します。候補のジョブには`contents: read`に加えて来歴証明用の`id-token: write`と`attestations: write`があります。公開のための資格情報もリリースやAURへの操作もありません。[`v0.1.0-beta.1`のプレリリース](https://github.com/kein5/astarot/releases/tag/v0.1.0-beta.1)から後に公開したリリースのLinuxのパッケージは、このワークフローの候補で、[リリースの下書きの検査](release-candidates.md)を通して公開しました。手元でビルドしたものは公開していない候補です。
 
 ## 手元でビルドする
 
-Linux x86_64、Cのコンパイラー、pkg-configを使います。Node、Rust、Python、uvは`mise install`で`mise.toml`に固定した版を入れます。ワークフローが使う版と同じです。ビルドはmiseが有効なシェル（`mise activate`）で実行するか、`mise run build:linux -- <options>`で実行します。Pythonはビルドツールを動かすためだけに使います。Ubuntuでのビルドと実行の前提は次のとおりです（GUIの試験に要るものはワークフローを見てください）。
+Linux x86_64、Cのコンパイラー、pkg-configを使います。Rust、Python、uvは`mise install`で`mise.toml`に固定した版を入れます。ワークフローが使う版と同じです。ビルドはmiseが有効なシェル（`mise activate`）で実行するか、`mise run build:linux -- <options>`で実行します。Pythonはビルドツールを動かすためだけに使います。Ubuntuでのビルドと実行の前提は次のとおりです（GUIの試験に要るものはワークフローを見てください）。
 
 ```sh
-sudo apt-get install build-essential pkg-config binutils libwebkit2gtk-4.1-dev \
-  libssl-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev \
+sudo apt-get install build-essential pkg-config binutils \
+  libssl-dev \
   libpipewire-0.3-dev libclang-dev pipewire-bin libvulkan1 libglfw3 libportaudio2 libasound2-dev \
   meson ninja-build libsndfile1-dev libglib2.0-dev liblua5.4-dev
 mkdir -p build
@@ -262,7 +261,7 @@ python tools/build_linux.py --download-speech
 
 ネイティブの取り込みのヘルパーはPipeWire **1.6.10**で試験したクロックのAPIを使います。Ubuntu 24.04の標準のヘッダーにはcycleとdiscontinuityのフィールドがなく、標準のパッケージだけではこのヘルパーをビルドできません。Linuxの2つのワークフローはどちらもSHA-256を確かめてから、固定したPipeWire 1.6.10とWirePlumber 0.5.18のソースを新しい独立したインストール先（prefix）にビルドします。ヘッダー、クライアントのライブラリ、ツール、モジュール、設定は、そろえて選びます。スクリプトはシステムのサービスを入れることも起動することもせず、出力先がすでにあると断ります。WirePlumber 0.5は専用の合成試験で使うポリシーだけのプロファイルを持っています。これはUbuntuの0.4のCLIと互換性がありません。すでに試験した版が入っているホストでは、代わりにシステムに入っているものを使えます。取り込みのヘルパーは、ヘッダー、リンクしたクライアントのライブラリ、接続したデーモンのすべてがPipeWire 1.6.10以降を示すことを求めます。実行時の版が古いか形式がおかしいときは、PCMを出す前に拒否します。コンパイル時の検査は依存が足りないことをはっきりしたエラーで示します。これはタイムスタンプと不連続の検査を緩めるものでも、新しい版をすべて検証したものでもありません。
 
-`--download-speech`で取得を許可するのは**固定した2つのエンジンのアーカイブだけ**（`speech-0.16.0-linux-x64-vulkan.zip`と`speech-0.16.0-linux-x64-cpu.zip`）と、固定した実行時のライブラリ（`tools/runtime_libraries.py`）、読みの辞書のSudachiDict full（`sudachi-dictionary-20250825-full.zip`、`tools/sudachi_dictionary.py`）です。モデルの重みは取得しません。代わりに、エンジンのアーカイブと辞書のアーカイブを上の名前で置いたフォルダーを`--speech-archive-dir /absolute/path`で指定することもできます。アーカイブと実行ファイルのハッシュは`tools/speechcpp-bundle-artifacts.json`と、辞書は`tools/sudachi_dictionary.py`に固定したサイズとSHA-256と照合します。0.5.0からは1つの候補に両方のビルドが入り、`--variant`はもうありません。CPUかGPUかは、利用者がspeech.cppのサーバーの設定で選びます。`cpu`ではCPU版を、`gpu`とGPUの名前を選んだときはVulkan版を動かします。`auto`では、Vulkan版が起動してGPUを一覧に出せばVulkan版を、そうでなければCPU版を動かします（`native/speech-server/src/builds.rs`）。`--offline`にはnpmとCargoのキャッシュがそろっている必要があります。エンジンのモデルも参照音声も取得しません。`--resources-only`は`_internal`を（`build/linux/internal`に）用意して検査するだけで、配布物は作りません。`--profile debug`も診断用で、通常の出力はreleaseです。
+`--download-speech`で取得を許可するのは**固定した2つのエンジンのアーカイブだけ**（`speech-0.16.0-linux-x64-vulkan.zip`と`speech-0.16.0-linux-x64-cpu.zip`）と、固定した実行時のライブラリ（`tools/runtime_libraries.py`）、読みの辞書のSudachiDict full（`sudachi-dictionary-20250825-full.zip`、`tools/sudachi_dictionary.py`）です。モデルの重みは取得しません。代わりに、エンジンのアーカイブと辞書のアーカイブを上の名前で置いたフォルダーを`--speech-archive-dir /absolute/path`で指定することもできます。アーカイブと実行ファイルのハッシュは`tools/speechcpp-bundle-artifacts.json`と、辞書は`tools/sudachi_dictionary.py`に固定したサイズとSHA-256と照合します。0.5.0からは1つの候補に両方のビルドが入り、`--variant`はもうありません。CPUかGPUかは、利用者がspeech.cppのサーバーの設定で選びます。`cpu`ではCPU版を、`gpu`とGPUの名前を選んだときはVulkan版を動かします。`auto`では、Vulkan版が起動してGPUを一覧に出せばVulkan版を、そうでなければCPU版を動かします（`native/speech-server/src/builds.rs`）。`--offline`にはCargoのキャッシュがそろっている必要があります。エンジンのモデルも参照音声も取得しません。`--resources-only`は`_internal`を（`build/linux/internal`に）用意して検査するだけで、配布物は作りません。`--profile debug`も診断用で、通常の出力はreleaseです。
 
 ビルダーはリポジトリで Cargo を `--locked` 付きで実行し、配布用のファイルを作業フォルダーに置きます。システムのライブラリと ELF の要件はホストによって変わります。
 
@@ -288,7 +287,7 @@ tar -xzf ASTAROT-<version>-linux-x64-release.tar.gz
 ./ASTAROT/astarot
 ```
 
-アーカイブを展開すると、`ASTAROT`（0.6.xまでは`VRCT-VOX`）ができます。フォルダー全体をまとめて置いておく必要があります。WebKitGTK 4.1、GTK3、OpenSSL、PipeWireとそのツール、GPUを選ぶときのVulkanローダー、そのほかのシステムのELFの依存は、ホストが用意します。これは持ち運べるフォルダーの構成で、AppImageでも、すべてのディストリビューションで動く約束でも**ありません**。CachyOSで作ったビルドはUbuntuのCIのビルドより新しいglibcを求めることがあります。そのビルドのマニフェストを確かめてください。
+アーカイブを展開すると、`ASTAROT`（0.6.xまでは`VRCT-VOX`）ができます。フォルダー全体をまとめて置いておく必要があります。OpenSSL、PipeWireとそのツール、GPUを選ぶときのVulkanローダー、そのほかのシステムのELFの依存は、ホストが用意します。これは持ち運べるフォルダーの構成で、AppImageでも、すべてのディストリビューションで動く約束でも**ありません**。CachyOSで作ったビルドはUbuntuのCIのビルドより新しいglibcを求めることがあります。そのビルドのマニフェストを確かめてください。
 
 Linuxの配布版では、設定とログを`state_dir`（`$XDG_CONFIG_HOME/astarot`、既定は`~/.config/astarot`）に置きます。アプリで取得したモデルは、`config.json`と同じ場所にある`state_dir/downloaded_models`に保存します。`telemetry_state.json`などは`data_dir`（`$XDG_DATA_HOME/astarot`、既定は`~/.local/share/astarot`）に保存します。アプリは`vrct-vox`から`astarot`へ[フォルダーを移動](../spec/data-and-persistence.md#linuxの保存先の移動)すると、元の場所にリンクを残します。アプリはキャッシュのフォルダーを持ちません。`ASTAROT_CONFIG_DIR`と`ASTAROT_DATA_DIR`（または`VRCT_CONFIG_DIR`と`VRCT_DATA_DIR`）は、これらのフォルダーを別の場所に変えます。この方法で指定したフォルダーは移しません。0.5.0以降のRust中核は`HF_HOME`を読みません（[データと保存](../spec/data-and-persistence.md)）。開発用とWindowsの既存のパスは変わりません。
 
@@ -304,9 +303,9 @@ ASTAROT_TEST_LINUX_ARCHIVE=/absolute/path/candidate.tar.gz \
 
 `python tools/dev.py setup --scope headless`がこの試験の環境を`uv.lock`から用意します（pytestとほかの試験のツールだけで、アプリの依存は入りません）。試験は空白を含むパスに展開し、インストールしたものを読み取り専用にします。そして、Pythonのバックエンドがないこと、同梱した両方のエンジンのビルドが起動すること、インストールしたファイルのハッシュが変わっていないことを確かめます。
 
-既定のCPUI版のアーカイブでは`ASTAROT_TEST_CPUI_GUI=1`を指定して主画面の描画を確かめます。Tauri版に限り`ASTAROT_TEST_NATIVE_GUI=1`を指定し、`ASTAROT_TEST_DRIVER`にtauri-driver 2.1.0のパスを設定します。
+`ASTAROT_TEST_LINUX_ARCHIVE`と`ASTAROT_TEST_CPUI_GUI=1`を指定して画面の描画を確かめます。
 
-CPUI版の試験では`ASTAROT_CONFIG_DIR`を、Tauri版の`NativeWebDriver`では`VRCT_CONFIG_DIR`を設定します。どちらかを設定した場合とデバッグビルドでは[二重起動の防止](../spec/ipc-protocol.md#起動と初期化)が働きません。`XDG_*`を変えるだけでは無効になりません。二重起動の防止を試すときは両方の設定を外し、同じD-Busセッションバスでリリースビルドを2回起動します。
+CPUIの試験は`ASTAROT_CONFIG_DIR`で設定を分けます。
 
 実機のデスクトップでは、システムのPythonとGioで動かす`tools/display_power_guard.py`の下で実行します。CIは`ASTAROT_TEST_XVFB=1`を明示してXvfbを使い、そのサーバーと実際の描画を確かめます。Ubuntu 24.04のCIはこれらのスモークテストを流し、音声のグラフの受け入れを確かめたことにはしていません。これらの試験はどれも実際のマイクを録音せず、VRChatに接続せず、推論のモデルも読み込みません。
 
@@ -317,7 +316,7 @@ CPUI版の試験では`ASTAROT_CONFIG_DIR`を、Tauri版の`NativeWebDriver`で�
 今も当てはまるリリースの条件は次のとおりです。最初のリリースはすでに公開しています。
 
 - 毎回のリリースの前に行う[配布候補](release-candidates.md)の確認
-  - パッケージが同梱するものすべて（GTK、WebKit、実行時に静的に入る依存、ネイティブ、フロントエンド、Rustの部品）のライセンスと部品表（SBOM）の確認。GPLとLGPLが課す、対応するソースの提供と再リンクの義務も含みます。集めた通知文書だけでは再配布してよいことの確認になりません。
+  - パッケージが同梱するものすべて（実行時に静的に入る依存、ネイティブとRustの部品）のライセンスと部品表（SBOM）の確認。GPLとLGPLが課す、対応するソースの提供と再リンクの義務も含みます。集めた通知文書だけでは再配布してよいことの確認になりません。
   - #516で決めたLinuxのデスクトップでの確認。AppImageは実機のデスクトップで確かめます。debとrpmはコンテナに入れる試験だけ、tar.gzは仮想の画面での試験だけです（`build-linux.yml`）。
 - 頼まれていた、Trail of Bits Skillsによるアプリ全体のセキュリティレビューは、行った記録がありません。まだ未解決です。
 - 実際のモデル、聞いたときの品質、実機での遅延、Windowsの試験は、それぞれの受け入れの状態を保ちます。これらのスモークテストはその代わりになりません。
@@ -326,4 +325,4 @@ CPUI版の試験では`ASTAROT_CONFIG_DIR`を、Tauri版の`NativeWebDriver`で�
 ## 一次資料
 
 - AppImageの中では、GUIのプロセスは同梱したライブラリのパス（`LD_LIBRARY_PATH`）とGTKの設定で動きます。起動スクリプトはホストの値を`ASTAROT_APPIMAGE_HOST_*`に残し、アプリが起動するプログラムではその値が元に戻ります（`astarot_app_identity::appimage`）。[AppImage](appimage.md#実行)を参照してください。
-- [TauriのLinuxの前提条件](https://v2.tauri.app/start/prerequisites/#linux)は、ネイティブのWebKitGTKのビルドの境界を定めています。[公式のWebDriverのCI](https://v2.tauri.app/develop/tests/webdriver/ci/)はLinuxで仮想の画面を使います。
+- 0.8.xの依存の記録。[TauriのLinuxの前提条件](https://v2.tauri.app/start/prerequisites/#linux)は、ネイティブのWebKitGTKのビルドの境界を定めています。[公式のWebDriverのCI](https://v2.tauri.app/develop/tests/webdriver/ci/)はLinuxで仮想の画面を使います。

@@ -14,7 +14,7 @@ Write the test in the smallest layer that fits what you want to check.
 | What you want to check | Layer and location | Scope to run |
 |---|---|---|
 | UI logic | Rust unit tests in `native/ui` or `native/ui-vr` | `rust` |
-| Rust CPUI screens, platform boundary and desktop overlays (in transition) | `cpui::Offscreen` layout, rendering, IME and accessibility-tree (`ctx.accessibility()`) tests with `Platform::noop` (`native/platform`, `native/ui`, `native/ui-vr`, `native/app`); mock Wayland/X11 socket tests on Linux (`native/overlay`) and Win32 window tests on Windows (`native/overlay`, `native/app`) | `rust` |
+| Rust CPUI screens, platform boundary and desktop overlays | `cpui::Offscreen` layout, rendering, IME and accessibility-tree (`ctx.accessibility()`) tests with `Platform::noop` (`native/platform`, `native/ui`, `native/ui-vr`, `native/app`); mock Wayland/X11 socket tests on Linux (`native/overlay`) and Win32 window tests on Windows (`native/overlay`, `native/app`) | `rust` |
 | Translation and prose checks | `tools/text-gates/src/tests.rs` and `tools/text-gates/tests/cli.rs` | `cargo test --locked -p text-gates` |
 | Pure logic in a Rust crate | The crate's unit tests. Check boundaries with proptest too | `rust` |
 | Behavior of the core (settings, audio routes, stop and mute) | The integration tests in `native/core/tests`. Use the fake `Services` (`native/core/tests/common`) | `rust` |
@@ -32,24 +32,24 @@ Write the test in the smallest layer that fits what you want to check.
 
 The rules below come from the fixes for #861, which looked into flaky CI runs (#967, #989), and from how the tests have been built so far.
 
-- **Wait for events.** Do not sleep for a fixed number of seconds and then compare counts. Decide what to wait for (a window was created, a caption finished drawing, a session closed), and wait for it with a time limit. Make the limit long enough for a slow runner (a cold Windows runner). In the core's tests, wait with `common::net::eventually` or `eventually_or`. In the integration tests, wait with Playwright's assertions that retry (`await expect(locator)...`, `expect.poll`), not with `page.waitForTimeout`. When the order of two events matters, make the stand-in hold its answer until the first event has happened: #1065 holds the stand-in translation's answer until the speech server has received its warm-up.
+- **Wait for events.** Do not sleep for a fixed number of seconds and then compare counts. Decide what to wait for (a window was created, a caption finished drawing, a session closed), and wait for it with a time limit. Make the limit long enough for a slow runner (a cold Windows runner). In the core's tests, wait with `common::net::eventually` or `eventually_or`. When the order of two events matters, make the stand-in hold its answer until the first event has happened: #1065 holds the stand-in translation's answer until the speech server has received its warm-up.
 - **Finish what is pending before you check that something does not happen.** To check that no second message or late answer comes, first wait until everything that was started has ended (the stand-in's count of requests, the state the core reports), then compare. If the check needs time to pass, advance a fake clock instead of sleeping.
 - **Show the state on failure.** When a wait times out, print what it was waiting for and what the state was at that moment (`common::net::eventually_or` in the core's tests). For a test that failed once in CI, the cause cannot be narrowed down without this output.
 - **Pass the time in.** Write code that depends on the time so that the time can be passed in from outside, and advance it from the test.
-- **Use nothing external.** Do not use external services, a real microphone, inference models or the GPU in tests. Replace external services with fakes (`standIns.ts` in the integration tests, the core's fake `Services`), and check what reached them. `check` does not start the microphone, speech output or GPU inference.
+- **Use nothing external.** Do not use external services, a real microphone, inference models or the GPU in tests. Replace external services with fakes (the core's fake `Services`), and check what reached them. `check` does not start the microphone, speech output or GPU inference.
 - **Inject failures.** Check failures partway through saving or starting with fakes that can fail on demand (`MemoryStore` for storing keys, a fake worker and so on).
 - **Give each test its own place.** Create the settings folder, temporary files and ports for each test, and do not share them between tests.
 - **Check so that a difference in values shows.** Check the resulting values, not that the code ran. Mutants that mutation testing leaves undetected mark places where values are not checked (see 4).
 
-The details of writing UI tests and Rust tests (stand-ins for `loadModule`, `onTestFinished`, adding answers to `tauriStandIns.ts`, how to write proptest properties) are in the sections of the development guide.
+For CPUI integration coverage, see `native/app/tests/settings_pages.rs`.
 
 ## 3. Run
 
 1. Run the scopes that match what you changed. Which scope goes with which change is in the table in "Entry points for development and verification" in [AGENTS.md](../../AGENTS.md).
 
    ```sh
-   python tools/dev.py check                  # light checks (tooling, node, lint)
-   python tools/dev.py check --scope ui       # UI tests, lint, types, build
+   python tools/dev.py check                  # tooling, text, lint
+   python tools/dev.py check --scope ui       # text gates and Biome
    python tools/dev.py check --scope rust     # Rust crates (NATIVE_CRATES)
    python tools/dev.py check --scope voice    # release package and audio contracts
    python tools/dev.py check --scope integration

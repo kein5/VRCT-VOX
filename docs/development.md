@@ -31,7 +31,7 @@ Each task runs an existing CLI such as `python tools/dev.py`. Before that, mise 
 | `diagrams` | Rebuilds the [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) (`python tools/spec_diagrams.py --write`) |
 | `build:voice-gate`, `build:rvc-worker`, `build:voicevox-worker` | Builds the audio helper programs, the RVC worker and the VOICEVOX worker into `build/` |
 | `build:windows`, `build:linux` | `python tools/build_windows.py --package ASTAROT.zip`, `python tools/build_linux.py` |
-| `mutation:changed` | `python tools/mutation_changed.py`: mutation testing of only what your branch changed, in the UI and in Rust ([Mutation testing for changed code](#mutation-testing-for-changed-code)). Not part of the checks |
+| `mutation:changed` | `python tools/mutation_changed.py`: mutation testing of only what your branch changed, in Rust ([Mutation testing for changed code](#mutation-testing-for-changed-code)). Not part of the checks |
 | `changelog:print` | Shows the changes for the next release without writing them |
 | `changelog:notes` | Creates the template of the release notes for a stable release at `docs/release-notes/<version>.md`. Does not overwrite an existing file ([release notes format](release-notes/README.md#starting-from-the-scaffold)) |
 
@@ -41,7 +41,7 @@ The index table of the architecture decision records (ADRs) in [docs/adr/README.
 
 The [component map](spec/reference/component-map.md) shows the components inside ASTAROT and the repositories kept outside it, by code name, as a Mermaid diagram and tables. It sits in `docs/spec/reference/` with the other generated reference pages, and is generated from `tools/component_map.toml`, the only place where the map's names and roles are edited. After editing that file, rebuild the page with `mise run component-map`. Through `tests/devtools/test_component_map.py`, `check` checks the fields of the data file and whether the page is out of date. The tool also prints a warning, without failing, for each Cargo package in the repository that has no entry in the data file. A new crate then shows up instead of silently missing from the map.
 
-The [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) are diagram pages that `tools/spec_diagrams.py` generates into `docs/spec/reference/` ([design](design/reference-diagrams/README.md)). The crate dependencies are read from the Cargo manifests, with the C helper programs and the UI outside Cargo in `tools/crate_dependencies.toml`. They list every Cargo package, while the component map gives the code names. The state machines are drawn from the definitions in `tools/state_machines/`, and a test next to each state machine checks its definition against the code ([fields and tests](../tools/state_machines/README.md)): change a definition in the same pull request as the state machine and the test's driver. After changing a manifest, the data file or a definition, rebuild the pages with `mise run diagrams` (`mise run spec` runs it too). Through `tests/devtools/test_spec_diagrams.py`, `check` checks the sources and whether the pages are out of date, and where Cargo is installed it also compares the dependencies the tool reads with `cargo metadata`. The Git hook `spec-diagrams` runs the same check on a commit that changes a source, without writing a page.
+The [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) are diagram pages that `tools/spec_diagrams.py` generates into `docs/spec/reference/` ([design](design/reference-diagrams/README.md)). The crate dependencies are read from the Cargo manifests, with the C helper programs outside Cargo in `tools/crate_dependencies.toml`. They list every Cargo package, while the component map gives the code names. The state machines are drawn from the definitions in `tools/state_machines/`, and a test next to each state machine checks its definition against the code ([fields and tests](../tools/state_machines/README.md)): change a definition in the same pull request as the state machine and the test's driver. After changing a manifest, the data file or a definition, rebuild the pages with `mise run diagrams` (`mise run spec` runs it too). Through `tests/devtools/test_spec_diagrams.py`, `check` checks the sources and whether the pages are out of date, and where Cargo is installed it also compares the dependencies the tool reads with `cargo metadata`. The Git hook `spec-diagrams` runs the same check on a commit that changes a source, without writing a page.
 
 Use mise tasks for development. The root npm project provides the release signer and version scripts.
 
@@ -162,7 +162,7 @@ python tools/dev.py check --scope integration
 | `links` | Checks the links between the repository's Markdown files and the links to headings with lychee. Does not query external sites ([repository checks](#repository-checks)) |
 | `hooks` | Checks the Git hook settings (`hk.pkl`) with `hk validate` ([Git hooks](#git-hooks)) |
 | `quick` | `tooling`, `text`, `lint`. The default |
-| `all` | The targets above other than `quick` (`GROUPS["all"]` in `tools/dev.py`). It takes a long time, so run it explicitly when integrating |
+| `all` | The light checks plus UI, voice, Rust, rustdoc, integration, workflow, crate, link and hook checks (`GROUPS["all"]` in `tools/dev.py`). It takes a long time, so run it explicitly when integrating |
 | `commits` | Checks the format of the new commits from `--base` to HEAD |
 | `secrets` | Checks the new commits from `--base` to HEAD for keys and tokens with gitleaks ([repository checks](#repository-checks)) |
 | `vulns` | Checks the dependencies in the lock files for known vulnerabilities with osv-scanner. It queries osv.dev, so it is not part of `all`. With `--base`, a finding fails it only if a lock file, a dependency manifest or `osv-scanner.toml` changed since then, and is a warning otherwise ([repository checks](#repository-checks)) |
@@ -212,9 +212,9 @@ Apart from the tests of the product code, some scopes check the repository itsel
 - The licenses in `deny.toml` follow [the license register](internals/licensing.md). Permissive licenses (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 and others) are allowed for any crate; MPL-2.0 and CDLA-Permissive-2.0 are allowed only for the crates checked in the register. If a new dependency stops the check, record it in the register first, then add it to `deny.toml`. cargo-deny is not used for known vulnerabilities.
 - For gitleaks, the 56 findings from the scan of the whole history (4,806 commits) on 2026-11-21 are excluded, split into rules (hashes in measurement results, WebSocket values in tests and encrypted keys) and a list of fingerprints of past commits. None of them were secrets. In CI, gitleaks reads only the commits that the pull request, push or merge queue added.
 - osv-scanner does not read `tools/translation_onnx/requirements.txt`, because it cannot resolve torch's local version (`+cpu`); nothing from that file goes into the release package. An advisory that is not listed in `osv-scanner.toml` also fails the `vulns` step in CI (decided on 2026-11-21 in #835; for pull requests, see the next item). An advisory that cannot be fixed yet becomes an exception in `osv-scanner.toml`, with a reason and a review date (`ignoreUntil`). After that date the exception expires and the check fails, so either fix the problem or extend the exception with the reason it still cannot be fixed and a new date. As of 2026-11-21 there were 9 exceptions, and an update within the same major version fixes none of them (unmaintained crates, and `glib` 0.18 for GTK 3).
-- Where the `vulns` step fails was decided on 2026-12-02. Pushes to develop and main, the daily run and a run by hand check every lock file and fail on an advisory. A pull request fails only if it changes a lock file, a dependency manifest (`Cargo.toml`, `package.json` or `pyproject.toml`, wherever it is) or `osv-scanner.toml` since its base. On other pull requests an advisory shows as a warning and the step passes, because the pull request did not bring it in. CI passes the pull request's base with `--base`, and `check --scope vulns --base origin/main` decides the same way locally. When main or the daily run fails on an advisory, an agent or a maintainer opens a pull request that fixes it ([the ci-triage skill](../skills/ci-triage/SKILL.md)).
+- Where the `vulns` step fails was decided on 2026-12-02. Pushes to main, the daily run and a run by hand check every lock file and fail on an advisory. A pull request fails only if it changes a lock file, a dependency manifest (`Cargo.toml`, `package.json` or `pyproject.toml`, wherever it is) or `osv-scanner.toml` since its base. On other pull requests an advisory shows as a warning and the step passes, because the pull request did not bring it in. CI passes the pull request's base with `--base`, and `check --scope vulns --base origin/main` decides the same way locally. When main or the daily run fails on an advisory, an agent or a maintainer opens a pull request that fixes it ([the ci-triage skill](../skills/ci-triage/SKILL.md)).
 - lychee does not read `site/`. The guide's pages link to each other by route (such as `requirements`), not by file, and the check after the site build (`tools/check_site_anchors.mjs`) covers those links. When you delete a file that other files link to, replace the links in dated records with GitHub links pinned to a commit from before the deletion.
-- In CI, only `crates` runs in a separate workflow, `rust-crates.yml`. It needs every dependency fetched, so it runs only for pull requests that change `Cargo.toml`, `Cargo.lock`, `deny.toml` or similar files, and for pushes to develop and main.
+- In CI, only `crates` runs in a separate workflow, `rust-crates.yml`. It needs every dependency fetched, so it runs only for pull requests that change `Cargo.toml`, `Cargo.lock`, `deny.toml` or similar files, and for pushes to main.
 
 ## GitHub Actions workflows
 
@@ -239,7 +239,7 @@ The other tests in `native/app/tests/` cover the first run, messages, Stop and M
 
 Rust coverage is measured with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and mutation testing with [cargo-mutants](https://mutants.rs/). Both have their versions pinned in `mise.toml` (`cargo:cargo-llvm-cov`, `cargo:cargo-mutants`; cargo builds them from source, so the first install takes a few minutes). As decided in [Issue #550](https://github.com/kein5/astarot/issues/550) and #871, they are used as follows.
 
-- For coverage, the `rust-coverage` job in `voice-tests.yml` in CI measures the figures per crate for every pull request and every push to develop and main, and shows them as a table in the job summary (Summary). There is no threshold, and CI does not fail when the figures drop. You can measure locally with the same tool (`tools/rust_coverage.py`).
+- For coverage, the `rust-coverage` job in `voice-tests.yml` in CI measures the figures per crate for every pull request and every push to main, and shows them as a table in the job summary (Summary). There is no threshold, and CI does not fail when the figures drop. You can measure locally with the same tool (`tools/rust_coverage.py`).
 - Mutation testing does not run in CI; you run it by hand. When to run it is in "When to run mutation testing" below.
 
 ```sh
@@ -274,7 +274,7 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 
 ### Mutation testing for changed code
 
-`mise run mutation:changed` (`python tools/mutation_changed.py`) runs mutation testing only on what your working branch changed. It looks at both the UI and Rust, and runs only the side that has changes ([Issue #550](https://github.com/kein5/astarot/issues/550), Phase 3).
+`mise run mutation:changed` runs cargo-mutants on changed Rust code.
 
 ```sh
 mise run mutation:changed                                 # changes since the fork point from origin/HEAD (origin/main)
@@ -284,7 +284,7 @@ mise run mutation:changed -- --dry-run                    # only show what would
 
 - The changes are the diff from the fork point of `--base` and HEAD to the working tree. Uncommitted changes are included. New files count once you `git add` them.
 - For Rust, cargo-mutants' `--in-diff` runs only the mutations inside the diff, for each crate in `NATIVE_CRATES` in `tools/dev.py` whose `src/` changed. As in the section above, `native/core` runs with `--in-place` and only its unit tests (`-- --lib`).
-- Survived mutants do not make the run fail. Read each one and decide whether a test is missing or the mutant is equivalent (the two sections above). The run fails only when a tool could not run (for example, when tests fail without mutations).
+- Survived mutants do not make the run fail. Read each one and decide whether a test is missing or the mutant is equivalent. The run fails only when a tool could not run (for example, when tests fail without mutations).
 
 ### When to run mutation testing
 
@@ -364,7 +364,7 @@ The Python backend's fake SteamVR (`src-python/test/fake_openvr.py`), and `tools
 
 ## EditorConfig and commit format
 
-`.editorconfig` sets UTF-8, LF and a final newline. The base indentation is four spaces, and two for JSON/YAML/TOML/HTML/CSS/SCSS. Trailing spaces in Markdown, and the whitespace and final newline in patch/diff files, carry meaning, so they are not stripped across the board. The settings apply to the files you edit in an editor from now on. Biome formats the UI's TypeScript and JavaScript with the same settings ([UI lint and formatting](#native-ui-tests)). No command was added to reformat the other existing files in bulk. Use an editor or extension that supports [the EditorConfig specification](https://editorconfig.org/).
+`.editorconfig` sets UTF-8, LF and a final newline. The base indentation is four spaces, and two for JSON/YAML/TOML/HTML/CSS/SCSS. Trailing spaces in Markdown, and the whitespace and final newline in patch/diff files, carry meaning, so they are not stripped across the board. The settings apply to the files you edit in an editor from now on. Biome formats the JavaScript tools covered by `biome.json`.
 
 Cocogitto is a tool for Conventional Commits, and its command is `cog`. For example, `feat(dev): add developer checks` is a feature addition and `fix(tts): preserve cancellation state` is a bug fix. The format follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 
@@ -386,7 +386,7 @@ The hook rejects a malformed message before the commit is made. It lets merge co
 
 The CLI finds the common ancestor of the given ref and HEAD, and passes only the commits after it to `cog check`. If the base does not exist, it stops with exit code 2; it does not fetch automatically or switch to the whole history. In CI it runs after the base and head of the pull request have been fetched. It also stops when the fetch depth is too shallow to find the common ancestor.
 
-There is no need to go back through the existing history to fix its format. `cog check` without arguments examines the whole history, so normally use the range given above. Merge commits are excluded in the settings; fixup commits are not. CI checks the commits of pull requests and the commits pushed to develop and main. You can also refer to the official documentation on [checking history](https://docs.cocogitto.io/guide/check.html), [Git hooks](https://docs.cocogitto.io/guide/git_hooks.html) and [the changelog](https://docs.cocogitto.io/guide/changelog.html).
+There is no need to go back through the existing history to fix its format. `cog check` without arguments examines the whole history, so normally use the range given above. Merge commits are excluded in the settings; fixup commits are not. CI checks the commits of pull requests and the commits pushed to main. You can also refer to the official documentation on [checking history](https://docs.cocogitto.io/guide/check.html), [Git hooks](https://docs.cocogitto.io/guide/git_hooks.html) and [the changelog](https://docs.cocogitto.io/guide/changelog.html).
 
 `tools/changelog.py` writes `CHANGELOG.md` when a stable release is being prepared. It lists stable releases only, and summarizes the changes since the previous stable release. Notes for a beta are made from the commits since the previous tag. Cocogitto's `cog changelog` parses the commits, and this script decides the split into user-facing and internal changes and the format. The heading for each type is in `[commit_types]` in `cog.toml`. The tests are in `tests/devtools/test_changelog.py`.
 
@@ -430,7 +430,7 @@ This CLI does not compile the voice gate for you. In Linux CI, `tools/build_voic
 
 There are three Linux helper programs (`astarot-voice-gate`, `astarot-source-bridge`, `astarot-screen-capture`). `mise run build:voice-gate` below (`tools/build_voice_gate.py`) builds them into `build/`. The helpers in `build/` are used by the app started from source and by the Rust tests that run on a dedicated PipeWire graph (such as `voice_gate_private` in `native/audio-routing`; the Linux job of the voice CI). The Python tests in `check --scope voice` compile the helpers they use into a temporary folder themselves, so they do not depend on the helpers in `build/`. Both need a C compiler, pkg-config and the PipeWire development files (`libpipewire-0.3`).
 
-The verified audio stack is PipeWire 1.6.10 and WirePlumber 0.5.18. The helpers cannot be compiled against the PipeWire API that comes with Ubuntu 24.04, so CI first builds the pinned version in an isolated place and then builds the helpers against it (`tools/ci/setup_pipewire.sh`). The isolated setup in [the Linux build steps](internals/linux-build-pipeline.md) builds the needed version from official sources with pinned hashes. It does not change the host's audio services. It is an explicit step, separate from `setup --scope headless` for Python.
+The verified audio stack is PipeWire 1.6.10 and WirePlumber 0.5.18. The helpers cannot be compiled against the PipeWire API that comes with Ubuntu 24.04, so CI first builds the pinned version in an isolated place and then builds the helpers against it (`tools/ci/use_private_pipewire.sh`). The isolated setup in [the Linux build steps](internals/linux-build-pipeline.md) builds the needed version from official sources with pinned hashes. It does not change the host's audio services. It is an explicit step, separate from `setup --scope headless` for Python.
 
 ```sh
 mise run build:voice-gate
@@ -471,7 +471,7 @@ A test is flaky when it failed and the same job then passed when the run was rer
 
 #### How the weekly run finds them
 
-The weekly run reads the logs of the failed jobs of the workflows that run tests and takes the names of the failed tests from the output of cargo test, cargo-nextest, Vitest, Playwright, pytest and unittest (`tools/flaky_tests.py`). A test counts as passed on a rerun only when the log of the try that passed does not name it as failed again: a step that may fail (`continue-on-error`) can fail inside a job that passes. It names a test by its file and its name in that file, for example `native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens` or `tests/integration/startup.spec.ts::<title>`. It reads at most 300 logs a week in all, the failed jobs' and the passed tries', each once and those of the jobs that passed on a rerun first, because each log is one API request and `GITHUB_TOKEN` allows 1,000 an hour. A log it cannot read does not stop the rest; the summary counts the failed jobs' logs and the passed tries' logs it could not read, and a test whose passed try's log it could not read does not count as passed on a rerun. Each weekly run keeps its records as the artifact `flaky-tests` for 90 days, and the next runs read them back, so the list covers the last 28 days. A run that a weekly run read as failed can be rerun and pass after that weekly run. So each weekly run also reads again the runs created in the 3 days before its week, and keeps the failures it now finds passed on a rerun, and the failed jobs of later tries that the earlier run did not see.
+The weekly run reads the logs of the failed jobs of the workflows that run tests and takes the names of the failed tests from the output of cargo test, cargo-nextest, pytest and unittest (`tools/flaky_tests.py`). A test counts as passed on a rerun only when the log of the try that passed does not name it as failed again: a step that may fail (`continue-on-error`) can fail inside a job that passes. It names a test by its file and its name in that file, for example `native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens` or `tests/integration/startup.spec.ts::<title>`. It reads at most 300 logs a week in all, the failed jobs' and the passed tries', each once and those of the jobs that passed on a rerun first, because each log is one API request and `GITHUB_TOKEN` allows 1,000 an hour. A log it cannot read does not stop the rest; the summary counts the failed jobs' logs and the passed tries' logs it could not read, and a test whose passed try's log it could not read does not count as passed on a rerun. Each weekly run keeps its records as the artifact `flaky-tests` for 90 days, and the next runs read them back, so the list covers the last 28 days. A run that a weekly run read as failed can be rerun and pass after that weekly run. So each weekly run also reads again the runs created in the 3 days before its week, and keeps the failures it now finds passed on a rerun, and the failed jobs of later tries that the earlier run did not see.
 
 #### The list, its owners and deadlines
 
@@ -492,7 +492,7 @@ The owner fixes the test or quarantines it, and records which in `tools/flaky_te
 | Decision | What to do | Entry in `tools/flaky_tests.toml` |
 |---|---|---|
 | Fix | Find the cause and fix it. Wait for the event the test is about, not for a fixed time (the [testing skill](../skills/testing/SKILL.md), "Write tests that do not flake"). Run the test many times with a workflow on a temporary branch to show that it no longer fails (#861) | `state = "fixed"`, with `fixed` (the day the fix reached main) and `pull_request` |
-| Quarantine | Skip the test with the reason, and open an issue that tracks its fix. The test's file names that issue: Rust `#[ignore = "flaky: <reason> (#<issue>)"]`, or `#[cfg_attr(windows, ignore = "...")]` for one OS; Playwright `test.fixme(<condition>, "<reason> (#<issue>)")`; Vitest `it.skip` with a comment that names the issue; pytest `@pytest.mark.skip(reason="<reason> (#<issue>)")` | `state = "quarantined"`, with `issue` and `reason` |
+| Quarantine | Link the tracking issue in the skip reason and record it in `tools/flaky_tests.toml`. |
 
 - `#[ignore]` does not skip a test that a CI step runs with `--ignored` (the tests of the real OS key stores and of the private PipeWire graph). Quarantine such a test in the step that runs it.
 - `state = "open"` with `deadline` and `reason` puts a test in the list that the logs did not show as flaky, or gives a test a later deadline. `owner` is needed only when the owner is not the side the file is on.
@@ -545,11 +545,11 @@ mise run check               # 軽量チェック
 | `diagrams` | [クレートの依存](spec/reference/crate-dependencies.md#クレートの依存日本語版)と[状態機械](spec/reference/state-machines.md#状態機械日本語版)を作り直す（`python tools/spec_diagrams.py --write`） |
 | `build:voice-gate`、`build:rvc-worker`、`build:voicevox-worker` | 音声の補助プログラム、RVCのワーカー、VOICEVOXのワーカーを `build/` にビルドする |
 | `build:windows`、`build:linux` | `python tools/build_windows.py --package ASTAROT.zip`、`python tools/build_linux.py` |
-| `mutation:changed` | `python tools/mutation_changed.py`。作業中の枝が変えた所だけを、画面とRustでミューテーションテストにかける（[変えた所のミューテーションテスト](#変えた所のミューテーションテスト)）。検証には含めない |
+| `mutation:changed` | `python tools/mutation_changed.py`。作業中の枝が変えた所だけを、Rustでミューテーションテストにかける（[変えた所のミューテーションテスト](#変えた所のミューテーションテスト)）。検証には含めない |
 | `changelog:print` | 次のリリースの変更を、書き込まずに表示する |
 | `changelog:notes` | 正式版のリリースノートの雛形を `docs/release-notes/<版>.md` に作る。既にあれば上書きしない（[リリースノートの書式](release-notes/README.md#雛形から書き始める)） |
 
-機能仕様書の一覧（`docs/spec/reference/` のエンドポイント、エラーコード、設定キー）は中核とUIのコードから生成します。エンドポイント、エラーコード、設定キーを変えたら `mise run spec` で作り直します。`check` はこの一覧が最新かどうかも確かめます。仕様書の入口は [docs/spec/README.md](spec/README.md) です。
+機能仕様書の一覧（`docs/spec/reference/` のエンドポイント、エラーコード、設定キー）は中核と旧画面の凍結記録から生成します。エンドポイント、エラーコード、設定キーを変えたら `mise run spec` で作り直します。`check` はこの一覧が最新かどうかも確かめます。仕様書の入口は [docs/spec/README.md](spec/README.md) です。
 
 設計判断の記録（ADR）の索引の表（[docs/adr/README.md](adr/README.md)）は、各 ADR の冒頭の front matter から生成します。ADR を足したり front matter を変えたりしたら `mise run adr` で作り直します。`check` は `tests/devtools/test_adr_catalog.py` で、番号の重複、項目と値、裏付けのパス、リンク、表の古さを確かめます。
 
@@ -676,7 +676,7 @@ python tools/dev.py check --scope integration
 | `links` | リポジトリのMarkdownのファイル同士のリンクと見出しへのリンクを、lycheeで検査。外部のサイトには問い合わせない（[リポジトリの検査](#リポジトリの検査)） |
 | `hooks` | Gitのフックの設定（`hk.pkl`）を `hk validate` で検査（[Gitのフック](#gitのフック)） |
 | `quick` | `tooling`、`text`、`lint`。既定値 |
-| `all` | 上記のうち `quick` 以外の対象（`tools/dev.py` の `GROUPS["all"]`）。時間がかかるため統合時に明示実行 |
+| `all` | 軽量検査とUI、音声、Rust、rustdoc、結合、ワークフロー、クレート、リンク、フックの検査（`tools/dev.py` の `GROUPS["all"]`）。時間がかかるため統合時に明示実行 |
 | `commits` | `--base` からHEADまでの新規コミット形式を検証 |
 | `secrets` | `--base` からHEADまでの新規コミットに、鍵やトークンが入っていないかをgitleaksで検査（[リポジトリの検査](#リポジトリの検査)） |
 | `vulns` | ロックファイルの依存の既知の脆弱性を、osv-scannerで検査。osv.devに問い合わせるので `all` には入れない。`--base` を付けると、そこからロックファイル、依存のマニフェスト、`osv-scanner.toml` のどれかが変わったときだけ失敗し、変わっていなければ警告にする（[リポジトリの検査](#リポジトリの検査)） |
@@ -726,9 +726,9 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 - `deny.toml` のライセンスは[ライセンス台帳](internals/licensing.md)に合わせています。許容型（MIT、Apache-2.0、BSD、ISC、Zlib、Unicode-3.0など）はどのクレートにも認め、MPL-2.0とCDLA-Permissive-2.0は台帳で確かめたクレートだけに認めます。新しい依存で検査が止まったら、台帳に記録してから `deny.toml` に足します。既知の脆弱性はcargo-denyでは見ません。
 - gitleaksは、2026-11-21に履歴全体（4,806コミット）を調べたときの56件を、規則（計測結果のハッシュ、試験のWebSocketの値と暗号化した鍵）と、過去のコミットの指紋の一覧に分けて外しています。どれも秘密ではありませんでした。CIでは、PR、push、マージキューが足したコミットだけを見ます。
 - osv-scannerは `tools/translation_onnx/requirements.txt` を読みません。torchのローカルの版（`+cpu`）を解決できないためで、そこから配布物に入るものはありません。`osv-scanner.toml` に載っていない通知があると、CIの `vulns` のステップも失敗します（2026-11-21に #835 で決定。PRでの扱いは次の項目）。いま直せない通知は、`osv-scanner.toml` に理由と見直す日（`ignoreUntil`）を書いて例外にします。その日を過ぎると例外が切れて検査が失敗するので、直すか、まだ直せない理由と新しい日を書いて例外を延ばします。2026-11-21の時点の例外は9件で、どれも同じメジャー版の中の更新では直らないものです（保守が終わったクレートと、GTK 3の `glib` 0.18）。
-- `vulns` のステップがどこで失敗するかは、2026-12-02に決めました。developとmainへのpush、毎日の定期の実行、手動の実行では、すべてのロックファイルを見て、勧告があれば失敗します。PRでは、基点からロックファイル、依存のマニフェスト（場所を問わず `Cargo.toml`、`package.json`、`pyproject.toml`）、`osv-scanner.toml` のどれかを変えたときだけ失敗します。ほかのPRでは、勧告は警告として出て、ステップは通ります。そのPRが持ち込んだものではないためです。CIはPRの基点を `--base` で渡します。手元でも `check --scope vulns --base origin/main` で同じように判定します。mainか定期の実行が勧告で落ちたら、エージェントか保守担当者が、勧告を直すPRを出します（[ci-triageスキル](../skills/ci-triage/SKILL.md)）。
+- `vulns` のステップがどこで失敗するかは、2026-12-02に決めました。mainへのpush、毎日の定期の実行、手動の実行では、すべてのロックファイルを見て、勧告があれば失敗します。PRでは、基点からロックファイル、依存のマニフェスト（場所を問わず `Cargo.toml`、`package.json`、`pyproject.toml`）、`osv-scanner.toml` のどれかを変えたときだけ失敗します。ほかのPRでは、勧告は警告として出て、ステップは通ります。そのPRが持ち込んだものではないためです。CIはPRの基点を `--base` で渡します。手元でも `check --scope vulns --base origin/main` で同じように判定します。mainか定期の実行が勧告で落ちたら、エージェントか保守担当者が、勧告を直すPRを出します（[ci-triageスキル](../skills/ci-triage/SKILL.md)）。
 - lycheeは `site/` を読みません。ガイドのページはファイルではなく道筋（`requirements` など）でつながっているためで、そのリンクはサイトのビルドのあとの検査（`tools/check_site_anchors.mjs`）が確かめます。リンク先のファイルを消したときは、日付の入った記録の中のリンクを、消す前のコミットに固定したGitHubのリンクに替えます。
-- CIでは `crates` だけを別のワークフロー `rust-crates.yml` で実行します。すべての依存の取得が要るので、`Cargo.toml`、`Cargo.lock`、`deny.toml` などを変えたPRと、developとmainへのpushだけで動きます。
+- CIでは `crates` だけを別のワークフロー `rust-crates.yml` で実行します。すべての依存の取得が要るので、`Cargo.toml`、`Cargo.lock`、`deny.toml` などを変えたPRと、mainへのpushだけで動きます。
 
 ## GitHub Actionsのワークフロー
 
@@ -753,7 +753,7 @@ CPUI の設定画面は `cargo test --locked -p astarot-app --test settings_page
 
 Rustのカバレッジは [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov)、ミューテーションテストは [cargo-mutants](https://mutants.rs/) で測ります。どちらも `mise.toml` で版を固定しています（`cargo:cargo-llvm-cov`、`cargo:cargo-mutants`。cargo でソースから組むので、初めの1回は数分かかります）。[Issue #550](https://github.com/kein5/astarot/issues/550) と #871 の決定で、使い方は次のとおりです。
 
-- **カバレッジ**: CIの `voice-tests.yml` の `rust-coverage` のジョブが、PRと、developとmainへのpushごとに、クレートごとの数字を測り、ジョブの要約（Summary）に表で出します。しきい値はなく、数字が下がってもCIは失敗しません。手元でも同じ道具で測れます（`tools/rust_coverage.py`）。
+- **カバレッジ**: CIの `voice-tests.yml` の `rust-coverage` のジョブが、PRと、mainへのpushごとに、クレートごとの数字を測り、ジョブの要約（Summary）に表で出します。しきい値はなく、数字が下がってもCIは失敗しません。手元でも同じ道具で測れます（`tools/rust_coverage.py`）。
 - **ミューテーションテスト**: CIでは回さず、手で回します。回す場面は下の「ミューテーションテストを回す場面」にあります。
 
 ```sh
@@ -788,7 +788,7 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 
 ### 変えた所のミューテーションテスト
 
-`mise run mutation:changed`（`python tools/mutation_changed.py`）は、作業中の枝が変えた所だけをミューテーションテストにかけます。画面とRustの両方を見て、変えたものがある側だけを回します（[Issue #550](https://github.com/kein5/astarot/issues/550) の Phase 3）。
+`mise run mutation:changed`は変更したRustコードにcargo-mutantsを実行します。
 
 ```sh
 mise run mutation:changed                                 # origin/HEAD（origin/main）との分岐点からの変更
@@ -798,14 +798,14 @@ mise run mutation:changed -- --dry-run                    # 何を回すかだ�
 
 - 変更は、`--base` と HEAD の分岐点から作業ツリーまでの差分です。コミットしていない変更も入ります。新しいファイルは `git add` してから数えられます。
 - Rust: `tools/dev.py` の `NATIVE_CRATES` のうち `src/` が変わったクレートごとに、cargo-mutants の `--in-diff` で差分の中の変異だけを回します。`native/core` は、上の節のとおり `--in-place` で単体の試験（`-- --lib`）だけを流します。
-- Survived があっても失敗にはしません。1件ずつ読み、試験の不足か等価なミュータントかを判断します（上の2つの節）。道具が回せなかったとき（変異のない状態で試験が落ちるなど）だけ失敗します。
+- Survived があっても失敗にはしません。1件ずつ読み、試験の不足か等価なミュータントかを判断します。道具が回せなかったとき（変異のない状態で試験が落ちるなど）だけ失敗します。
 
 ### ミューテーションテストを回す場面
 
 [Issue #550](https://github.com/kein5/astarot/issues/550) の Phase 3 で、次のように決まりました（2026-11-23、PR #975 の判断）。CIでは回しません。
 
 - **PR**: Rustのクレートの `src/` を変えたPRでは、`mise run mutation:changed` を回すことを勧めます。必須ではありません。回したら、PRの本文の「確認したこと」に、Survived と NoCoverage の件数と、それを1件ずつ読んだかどうかを書きます（pull-requestスキル）。回さなかったPRは、その理由を書かなくてかまいません（2026-12-09の決定）。
-- **正式版の前**: 画面側の全体と、Rustの主なクレート（下の一覧）の全部を回します（releaseスキル）。ベータでは回しません。
+- **正式版の前**: Rustの主なクレート（下の一覧）の全部を回します（releaseスキル）。ベータでは回しません。
   - Rust: 主なクレートの一覧を、節目ごとに全部回します（2026-11-23、PR #982 の判断）。一覧は、#871 と `native/translation/.cargo/mutants.toml` で対象にしてきた、時刻や待ちに頼らない純粋なロジックです。一覧を変えるときは、この表を直します。
 
     | クレート | 対象 | 流す試験 | コマンド（クレートのフォルダーで） |
@@ -878,7 +878,7 @@ Pythonのバックエンドの偽のSteamVR（`src-python/test/fake_openvr.py`�
 
 ## EditorConfigとコミット形式
 
-`.editorconfig` はUTF-8、LF、末尾改行を指定します。基本の字下げは空白4個、JSON/YAML/TOML/HTML/CSS/SCSSは2個です。Markdownの末尾空白、patch/diffの空白と末尾改行は意味があるため、一律削除を避けています。適用はエディターで今後編集するファイルが対象です。UIのTypeScriptとJavaScriptは、Biomeが同じ設定で整形します（[UIのlintと整形](#ネイティブ画面の試験)）。それ以外の既存ファイルを一括整形するコマンドは追加していません。[EditorConfigの設定仕様](https://editorconfig.org/)に対応するエディターまたは拡張機能を使います。
+`.editorconfig` はUTF-8、LF、末尾改行を指定します。基本の字下げは空白4個、JSON/YAML/TOML/HTML/CSS/SCSSは2個です。Markdownの末尾空白、patch/diffの空白と末尾改行は意味があるため、一律削除を避けています。適用はエディターで今後編集するファイルが対象です。UIのTypeScriptとJavaScriptは、Biomeは`biome.json`が対象にするJavaScriptのツールを整形します。
 
 CocogittoはConventional Commitsを扱うツールで、コマンド名が `cog` です。例えば `feat(dev): add developer checks` は機能追加、`fix(tts): preserve cancellation state` は不具合修正を表します。形式は[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)に従います。
 
@@ -900,7 +900,7 @@ python tools/changelog.py print
 
 CLIは指定refとHEADの共通祖先を求め、その後のコミットだけを `cog check` に渡します。基点がない場合は終了コード2で止まり、自動fetchや全履歴への切替はしません。CIでは対象PRのbase/headを取得した状態で実行します。取得深さが足りず共通祖先が見つからない場合も停止します。
 
-既存履歴を遡って形式を直す必要はありません。引数なしの `cog check` は全履歴を調べるため、通常は上記の範囲指定を使います。merge commitは設定で除外し、fixup commitは除外しません。CIはPRのコミットと、developとmainへpushされたコミットを検査します。[履歴検証](https://docs.cocogitto.io/guide/check.html)、[Gitフック](https://docs.cocogitto.io/guide/git_hooks.html)、[changelog](https://docs.cocogitto.io/guide/changelog.html)の公式手順も参照できます。
+既存履歴を遡って形式を直す必要はありません。引数なしの `cog check` は全履歴を調べるため、通常は上記の範囲指定を使います。merge commitは設定で除外し、fixup commitは除外しません。CIはPRのコミットと、mainへpushされたコミットを検査します。[履歴検証](https://docs.cocogitto.io/guide/check.html)、[Gitフック](https://docs.cocogitto.io/guide/git_hooks.html)、[changelog](https://docs.cocogitto.io/guide/changelog.html)の公式手順も参照できます。
 
 `CHANGELOG.md` は正式版のリリースを準備するときに `tools/changelog.py` が書きます。載せるのは正式版だけで、前の正式版からの変更をまとめます。ベータ版のノートは、前のタグからのコミットで作ります。コミットの解析はCocogittoの `cog changelog` に任せ、利用者向けと内部向けの分類と書式をこのスクリプトが決めます。種別ごとの見出しは `cog.toml` の `[commit_types]` にあります。試験は `tests/devtools/test_changelog.py` です。
 
@@ -943,7 +943,7 @@ python tools/dev.py check --scope commits --base origin/main
 
 Linuxの補助プログラムは3つです（`astarot-voice-gate`、`astarot-source-bridge`、`astarot-screen-capture`）。次の `mise run build:voice-gate`（`tools/build_voice_gate.py`）が、これらを `build/` に作ります。`build/` の補助を使うのは、ソースから起動したアプリと、専用のPipeWireのグラフで流すRustの試験（`native/audio-routing` の `voice_gate_private` など。voice CIのLinuxのジョブ）です。`check --scope voice` のPythonの試験は、使う補助を一時フォルダーに自分でコンパイルするので、`build/` の補助には頼りません。どちらにも、Cコンパイラー、pkg-config、PipeWireの開発ファイル（`libpipewire-0.3`）が要ります。
 
-検証済みの音声基盤はPipeWire 1.6.10とWirePlumber 0.5.18です。Ubuntu 24.04標準のPipeWireのAPIでは補助をコンパイルできないので、CIは固定の版を隔離した場所に作ってから組みます（`tools/ci/setup_pipewire.sh`）。[Linuxビルド手順](internals/linux-build-pipeline.md)の隔離セットアップは、固定ハッシュの公式ソースから必要な版を作ります。ホストの音声サービスは変更しません。Python用の `setup --scope headless` とは別の明示操作です。
+検証済みの音声基盤はPipeWire 1.6.10とWirePlumber 0.5.18です。Ubuntu 24.04標準のPipeWireのAPIでは補助をコンパイルできないので、CIは固定の版を隔離した場所に作ってから組みます（`tools/ci/use_private_pipewire.sh`）。[Linuxビルド手順](internals/linux-build-pipeline.md)の隔離セットアップは、固定ハッシュの公式ソースから必要な版を作ります。ホストの音声サービスは変更しません。Python用の `setup --scope headless` とは別の明示操作です。
 
 ```sh
 mise run build:voice-gate
@@ -984,7 +984,7 @@ CIの `core-integration` は、`native/core` の試験をcargo-nextestの `ci` �
 
 #### 週ごとの実行が見つける方法
 
-週ごとの実行は、試験を流すワークフローの落ちたジョブのログを読み、cargo test、cargo-nextest、Vitest、Playwright、pytest、unittestの出力から、落ちた試験の名前を取り出します（`tools/flaky_tests.py`）。再実行で通ったと数えるのは、通った試行のログがその試験をまた「落ちた」と出していないときだけです。失敗してもよい手順（`continue-on-error`）は、通ったジョブの中でも落ちることがあるためです。試験は、ファイルとファイルの中の名前で呼びます。たとえば `native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens` や `tests/integration/startup.spec.ts::<題>` です。ログは、落ちたジョブのものと通った試行のものを合わせて1週に300件まで、それぞれ1回だけ、再実行で通ったジョブのものから読みます。ログ1件がAPIの要求1回で、`GITHUB_TOKEN` は1時間に1,000回までだからです。読めないログがあっても残りは読み続けます。読めなかった落ちたジョブのログと通った試行のログの数は要約に出し、通った試行のログを読めなかった試験は、再実行で通ったと数えません。各回の記録は成果物 `flaky-tests` として90日残り、次からの回がそれを読み戻すので、一覧は直近28日を見ます。週ごとの実行が落ちたと読んだ実行が、そのあとで再実行されて通ることもあります。そこで各回は、その週の前の3日に作られた実行も読み直し、再実行で通ったと分かった失敗と、前の回が見なかった後の試行で落ちたジョブを記録に残します。
+週ごとの実行は、試験を流すワークフローの落ちたジョブのログを読み、cargo test、cargo-nextest、pytest、unittestの出力から、落ちた試験の名前を取り出します（`tools/flaky_tests.py`）。再実行で通ったと数えるのは、通った試行のログがその試験をまた「落ちた」と出していないときだけです。失敗してもよい手順（`continue-on-error`）は、通ったジョブの中でも落ちることがあるためです。試験は、ファイルとファイルの中の名前で呼びます。たとえば `native/adapters/tests/obs.rs::the_page_refuses_invalid_tokens` や `tests/integration/startup.spec.ts::<題>` です。ログは、落ちたジョブのものと通った試行のものを合わせて1週に300件まで、それぞれ1回だけ、再実行で通ったジョブのものから読みます。ログ1件がAPIの要求1回で、`GITHUB_TOKEN` は1時間に1,000回までだからです。読めないログがあっても残りは読み続けます。読めなかった落ちたジョブのログと通った試行のログの数は要約に出し、通った試行のログを読めなかった試験は、再実行で通ったと数えません。各回の記録は成果物 `flaky-tests` として90日残り、次からの回がそれを読み戻すので、一覧は直近28日を見ます。週ごとの実行が落ちたと読んだ実行が、そのあとで再実行されて通ることもあります。そこで各回は、その週の前の3日に作られた実行も読み直し、再実行で通ったと分かった失敗と、前の回が見なかった後の試行で落ちたジョブを記録に残します。
 
 #### 一覧と担当と期限
 
@@ -1005,7 +1005,7 @@ CIの `core-integration` は、`native/core` の試験をcargo-nextestの `ci` �
 | 決めたこと | すること | `tools/flaky_tests.toml` の項目 |
 |---|---|---|
 | 直す | 原因を見つけて直します。決まった時間でなく、試験が確かめる出来事を待ちます（[testingスキル](../skills/testing/SKILL.md)の「揺らがない試験を書く」）。一時的なブランチのワークフローで試験を何度も流し、もう落ちないことを示します（#861） | `state = "fixed"`。`fixed`（直しがmainに入った日）と `pull_request` |
-| 隔離する | 理由を付けて試験を飛ばし、直すまでを追うIssueを作ります。試験のファイルにはそのIssueを書きます。Rustは `#[ignore = "flaky: <理由> (#<Issue>)"]`、1つのOSだけなら `#[cfg_attr(windows, ignore = "...")]`。Playwrightは `test.fixme(<条件>, "<理由> (#<Issue>)")`。Vitestは `it.skip` と、Issueを書いたコメント。pytestは `@pytest.mark.skip(reason="<理由> (#<Issue>)")` | `state = "quarantined"`。`issue` と `reason` |
+| 隔離する | 飛ばす理由に追跡用のIssueを書き、`tools/flaky_tests.toml`に記録します。 |
 
 - CIの手順が `--ignored` で流す試験（OSの本物の鍵の保管場所や、専用のPipeWireのグラフの試験）は、`#[ignore]` では飛ばせません。その試験は、流している手順の中で隔離します。
 - `state = "open"` に `deadline` と `reason` を付けると、ログからは揺らぐと分からなかった試験を一覧に入れたり、試験の期限を延ばしたりできます。`owner` は、担当がファイルのある側と違うときだけ書きます。

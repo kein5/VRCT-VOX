@@ -99,7 +99,7 @@ gh api 'repos/{owner}/{repo}/releases?per_page=10' \
    ```
 
 2. PATCH the draft with `tag_name` and `target_commitish` stated explicitly, then read it back to check. The commands and the values to check are in "Rewrite the tag name just before publishing" in `release-candidates.md`. If a tag with the same name already exists, stop and tell the maintainer.
-   For a beta of the CPUI app, while it must not reach the users of the Tauri app (decision set 319, 2026-12-11), then delete `latest.json` from the draft and read the draft back, as "Publish without latest.json" in `release-candidates.md` says. Never add `latest.json` back to a published release.
+   Keep `latest.json` in the draft. The exclusion applied only to the 0.9.0 beta.
 3. Finish the checks on real PCs. For Windows, follow "Start the Windows package before publishing" in `release-candidates.md`, and for Linux, "Check on a Linux desktop before publishing". Each section also gives the scope to check (the OS for Windows, the package formats and desktops for Linux, and VR). Write what you could not check under `## 🐞 Known issues` in the release notes. Note what you checked and what you did not, together with the version, the OS and its version, and the package format (they are used in 7).
 4. For a stable release, compare the errors during the beta period (`X.Y.Z-beta.N`) with the previous stable release, using the `app_started` and `error` events of ASTAROT's own telemetry system (`vrct-vox-telemetry`). Check that there is no notable rise in the rate of `error` against `app_started`, in the breakdown by `error_code` or in the skew by `os` and `os_version` (the detailed steps are in "Check the beta period's telemetry before publishing" in `release-candidates.md`). If there is a notable rise or a new error with no explanation, hold the release, and check again with the next beta, which fixes the cause. A hotfix has no beta period before it, so check the trend after publishing instead.
 5. Report that the release is ready to publish, and wait for the maintainer's review.
@@ -132,7 +132,7 @@ For a beta, do not change the tables. When you check a beta on a real PC, add it
 
 ## 8. Post-release cleanup
 
-Releases ship from `release/X.Y`, so there is no back-merge pull request into `develop`.
+Releases ship from `release/X.Y`. Bring the stable changelog and release notes back to `main`.
 
 1. Keep `release/X.Y` while `X.Y` is the latest published stable series (including while the next series is in beta) so patches (`X.Y.Z`) can ship from it.
 2. Delete the previous series' branch (`release/X.(Y-1)`) after the next series' stable release is published and no further patches are planned for it.

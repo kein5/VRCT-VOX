@@ -11,8 +11,8 @@ The scope of the display name migration is in [ADR-011](../adr/adr-011-astarot-b
 | Item | Name |
 |---|---|
 | Product name, and the name shown in the UI, documents and the site | `ASTAROT` |
-| Tauri's `productName` (from 0.5.1; the installer title, the install location for a new install, shortcuts, the Windows app list and the product name in the executable's version information) | `ASTAROT` |
-| Titles of the secondary windows (from 0.5.1) | `ASTAROT VR Panel`, `ASTAROT Control Panel`, `ASTAROT Hexagram`, `ASTAROT Captions Handle` |
+| `distribution/product.json` → `productName` (from 0.5.1; the installer title, the install location for a new install, shortcuts, the Windows app list and the product name in the executable's version information) | `ASTAROT` |
+| Titles of the secondary windows (0.5.1–0.8.x) | `ASTAROT VR Panel`, `ASTAROT Control Panel`, `ASTAROT Hexagram`, `ASTAROT Captions Handle` |
 | Official subtitle | `Speech, Translation, Accessibility, Revoicing & OCR Toolkit` |
 
 ## Names that keep the old name
@@ -30,9 +30,9 @@ The following values are used for where settings and data are stored and for int
 | Item | Value |
 |---|---|
 | Release files | From 0.7.0: `ASTAROT.zip`, `ASTAROT_setup.exe`, `ASTAROT-<version>-linux-x64-release.tar.gz` and the `.AppImage`, `.deb` and `.rpm` with the same name. Up to 0.6.x: `VRCT-VOX.zip`, `VRCT-VOX_setup.exe` and `VRCT-VOX-<version>-linux-x64-release.*` (up to 0.5.x also `VRCT-VOX_cuda.zip`, and up to 0.4 `linux-x64-vulkan` or `linux-x64-cpu`). Since 0.5.1 the installer that the build produces is `ASTAROT_<version>_x64-setup.exe`, and the release carries it under the name `ASTAROT_setup.exe`. Each 0.7.x release carries every release file together with a copy under its name up to 0.6.x (a file with the same content); from 0.8.0 the copies are not carried. `latest.json` points only to the new names ([Copies under the old names](release-candidates.md#copies-under-the-old-names)) |
-| Main executable | From 0.7.0: `astarot` (`astarot.exe` on Windows). Up to 0.6.x: `vrct-vox` (`vrct-vox.exe`). It is set by Cargo's `[[bin]]` and by `mainBinaryName` in `tauri.conf.json` (from the versions after 0.6.0, the npm and Cargo packages and the Python project for development, `pyproject.toml`, are also `astarot`). The Linux window class and `StartupWMClass` follow this name. On update, the Windows installer replaces `vrct-vox.exe` and repoints the shortcuts it created ([Name of the main executable](../spec/data-and-persistence.md#name-of-the-main-executable)) |
+| Main executable | The packages install the Cargo binary `astarot-app` as `astarot` (`astarot.exe` on Windows). Up to 0.6.x the executable was `vrct-vox`. The Windows installer updates its shortcuts. |
 | Linux packages | From 0.7.0, the deb and rpm package name is `astarot`; the package installs into `/opt/astarot` and places the command `/usr/bin/astarot`, the desktop entry `astarot.desktop` (with `Exec` and `StartupWMClass` also `astarot`) and the icon `astarot.png`. Inside the AppImage the bundled files are in `usr/lib/astarot`, and the tar.gz extracts to `ASTAROT`. Up to 0.6.x all of these were `vrct-vox` (`VRCT-VOX` for the tar.gz). The new package replaces the old package `vrct-vox`, and throughout 0.7.x `/usr/bin/vrct-vox` also starts the same executable ([Linux package names](../spec/data-and-persistence.md#linux-package-names)) |
-| Tauri app ID | From 0.7.0: `io.github.kein5.astarot` (up to 0.6.x: `io.github.kein5.vrct-vox`). Tauri's data folder, the Wayland portal app and the single-instance name follow this ID |
+| App ID | From 0.7.0: `io.github.kein5.astarot` (up to 0.6.x: `io.github.kein5.vrct-vox`). The legacy data folder, the Wayland portal app and the single-instance name follow this ID |
 | SteamVR application | From the version with #1384, Windows only: the application key `io.github.kein5.astarot` (the app ID) in the manifest `astarot.vrmanifest` beside `astarot.exe`. SteamVR keeps the auto-launch flag under the key, so the key does not change once a version ships it. No earlier version registered with SteamVR, so there is no old name ([SteamVR's list of applications](../spec/external-interfaces.md#steamvrs-list-of-applications)) |
 | Linux settings location | From 0.6.0: `$XDG_CONFIG_HOME/astarot`, by default `~/.config/astarot`. The 0.5.x `vrct-vox` is moved at the very start of launch, and a link under the old name that points to the new folder is kept, with no version set for removing it ([Moving the Linux storage locations](../spec/data-and-persistence.md#moving-the-storage-folders-on-linux)) |
 | Linux data location | From 0.6.0: `$XDG_DATA_HOME/astarot`, by default `~/.local/share/astarot`. It is moved the same way as the settings location |
@@ -66,10 +66,9 @@ Internal crates whose boundaries of responsibility are clear get code names take
 | Segal | [kein5/segal](https://github.com/kein5/segal) | The native UI kit. Cargo.toml pins the revision of `segal-cpui`. |
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | **External repository**, not an ASTAROT crate. A set of tools that runs and checks apps using SteamVR overlays on a real headset (Steam Frame first). It is not part of the app or the release files. Its recursive acronym is Sergulath's Emulation, Recording, Gauging & Unattended-Launch Automation Testing Harness |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | **External repository**, not an ASTAROT crate. A general-purpose skill that reads new posts in chosen channels of a Discord server, sorts the requests and problems, and drafts GitHub Issues, which are filed only after the maintainer approves them. What differs between projects (the server and channels, the repository and the filing rules) is in a configuration file, and the setup for the ASTAROT Discord server and this repository comes with it as the first example. It is not part of the app or the release files |
-| SEGAL | [kein5/segal](https://github.com/kein5/segal) | **External repository**, created on 2026-11-28 as the planned home of the Segal kit. The kit still lives in ASTAROT, and the repository holds nothing yet |
 | TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | **External repository**, not an ASTAROT crate. A VR keyboard, built as a standalone SteamVR overlay app instead of inside ASTAROT. Japanese conversion is planned around a Mozc-family engine. It is in the design phase (2026-11-28) and is not part of the app or the release files |
 
-Code names are also written in the `description` of each crate's `Cargo.toml` and at the top of `lib.rs` (at the top of `main.rs` for crates that are only an executable). From the versions after 0.6.0, every crate's package name starts with `astarot-` (such as `astarot-core`; up to 0.6.0 they were names such as `vrct-core`, and there were also `ocr-runtime`, `rvc-runtime` and `app-identity` without a prefix; PR 12 of ADR-014). The app's crate and the npm package are `astarot`. Code names are not used as package names, only in documents and descriptions (the decision in [#797](https://github.com/kein5/astarot/pull/797)). Segal's npm package, `astarot-segal`, is the one exception: it carries the code name, because Segal is planned to become a project of its own ([#689](https://github.com/kein5/astarot/issues/689), 2026-11-29). Folder names (such as `native/core`) have not changed.
+The app crate is `astarot-app`. Segal is an external dependency pinned in Cargo.toml.
 
 The following names have not been assigned yet.
 
@@ -96,8 +95,8 @@ ASTAROT（旧名VRCT-VOX）は[misyaguziya/VRCT](https://github.com/misyaguziya/
 | 対象 | 名称 |
 |---|---|
 | 製品名と、画面・文書・サイトに出す名前 | `ASTAROT` |
-| Tauriの`productName`（0.5.1から。インストーラーの題名、新しく入れるときのインストール先、ショートカット、Windowsのアプリの一覧、実行ファイルの版情報の製品名） | `ASTAROT` |
-| 補助ウィンドウのタイトル（0.5.1から） | `ASTAROT VR Panel`、`ASTAROT Control Panel`、`ASTAROT Hexagram`、`ASTAROT Captions Handle` |
+| `distribution/product.json`の`productName`（0.5.1から。インストーラーの題名、新しく入れるときのインストール先、ショートカット、Windowsのアプリの一覧、実行ファイルの版情報の製品名） | `ASTAROT` |
+| 0.8.xまでの補助画面 | `ASTAROT VR Panel`、`ASTAROT Control Panel`、`ASTAROT Hexagram`、`ASTAROT Captions Handle` |
 | 正式なサブタイトル | `Speech, Translation, Accessibility, Revoicing & OCR Toolkit` |
 
 ## 旧名のまま使う名前
@@ -115,7 +114,7 @@ ASTAROT（旧名VRCT-VOX）は[misyaguziya/VRCT](https://github.com/misyaguziya/
 | 対象 | 値 |
 |---|---|
 | 配布物 | 0.7.0から`ASTAROT.zip`、`ASTAROT_setup.exe`、`ASTAROT-<version>-linux-x64-release.tar.gz`と同名の`.AppImage`、`.deb`、`.rpm`。0.6.xまでは`VRCT-VOX.zip`、`VRCT-VOX_setup.exe`、`VRCT-VOX-<version>-linux-x64-release.*`（0.5.xまでは`VRCT-VOX_cuda.zip`も、0.4までは`linux-x64-vulkan`か`linux-x64-cpu`）。ビルドが作るインストーラーは0.5.1から`ASTAROT_<version>_x64-setup.exe`で、リリースでは`ASTAROT_setup.exe`の名前で載せる。0.7.xのリリースは、どの配布物も0.6.xまでの名前の写し（中身が同じファイル）と一緒に載せ、0.8.0からは載せない。`latest.json`は新しい名前だけを指す（[旧名の写し](release-candidates.md#旧名の写し)） |
-| 本体の実行ファイル | 0.7.0から`astarot`（Windowsは`astarot.exe`）。0.6.xまでは`vrct-vox`（`vrct-vox.exe`）。Cargoの`[[bin]]`と`tauri.conf.json`の`mainBinaryName`で決める（npmとCargoのパッケージ、開発用のPythonのプロジェクト（`pyproject.toml`）も0.6.0より後の版から`astarot`）。Linuxのウィンドウのクラスと`StartupWMClass`はこの名前に従う。Windowsのインストーラーは更新のときに`vrct-vox.exe`を置き換え、自分が作ったショートカットを付け替える（[本体の実行ファイルの名前](../spec/data-and-persistence.md#本体の実行ファイルの名前)） |
+| 本体の実行ファイル | Cargoの`astarot-app`を`astarot`（Windowsは`astarot.exe`）として配布します。0.6.xまでは`vrct-vox`でした。Windowsのインストーラーはショートカットも更新します。 |
 | Linuxのパッケージ | 0.7.0から、debとrpmのパッケージ名は`astarot`で、`/opt/astarot`に入り、コマンド`/usr/bin/astarot`、デスクトップエントリー`astarot.desktop`（`Exec`と`StartupWMClass`も`astarot`）、アイコン`astarot.png`を置く。AppImageの中の同梱のファイルは`usr/lib/astarot`、tar.gzは`ASTAROT`に展開する。0.6.xまではどれも`vrct-vox`（tar.gzは`VRCT-VOX`）。新しいパッケージは旧のパッケージ`vrct-vox`を置き換え、0.7.xの間は`/usr/bin/vrct-vox`も同じ実行ファイルを起動する（[Linuxのパッケージの名前](../spec/data-and-persistence.md#linuxのパッケージの名前)） |
 | TauriアプリID | 0.7.0から`io.github.kein5.astarot`（0.6.xまでは`io.github.kein5.vrct-vox`）。Tauriのデータのフォルダー、Waylandのportalのアプリ、単一起動の名前がこのIDに従う |
 | SteamVRのアプリ | #1384を入れた版から、Windowsだけ。`astarot.exe`の隣のマニフェスト`astarot.vrmanifest`にあるアプリキー`io.github.kein5.astarot`（アプリID）。SteamVRは自動起動の印をキーごとに持つので、一度出した版からはキーを変えない。それより前の版はSteamVRに登録していないので、旧の名前はない（[SteamVRのアプリの一覧](../spec/external-interfaces.md#steamvrのアプリの一覧)） |
@@ -151,10 +150,9 @@ WindowsのNSISテンプレートは上記のレジストリキーから前回の
 | Segal | [kein5/segal](https://github.com/kein5/segal) | ネイティブ画面の部品です。Cargo.toml で `segal-cpui` のコミットを固定しています。 |
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | **外部リポジトリ**で、ASTAROTのクレートではない。SteamVRのオーバーレイを使うアプリを、実機のヘッドセット（まずSteam Frame）で動かして確かめる道具一式。アプリと配布物には入らない。再帰的頭字語はSergulath's Emulation, Recording, Gauging & Unattended-Launch Automation Testing Harness |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | **外部リポジトリ**で、ASTAROTのクレートではない。Discordのサーバーの決めたチャンネルの新しい投稿を読み、要望と不具合を仕分けて、GitHubのIssueの下書きを作る汎用のスキル。下書きは保守担当者が承認してから起票する。プロジェクトごとに違うもの（読むサーバーとチャンネル、対象のリポジトリ、起票の決まり）は設定ファイルに分けてあり、ASTAROTのDiscordのサーバーとこのリポジトリの設定を最初の見本として同梱する。アプリと配布物には入らない |
-| SEGAL | [kein5/segal](https://github.com/kein5/segal) | **外部リポジトリ**。Segalのkitを移す予定の先として、2026-11-28に作った。kitはまだASTAROTの中にあり、リポジトリにはまだ何も入っていない |
 | TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | **外部リポジトリ**で、ASTAROTのクレートではない。VRのキーボード。ASTAROTの中ではなく、独立したSteamVRのオーバーレイのアプリとして作る。日本語の変換はMozc系のエンジンを使う予定。設計の段階（2026-11-28）で、アプリと配布物には入らない |
 
-コードネームは、各クレートの`Cargo.toml`の`description`と、`lib.rs`の冒頭（実行ファイルだけのクレートは`main.rs`の冒頭）にも書いてあります。パッケージ名は0.6.0より後の版から、どのクレートも`astarot-`で始まる名前です（`astarot-core`など。0.6.0までは`vrct-core`などで、接頭辞のない`ocr-runtime`、`rvc-runtime`、`app-identity`もあった。ADR-014のPR 12）。アプリのクレートとnpmのパッケージは`astarot`です。コードネームはパッケージ名にせず、文書と説明だけに使います（[#797](https://github.com/kein5/astarot/pull/797)の決定）。ただしSegalのnpmのパッケージ`astarot-segal`だけは例外で、コードネームを含みます。Segalは独立したプロジェクトになる予定だからです（[#689](https://github.com/kein5/astarot/issues/689)、2026-11-29）。フォルダーの名前（`native/core`など）は変えていません。
+アプリのクレートは`astarot-app`です。SegalはCargo.tomlで版を固定した外部依存です。
 
 次の名前は、まだ付けていません。
 

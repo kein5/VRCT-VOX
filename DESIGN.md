@@ -23,7 +23,7 @@ colors:
   readout-rule: "#a47af5"
 typography:
   body:
-    fontFamily: "Configured UI font, Noto Sans, system-ui, sans-serif"
+    fontFamily: "Configured UI font, Noto Sans JP, system-ui, sans-serif"
     fontSize: "1.4rem"
     fontWeight: 400
     lineHeight: 1.5
@@ -114,7 +114,9 @@ components:
 
 **Creative North Star: "Dark Studio"**
 
-The maintainer chose a complete redesign on 2026-10-30. Its navy palette gave way to the ASTAROT brand colors in dark plum and lilac on 2026-11-18. Conversation and audio control take precedence over visual effects. Keep familiar chat, settings and native window controls. Stable 0.8.x releases use React and vanilla-extract in Tauri's WebView. The 0.9.0 beta packages ship the native Rust app built with CPUI ([ADR-021](docs/adr/adr-021-native-ui-on-cpui.md)).
+The maintainer chose a complete redesign on 2026-10-30. Its navy palette gave way to the ASTAROT brand colors in dark plum and lilac on 2026-11-18. Conversation and audio control take precedence over visual effects. Keep familiar chat, settings and native window controls. Version 0.9.0 ships CPUI (ADR-021).
+
+> **Archive.** The React files, CSS, WebView rules, hexagram, browser mode and desktop conversation log below describe 0.8.x. CPUI opens Settings and offers the control panel from the tray.
 
 **What a CPUI screen keeps.** A CPUI screen keeps the policy, the colors, the roles, the names and the way settings save (ADR-021, section 2, item 3). In this document, those are the Principles and the Do's and Don'ts, the palette and contrast rules in Colors, the roles in "Roles in settings", the one name that each feature, stop and mute has, and the rule that every setting saves by itself. Where this document names a React component, a property, a file or CSS, it describes how the Tauri UI builds the screen. A CPUI screen reaches the same result with its own parts and is not held to those names.
 
@@ -162,7 +164,7 @@ The native screens built on CPUI (Segal for CPUI, [`segal-cpui`](https://github.
 
 ## Typography
 
-Keep the user's configured UI font, scaling and log-font preferences. Local Noto/system fallbacks support Japanese without remote font requests. Section headings give long forms a readable hierarchy; technical paths wrap inside their containers. A path shown as text (`PathText`) and a field for a path are in the monospace face, whose backslash stays a backslash where a Japanese UI face draws it as ¥, and a path breaks onto the next line after a `\` or `/` or between words, never inside a word of a folder's name (#1535).
+Keep the user's configured UI font, scaling and log-font preferences. Local Noto/system fallbacks support Japanese without remote font requests. Section headings give long forms a readable hierarchy; technical paths wrap inside their containers. A path shown as text (`PathText`) and a field for a path are in the monospace face, whose backslash stays a backslash where a Japanese UI face draws it as ¥, and a path breaks onto the next line after a `\` or `/` or between words, never inside a word of a folder's name (#1535). CPUI bundles `NotoSansJP[wght].ttf`.
 
 Text in the app window takes the sizes in the front matter's `typography` (#568): 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2 and 2.4rem (the last only for the empty conversation's greeting). A size in between is moved to the nearest step, not added; small marks and tooltips use 1.2rem. Sizes relative to their parent (em, %) follow the parent, such as the log, whose base size the log font size setting replaces. The desktop caption overlay draws its captions at the size its user picks; its one fixed text, the size shown while the overlay is moved, takes a step in px (1.4rem is 14px), because that window does not follow the UI size. The tray companion's hexagram has steps of its own (below). `src-ui/views/app/fontSteps.test.ts` checks the app window and the caption overlay, in stylesheets and in vanilla-extract files (ADR-010) alike, sizes inside a `font` shorthand included.
 
@@ -360,7 +362,9 @@ The guide is a reading surface in the same Dark Studio, chosen on 2026-11-15 aft
 
 **目指す姿はDark Studio（暗いスタジオ）**
 
-保守担当者は2026-10-30に全面的な作り直しを選びました。その紺の配色は2026-11-18にASTAROTのブランドの色であるダークプラムとライラックに替わりました。見た目の効果より会話と音声の操作を優先します。使い慣れたチャット、設定、ネイティブのウィンドウの操作を保ちます。安定版の0.8.xはTauriのWebViewでReactとvanilla-extractを使います。0.9.0のベータ版ではRustとCPUIで作ったアプリを配布しています（[ADR-021](docs/adr/adr-021-native-ui-on-cpui.md)）。
+保守担当者は2026-10-30に全面的な作り直しを選びました。その紺の配色は2026-11-18にASTAROTのブランドの色であるダークプラムとライラックに替わりました。見た目の効果より会話と音声の操作を優先します。使い慣れたチャット、設定、ネイティブのウィンドウの操作を保ちます。0.9.0ではCPUI版を配布します（ADR-021）。
+
+> **旧版の記録。** 以下のReactファイル、CSS、WebViewの規則、六芒星、ブラウザーモード、デスクトップの会話ログは0.8.xのものです。CPUI版では設定が開きます。操作パネルはトレイから開きます。
 
 **CPUIの画面が守るもの。** CPUIの画面が守るのは、方針、色、役割、名前、保存の振る舞いです（ADR-021の2の3）。この文書では、「原則」と「することとしないこと」、「色」の配色とコントラストの決まり、「設定画面の役割」の役割、機能・停止・ミュートにそれぞれ1つある名前、どの設定も自分で保存するという決まりが当たります。この文書がReactの部品、プロパティ、ファイル、CSSの名前を挙げているところは、TauriのUIが画面をどう作っているかの説明です。CPUIの画面は、自分の部品で同じ結果を出し、それらの名前には縛られません。
 
@@ -408,7 +412,7 @@ CPUIで描くネイティブの画面（CPUI版Segal、[`segal-cpui`](https://gi
 
 ## 文字
 
-利用者が設定したUIのフォント、拡大率、ログのフォントの設定を保ちます。ローカルのNotoとシステムのフォントへの代替で、リモートのフォントを読み込まずに日本語を表示します。長いフォームは区切りの見出しで階層を読み取りやすくし、技術的なパスは入れ物の中で折り返します。文字で示すパス（`PathText`）とパスの入力欄は等幅の書体で表示します。日本語のUIの書体ではバックスラッシュが¥に見えますが、この書体ではバックスラッシュのままです。パスは「\」か「/」のあとか語と語の間で次の行へ折り返し、フォルダーの名前の語の途中では折り返しません（#1535）。
+利用者が設定したUIのフォント、拡大率、ログのフォントの設定を保ちます。ローカルのNotoとシステムのフォントへの代替で、リモートのフォントを読み込まずに日本語を表示します。長いフォームは区切りの見出しで階層を読み取りやすくし、技術的なパスは入れ物の中で折り返します。文字で示すパス（`PathText`）とパスの入力欄は等幅の書体で表示します。日本語のUIの書体ではバックスラッシュが¥に見えますが、この書体ではバックスラッシュのままです。パスは「\」か「/」のあとか語と語の間で次の行へ折り返し、フォルダーの名前の語の途中では折り返しません（#1535）。CPUI版には`NotoSansJP[wght].ttf`を同梱します。
 
 アプリのウィンドウの文字はfront matterの`typography`にある大きさを使います（#568）。1.2、1.3、1.4、1.5、1.6、1.8、2、2.4remです（最後の2.4remは会話が空のときのあいさつだけに使います）。間の大きさは足さずにいちばん近い段へ移します。小さな印と吹き出しは1.2remを使います。親に対する大きさ（em、%）は親に従います。たとえばログでは、ログの文字の大きさの設定が基準の大きさを置き換えます。デスクトップの字幕オーバーレイは、利用者が選んだ大きさで字幕を描きます。そこで大きさが決まっている文字は、オーバーレイを動かしている間に出す大きさの表示だけです。このウィンドウはUIの大きさに従わないので、この文字はpxの段を使います（1.4remは14px）。トレイのコンパニオンの六芒星は独自の段を持ちます（下を参照）。`src-ui/views/app/fontSteps.test.ts`がアプリのウィンドウと字幕オーバーレイを確かめます。スタイルシートもvanilla-extractのファイル（ADR-010）も同じように読み、`font`の一括指定の中の大きさも含めます。
 
@@ -527,10 +531,10 @@ CPUIでは主画面と設定を同じウィンドウに表示します。おし�
 
 - 設定のページの設定は、kit のスイッチ（`SettingSwitch`、`SwitchContainer`）でオンとオフを切り替えます（K-02。2026-11-25 に決まり、#436 のチェックボックスから変えました）。デバイスの「自動選択」のように、ほかの操作部品と並ぶ行の中では、スイッチの横に名前を付けます（`show_label`）。設定のページでチェックボックスを残すのは、利用者が同意を確かめるところ（ダウンロード、ライセンス）だけで、ネイティブの input のままにします（D-16）。スイッチ（`role="switch"`）は、機能をオンやオフにするメインのページの機能、VR UI、トレイのコンパニオンのパネルにも使います。クイック設定の行はそのボタンの「すべてオフ」と同じく、オン／オフを言葉で示します。
 - オンとオフの部品の置き場所（#473）：フォームの外の設定の行では、スイッチを行の右端に、入力欄の右端とそろえて置きます（そこではスイッチの後ろに余白を付けません）。フォーム（声、サーバー、音声認識のフォーム）の中では、左に置いて横に名前を付け（`checkLabel`）、説明をその下に続けます。
-- ボタンの置き場所（#473、#478）：上の入力欄に働くボタン（一覧の更新、サーバーの開始や停止、モデルの確認、登録、入力の開始）は、それらの入力欄が始まる操作の列から始めます（`FormRow`のactions、または`control_column`）。TTSとRVCのページの音声経路のように、ほかの場所へ案内するだけの行は`FormRow`にします。左にラベルと使用中のものを、操作の列にボタンを置きます（`PagePointer`。ボタンはどのページでも同じ見た目の`PageLinkButton`）。ボタンを文の行末に続けて置くことはしません。カード（1つのモデルやエンジン）では、カード自身の操作を操作の並びの先頭に置き、どのカードでも同じ場所にします。
+- ボタンの位置（#473、#478、#1096）。入力欄に対する操作は操作列の右端にそろえ、無効な理由もその下で右にそろえます。移動先を示す行はラベルと現在の値を左に、移動ボタンを右端に置きます。単独のボタンも右端に置き、説明文の末尾には置きません。カード自身の操作は操作列の先頭に置きます。
 - ボタンの見た目（#474）：塗ったボタンは操作です。ライラックのボタンはダイアログやフォームの目的になる手順（開始、保存、同意）です。輪郭だけのボタン（`quiet`）は開始の横の停止のように、塗ったボタンと組になる副次の操作で、単独では使いません。停止の操作の停止（両方の上のバーとTTSのページ）は`danger`のボタンで、文字は赤く、塗りはありません（2026-11-25の決定）。止めるものがないときは半分の濃さで描き、吹き出しは残します。押したことには言葉で応えます（「止めています…」、続いて「止めました」）。ミュートは押したままになるトグルで、押している間は琥珀色にし、言葉でもそれを示します。ダウンロードの前に確認を開くボタンは、どこに出ても「取得内容を確認」で、普通の見た目（ライラックでない）にします。確認の画面のボタンを押すまでは何もダウンロードしないためです。
 - 変わるものの場所（#912）：操作部品を押しても、応答が届いても、周りの何も動きません。何かを足したり登録したりするフォーム（利用者自身のモデル、翻訳エンジンやAPI）は、押したときに見つかるかもしれない問題のために、ボタンの下にいつも1行を空けておきます。高さは問題の枠の1行分（文字、内側の余白、枠線。`problem_slot`）です。その行は問題が出るまで空なので、問題が出たり消えたりしても、ボタンとフォームは動きません。それより長い問題は要るだけの行を使います。ボタンの開始と停止、接続の確認の結果、エンジンのカードの状態のバッジのように、状態で変わる言葉はいちばん広い言葉の幅を取り（`StableWords`、`common_components/stable_words`）、短い言葉はその幅の中央に置きます。エンジンのカードの読み出しや、チャットボックスの検出の行のように、状態で変わる読み出しの文も同じようにいちばん長い状態の行数を保ち、行の先頭から始めます。
-- 入力欄の幅（#567）：フォームの中でも外でも、設定の行はどれも同じ2つの列を持ちます。ラベル（1fr）と入力欄（1.6fr）で、間は1.6remです。そのため、入力欄はどのページでも同じ場所から始まります。内容の幅が42rem未満か、ウィンドウが700px未満のときは、行を縦に積みます。値の長さが決まっていない入力欄（一覧からの選択、URL、APIキー、パス、ウィンドウの題、ホットキー、フォント）は入力欄の列いっぱいに広げ、横に置くのは自分のボタン（ホットキーの削除）までにします。デバイスの「自動選択」はマイクでもスピーカーでも入力欄の列の先頭に置き、スイッチを一覧の始まりにそろえて、それが選ぶ一覧の上に置きます。長さの分かっている短い値の入力欄（ポート、IPアドレス、数値、しきい値）は、列の始まりから最大14remの短い幅にします。単独のボタンは入力欄の列の始まりに、スイッチは列の終わりに置きます（#473）。ラベルのない、操作部品を組み合わせた行（メッセージの書式、単語の一覧）は両方の列にまたがります。共通の行のスタイルは`src-ui/views/app/config_page/setting_section/setting_box/_templates/Templates.css.ts`にあります。
+- 入力欄の幅（#567、#1096）。ラベル1frと操作欄1.6frの間を1.6rem空け、各操作の右端を行の右端にそろえます。内容幅42rem未満かウィンドウ幅700px未満では縦に並べます。長さが決まらない文字列は操作欄いっぱいに広げます。選択欄は20〜32remで欄の幅を上限とし、短い値は最大14remです。スイッチ、ラジオボタン、単独ボタン、機器の自動選択も右にそろえます。ラベルのない複合操作には両列を使います。
 - 一覧から選ぶものはどれもフォームの入力欄と同じ形にします。持ち上げた面、細い枠線、操作部品の角丸、高さ40pxで、一覧も、エンジンがページに色を付けさせるところでは同じ面の上に開きます。設定の行の選択欄も kit の `Select` なので（D-14）、空のとき（デバイスが見つからないとき）も表示されます。長いデバイス名のように欄より長い値は、欄の中で矢印の手前に省略記号で終え、全体を欄のツールチップで見せます。欄に収まる値にはツールチップを付けません（#1534）。翻訳エンジンのように、多くの中から名前で探して選ぶものは kit の `Combobox` にします（#1369）。同じ入力欄の見た目のボタンで、幅はいちばん長い選択肢に合わせ、押すと選択肢とグループの見出しの上に検索欄のあるパネルが開きます。いま選べない選択肢は一覧に残し、半分の濃さで描きます。
 - 初期設定の「いまの状態」（#557）のような、見つかったものの一覧はshadcn/uiのItemの一覧にします。その配置で、言葉を読む前に何に利用者の対応が要るかが分かるようにします。対応が要るものを先に置き、それぞれを独立したカードにします。カードには警告の琥珀色の線を左に引いて同じ色を薄く重ね、2.4remの印を付け、名前を濃く（1.5rem / 600）出します。残り（準備済み、確認中、どちらでもないもの）は、行の間に細い線を引いた1つの控えめな枠に続けて入れ、小さく（印は1.8rem、名前は1.3rem）、補助の文字と説明の文字の色で描きます。することがなければカードは1枚も出しません。行は状態の印、見つかったことの上に置いた項目の名前、その言葉の下に置く操作からなり、操作は言葉と同じ位置から始めます。ボタンを言葉の行末に続けて置くことはしません。印は言葉を繰り返すだけで、言葉の代わりにはしません。チェックの付いたライラックの円（準備済み）、「!」の付いた琥珀色の円（利用者にすることがあり、言葉がその内容を伝えます）、読み出しと同じ回る弧（確認中）、控えめな輪（どちらでもないもの。ほかの場所でした選択など）です。
 - モデルやエンジンのカタログ（音声認識、テキスト読み上げ、ボイスチェンジャーのページのモデルのカタログ、利用者が入れる音声のエンジン、利用者が登録したモデル、翻訳のカタログの項目）は、言葉を読む前に、何か、どんな状態か、何ができるかが分かるようにそれぞれのカードを組みます（#614）。名前と状態のバッジは最初の行に並べ、状態は行の末尾に、どのカードでも同じ場所に置きます。そのモデルを選ぶ理由と避ける理由（推奨、何に勧めるか、メモリに収まる、重すぎるかもしれない）は名前の下のバッジの行にし、推奨するモデルの印を先頭に置き、その後にモデルの1〜2行の要約と警告を続けます。ファイルの種類と事実（言語、大きさ、ハードウェア、提供元、ライセンス）は1つの表にし、項目名はどのカードでも同じ幅（14rem）を取ります。そのため、一覧を下へたどっても値は同じ場所から始まります。ファイルの種類かその選択は表の最初の行です。操作はその後に置き、カードの端から始めます。内容の幅が80remを超えるところのカードは、ファイルと事実を右に、モデルが何かと何ができるかを左に置き、横に読めるようにします。翻訳の確認の画面のように狭いところのカードは1列のままにし、内容の幅が42rem未満では、フォームの行を積むのと同じく項目名を値の上に置きます。使用中のカードはオンのスイッチと同じく、枠を動作中の色にし、ライラックを薄く重ねます。用途の見出しは、その用途が何のためか、その中でどう選ぶかをヒントに持ちます。GPUの読み取りがその用途について示すこと（このセッションの読み出し）、声のクレジットの条件、警告は画面に残します。測ったメモリと、どこで確かめたかは、ハードウェアの項目名のヒントにします。翻訳のカタログでアプリが同梱するモデルのように、事実を持たないカードは名前の行だけにし、商用利用を禁じるライセンスなら名前の横にその印を、行の末尾に状態を置きます。どのカタログでも、モデルのカードはどこを押してもカードの主な操作をします（#1228、#1254）。お使いのPCにあって使っていないモデルは、そのモデルを使います。翻訳のモデルはモデルの一覧と同じライセンスの確認を通り、音声のモデルはファイルを確かめて適用するところまでを一度に行います。お使いのPCにないモデルは取得内容の確認を開き、大きさ、ライセンス、同意を先に示します。使用中のカードと、取得中や確認済みのカードには押すものがありません。主な操作のボタンは押せる範囲をカード全体に広げ、カードのほかの操作（ファイルの選択、中止と適用、試聴、削除、事実の折りたたみ、リンク、ヒントの印）はその上に置いて、それぞれ単独で押せるようにします。キーボードとスクリーンリーダーにはそのボタン1つを示し、アクセシブルな名前はボタンの言葉の後にモデルの名前を続けます（「取得内容を確認（Qwen3-ASR 0.6B）」）。一覧やカードで選んだモデルは、カードにも反映します（#1228）。
