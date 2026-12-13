@@ -1,8 +1,8 @@
 """Carry the app's version from package.json to the files that repeat it.
 
-package.json's `version` is the one to change. This writes it to src-tauri/tauri.conf.json (the
-version the app reports), src-tauri/Cargo.toml, native/app/Cargo.toml and their entries in
-Cargo.lock, package-lock.json, pyproject.toml and uv.lock, and regenerates
+package.json's `version` is the one to change. This updates native/app/Cargo.toml, Cargo.lock,
+package-lock.json, pyproject.toml and uv.lock. While the workspace includes the Tauri host,
+it also updates that host's manifest and tauri.conf.json. The command regenerates
 docs/spec/reference/config-keys.md, which lists it.
 Every file is read and checked before any is written, so a file it cannot read or update stops
 the run with none of them changed. A file that already holds the version is left as it is.
@@ -65,19 +65,13 @@ def tauri_conf_file(root, version):
     return json_file(os.path.join(root, "src-tauri", "tauri.conf.json"), change, 4)
 
 
-APP_CARGO_MANIFESTS = (
-    ("src-tauri", "Cargo.toml"),
-    ("native", "app", "Cargo.toml"),
-)
-
-
-def cargo_files(root, version):
-    """App crates' Cargo.toml versions, and Cargo.lock's entries for them: CI builds with --locked."""
+def cargo_files(root, version, manifests):
+    """Update each app manifest and its matching entry in Cargo.lock."""
     lock_path = os.path.join(root, "Cargo.lock")
     lock = read(lock_path)
     updated_lock = lock
     files = []
-    for parts in APP_CARGO_MANIFESTS:
+    for parts in manifests:
         manifest_path = os.path.join(root, *parts)
         manifest = read(manifest_path)
         updated_manifest = set_first_version(manifest, version)
@@ -107,7 +101,14 @@ def pyproject_file(root, version):
 
 def version_files(root, version):
     """(path, text as read, text to write) for every file that repeats the version."""
-    return [tauri_conf_file(root, version), *cargo_files(root, version), package_lock_file(root, version),
+    members = tomllib.loads(read(os.path.join(root, "Cargo.toml")))["workspace"]["members"]
+    manifests = [("native", "app", "Cargo.toml")]
+    files = []
+    # A missing file of a declared member must still stop the update before any write.
+    if "src-tauri" in members:
+        manifests.append(("src-tauri", "Cargo.toml"))
+        files.append(tauri_conf_file(root, version))
+    return [*files, *cargo_files(root, version, manifests), package_lock_file(root, version),
             pyproject_file(root, version)]
 
 

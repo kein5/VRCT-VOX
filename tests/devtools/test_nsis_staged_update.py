@@ -213,7 +213,7 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
         self.assertIn('FileWrite $0 "$(anotherRunIsActive)$\\n"', silent)
         self.assertIn('MessageBox MB_OK|MB_ICONEXCLAMATION "$(anotherRunIsActive)" /SD IDOK', shown)
         self.assertLess(shown.index("SetErrorLevel 2"), shown.index("Quit"))
-        conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
         for language in conf["bundle"]["windows"]["nsis"]["languages"]:
             self.assertRegex(SOURCE, rf"LangString anotherRunIsActive \$\{{LANG_{language.upper()}\}} \"[^\"]+\"")
 
@@ -238,7 +238,7 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
         self.assertLess(shown.index("SetErrorLevel 2"), shown.index("Quit"))
         # The section no longer stops: by then the pages may have uninstalled the same version.
         self.assertNotIn("targetNeedsWebview2", block("Section", "WebView2"))
-        conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
         for language in conf["bundle"]["windows"]["nsis"]["languages"]:
             message = re.search(rf"LangString targetNeedsWebview2 \$\{{LANG_{language.upper()}\}} \"([^\"]+)\"", SOURCE)
             self.assertIsNotNone(message, language)
@@ -279,9 +279,9 @@ class NsisOneRunAtATimeTests(unittest.TestCase):
 
 class NsisAppProcessAndDataTests(unittest.TestCase):
     def test_running_check_also_stops_the_sidecar_of_an_older_install(self):
-        # Packages up to 0.4 carried the Python sidecar; 0.5.0 has none (tauri.conf.json lists no
+        # Packages up to 0.4 carried the Python sidecar; 0.5.0 has none (product.json lists no
         # externalBin), but an install being updated may still run one.
-        conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
         self.assertNotIn("externalBin", conf["bundle"])
         self.assertIn('!define SIDECARBINARYNAME "vrct-vox-sidecar"', SOURCE)
         macro = SOURCE.split("\n!macro CheckIfAppIsRunning\n", 1)[1].split("\n!macroend", 1)[0]
@@ -300,7 +300,7 @@ class NsisAppProcessAndDataTests(unittest.TestCase):
 
     def test_the_uninstaller_takes_the_install_out_of_steamvr_before_the_binary_goes(self):
         # #1384: the binary beside the manifest takes the install out of SteamVR's list of
-        # applications (src-tauri/src/lib.rs, STEAMVR_UNREGISTER), then both files go.
+        # applications (native/app/src/cli.rs, STEAMVR_UNREGISTER), then both files go.
         self.assertIn('!define STEAMVRMANIFEST "astarot.vrmanifest"', SOURCE)
         uninstall = block("Section", "Uninstall")
         call = uninstall.index("nsExec::ExecToLog /TIMEOUT=")
@@ -420,7 +420,7 @@ class NsisAppProcessAndDataTests(unittest.TestCase):
         secrets = (ROOT / "native/core/src/config/secrets.rs").read_text(encoding="utf-8")
         self.assertIn("id.len() == 16 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))", secrets)
         # Keys that stay are named to the user, who can remove them in the Credential Manager.
-        conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
         for language in conf["bundle"]["windows"]["nsis"]["languages"]:
             self.assertRegex(SOURCE, rf'LangString keysLeft \$\{{LANG_{language.upper()}\}} "[^"]*\$\{{CREDENTIALPREFIX\}}/\$store_id/[^"]*\$\{{OLDCREDENTIALPREFIX\}}/\$store_id/')
 

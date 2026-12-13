@@ -211,6 +211,17 @@ class LinuxStagingTests(unittest.TestCase):
         (output / 'bundle.json').write_text('{}')
         (output / 'notices/LICENSE').write_text('MIT')
 
+    def test_licenses_follow_the_app_selected_for_the_package(self):
+        for app in ('cpui', 'tauri'):
+            with self.subTest(app=app), patch.object(build_linux, 'run', side_effect=self.fake_run) as run, \
+                    patch.object(build_linux, 'load_manifest', return_value=MANIFEST), \
+                    patch.object(build_linux, 'stage_bundle', side_effect=self.fake_bundle), \
+                    patch.object(build_linux, 'verify_bundle'):
+                build_linux.stage_internal(self.work, ARCHIVES, app=app)
+                commands = [call.args[0] for call in run.call_args_list if str(call.args[0][1]).endswith('rust_licenses.py')]
+                self.assertEqual(len(commands), 1)
+                self.assertEqual(commands[0][commands[0].index('--app') + 1], app)
+
     def test_internal_holds_the_engine_helpers_and_notices_only(self):
         with patch.object(build_linux, 'run', side_effect=self.fake_run), \
                 patch.object(build_linux, 'load_manifest', return_value=MANIFEST), \

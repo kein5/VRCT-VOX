@@ -926,6 +926,10 @@ From 0.9.0-beta.1 the release packages carry the CPUI app (`native/app`, the Car
 
 The native app takes [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f) from the Git revision in `Cargo.toml` and `Cargo.lock`. Its MIT license retains the original notices. The crate uses the same CPUI 0.2.0 as the app. The font stays in ASTAROT.
 
+## Rust licenses by app (2026-12-13)
+
+`tools/rust_licenses.py` collects the license texts for the app the package carries and for both workers. The default is CPUI. When building the older Tauri app, `tools/build_linux.py --app tauri` and `tools/build.bat --tauri` pass `--app tauri` to the collector. This replaces the combined list described above. A missing license text still stops the build.
+
 ## TRIMASEL conversion client (2026-12-13)
 
 The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also uses `trimasel-mozc` and `trimasel-platform`. All three crates come from [TRIMASEL at 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
@@ -1856,6 +1860,10 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 ## 2026-12-13 CPUI版Segal
 
 ネイティブ版は`Cargo.toml`と`Cargo.lock`に記したGitのコミットから[segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)を取得します。MITライセンスには元の著作権表示を残しています。アプリと同じCPUI 0.2.0を使います。フォントはASTAROTに残ります。
+
+## アプリごとのRustのライセンス（2026-12-13）
+
+`tools/rust_licenses.py` は、配布物に入れるアプリと両方のワーカーのライセンス文を集めます。既定は CPUI です。旧版の Tauri アプリをビルドするときは、`tools/build_linux.py --app tauri` と `tools/build.bat --tauri` が集計時に `--app tauri` を渡します。上に記録した両アプリ共通の一覧を、この方式に切り替えました。ライセンス文が欠けていれば、引き続きビルドを止めます。
 
 ## TRIMASELの変換クライアント（2026-12-13）
 
