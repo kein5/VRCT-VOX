@@ -100,6 +100,8 @@
 //! }
 //! ```
 
+pub mod talk_ai;
+
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -336,6 +338,7 @@ struct State {
     slices: Arc<Slices>,
     /// The generation each of [`SLICES`] last changed at.
     changed_at: [u64; SLICES.len()],
+    talk: talk_ai::Session,
     next_request: u64,
     /// The requests not answered yet, with their endpoints.
     pending: HashMap<RequestId, String>,
@@ -360,6 +363,12 @@ struct State {
 }
 
 impl State {
+    fn allocate_id(&mut self) -> RequestId {
+        let id = RequestId(self.next_request);
+        self.next_request += 1;
+        id
+    }
+
     /// Keeps `line` when the core sent it by itself: a notification (`/run/…`) or a refusal,
     /// which no request of this app's own asked for by id. Answers whether it did.
     fn push(&mut self, line: &UiLine) -> bool {
@@ -387,6 +396,9 @@ impl State {
         let push = Push { seq: self.push_seq, endpoint: endpoint.to_owned(), status: line.status, result };
         if let Some(name) = STATE_LINES.iter().find(|name| **name == endpoint) {
             self.latest.insert(name, push.clone());
+        }
+        if endpoint == "/run/talk_ai_status" && line.status == 200 {
+            self.talk_notification(&push.result);
         }
         self.pushes.push_back(push);
         true
@@ -427,6 +439,9 @@ impl State {
         } else {
             Err(CoreError::refused(line.status, result))
         };
+        if self.talk.answer(id, &outcome) {
+            return true;
+        }
         self.done.insert(
             id,
             (Instant::now(), Reply {
@@ -464,6 +479,7 @@ impl Shared {
                 ahead: 0,
                 slices: Arc::default(),
                 changed_at: [first_generation; SLICES.len()],
+                talk: Default::default(),
                 next_request: 1,
                 pending: HashMap::new(),
                 done: HashMap::new(),
@@ -531,6 +547,9 @@ impl Shared {
             if !typed.is_empty() {
                 state.slices = Arc::new(slices.clone());
             }
+            if typed.contains(Changed::STATUS) && !state.slices.status.ready {
+                state.reset_talk();
+            }
             let answered = change
                 .line
                 .as_ref()
@@ -572,6 +591,7 @@ impl Shared {
         let waker = {
             let mut state = self.lock();
             state.exit_code = Some(exit_code);
+            state.reset_talk();
             // The core says "not ready" before it tells of the end; made sure of here. That is a
             // change of the status like any other, so a screen that watches it reads it again. The
             // core gave it no number: the link takes the next one, and stays that far ahead.
@@ -611,8 +631,7 @@ impl Shared {
     /// has ended, and the request is answered with that already.
     fn begin(&self, endpoint: &str) -> (RequestId, bool) {
         let mut state = self.lock();
-        let id = RequestId(state.next_request);
-        state.next_request += 1;
+        let id = state.allocate_id();
         match state.exit_code {
             Some(exit_code) => {
                 let generation = state.generation;
@@ -721,6 +740,7 @@ pub struct CoreLink {
     backend: Backend,
     shared: Arc<Shared>,
     stop: StopOnce,
+    talk_commands: Mutex<()>,
 }
 
 impl CoreLink {
@@ -763,6 +783,7 @@ impl CoreLink {
             backend,
             shared,
             stop: StopOnce::default(),
+            talk_commands: Mutex::new(()),
         })
     }
 
@@ -1118,7 +1139,7 @@ mod tests {
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn line(status: u16, endpoint: &str, result: Value, request_id: Option<String>) -> UiLine {
+    pub(super) fn line(status: u16, endpoint: &str, result: Value, request_id: Option<String>) -> UiLine {
         let to = ReplyTo {
             origin: None,
             request_id,
@@ -1131,7 +1152,7 @@ mod tests {
         }
     }
 
-    fn change(
+    pub(super) fn change(
         generation: u64,
         changed: Changed,
         slices: &Slices,
