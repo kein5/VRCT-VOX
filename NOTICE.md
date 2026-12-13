@@ -249,8 +249,8 @@ also contains the backend core and the crates it uses (`native/core`,
 `native/ocr-runtime`, `native/onnx-runtime`, `native/transcription`); they are VRCT-VOX's own
 code under `LICENSE`, and the list marks them so.
 
-The CPUI app depends on TRIMASEL's conversion interface and, on Windows,
-its Mozc client and platform support (MIT, [revision 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)).
+The CPUI app depends on TRIMASEL's conversion interface and platform support.
+On Windows it also uses the Mozc client (MIT, [revision 30fe6db](https://github.com/kein5/trimasel/tree/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774)).
 The generated Mozc protocol bindings carry the BSD-3-Clause notice in
 `_internal/licenses/rust/trimasel-mozc-0.1.0/LICENSE-Mozc`. These crates
 include no conversion server, dictionary or Zenz model.

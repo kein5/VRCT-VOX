@@ -626,10 +626,12 @@ dependencies = [
  "astarot-platform",
  "cpui",
  "segal-cpui",
+ "serde",
  "serde_json",
  "tempfile",
  "trimasel-conversion",
  "trimasel-mozc",
+ "trimasel-platform",
  "unicode-normalization",
 ]
 
@@ -4695,12 +4697,12 @@ dependencies = [
 [[package]]
 name = "trimasel-conversion"
 version = "0.1.0"
-source = "git+https://github.com/kein5/trimasel?rev=6facd5477b05f764b8d10118eb5ecf495f8d366a#6facd5477b05f764b8d10118eb5ecf495f8d366a"
+source = "git+https://github.com/kein5/trimasel?rev=30fe6dbd95ee07f95f4dd1d0ffc88baac6366774#30fe6dbd95ee07f95f4dd1d0ffc88baac6366774"
 
 [[package]]
 name = "trimasel-mozc"
 version = "0.1.0"
-source = "git+https://github.com/kein5/trimasel?rev=6facd5477b05f764b8d10118eb5ecf495f8d366a#6facd5477b05f764b8d10118eb5ecf495f8d366a"
+source = "git+https://github.com/kein5/trimasel?rev=30fe6dbd95ee07f95f4dd1d0ffc88baac6366774#30fe6dbd95ee07f95f4dd1d0ffc88baac6366774"
 dependencies = [
  "prost",
  "trimasel-conversion",
@@ -4710,7 +4712,7 @@ dependencies = [
 [[package]]
 name = "trimasel-platform"
 version = "0.1.0"
-source = "git+https://github.com/kein5/trimasel?rev=6facd5477b05f764b8d10118eb5ecf495f8d366a#6facd5477b05f764b8d10118eb5ecf495f8d366a"
+source = "git+https://github.com/kein5/trimasel?rev=30fe6dbd95ee07f95f4dd1d0ffc88baac6366774#30fe6dbd95ee07f95f4dd1d0ffc88baac6366774"
 dependencies = [
  "windows-sys 0.61.2",
 ]

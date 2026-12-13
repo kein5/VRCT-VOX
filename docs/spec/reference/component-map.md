@@ -32,7 +32,7 @@ flowchart TB
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
   segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>CPUI design system"]
-  trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (conversion adapter in development)"]
+  trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (conversion adapter and v1 keyboard client in development)"]
   ayperos ~~~ hael
   sargatanas ~~~ humots
   loray ~~~ forau
@@ -68,7 +68,7 @@ flowchart TB
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | SteamVR verification toolkit |  |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | Discord-to-Issue skill |  |
 | SEGAL | [kein5/segal](https://github.com/kein5/segal) | CPUI design system |  |
-| TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VR keyboard | conversion adapter in development |
+| TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VR keyboard | conversion adapter and v1 keyboard client in development |
 
 ## Relations
 
@@ -115,7 +115,7 @@ flowchart TB
   sergulath["<b>SERGULATH</b><br/>kein5/sergulath<br/>SteamVR verification toolkit"]
   aglasis["<b>AGLASIS</b><br/>kein5/aglasis<br/>Discord-to-Issue skill"]
   segal_repository["<b>SEGAL</b><br/>kein5/segal<br/>CPUI design system"]
-  trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (conversion adapter in development)"]
+  trimasel["<b>TRIMASEL</b><br/>kein5/trimasel<br/>VR keyboard (conversion adapter and v1 keyboard client in development)"]
   ayperos ~~~ hael
   sargatanas ~~~ humots
   loray ~~~ forau
@@ -151,7 +151,7 @@ flowchart TB
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | SteamVRの検証の道具一式 |  |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | DiscordからIssueを作るスキル |  |
 | SEGAL | [kein5/segal](https://github.com/kein5/segal) | CPUI版のデザインシステム |  |
-| TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VRのキーボード | 変換アダプターを開発中 |
+| TRIMASEL | [kein5/trimasel](https://github.com/kein5/trimasel) | VRのキーボード | 変換アダプターとキーボードのv1受信部を開発中 |
 
 ## つながり
 
