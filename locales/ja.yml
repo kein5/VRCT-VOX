@@ -4424,6 +4424,16 @@ cpui:
     # 設定画面（native/ui/src/settings.rs）。
     settings:
         heading: "設定"
+        talk_ai:
+            provider: "対話の相手"
+            vision: "このサーバーと画面を共有できるようにする"
+            unsaved: "Enterでアドレスを保存します。Escで保存済みのアドレスに戻します。"
+            hardware: "推奨モデルは{{model}}です。必要なGPUメモリは{{memory}}です。"
+            voice: "AIの声の名前"
+            instructions: "AIへの指示（1,000文字まで）"
+            interval: "画面を送る間隔"
+            size: "送る画像の大きさ"
+            detail: "OpenAI Realtimeが画像を読み取る細かさ"
         # 保存してあるが、選択肢にはない値。
         current_value: "{{value}}（現在の設定）"
         # The Updater page (native/ui/src/updater_page.rs). It downloads an update and checks its

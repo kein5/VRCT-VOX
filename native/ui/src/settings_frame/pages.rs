@@ -85,7 +85,7 @@ pub struct PageSpec {
     /// The experimental feature the page exists with: off, the page is in neither the menu nor
     /// the settings.
     pub feature: Option<&'static str>,
-    /// Unimplemented stub page kept in the catalog for future work but hidden from navigation and
+    /// A page under development, kept in the catalog but hidden from navigation and
     /// search in the shipping CPUI app.
     pub hidden: bool,
 }

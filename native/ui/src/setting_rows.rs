@@ -609,22 +609,28 @@ pub struct TextSpec<'a> {
 /// Draws a text field. Answers whether it has the keyboard and whether Enter was pressed in it;
 /// its host then asks [`Texts::settle`] for the text to save.
 pub fn text_field(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>) -> (bool, bool) {
-    text_field_opts(ui, page, texts, spec, false, false)
+    text_field_opts(ui, page, texts, spec, InputKind::Plain)
 }
 
 /// [`text_field`], for a filesystem path: monospace face so backslashes stay backslashes in
 /// Japanese fonts (`DESIGN.md`), and a tooltip showing the full path when it is clipped inside the
 /// input box.
 pub fn path_text_field(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>) -> (bool, bool) {
-    text_field_opts(ui, page, texts, spec, false, true)
+    text_field_opts(ui, page, texts, spec, InputKind::Path)
 }
 
 /// [`text_field`], that hides what is typed when `secret`: a key or a password.
 pub fn text_field_with(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>, secret: bool) -> (bool, bool) {
-    text_field_opts(ui, page, texts, spec, secret, false)
+    text_field_opts(ui, page, texts, spec, if secret { InputKind::Secret } else { InputKind::Plain })
 }
 
-fn text_field_opts(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>, secret: bool, path: bool) -> (bool, bool) {
+pub(crate) fn multiline_field(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>) -> (bool, bool) {
+    text_field_opts(ui, page, texts, spec, InputKind::Multiline)
+}
+
+enum InputKind { Plain, Secret, Path, Multiline }
+
+fn text_field_opts(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, spec: TextSpec<'_>, kind: InputKind) -> (bool, bool) {
     let field = texts.fields.entry(spec.id).or_default();
     // What is typed is not replaced under the keyboard, nor what was sent while it waits. Once
     // what was sent is answered, the field shows what the core kept.
@@ -639,16 +645,14 @@ fn text_field_opts(ui: &mut Ui<'_>, page: &mut PageUi<'_>, texts: &mut Texts, sp
     }
     let disabled = spec.disabled || spec.pending;
     let before = field.text.clone();
-    let mut input = ui.text_input(&mut field.text).disabled(disabled).aria_label(spec.name).row_description(spec.description);
-    if secret {
-        input = input.password();
-    }
-    if path {
-        input = input.mono();
-        if !before.is_empty() {
-            input = input.tooltip(&before);
-        }
-    }
+    let input = ui.text_input(&mut field.text).disabled(disabled).aria_label(spec.name).row_description(spec.description);
+    let input = match kind {
+        InputKind::Plain => input,
+        InputKind::Multiline => input.multiline(4),
+        InputKind::Secret => input.password(),
+        InputKind::Path if before.is_empty() => input.mono(),
+        InputKind::Path => input.mono().tooltip(&before),
+    };
     let response = match spec.width {
         Some(width) => input.w(width).response(),
         None => input.w_fill().response(),

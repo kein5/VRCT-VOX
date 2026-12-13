@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn everything_shows_every_page_that_exists() {
         let everything = usage(&[Purpose::All]);
-        // Talk AI is hidden as an unimplemented stub, and Saved phrases exists only while its
+        // Talk AI is hidden until its controls are ready, and Saved phrases exists only while its
         // experimental feature is on.
         assert_eq!(everything.menu_pages(PageId::Translation, false).len(), 14);
         assert!(!everything.menu_pages(PageId::Translation, false).contains(&PageId::TalkAi));
