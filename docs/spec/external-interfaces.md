@@ -267,9 +267,11 @@ Updates use the Tauri updater (`tauri-plugin-updater`) (`src-tauri/src/app_updat
 The release list and installation of a version chosen by the caller are retired with the Tauri host (decision 346, 2026-12-13). The behavior under Tauri above applies only to that host. The core still recognizes the following requests. In the CPUI app, `AppUpdater` in `native/app/src/update.rs` handles them as follows.
 
 - `/get/data/available_releases` returns `[]` without contacting GitHub.
-- `/run/update_software` and its alias `/run/update_cuda_software` neither download nor install anything, with or without a version in `data`. The core acknowledges the request. Unless shutdown has begun, the update thread reports `UPDATE_SOFTWARE_DOWNLOAD` on the same endpoint. Either response can arrive first. The acknowledgement does not mean an installer started.
+- `/run/update_software` and its alias `/run/update_cuda_software` neither download nor install anything, with or without a version in `data`. The core acknowledges the request even if it cannot start the update thread. In that case no notification follows. If the thread starts and shutdown has not begun when it checks, it reports `UPDATE_SOFTWARE_DOWNLOAD` on the same endpoint. The acknowledgement and notification can arrive in either order.
 
-The startup check remains available. The Updater page can download and install a signed update for the selected channel on Windows installer builds, writable AppImages and Linux archives. Windows Portable and read-only AppImages can check for updates but require a manual update.
+The startup check remains available. The Updater page can download and install a signed update for the selected channel on Windows installer builds and writable AppImages. Windows Portable and read-only AppImages can check for updates but require a manual update.
+
+For Linux tar.gz builds, the Updater page downloads the signed update only if the app can write to the parent of its folder and the file system can exchange two folders in one step. The app folder must also contain no settings or data that the update must preserve. No path to those settings or data may pass through the app folder, even via a symbolic link. If any of these checks fails, the page skips the download and the user must update manually.
 
 On CPUI, `/run/software_update_info` reports `is_update_available` and `new_version`. The response also includes `channel` and `installable` when an update is available. A newer release can be available even when this copy cannot install it. The Updater page takes its download from the matching CPUI entry in `latest.json`: `windows-x86_64-cpui` for the Windows installer, `linux-x86_64-cpui` for AppImage and `linux-x86_64-cpui-archive` for Linux tar.gz. If only a Tauri entry exists, the page directs the user to the release page. Downloading and checking the signature is a separate action from installing and restarting.
 
@@ -790,9 +792,11 @@ Tauriのupdater（`tauri-plugin-updater`）で行う（`src-tauri/src/app_update
 Tauri のホストの廃止に伴い、版の一覧を取得する機能と、呼び出し側が指定した版を入れる機能の互換性を廃止する（判断346、2026-12-13）。上の Tauri の説明は旧ホストだけに当てはまる。中核は次の要求を引き続き受け付ける。CPUI アプリでは `native/app/src/update.rs` の `AppUpdater` が次のように処理する。
 
 - `/get/data/available_releases` は GitHub に接続せず、`[]` を返す。
-- `/run/update_software` とその別名 `/run/update_cuda_software` は、`data` に版を指定しても省いても、ダウンロードもインストールもしない。中核は要求を受け付けたと応答する。終了処理が始まっていなければ、更新スレッドは同じエンドポイントで `UPDATE_SOFTWARE_DOWNLOAD` を通知する。応答と通知のどちらが先に届くかは決まっていない。要求を受け付けてもインストーラーは起動しない。
+- `/run/update_software` とその別名 `/run/update_cuda_software` は、`data` に版を指定しても省いても、ダウンロードもインストールもしない。中核は更新スレッドを作れなかった場合も要求を受け付けたと応答する。この場合、通知は届かない。スレッドが起動し、通知前の確認時点で終了処理が始まっていなければ、同じエンドポイントで `UPDATE_SOFTWARE_DOWNLOAD` を通知する。応答と通知のどちらが先に届くかは決まっていない。
 
-起動時の更新確認は引き続き使える。Windows インストーラー版、書き込み可能な AppImage、Linux tar.gz 版では、更新画面で選択したチャンネルの署名付きファイルを取得して更新できる。Windows ポータブル版と読み取り専用の AppImage では更新の有無を確認できるが、更新は手動で行う。
+起動時の更新確認は引き続き使える。Windows インストーラー版と書き込み可能な AppImage では、更新画面で選択したチャンネルの署名付きファイルを取得して更新できる。Windows ポータブル版と読み取り専用の AppImage では更新の有無を確認できるが、更新は手動で行う。
+
+Linux tar.gz 版で更新画面から署名付きファイルを取得するには、アプリのフォルダーの親に書き込めて、ファイルシステムが2つのフォルダーを一度に交換できる必要がある。さらに、更新時に残す設定やデータがアプリのフォルダー内にあってはならない。その設定やデータへのパスがアプリのフォルダーを通る場合も対象外となる。シンボリックリンクを経由するパスも同じ扱いとする。いずれかの条件を満たさなければ、更新画面はファイルを取得せず、手動での更新が必要になる。
 
 CPUI の `/run/software_update_info` は `is_update_available` と `new_version` を返す。新版がある場合は `channel` と `installable` も返す。新版があっても、その配布形式ではアプリ内から入れられない場合がある。更新画面は `latest.json` の CPUI 専用キーからファイルを取得する。Windows インストーラー版は `windows-x86_64-cpui`、AppImage は `linux-x86_64-cpui`、Linux tar.gz は `linux-x86_64-cpui-archive` を使う。Tauri の項目しかない場合はリリースページを案内する。ダウンロードと署名の確認を終えた利用者は、別のボタンでインストールと再起動を選べる。
 
