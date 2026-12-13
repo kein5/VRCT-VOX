@@ -4,7 +4,9 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
-> **0.9.0** Choose a downloaded model under Speech recognition (ASR). Turn on microphone input or listening on the control panel. The detailed realtime caption controls below, transfer to a draft for review and speaker naming in the log are unavailable.
+> **0.9.0** In Settings → Speech recognition (ASR) → On your PC (speech.cpp), choose a recognition model and Silero VAD. For each missing model, review the license and size and agree to download it. Select the installed recognition model for the input you want to use.
+>
+> Open the ASTAROT control panel from the system tray. Turn on “Mic input” for your voice or “Listening” for the other person's speech. The detailed realtime caption controls below, transfer to a draft and speaker naming in the log are unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 

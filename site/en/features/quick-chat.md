@@ -1,6 +1,6 @@
 # Quick Chat and hotkeys
 
-> **0.9.0** On Windows or X11, keep using your existing shortcut. On first launch, ASTAROT assigns Ctrl+Shift+Q if Quick Chat has no shortcut and the key combination is free. Wayland global shortcuts, the hexagram panel and Talk AI shortcuts are unavailable.
+> **0.9.0** On Windows or X11, keep using your existing shortcut. On first launch, ASTAROT assigns Ctrl+Shift+Q if Quick Chat has no shortcut and no other ASTAROT action uses that combination. If another app uses it, the operating system may refuse registration. Choose another shortcut in Settings → Hotkeys. Wayland global shortcuts, the hexagram panel and Talk AI shortcuts are unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 
