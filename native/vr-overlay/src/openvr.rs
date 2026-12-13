@@ -58,7 +58,7 @@ const WORN_LEVELS: [i32; 3] = [-1, 1, 2];
 mod system {
     astarot_openvr_client::fn_table! {
         pub TABLE = "IVRSystem_023";
-        #[cfg(windows)]
+        #[cfg(any(windows, test))]
         DXGI_OUTPUT_INFO = 7 => "getDXGIOutputInfo",
         DEVICE_TO_ABSOLUTE_TRACKING_POSE = 11 => "getDeviceToAbsoluteTrackingPose",
         ACTIVITY_LEVEL = 15 => "getTrackedDeviceActivityLevel",
@@ -212,9 +212,9 @@ impl Vr for OpenVr {
         // controller's body.
         let render_models = table(&render_models::TABLE).ok();
         Ok(Box::new(OpenVrSession {
-            system, overlay, applications, render_models, textures: [None, None],
+            system, overlay, applications, render_models,
             #[cfg(windows)]
-            captions: Default::default(),
+            textures: None,
             lease,
         }))
     }
@@ -226,10 +226,8 @@ struct OpenVrSession {
     /// `IVRApplications`; null when the runtime does not offer this version.
     applications: *const *const c_void,
     render_models: Option<*const *const c_void>,
-    /// The page's texture and the resize frame's ([`TextureSlot`]).
-    textures: [Option<d3d::SharedTexture>; 2],
     #[cfg(windows)]
-    captions: std::collections::HashMap<Handle, d3d::SharedTexture>,
+    textures: Option<SessionTextures<d3d::Adapter, d3d::SharedTexture>>,
     /// The hold on the process's connection; released after the textures (field order).
     lease: astarot_openvr_client::Lease,
 }
@@ -242,6 +240,39 @@ macro_rules! call {
         let f: unsafe extern "system" fn($($arg),*) -> $ret = unsafe { std::mem::transmute(*$table.add($index)) };
         unsafe { f($($value),*) }
     }};
+}
+
+/// Keep the adapter and all textures on it for exactly one OpenVR session. A new
+/// connection starts empty even when DXGI assigns the same index to a different GPU.
+#[cfg(any(windows, test))]
+struct SessionTextures<A, T> {
+    adapter: A,
+    slots: [Option<T>; 2],
+    captions: std::collections::HashMap<Handle, T>,
+}
+
+#[cfg(any(windows, test))]
+impl<A, T> SessionTextures<A, T> {
+    fn get(
+        cache: &mut Option<Self>, system: *const *const c_void, enumerate: impl FnOnce(u32) -> Result<A, VrError>,
+    ) -> Result<&mut Self, VrError> {
+        if let Some(textures) = cache {
+            return Ok(textures);
+        }
+        let mut index = -1;
+        call!(system, system::DXGI_OUTPUT_INFO, fn(*mut i32) -> (), &mut index);
+        let index = u32::try_from(index).map_err(|_| VrError(format!("SteamVR returned no DXGI adapter (index {index})")))?;
+        Ok(cache.insert(Self {
+            adapter: enumerate(index)?,
+            slots: [None, None],
+            captions: Default::default(),
+        }))
+    }
+}
+
+#[cfg(any(windows, test))]
+fn fits_frame(size: (u32, u32), width: u32, height: u32) -> bool {
+    size.0 >= width && size.1 >= height
 }
 
 impl OpenVrSession {
@@ -289,7 +320,9 @@ impl Session for OpenVrSession {
         let error = call!(self.overlay, overlay::DESTROY, fn(u64) -> i32, handle);
         self.check(error, "destroyOverlay")?;
         #[cfg(windows)]
-        self.captions.remove(&handle);
+        if let Some(textures) = &mut self.textures {
+            textures.captions.remove(&handle);
+        }
         Ok(())
     }
 
@@ -303,15 +336,12 @@ impl Session for OpenVrSession {
     fn set_caption(&mut self, handle: Handle, rgba: &[u8], width: u32, height: u32) -> Result<(), VrError> {
         let size = (width, height);
         let bgra = caption_bgra(rgba, width, height)?;
-        let held = self.captions.get(&handle);
+        let textures = SessionTextures::get(&mut self.textures, self.system, d3d::adapter)?;
+        let held = textures.captions.get(&handle);
         let replacement = match held {
             Some(previous) if previous.size == size => None,
             Some(previous) => Some(previous.resized(size)?),
-            None => {
-                let mut index = -1;
-                call!(self.system, system::DXGI_OUTPUT_INFO, fn(*mut i32) -> (), &mut index);
-                Some(d3d::SharedTexture::caption(size, index)?)
-            }
+            None => Some(d3d::SharedTexture::new(size, &textures.adapter)?),
         };
         let shared = replacement.as_ref().or(held).expect("created or retained");
         shared.upload_caption(&bgra)?;
@@ -321,7 +351,7 @@ impl Session for OpenVrSession {
         let error = call!(self.overlay, overlay::SET_TEXTURE, fn(u64, *const Texture) -> i32, handle, &texture);
         self.check(error, "setOverlayTexture (caption)")?;
         if let Some(new) = replacement {
-            self.captions.insert(handle, new);
+            self.textures.as_mut().expect("initialized").captions.insert(handle, new);
         }
         Ok(())
     }
@@ -331,9 +361,10 @@ impl Session for OpenVrSession {
         #[cfg(windows)]
         {
             let size = (texture.0.max(width), texture.1.max(height));
-            let held = &mut self.textures[slot as usize];
-            if held.as_ref().is_none_or(|t| t.size.0 < width || t.size.1 < height) {
-                *held = Some(d3d::SharedTexture::new(size)?);
+            let textures = SessionTextures::get(&mut self.textures, self.system, d3d::adapter)?;
+            let held = &mut textures.slots[slot as usize];
+            if held.as_ref().is_none_or(|t| !fits_frame(t.size, width, height)) {
+                *held = Some(d3d::SharedTexture::new(size, &textures.adapter)?);
             }
             let shared = held.as_ref().expect("made above");
             shared.upload(bgra, width, height)?;
@@ -637,8 +668,8 @@ mod d3d {
     use super::VrError;
     use std::ffi::c_void;
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN};
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory, IDXGIAdapter, IDXGIFactory};
+    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory, IDXGIFactory};
     use windows::Win32::Graphics::Direct3D11::{
         D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
         D3D11_RESOURCE_MISC_SHARED, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11CreateDevice,
@@ -655,25 +686,20 @@ mod d3d {
         pub size: (u32, u32),
     }
 
+    pub use windows::Win32::Graphics::Dxgi::IDXGIAdapter as Adapter;
+
+    pub fn adapter(index: u32) -> Result<Adapter, VrError> {
+        let factory: IDXGIFactory = unsafe { CreateDXGIFactory() }.map_err(|e| VrError(format!("CreateDXGIFactory: {e}")))?;
+        unsafe { factory.EnumAdapters(index) }.map_err(|e| VrError(format!("EnumAdapters({index}): {e}")))
+    }
+
     impl SharedTexture {
-        pub fn new(size: (u32, u32)) -> Result<Self, VrError> {
-            Self::create(size, None)
-        }
-
-        pub fn caption(size: (u32, u32), index: i32) -> Result<Self, VrError> {
-            let index = u32::try_from(index).map_err(|_| VrError("SteamVR returned no DXGI adapter".into()))?;
-            let factory: IDXGIFactory = unsafe { CreateDXGIFactory() }.map_err(|e| VrError(format!("CreateDXGIFactory: {e}")))?;
-            let adapter = unsafe { factory.EnumAdapters(index) }.map_err(|e| VrError(format!("EnumAdapters({index}): {e}")))?;
-            Self::create(size, Some(&adapter))
-        }
-
-        fn create(size: (u32, u32), adapter: Option<&IDXGIAdapter>) -> Result<Self, VrError> {
-            let driver = if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE };
+        pub fn new(size: (u32, u32), adapter: &Adapter) -> Result<Self, VrError> {
             let fail = |what: &str| VrError(format!("d3d11 {what}"));
             let mut device = None;
             let mut context = None;
             unsafe {
-                D3D11CreateDevice(adapter, driver, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None,
+                D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None,
                     D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))
                     .map_err(|e| VrError(format!("D3D11CreateDevice: {e}")))?;
             }
@@ -728,14 +754,65 @@ mod d3d {
     }
 }
 
-#[cfg(not(windows))]
-mod d3d {
-    pub struct SharedTexture;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    unsafe extern "system" fn second_adapter(index: *mut i32) {
+        unsafe { *index = 1 };
+    }
+
+    #[test]
+    fn zero_is_a_valid_explicit_adapter_index() {
+        unsafe extern "system" fn first_adapter(index: *mut i32) {
+            unsafe { *index = 0 };
+        }
+        let table = table_with(system::DXGI_OUTPUT_INFO, first_adapter as *const c_void);
+        let mut cache = None::<SessionTextures<u32, ()>>;
+        assert_eq!(SessionTextures::get(&mut cache, table.as_ptr(), Ok).unwrap().adapter, 0);
+    }
+
+    #[test]
+    fn missing_adapter_and_enumeration_failure_leave_the_session_ready_to_retry() {
+        unsafe extern "system" fn no_adapter(_: *mut i32) {}
+        let missing = table_with(system::DXGI_OUTPUT_INFO, no_adapter as *const c_void);
+        let mut cache = None::<SessionTextures<u32, ()>>;
+        let error = SessionTextures::get(&mut cache, missing.as_ptr(), |_| panic!("no default GPU")).err().unwrap();
+        assert!(error.0.contains("index -1"));
+        let table = table_with(system::DXGI_OUTPUT_INFO, second_adapter as *const c_void);
+        let error = SessionTextures::get(&mut cache, table.as_ptr(), |i| Err(VrError(format!("EnumAdapters({i})")))).err().unwrap();
+        assert_eq!(error.0, "EnumAdapters(1)");
+        assert!(cache.is_none());
+        assert_eq!(SessionTextures::get(&mut cache, table.as_ptr(), Ok).unwrap().adapter, 1);
+    }
+
+    #[test]
+    fn reconnect_discards_all_textures_even_when_the_adapter_index_is_unchanged() {
+        let table = table_with(system::DXGI_OUTPUT_INFO, second_adapter as *const c_void);
+        let mut cache = None;
+        let first = SessionTextures::get(&mut cache, table.as_ptr(), |_| Ok("GPU A")).unwrap();
+        first.slots[TextureSlot::Page as usize] = Some("page");
+        first.slots[TextureSlot::Ghost as usize] = Some("ghost");
+        first.captions.insert(42, "caption");
+        let same = SessionTextures::get(&mut cache, table.as_ptr(), |_| panic!("already selected")).unwrap();
+        assert_eq!(same.adapter, "GPU A");
+        assert_eq!(same.slots, [Some("page"), Some("ghost")]);
+        assert_eq!(same.captions[&42], "caption");
+
+        let mut next = None::<SessionTextures<_, &str>>;
+        let fresh = SessionTextures::get(&mut next, table.as_ptr(), |_| Ok("GPU B")).unwrap();
+        assert_eq!(fresh.adapter, "GPU B");
+        assert_eq!(fresh.slots, [None, None]);
+        assert!(fresh.captions.is_empty());
+    }
+
+    #[test]
+    fn page_and_ghost_can_reuse_only_a_texture_that_fits_both_dimensions() {
+        assert!(fits_frame((8, 5), 8, 5));
+        assert!(fits_frame((8, 5), 7, 4));
+        assert!(!fits_frame((8, 5), 9, 4));
+        assert!(!fits_frame((8, 5), 7, 6));
+    }
 
     #[test]
     fn captions_keep_alpha_and_reject_invalid_buffers_before_upload() {
