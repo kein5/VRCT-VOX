@@ -153,3 +153,26 @@ class ReferenceTests(unittest.TestCase):
         tree = {"native/other", "native/ops/src", "native/ops/src/catalog.rs"}
         lines = ["モデル（`native/other` のフォルダ）です。`src/catalog.rs` が読みます。"]
         self.assertFalse(list(check.scan("native/ops/data/README.md", lines, tree, {"native"})))
+
+    def test_explicit_crate_normalizes_dot_segments(self):
+        tree = {"native/vr-overlay", "native/vr-overlay/src/fonts.rs"}
+        lines = ["（`native/vr-overlay`。`src/./fonts.rs`、`src/../src/fonts.rs`、`src/./gone.rs`）"]
+        found = check.scan("native/vr-overlay/README.md", lines, tree, {"native"})
+        self.assertEqual([item.value for item in found], ["src/./gone.rs"])
+
+    def test_base_check_uses_both_settings_from_git(self):
+        sha = "a" * 40
+        finding = check.Finding("README.md", 1, "missing path", "tools/gone.py", "check path")
+        with patch("sys.argv", ["refs", "--base-settings", sha]), \
+                patch.object(check.subprocess, "check_output", side_effect=[b"baseline.json", b"{}", b"paths:"]) as git, \
+                patch.object(check, "inventory", return_value=[finding]) as inventory, patch("builtins.print"):
+            self.assertEqual(check.main(), 1)
+            inventory.assert_called_once_with("paths:")
+            self.assertEqual([call.args[0][-1] for call in git.call_args_list[1:]],
+                             [f"{sha}:tools/ref_gate/baseline.json", f"{sha}:tools/ref_gate/exceptions.yml"])
+
+    def test_only_absent_base_settings_allow_bootstrap(self):
+        with patch.object(check.subprocess, "check_output", return_value=b""):
+            self.assertIsNone(check.base_settings("a" * 40))
+            with self.assertRaises(ValueError):
+                check.base_settings("not-a-commit")

@@ -150,7 +150,7 @@ def app_ui(name):
 
 def missing_path(name, path, tree, roots, base, explicit_crate=None):
     if explicit_crate:
-        return f"{explicit_crate}/{path}" not in tree
+        return posixpath.normpath(posixpath.join(explicit_crate, path)) not in tree
     parent = posixpath.dirname(name)
     relative = posixpath.normpath(posixpath.join(parent, path))
     if path.startswith("../"):
@@ -239,13 +239,28 @@ def config_findings(lines, keys):
             yield Finding(CONFIG, first + 1, f"undocumented key ({lang})", key, "run mise run spec")
 
 
-def inventory():
+def base_settings(sha):
+    """Read both settings from the target commit, without changing the checkout."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("expected a full base commit SHA")
+    paths = ["tools/ref_gate/baseline.json", "tools/ref_gate/exceptions.yml"]
+    tracked = subprocess.check_output(["git", "ls-tree", "--name-only", sha, "--", *paths], cwd=dev.ROOT)
+    if not tracked:
+        return None  # The pull request introducing the gate has no earlier settings.
+    # A missing half of the pair is an error, as is an unavailable commit.
+    return tuple(subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=dev.ROOT).decode("utf-8")
+                 for path in paths)
+
+
+def inventory(exception_text=None):
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=dev.ROOT).decode().split("\0")
     files = {p for p in names if p and (dev.ROOT / p).is_file()}
     dirs = {d.as_posix() for p in files for d in Path(p).parents}
     roots = {d for d in dirs if "/" not in d and d != "."}
     tree = files | dirs
-    exceptions, references, bases = exclusions(regular_file(HERE / "exceptions.yml").read_text(encoding="utf-8"))
+    if exception_text is None:
+        exception_text = regular_file(HERE / "exceptions.yml").read_text(encoding="utf-8")
+    exceptions, references, bases = exclusions(exception_text)
     for document, base in bases.items():
         if base not in dirs:
             raise ValueError(f"exceptions.yml: {document}: relative_to must be a tracked directory: {base}")
@@ -272,9 +287,21 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--update-baseline", action="store_true")
     mode.add_argument("--inventory", action="store_true")
+    mode.add_argument("--base-settings", metavar="SHA", help="check the checkout using the target commit's settings")
     args = parser.parse_args()
-    old = {} if args.update_baseline or args.inventory else json.loads(regular_file(BASELINE).read_text(encoding="utf-8"))
-    counts, new = compare(inventory(), old)
+    exception_text = None
+    if args.base_settings:
+        settings = base_settings(args.base_settings)
+        if settings is None:
+            print("refs: no settings on the base commit; only the introducing change's settings apply")
+            return 0
+        baseline, exception_text = settings
+        old = json.loads(baseline)
+    elif args.update_baseline or args.inventory:
+        old = {}
+    else:
+        old = json.loads(regular_file(BASELINE).read_text(encoding="utf-8"))
+    counts, new = compare(inventory(exception_text), old)
     total = sum(sum(c.values()) for c in counts.values())
     if args.update_baseline:
         write_baseline(counts)
