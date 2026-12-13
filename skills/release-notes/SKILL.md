@@ -68,10 +68,10 @@ Readers have no knowledge of audio processing or programming. Follow "User-facin
 
 ## 6. Check
 
-1. Pass the prose check with `--user`. The check treats a file as release notes only when its path starts with `docs/release-notes/`: it then allows emoji in headings and also checks the form of line breaks (`tools/writing_gate/release_notes.mjs`).
+1. Pass the prose check with `--user`. The check treats a file as release notes only when its path starts with `docs/release-notes/`: it then allows emoji in headings and also checks the form of line breaks (`tools/text-gates/src/writing.rs`).
 
    ```sh
-   node tools/writing_gate/check.mjs --file docs/release-notes/<version>.md --user
+   cargo run --locked -p text-gates -- writing --file docs/release-notes/<version>.md --user
    ```
 
    A beta's notes are not kept in the repository, so copy them into `docs/release-notes/` in the worktree for the check and delete them right after. Do not commit them.

@@ -207,12 +207,12 @@ class DeveloperCLITests(unittest.TestCase):
         (self.root / "src-ui/one.test.js").write_text('')
         code, output = self.call("check", "--scope", "node", "--dry-run")
         self.assertEqual(code, 0)
-        # The gates run after the tests; Vitest runs the gates' own tests (vitest.config.js).
-        self.assertLess(output.index("vitest.mjs run"), output.index("tools/i18n_gate/check.mjs"))
-        self.assertLess(output.index("tools/i18n_gate/check.mjs"), output.index("tools/writing_gate/check.mjs"))
+        checks = ["vitest.mjs run", "cargo test --locked --manifest-path tools/text-gates/Cargo.toml",
+                  "text-gates -- i18n", "text-gates -- writing"]
+        positions = [output.index(check) for check in checks]
+        self.assertEqual(positions, sorted(positions))
         config = (Path(__file__).resolve().parents[2] / "vitest.config.js").read_text(encoding="utf-8")
-        self.assertIn("tools/i18n_gate/**/*.test.mjs", config)
-        self.assertIn("tools/writing_gate/**/*.test.mjs", config)
+        self.assertNotIn("_gate/", config)
 
     def test_ui_scope_runs_the_type_check_before_the_build(self):
         folder = self.root / "src-ui"

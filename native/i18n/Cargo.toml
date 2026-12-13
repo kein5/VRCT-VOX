@@ -16,10 +16,10 @@ cpui = { workspace = true, features = ["i18n"] }
 
 [build-dependencies]
 # Reads locales/*.yml in build.rs. Without its default `encoding` feature: the files are UTF-8.
-yaml-rust2 = { version = "=0.13.2", default-features = false }
+yaml-rust2.workspace = true
 
 [dev-dependencies]
 # The tests hold the error lists of the locales to the table of codes.
 astarot-error-codes = { path = "../error-codes" }
 # The tests read locales/*.yml again, apart from build.rs, to compare every text.
-yaml-rust2 = { version = "=0.13.2", default-features = false }
+yaml-rust2.workspace = true

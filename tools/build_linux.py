@@ -59,14 +59,11 @@ def run(argv, *, cwd=ROOT, env=None):
     subprocess.run(list(map(str, argv)), cwd=cwd, env=env, check=True)
 
 
-# The crates under native/ in the root Cargo workspace (Cargo.toml, #1353): the backend core (#285)
-# and the crates it uses, which src-tauri links by path, and the other members. Cargo reads every
-# member's manifest to load the workspace and checks the lock file against all of them, so the
-# copy holds them all. tests/devtools/test_build_linux.py checks that they cover src-tauri's path
-# dependencies.
-WORKSPACE_CRATES = tuple(member.removeprefix('native/') for member in
+# Cargo reads every member, including developer tools, when it checks the
+# workspace lock file. src-tauri is staged separately with its app resources.
+WORKSPACE_CRATES = tuple(member for member in
                          tomllib.loads((ROOT / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
-                         if member.startswith('native/'))
+                         if member.startswith(('native/', 'tools/')))
 # Files outside those crates that they read at compile time (include_str!), at the same path in
 # the workspace: native/vr-overlay checks its layout against the VR page's, and its SteamVR
 # registration against the manifest the Windows package ships (#1384); native/app builds the
@@ -92,10 +89,10 @@ def tauri_workspace(work, internal):
     # The app links the backend core and the crates it uses by path (src-tauri/Cargo.toml); the
     # other members come along so that Cargo can load the workspace.
     for name in WORKSPACE_CRATES:
-        crate = workspace / 'native' / name
+        crate = workspace / name
         if crate.exists():
             shutil.rmtree(crate)
-        shutil.copytree(ROOT / 'native' / name, crate, ignore=shutil.ignore_patterns('target'))
+        shutil.copytree(ROOT / name, crate, ignore=shutil.ignore_patterns('target'))
     shutil.copytree(ROOT / 'distribution/icons', workspace / 'distribution/icons', dirs_exist_ok=True)
     for name in CRATE_INPUTS:
         (workspace / name).parent.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,7 @@
 //! Turns the i18next locale files (`locales/*.yml`) into Fluent files and Rust key constants.
 //!
 //! `build.rs` runs it, and `tests/convert.rs` holds it to made-up locales. It reads the files the
-//! way the Tauri UI's i18next and `tools/i18n_gate/locales.mjs` do:
+//! way the Tauri UI's i18next and `tools/text-gates/src/locale.rs` do:
 //!
 //! - a nested key `a.b.c` becomes the Fluent message `a-b-c` (a Fluent id has no `.`; cpui reads
 //!   one as "message.attribute");
@@ -135,7 +135,7 @@ fn plural_form(key: &str) -> Option<(&str, &'static str)> {
 }
 
 /// The bases of the plural groups: keys that end in a CLDR category, where a form of the group
-/// uses `{{count}}` (`pluralGroups` in tools/i18n_gate/locales.mjs). A key such as `jump_other`
+/// uses `{{count}}` (`check` in tools/text-gates/src/locale.rs). A key such as `jump_other`
 /// without one stays a message of its own.
 fn plural_bases(locale: &Locale) -> BTreeSet<String> {
     let mut bases = BTreeSet::new();
