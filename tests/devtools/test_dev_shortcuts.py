@@ -1,7 +1,5 @@
 """Where the developer shortcuts live (2026-11-21): the shortcuts to tools/dev.py are mise tasks
-(mise.toml), and package.json keeps the scripts that need npm (Vite, Tauri, Vitest, the type
-check, the app's dev, build and release chains). When both held them, they drifted: npm's
-check:commits had no --base, and its scope checks were named test:* where mise's are check:*."""
+(mise.toml). The root npm scripts are limited to packaging and maintenance."""
 import importlib.util
 import json
 from pathlib import Path
@@ -48,11 +46,6 @@ class DevShortcutsTests(unittest.TestCase):
             if scope == "commits":
                 self.assertEqual(rest, " --base origin/HEAD", "the commit check needs a base")
 
-    def test_a_task_that_hands_over_to_npm_names_one_of_its_scripts(self):
-        handed = {name: task["run"].split()[2] for name, task in self.tasks.items() if task["run"].startswith("npm run ")}
-        self.assertTrue(handed, "build:windows and dev:web hand over to npm")
-        for name, script in handed.items():
-            self.assertIn(script, self.scripts, name)
 
     def test_commit_base_rejects_stale_origin_head_when_main_is_ahead_of_develop(self):
         import types

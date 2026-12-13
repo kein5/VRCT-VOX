@@ -8,7 +8,7 @@
 //! and shut-down ([`backend`]) and the endpoints ([`controller`]). The feature crates under
 //! `native/` do the work behind the endpoints.
 //!
-//! The application runs it in its own process: `src-tauri` hands it the request lines the UI
+//! The application runs it in its own process: `native/app` hands it the request lines the UI
 //! writes and gives the UI the lines it answers, in the format the sidecar spoke over stdio.
 //! Nothing here logs the user's text or audio.
 //!

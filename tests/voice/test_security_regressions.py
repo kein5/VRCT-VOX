@@ -332,16 +332,10 @@ NPM_PROJECTS = ("", "site", "site/motion")
 # does. None of them is needed, so nothing runs them. A dependency that brings in a new one fails
 # the test below until someone has read its script and recorded it here.
 INSTALL_SCRIPTS = {
-    "": {
-        "esbuild": "Checks the binary npm installed from @esbuild/<platform> and, outside Windows,"
-                   " links it over bin/esbuild, a JavaScript launcher that works as well"
-                   " (storybook, @vanilla-extract/integration).",
-        "fsevents": "macOS only (vite's optional dependency). The registry lists node-gyp rebuild,"
-                    " but the published package has no install script and no binding.gyp.",
-    },
+    "": {},
     "site": {},
     "site/motion": {
-        "esbuild": "The same check of the binary as at the root (@remotion/bundler).",
+        "esbuild": "Checks the platform binary (@remotion/bundler).",
     },
 }
 # Folders the search for package-lock.json files does not enter.
@@ -389,8 +383,8 @@ def test_npm_installs_run_no_install_scripts():
                 if NPM_INSTALL_LINE.search(line):
                     tool_installs += 1
                     assert "--ignore-scripts" in line, (path.relative_to(ROOT).as_posix(), line)
-    # tools/dev.py (setup --scope ui) and tools/build_linux.py.
-    assert tool_installs >= 2
+    # Only the site and release signing workflows need npm.
+    assert tool_installs == 0
 
 
 def test_npm_projects_skip_install_scripts_and_record_the_dependencies_that_have_them():

@@ -2,6 +2,8 @@
 
 [日本語版](#外部インターフェース日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 The points where ASTAROT exchanges data with other programs. The interface between the UI and the core is in the [IPC protocol](ipc-protocol.md).
 
 ## OSC to VRChat
@@ -201,7 +203,7 @@ Settings → "Advanced" → "GPU report" (decision 6 of #288). It is separate fr
 
 The bundled ONNX Runtime (chat reading, local translation and the voice conversion worker) always has the usage data sending of Microsoft's official builds turned off, whatever the app's consent setting is (#518).
 
-- The app (`run` in `src-tauri/src/lib.rs`) and each tool that loads ONNX Runtime (`ocr-read`, `astarot-translate`, `astarot-rvc-worker` and others) set the environment variable `ORT_DISABLE_TELEMETRY=1` before starting any other thread. The voice conversion worker inherits this value from the app.
+- The app (`main` in `native/app/src/main.rs`) and each tool that loads ONNX Runtime (`ocr-read`, `astarot-translate`, `astarot-rvc-worker` and others) set the environment variable `ORT_DISABLE_TELEMETRY=1` before starting any other thread. The voice conversion worker inherits this value from the app.
 - Every ONNX Runtime environment is created with `with_telemetry(false)` (`DisableTelemetryEvents`).
 - The Linux build (1.31) creates `deviceid` and an event database in `~/.cache/Microsoft/DeveloperTools/.onnxruntime/` when an environment is created, and sends to `mobile.events.data.microsoft.com`. Only the environment variable can stop this. `DisableTelemetryEvents` is called after the environment is created, so it comes too late for the first event and the files (checked on 2026-11-17 with the official `onnxruntime-linux-x64-1.31.0.tgz`).
 - The Windows build (1.31) does not send over HTTP. It only writes ETW events (provider `Microsoft.ML.ONNXRuntime`) and does not create the `deviceid` file. Whether the events are collected depends on the Windows diagnostic data setting. It does not read the environment variable and is stopped by `DisableTelemetryEvents`. Only the first `ProcessInfo` event, written when the environment is created, comes before this setting.
@@ -235,32 +237,6 @@ These are the results of running the 0.5.0 Windows build (WebView2 Runtime 158.0
   - If the environment cannot be created, the reason is written to the startup log, and each window opens in the environment Tauri creates (as before this change). Crash dump sending then follows the Windows setting.
 
 ### App updates
-
-#### Tauri
-
-Updates use the Tauri updater (`tauri-plugin-updater`) (`src-tauri/src/app_update.rs`, #330). The UI uses only the `app_update_*` commands ([Tauri commands](#tauri-commands)), and no window is given permission for the updater plugin's own commands.
-
-| How it was installed | How it is detected | What updating can do (`mode`) |
-|---|---|---|
-| Windows installer | `uninstall.exe` is next to the executable | Check and install (`install`). Starts the installer with `/P /UPDATE /R /ARGS …`, and the app exits. Apps up to 0.5 also pass `/EDITION=cpu` or `/EDITION=gpu`, but the installer downloads the one ZIP either way (`ASTAROT.zip` from 0.7.0, `VRCT-VOX.zip` up to 0.6.x) (#288) |
-| Windows ZIP | None of the above | Check and notify only (`manual`) |
-| AppImage | `APPIMAGE` is set and its folder is writable | Check and install (`install`). Replaces the AppImage and restarts |
-| AppImage in a location that cannot be written | The folder of `APPIMAGE` is not writable | `manual` |
-| Linux tar.gz | None of the above | `manual` |
-| deb, rpm | `package-manager` is next to the executable (placed by `tools/linux_packages.py`) | No check (`package_manager`) |
-| Development build | Debug build | No check (`disabled`) |
-
-- The update information is `latest.json` from the GitHub releases. The stable channel reads `https://vrct-vox-updates.kei9d09.workers.dev/latest.json`. This endpoint is the project's Cloudflare Worker, which forwards to the latest release (`https://github.com/kein5/astarot/releases/latest/download/latest.json`). A prerelease never becomes "latest". The beta channel reads `/beta/latest.json` from the same Worker and, if that cannot be fetched, the stable `latest.json` (the updater tries the next endpoint on a failure status code or a network failure). The Worker forwards this to `beta/latest.json` on this repository's branch `updater-channels` (`raw.githubusercontent.com`). Each time a release is published, a workflow (`.github/workflows/update-channels.yml`, `tools/update_channels.py`) rewrites this file with the `latest.json` of the newest version, beta or stable, among the non-draft releases that have a `latest.json`. It does not write a file whose version does not belong to that release, or whose files are not that release's downloads (#466). The app does not call the GitHub API to check for beta versions. Neither request is authenticated, and the only headers are the updater's defaults and User-Agent.
-- Update channel (#466): the app selects the manifest using `SELECTED_RELEASE_CHANNEL` (`stable` or `beta`). If the user has not chosen yet (`RELEASE_CHANNEL_CHOSEN` is `false`), the core initializes `SELECTED_RELEASE_CHANNEL` at every startup from the running version string (`beta` if it contains `-beta` or `-rc`, otherwise `stable`; `native/core/src/config/persistence.rs`). Choosing it on the Updater page of Settings (`/set/data/release_channel`; it was on the Experimental page until #1537) sets `RELEASE_CHANNEL_CHOSEN` to `true` and keeps that value for later startups. With Beta, prereleases are candidates even from a stable version. The updater only offers versions newer than the current one, so going back to Stable while on a beta does not install an older version; the app updates when the next stable release is out. The check on the Updater page passes this setting in `channel` of `app_update_check`, and for the backend's update endpoints, the core passes it as well. If `channel` is omitted or is neither `stable` nor `beta`, the Tauri updater (`update_channel` and `channel_of` in `src-tauri/src/app_update.rs`) falls back to the running version's channel (`beta` if the version has any prerelease identifier, otherwise `stable`). Check results are shared only between checks of the same channel. When the channel changes, the version found on the previous channel is cleared from the screen and the new channel is checked at once (even if the startup check is off, because this check answers a change the user made; nothing happens while a download or install is in progress). `app_update_check` accepts only one call at a time (a second gets `update_busy`), so if the channel changes during a check, the app waits for that check to finish, then checks the new channel, showing "Checking for updates…" meanwhile. The result of the check that was in progress belongs to the previous channel and is not shown. After several changes in a row, only the last chosen channel is checked. This way, the version shown on screen and the install target (the version `app_update_check` found last) always belong to the last chosen channel (`src-ui/logics/common/appUpdate.ts`). The Tauri side enforces the same rule on its own, apart from the screen (#1017). As soon as `app_update_check` asks about a different channel from the previous one, the version found on the previous channel is removed from the install target, even if that check is refused with `update_busy` or fails. The version from a check that finished after a different channel was asked about does not become the install target. "(beta)" next to the version on the Updater page shows the channel of the running version (`channel` of `app_update_info`, decided by `channel_of` in `src-tauri/src/app_update.rs`: `beta` if the version has any prerelease identifier, otherwise `stable`).
-- `platforms` in `latest.json` has `windows-x86_64` (`ASTAROT_setup.exe`) and `linux-x86_64` (`ASTAROT-<version>-linux-x64-release.AppImage`). Up to 0.6.x these were `VRCT-VOX_setup.exe` and `VRCT-VOX-<version>-linux-x64-release.AppImage`. Each 0.7.x release carries every distributable together with copies under the names used up to 0.6.x, but `latest.json` does not point to the copies (section 2.10 of ADR-014, [release candidate procedure](../internals/release-candidates.md#copies-under-the-old-names)). Apps of 0.6.x also download from the URL written in `latest.json`, so they can update even though the names changed. The workflow that creates the draft (`prepare-release.yml`) signs the verified candidates with `tauri signer sign --app-version` and writes the file with `tools/updater_manifest.py`.
-- A downloaded file is verified with the public key in `tauri.conf.json` (minisign, key ID `1178836E5C9F510B`), and the version in the trusted comment of the signature must also match the version in `latest.json` (`requireSignedVersion`). If it does not match, the update is not installed.
-- With `/UPDATE`, the installer skips the language page, does not write `installer_language.txt` and does not recreate shortcuts. Downloading the ZIP, checking its SHA-256 and replacing files in stages are the same as in a normal install ([release candidate procedure](../internals/release-candidates.md)). From 0.7.0, the installer moves an installation in the default install location of 0.5.0 or earlier to `%LOCALAPPDATA%\ASTAROT` after updating. The same applies with `/UPDATE`, and `/R` starts the executable in the new location ([Moving the Windows install location](data-and-persistence.md#moving-the-install-folder-on-windows)). From 0.7.0, the main executable is `astarot.exe`; the installer replaces the `vrct-vox.exe` of 0.6.x and earlier and starts `astarot.exe` with `/R` ([Name of the main executable](data-and-persistence.md#name-of-the-main-executable)).
-- Only one installer runs at a time in the user's session. If an installer started by an app update and one the user opened overlap, the one started later reports that another installer is running, changes nothing and exits with exit code 2. The report goes to the console that started it when the installer is silent (`/S`), and appears as a message otherwise (including `/P`). Downloaded files are put in a folder created for each run inside `%TEMP%`, and the folder is deleted at the end ([release candidate procedure](../internals/release-candidates.md#webview2-on-windows-and-network-access-during-installation)).
-- The startup log (`startup_log`) records only the kind of failure and the URL. Updating does not handle conversations or audio.
-- The backend's update endpoints use the same updater (`backend_host.rs` passes `CoreUpdates` from `app_update.rs` to the core; [decision 20](../internals/core-integration.md#decisions-needed)).
-  - `/get/data/available_releases` returns, from the GitHub Releases API (the newest 30), the releases the update channel takes, newest first, as `[{tag, version, is_prerelease, published_at}]`. Stable takes stable releases only; Beta takes both. Drafts, tags that are not versions, releases without `latest.json` and releases whose downloads are not under the project owner's GitHub releases are left out. Copies that do not check (deb, rpm, development builds) return an empty list without network access.
-  - `/run/software_update_info` at startup (`{is_update_available, new_version}`) checks with the updater only when `CHECK_SOFTWARE_UPDATES` is on. When it is off, "no update" is sent without network access. This check runs at the same time as the Updater page's check, so a check in progress, and a successful result from within 30 seconds after a check finished, are shared. When the channel is changed to a different value (`/set/data/release_channel`), the core checks the new channel the same way and sends the result. When the setting is off, "no update" is sent again without network access. If a check of the previous channel finishes after the change, its result is not sent. This way, the last `/run/software_update_info` sent always belongs to the current channel (#1017).
-  - `/run/update_software` and `/run/update_cuda_software` download the latest version of the update channel, or the version in `data` (one from the list), verify the signature and install it. There is only one distributable, so the two endpoints behave the same (`/run/update_cuda_software` remains as part of the IPC contract; the UI uses only `/run/update_software`). A copy whose `mode` is not `install` does not install. A signature failure gives `UPDATE_SOFTWARE_VERIFY` and any other failure `UPDATE_SOFTWARE_DOWNLOAD`, and the current version keeps running.
 
 #### CPUI
 
@@ -413,7 +389,7 @@ The backend (the Rust core) runs inside the app and connects to the UI through T
 
 Only `devCsp` allows the inline script for Vite's React Refresh, the styles for HMR, and `ws://localhost:1420`, `ws://127.0.0.1:1420`, `ws://localhost:1421` and `ws://127.0.0.1:1421`. The usual dev URL is `http://localhost:1420`. To specify another host in `TAURI_DEV_HOST`, write that host's HMR URL (port 1421) in `devCsp.connect-src` of a local Tauri configuration for development. Do not widen the distribution CSP.
 
-The static checks are in `src-ui/logics/common/contentSecurityPolicy.test.ts`. They check the configuration, dangerous calls and resource loads in the source, and the CSS hashes of the dependencies. If `dist/` exists, they also confirm that the generated JS has no eval, Wasm or Worker, that the generated CSS and HTML refer only to bundled resources, and that the CSS inside the generated JS has the same hashes. Without `dist/`, only the checks of the generated output are skipped, so also run the test on its own after a Vite build. The static checks do not prove the data flow of arbitrary dynamic URLs or the behavior of the webview implementation. Run [CSP verification in a distribution build](../readme_build.md#checking-the-csp-in-a-release-build) separately.
+The static checks are in `src-ui/logics/common/contentSecurityPolicy.test.ts`. They check the configuration, dangerous calls and resource loads in the source, and the CSS hashes of the dependencies. If `dist/` exists, they also confirm that the generated JS has no eval, Wasm or Worker, that the generated CSS and HTML refer only to bundled resources, and that the CSS inside the generated JS has the same hashes. Without `dist/`, only the checks of the generated output are skipped, so also run the test on its own after a Vite build. The static checks do not prove the data flow of arbitrary dynamic URLs or the behavior of the webview implementation. Run [CSP verification in a distribution build](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/readme_build.md#checking-the-csp-in-a-release-build) separately.
 
 ### Tauri commands
 
@@ -532,6 +508,8 @@ When SteamVR starts, it starts the applications in its list whose auto-launch fl
 ---
 
 # 外部インターフェース（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 ASTAROTが他のプログラムとやり取りする口。UIと中核の間は[IPCプロトコル](ipc-protocol.md)にある。
 
@@ -732,7 +710,7 @@ ASTAROTが他のプログラムとやり取りする口。UIと中核の間は[I
 
 同梱のONNX Runtime（チャット読み取り、ローカル翻訳、声質変換のワーカー）は、Microsoftの公式ビルドが持つ利用状況の送信を、アプリの同意の設定にかかわらず常に止める（#518）。
 
-- アプリ（`src-tauri/src/lib.rs`の`run`）と、ONNX Runtimeを読み込む各ツール（`ocr-read`、`astarot-translate`、`astarot-rvc-worker`ほか）は、ほかのスレッドを始める前に環境変数`ORT_DISABLE_TELEMETRY=1`を設定する。声質変換のワーカーはアプリからこの値を受け継ぐ。
+- アプリ（`native/app/src/main.rs` の `main`）と、ONNX Runtimeを読み込む各ツール（`ocr-read`、`astarot-translate`、`astarot-rvc-worker`ほか）は、ほかのスレッドを始める前に環境変数`ORT_DISABLE_TELEMETRY=1`を設定する。声質変換のワーカーはアプリからこの値を受け継ぐ。
 - ONNX Runtimeの環境はすべて`with_telemetry(false)`（`DisableTelemetryEvents`）で作る。
 - Linux版（1.31）は、環境を作った時点で`~/.cache/Microsoft/DeveloperTools/.onnxruntime/`に`deviceid`とイベントのデータベースを作り、`mobile.events.data.microsoft.com`へ送る。止められるのは環境変数だけで、`DisableTelemetryEvents`は環境を作った後に呼ぶため、最初のイベントとファイルには間に合わない（2026-11-17に公式の`onnxruntime-linux-x64-1.31.0.tgz`で確認した）。
 - Windows版（1.31）はHTTPで送らず、ETWのイベント（プロバイダー`Microsoft.ML.ONNXRuntime`）を書くだけで、`deviceid`のファイルも作らない。集めるかどうかはWindowsの診断データの設定による。環境変数は読まず、`DisableTelemetryEvents`で止める。環境を作るときの最初の`ProcessInfo`イベントだけは、この設定より前に書かれる。
@@ -766,32 +744,6 @@ Microsoftの文書（[Data and privacy in WebView2](https://learn.microsoft.com/
   - 環境を作れなかったときは、起動ログに理由を書き、各ウィンドウはTauriが作る環境で開く（この変更の前と同じ）。そのときのクラッシュダンプの送信はWindowsの設定に従う。
 
 ### アプリの更新
-
-#### Tauri
-
-Tauriのupdater（`tauri-plugin-updater`）で行う（`src-tauri/src/app_update.rs`、#330）。UIは`app_update_*`のコマンド（[Tauriのコマンド](#tauriのコマンド)）だけを使い、updaterのプラグインのコマンドの権限はどのウィンドウにも与えない。
-
-| 入れ方 | 判定 | 更新でできること（`mode`） |
-|---|---|---|
-| Windowsのインストーラー | 実行ファイルの隣に`uninstall.exe`がある | 確認して入れる（`install`）。インストーラーを`/P /UPDATE /R /ARGS …`で起動し、アプリは終了する。0.5までのアプリは`/EDITION=cpu`か`/EDITION=gpu`も渡すが、インストーラーはどちらでも1つのZIP（0.7.0からは`ASTAROT.zip`、0.6.xまでは`VRCT-VOX.zip`）を取る（#288） |
-| WindowsのZIP | 上のどれでもない | 確認して知らせるだけ（`manual`） |
-| AppImage | `APPIMAGE`があり、そのフォルダーに書き込める | 確認して入れる（`install`）。AppImageを置き換えて再起動する |
-| 書き込めない場所のAppImage | `APPIMAGE`のフォルダーに書き込めない | `manual` |
-| Linuxのtar.gz | 上のどれでもない | `manual` |
-| deb、rpm | 実行ファイルの隣に`package-manager`がある（`tools/linux_packages.py`が置く） | 確認しない（`package_manager`） |
-| 開発用のビルド | debugビルド | 確認しない（`disabled`） |
-
-- 更新の情報はGitHubのリリースの`latest.json`である。安定チャンネルは`https://vrct-vox-updates.kei9d09.workers.dev/latest.json`を読む。この宛先はプロジェクトのCloudflare Workersで、最新のリリース（`https://github.com/kein5/astarot/releases/latest/download/latest.json`）へ転送する。プレリリースは「latest」にならない。ベータチャンネルは同じWorkerの`/beta/latest.json`を読み、取れなければ安定版の`latest.json`を読む（updaterは、失敗の状態コードや通信の失敗のとき次の宛先を試す）。Workerはこれをこのリポジトリのブランチ`updater-channels`の`beta/latest.json`（`raw.githubusercontent.com`）へ転送する。このファイルは、リリースを公開するたびにワークフロー（`.github/workflows/update-channels.yml`、`tools/update_channels.py`）が、`latest.json`を持つ下書きでないリリースのうち最も新しい版（ベータ版と安定版の両方）の`latest.json`に書き直す。版がそのリリースのものでないもの、ファイルがそのリリースのダウンロードでないものは書かない（#466）。アプリはベータ版の確認のためにGitHubのAPIを呼ばない。どちらも認証なしで、ヘッダーはupdaterの既定とUser-Agentだけである。
-- 更新のチャンネル（#466）: どの更新情報を読むかは、`SELECTED_RELEASE_CHANNEL`（`stable`か`beta`）に従う。利用者がまだ選んでいなければ（`RELEASE_CHANNEL_CHOSEN`が`false`）、中核が起動のたびに動いている版の文字列から`SELECTED_RELEASE_CHANNEL`を初期化する（`-beta`または`-rc`を含めば`beta`、そうでなければ`stable`。`native/core/src/config/persistence.rs`）。設定の更新のページで選ぶと（`/set/data/release_channel`。#1537までは実験的機能のページにあった）、`RELEASE_CHANNEL_CHOSEN`を`true`にして、その値を次の起動からも保つ。Betaでは安定版の版からもプレリリースが候補になる。updaterは今の版より新しい版だけを候補にするので、ベータ版を使っていてStableに戻すと、前の版には戻さず、次の安定版が出たときに更新する。更新のページの確認は`app_update_check`の`channel`にこの設定を渡し、バックエンドの更新のエンドポイントも中核がこの設定を渡す。`channel`を省いたとき、または`stable`と`beta`のどちらでもない値が渡ったときは、Tauriのupdater（`src-tauri/src/app_update.rs`の`update_channel`と`channel_of`）が動いている版のチャンネルを使う（プレリリース識別子があれば`beta`、なければ`stable`）。確認の結果を共有するのは同じチャンネルの確認どうしだけである。チャンネルを変えると、前のチャンネルで見つけた版の表示を消して、すぐに新しいチャンネルで確かめる（起動時の確認をオフにしていても、利用者が変えた操作に対する確認なので行う。ダウンロードやインストールの途中なら何もしない）。`app_update_check`は1つずつしか受け付けない（2つ目は`update_busy`）ので、確認の途中で変えたときは、その確認が終わるのを待ってから新しいチャンネルで確かめ、その間は「更新を確認しています…」と示す。途中だった確認の結果は前のチャンネルのものなので、画面に出さない。続けて何度か変えたときは、最後に選んだチャンネルだけを確かめる。こうして、画面に出る版と、インストールの対象（`app_update_check`が最後に見つけた版）は、いつも最後に選んだチャンネルのものになる（`src-ui/logics/common/appUpdate.ts`）。Tauriの側も、画面とは別に同じことを守る（#1017）。`app_update_check`が前と違うチャンネルを問い合わせた時点で、前のチャンネルで見つけた版をインストールの対象から外す。その確認が`update_busy`で断られても、失敗しても外す。別のチャンネルを問い合わせた後に終わった確認の版は、インストールの対象にしない。更新のページの版の横の「（ベータ版）」は、動いている版のチャンネル（`app_update_info`の`channel`。`src-tauri/src/app_update.rs`の`channel_of`が決めており、プレリリース識別子があれば`beta`、なければ`stable`）を表す。
-- `latest.json`の`platforms`は`windows-x86_64`（`ASTAROT_setup.exe`）と`linux-x86_64`（`ASTAROT-<version>-linux-x64-release.AppImage`）を持つ。0.6.xまでは`VRCT-VOX_setup.exe`と`VRCT-VOX-<version>-linux-x64-release.AppImage`だった。0.7.xのリリースはどの配布物も0.6.xまでの名前の写しと一緒に載せるが、`latest.json`は写しを指さない（ADR-014の2.10、[配布候補の手順](../internals/release-candidates.md#旧名の写し)）。0.6.xのアプリも`latest.json`に書いたURLから取るので、名前が変わっても更新できる。下書きを作るワークフロー（`prepare-release.yml`）が、検証済みの候補を`tauri signer sign --app-version`で署名し、`tools/updater_manifest.py`で書く。
-- 取得したファイルは`tauri.conf.json`の公開鍵（minisign、鍵ID `1178836E5C9F510B`）で検証し、署名の信頼済みコメントにある版が`latest.json`の版と一致することも求める（`requireSignedVersion`）。一致しなければ入れない。
-- インストーラーは`/UPDATE`のとき、言語のページを飛ばし、`installer_language.txt`を書かず、ショートカットを作り直さない。ZIPの取得とSHA-256の照合、段階的な置き換えは通常のインストールと同じである（[配布候補の手順](../internals/release-candidates.md)）。0.7.0からのインストーラーは、0.5.0以前の既定のインストール先にあるインストールを更新のあとで`%LOCALAPPDATA%\ASTAROT`へ移す。`/UPDATE`のときも同じで、`/R`は移した先の実行ファイルを起動する（[Windowsのインストール先の移動](data-and-persistence.md#windowsのインストール先の移動)）。0.7.0からの本体は`astarot.exe`で、インストーラーは0.6.xまでの`vrct-vox.exe`を置き換え、`/R`で`astarot.exe`を起動する（[本体の実行ファイルの名前](data-and-persistence.md#本体の実行ファイルの名前)）。
-- インストーラーは、利用者のセッションで同時に1つだけ動く。アプリの更新が起動したインストーラーと、利用者が開いたインストーラーが重なると、後から起動した方はほかのインストーラーが動いていることを知らせ、何も変えずに終了コード2で終わる。知らせは、サイレント（`/S`）なら起動したコンソールに書き、それ以外（`/P`を含む）ならメッセージで出す。取得するファイルは、実行ごとに作る`%TEMP%`の中のフォルダーに置き、終わるときに消す（[配布候補の手順](../internals/release-candidates.md#windowsのwebview2とインストール時の通信)）。
-- 起動ログ（`startup_log`）には失敗の種類とURLだけを書く。会話や音声は扱わない。
-- バックエンドの更新のエンドポイントも同じupdaterを使う（`app_update.rs`の`CoreUpdates`を`backend_host.rs`が中核に渡す。[判断20](../internals/core-integration.md#判断が要ること)）。
-  - `/get/data/available_releases`は、GitHubのリリースAPIの一覧（新しい30件）から、更新のチャンネルが取るものを新しい順に`[{tag, version, is_prerelease, published_at}]`で返す。Stableは安定版だけ、Betaは両方。下書き、版でないタグ、`latest.json`がないもの、プロジェクトの所有者のGitHubリリース以外のダウンロードは除く。確認しないコピー（deb、rpm、開発用のビルド）は通信せずに空を返す。
-  - 起動時の`/run/software_update_info`（`{is_update_available, new_version}`）は、`CHECK_SOFTWARE_UPDATES`がオンのときだけupdaterで確かめる。オフなら通信せずに「更新なし」を送る。更新の画面の確認と同時に走るので、走っている確認の結果と、終わってから30秒以内の成功した結果は共有する。チャンネルを前と違う値に変えると（`/set/data/release_channel`）、中核は新しいチャンネルで同じように確かめ直して送る。オフなら通信せずに「更新なし」をもう一度送る。前のチャンネルの確認が、変えた後に終わったときは、その結果を送らない。こうして、最後に送った`/run/software_update_info`は、いつも今のチャンネルのものになる（#1017）。
-  - `/run/update_software`と`/run/update_cuda_software`は、更新のチャンネルの最新版か、`data`の版（一覧にある版）を取得し、署名を確かめて入れる。配布物は1つなので、2つのエンドポイントは同じ動きである（`/run/update_cuda_software`はIPCの契約として残す。UIは`/run/update_software`だけを使う）。`mode`が`install`でないコピーでは入れない。署名の失敗は`UPDATE_SOFTWARE_VERIFY`、ほかの失敗は`UPDATE_SOFTWARE_DOWNLOAD`で、今の版のまま動き続ける。
 
 #### CPUI
 
@@ -944,7 +896,7 @@ WindowsのWebView2は、全ウィンドウを同じ起動引数で作る（`src-
 
 `devCsp`だけはViteのReact Refresh用inline script、HMR用style、および`ws://localhost:1420`、`ws://127.0.0.1:1420`、`ws://localhost:1421`、`ws://127.0.0.1:1421`を許す。通常のdev URLは`http://localhost:1420`。`TAURI_DEV_HOST`に別のホストを指定する場合は、開発用のローカルTauri設定で`devCsp.connect-src`にそのホストのHMR URL（ポート1421）を明記する。配布用CSPを広げない。
 
-静的検査は`src-ui/logics/common/contentSecurityPolicy.test.ts`にある。設定、ソースの危険な呼び出しと資源の読み込み、依存のCSSハッシュを検査する。`dist/`があれば、生成JSにeval/Wasm/Workerがないこと、生成CSS/HTMLが同梱資源だけを参照すること、生成JS内のCSSも同じハッシュになることを追加で確かめる。`dist/`がない場合は生成物の検査だけをスキップするため、Viteビルド後にも単独で実行する。静的検査は任意の動的URLのデータフローやWebview実装の挙動までは証明しない。[配布ビルドでのCSP検証](../readme_build.md#配布ビルドでのcsp検証)を別途実行する。
+静的検査は`src-ui/logics/common/contentSecurityPolicy.test.ts`にある。設定、ソースの危険な呼び出しと資源の読み込み、依存のCSSハッシュを検査する。`dist/`があれば、生成JSにeval/Wasm/Workerがないこと、生成CSS/HTMLが同梱資源だけを参照すること、生成JS内のCSSも同じハッシュになることを追加で確かめる。`dist/`がない場合は生成物の検査だけをスキップするため、Viteビルド後にも単独で実行する。静的検査は任意の動的URLのデータフローやWebview実装の挙動までは証明しない。[配布ビルドでのCSP検証](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/docs/readme_build.md#配布ビルドでのcsp検証)を別途実行する。
 
 ### Tauriのコマンド
 

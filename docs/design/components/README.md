@@ -5,7 +5,7 @@
 This is the record of an experiment that rebuilds the settings screen's components in the ASTAROT design. It covers only the layer of components and their look. What goes where (the layer of how information is placed) is decided in #554 and in the [information architecture document](../information-architecture/README.md).
 
 - Status: in use on the app's screens from 2026-11-24, replacing hand-built elements row by row ([hand-built inventory](hand-built-inventory.md), H-04). The record of the experiment below is kept as it was written
-- Components: Segal, the npm package `astarot-segal` in `packages/segal/` ([README](../../../packages/segal/README.md); in `src-ui/views/kit/` until 2026-11-29)
+- Components: Segal, the npm package `astarot-segal` in `packages/segal/` ([README](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/packages/segal/README.md); in `src-ui/views/kit/` until 2026-11-29)
 - Sample page: `src-ui/kit-lab.html` (opens only on the development server; it is not included in the build)
 - Component catalog: `src-ui/views/kit_catalog/` (Storybook; `npm run dev:catalog`. It is not included in the build)
 - Related issues: #436 (the list of components to unify), #474 (button looks), #554 (information architecture)
@@ -109,7 +109,7 @@ The contrast of the color combinations is checked by `src-ui/views/theme/brandPa
 設定画面の部品を ASTAROT のデザインで作り直す実験の記録です。部品と見た目の層だけを扱います。何をどこに置くか（情報の置き方の層）は #554 と [情報設計の文書](../information-architecture/README.md) で決めます。
 
 - 状態: 2026-11-24 から、アプリの画面で使っています。手作りの要素を行ごとに置き換えています（[手作りの部品の棚卸し](hand-built-inventory.md)、H-04）。下の実験の記録は、書いた時点のまま残しています
-- 部品: Segal。`packages/segal/` のnpmのパッケージ `astarot-segal` です（[README](../../../packages/segal/README.md#segal日本語版)。2026-11-29までは `src-ui/views/kit/`）
+- 部品: Segal。`packages/segal/` のnpmのパッケージ `astarot-segal` です（[README](https://github.com/kein5/astarot/blob/24c0f2a1a577655115b1660f3467e58bf420b2f9/packages/segal/README.md#segal日本語版)。2026-11-29までは `src-ui/views/kit/`）
 - 見本のページ: `src-ui/kit-lab.html`（開発サーバーでだけ開けます。ビルドには入りません）
 - 部品のカタログ: `src-ui/views/kit_catalog/`（Storybook。`npm run dev:catalog` で開きます。ビルドには入りません）
 - 関係する Issue: #436（統一する部品の一覧）、#474（ボタンの見た目）、#554（情報設計）

@@ -9,14 +9,13 @@ mise install                 # install Node, Rust, Python, uv and Cocogitto at t
 mise tasks                   # list the tasks
 mise run doctor              # show missing tools and dependencies
 mise run setup:headless      # install the Python dependencies for the tests that run without models
-mise run setup:ui            # install the UI dependencies
 mise run setup:rust          # fetch locked dependencies for the offline text checks
 mise run check               # light checks
 ```
 
 Each task runs an existing CLI such as `python tools/dev.py`. Before that, mise puts the pinned versions of the tools at the front of PATH. Extra arguments go after the task name (for example `mise run check:voice --dry-run`). You can also call `python tools/dev.py` directly without mise. In that case, you match the versions of the tools on PATH yourself.
 
-`doctor` shows what is missing. `setup` installs the dependencies you name. `check` defaults to `quick`, which runs the tests of the development CLI, the UI tests (Vitest) and Ruff. Each subcommand's `--help` shows the detailed commands. The development CLI itself runs on nothing but the standard library of Python 3.11 or later.
+`doctor` shows what is missing. `setup` installs the dependencies you name. `check` defaults to `quick`, which runs the tests of the development CLI, Rust text gates and Ruff. Each subcommand's `--help` shows the detailed commands. The development CLI itself runs on nothing but the standard library of Python 3.11 or later.
 
 | Task | What it runs |
 | --- | --- |
@@ -31,12 +30,10 @@ Each task runs an existing CLI such as `python tools/dev.py`. Before that, mise 
 | `component-map` | Rebuilds the [component map](spec/reference/component-map.md) (`python tools/component_map.py --write`) |
 | `diagrams` | Rebuilds the [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) (`python tools/spec_diagrams.py --write`) |
 | `build:voice-gate`, `build:rvc-worker`, `build:voicevox-worker` | Builds the audio helper programs, the RVC worker and the VOICEVOX worker into `build/` |
-| `build:windows`, `build:linux` | `npm run build`, `python tools/build_linux.py` |
+| `build:windows`, `build:linux` | `python tools/build_windows.py --package ASTAROT.zip`, `python tools/build_linux.py` |
 | `mutation:changed` | `python tools/mutation_changed.py`: mutation testing of only what your branch changed, in the UI and in Rust ([Mutation testing for changed code](#mutation-testing-for-changed-code)). Not part of the checks |
 | `changelog:print` | Shows the changes for the next release without writing them |
 | `changelog:notes` | Creates the template of the release notes for a stable release at `docs/release-notes/<version>.md`. Does not overwrite an existing file ([release notes format](release-notes/README.md#starting-from-the-scaffold)) |
-| `dev:web` | The development server for the web UI (Vite). Not part of the checks |
-| `dev:catalog` | The component catalog of the UI kit (Storybook) at `http://localhost:6006` ([components](design/components/README.md)). Not part of the checks |
 
 The lists in the functional specifications (the endpoints, error codes and setting keys in `docs/spec/reference/`) are generated from the code of the core and the UI. When you change an endpoint, an error code or a setting key, rebuild them with `mise run spec`. `check` also confirms that these lists are up to date. The specifications start at [docs/spec/README.md](spec/README.md).
 
@@ -46,7 +43,7 @@ The [component map](spec/reference/component-map.md) shows the components inside
 
 The [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) are diagram pages that `tools/spec_diagrams.py` generates into `docs/spec/reference/` ([design](design/reference-diagrams/README.md)). The crate dependencies are read from the Cargo manifests, with the C helper programs and the UI outside Cargo in `tools/crate_dependencies.toml`. They list every Cargo package, while the component map gives the code names. The state machines are drawn from the definitions in `tools/state_machines/`, and a test next to each state machine checks its definition against the code ([fields and tests](../tools/state_machines/README.md)): change a definition in the same pull request as the state machine and the test's driver. After changing a manifest, the data file or a definition, rebuild the pages with `mise run diagrams` (`mise run spec` runs it too). Through `tests/devtools/test_spec_diagrams.py`, `check` checks the sources and whether the pages are out of date, and where Cargo is installed it also compares the dependencies the tool reads with `cargo metadata`. The Git hook `spec-diagrams` runs the same check on a commit that changes a source, without writing a page.
 
-Shortcuts to the development CLI (`tools/dev.py`) live only in mise tasks (2026-11-21). Some npm scripts call Python directly (`stage-resources`, `clean`, `clean-soft`, `update-version` and `changelog`). Other npm scripts cover Vite, Tauri, starting the app (`npm run dev-fast` and others), building the Tauri app's Windows package (`npm run build`, `npm run release`; for the 0.9.0 beta the release package carries the CPUI app and is built with `tools/build_windows.py` and `tools/nsis_installer.py`, as [Building release candidates](readme_build.md#building-release-candidates) shows), the UI tests (`npm test`, Vitest), type checking (`npm run typecheck`) and similar. When you call them from a shell with mise turned on (`mise activate`), the npm scripts also run with the pinned versions.
+Use mise tasks for development. The root npm project provides the release signer and version scripts.
 
 npm used to have the same shortcuts, and they disagreed with mise (npm's `check:commits` did not pass `--base`, and the scope checks were named `test:*`). The npm shortcuts were replaced by these mise tasks.
 
@@ -71,7 +68,7 @@ Install mise with [the official instructions](https://mise.jdx.dev/getting-start
 | Python | 3.14.10 | Used for the build tools and the tests. `requires-python` in `pyproject.toml` gives the same minor version (3.14). From 0.5.0 the release package contains no Python |
 | uv | 0.13.10 | |
 | Cocogitto | 7.0.0 | The command is `cog` |
-| Biome | 2.6.9 | Lint and formatting for the UI's TypeScript and JavaScript ([UI lint and formatting](#ui-lint-and-formatting-biome)) |
+| Biome | 2.6.9 | Lint and formatting of JavaScript tools |
 | actionlint | 1.7.12 | Checks how workflows are written |
 | shellcheck | 0.11.0 | Checks the shell scripts in workflow `run:` steps (called from actionlint) |
 | zizmor | 1.33.1 | Checks workflows for security problems |
@@ -119,11 +116,7 @@ The only value in `[env]` is `ORT_DISABLE_TELEMETRY=1`. With nothing set, ONNX R
 | ast-grep | [ast-grep quick start](https://ast-grep.github.io/guide/quick-start.html) |
 | syft | [Syft installation](https://github.com/anchore/syft#installation) |
 
-Checking Tauri on Linux also needs development libraries such as WebKitGTK 4.1. The packages you need are listed in [the Linux build steps](internals/linux-build-pipeline.md). `doctor --scope rust` looks for the main libraries with pkg-config. On Windows, prepare the C++ build environment for Tauri and the like separately. A successful Rust compile is not the same as checking the installer on real hardware.
-
 On Linux the portal tests in `native/platform` start a private bus with `dbus-daemon`. They run without a desktop session or a running portal.
-
-For the Linux tray library, the diagnosis passes with either `ayatana-appindicator3-0.1` or `appindicator3-0.1`. It does not require the Ubuntu Ayatana package name on every other distribution. This follows [the Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) and the libappindicator-sys 0.9.0 in use, whose implementation handles both libraries.
 
 ## Preparing dependencies
 
@@ -132,53 +125,22 @@ For the Linux tray library, the diagnosis passes with either `ayatana-appindicat
 | Scope | What it does and where it puts things |
 | --- | --- |
 | `headless` | Syncs only the `voice-test` group of `uv.lock` into `build/dev/headless-venv` |
-| `ui` | Prepares the root `node_modules` with `npm ci --ignore-scripts` |
+| `ui` | Fetch locked Cargo dependencies for the workspace |
 | `browser` | Syncs the `voice-ui-test` group of `uv.lock` into `build/dev/browser-venv`. Can also add to an existing venv |
-| `rust` | Fetches the dependencies that the root `Cargo.lock` pins with `cargo fetch --locked`, for every member of the [Cargo workspace](#the-cargo-workspace) (`CARGO_MEMBERS` in `tools/dev.py`: `src-tauri`, `tools/text-gates`, the `native/` crates in `NATIVE_CRATES`, `native/browser-core-bridge` for the integration tests and `native/test-fakes`, the stand-ins the crates' tests share) and for every system. `check --scope crates` below reads them |
-| `resources` | Rebuilds `src-tauri/bin/_internal` from what is in `build/` with `tools/app_resources.py stage --allow-missing` |
-| `integration` | Prepares the [integration tests](#integration-tests-playwright). Fetches the dependencies of `native/browser-core-bridge` with `cargo fetch --locked` and downloads Playwright's Chromium and WebKit (several hundred MB in total). Needs `setup --scope ui` first. Does not install the OS libraries the browsers use |
+| `rust` | Fetch locked Cargo dependencies for the workspace |
+| `resources` | Stage available files in `build/_internal` |
+| `integration` | Fetch locked Cargo dependencies for the workspace |
 | `hooks` | Installs the Git hooks in `hk.pkl` into this clone with `hk install` ([Git hooks](#git-hooks)). No other scope installs them |
 
 Each dedicated venv stores an ownership marker. If an existing directory or symbolic link without the marker is in the same place, `setup` stops and does not delete it. Every Python scope checks, with `tools/check_python_lock.py`, the SHA-256 of every archive in the lock and the full commit SHA of every Git dependency. It then writes a list with hashes and indirect dependencies from `uv.lock` to `build/dev/<scope>-requirements.txt` with `uv export`, and syncs the dedicated venv with `uv pip sync`. uv compares the hashes in the list and stops on a mismatch. It installs wheels only (`--no-build`), as CI does: building a source distribution would run the package's own scripts, so a Python or system that the lock's wheels do not cover stops the setup instead. Git dependencies need no archive hash; they use the pinned commit. When `--python` names an existing venv (`browser` only), the packages are added with `uv pip install -r` and no other package is removed. See [uv's environment selection](https://docs.astral.sh/uv/pip/environments/) and [locking and syncing dependencies](https://docs.astral.sh/uv/pip/compile/).
 
-`setup --scope ui` rebuilds an existing `node_modules` as npm specifies. If package.json and package-lock.json disagree, it fails and does not update the lock. See [the npm ci documentation](https://docs.npmjs.com/cli/v11/commands/npm-ci).
-
-The dependencies' install scripts (`preinstall`, `install` and `postinstall`) never run. `setup --scope ui`, `tools/build_linux.py` and every workflow pass `--ignore-scripts`, and the `.npmrc` at the root, in `site/` and in `site/motion/` sets `ignore-scripts=true`, so a plain `npm ci` or `npm install` skips them too. npm reads the `.npmrc` of the folder with the nearest `package.json`, so each of the three projects has its own. No dependency needs its script: `INSTALL_SCRIPTS` in `tests/voice/test_security_regressions.py` lists the ones that have one and what their scripts do, and the test fails when a dependency with a new one comes in, until it is read and listed. `npm run <name>` still runs the script it names, but the setting skips its `pre` and `post` scripts, so the test keeps `package.json` free of them.
-
 On Windows too, `headless`, `ui`, `browser`, `rust` and `resources` use the same entry point. The Python backend and the steps that built its environments (`mise run setup:app` and `bat\install.bat`, which created `.venv`, `.venv_cuda` and `.venv_linux`) were removed in 0.6.0 (#285). Only the dependencies of the tools and tests remain in `uv.lock`.
-
-### Preparing the resources that Tauri reads
-
-`tauri.conf.json` bundles `src-tauri/bin/_internal` as `_internal` in the release package. Without this folder, `cargo check`, `tauri dev` and `tauri build` stop. In a new checkout, prepare and diagnose it in this order:
-
-```sh
-python tools/dev.py setup --scope resources --dry-run
-python tools/dev.py setup --scope resources
-python tools/dev.py doctor --scope rust
-python tools/dev.py check --scope rust
-```
-
-`setup --scope resources` rebuilds the folder and copies speech.cpp, the RVC worker and the Rust license texts from `build/`, plus the repository's `LICENSE` and `NOTICE.md`. It shows what is missing but does not fail. A development (debug) build reads speech.cpp and the rest directly from `build/` in the checkout (`native/core/src/resources.rs`). To assemble the contents of the release package, use `npm run build-resources` (Windows).
-
-The development sidecar used up to 0.4 (`utils/dev_sidecar`, `setup --scope sidecar` and the Python start in `npm run dev-fast`) was deleted when Python stopped being bundled. The Python backend (`src-python/`) was removed in 0.6.0. To check how it behaved, use a checkout of a 0.5.x tag or a 0.4.x release package.
-
-### Adding the UI test dependencies to an existing Linux environment
-
-```sh
-python tools/dev.py setup --scope browser --python path/to/venv/bin/python --dry-run
-python tools/dev.py setup --scope browser --python path/to/venv/bin/python
-python tools/dev.py doctor --scope browser --python path/to/venv/bin/python
-```
-
-This adds or updates the packages needed in the venv you chose (Python 3.14, as in `mise.toml`). It does not remove unrelated packages with a sync. It refuses the system Python. For a Windows venv, name the executable, as in `.venv\Scripts\python.exe`.
-
-The Playwright Python package and the Chromium executable are separate. `setup --scope browser` does not fetch Chromium or OS libraries. For the conditions for running the browser tests, see [the verification record for the model download UI](internals/model-downloads.md). The usual `check` strips the variables that turn on the hardware and browser tests, so those tests run through their own steps. The long-running tests and the tests with a real microphone on Windows are in [the Windows field tests](records/windows-field-tests.md).
 
 ## Choosing what to check
 
 ```sh
 python tools/dev.py check --scope tooling
-python tools/dev.py check --scope node
+python tools/dev.py check --scope text
 python tools/dev.py check --scope voice
 python tools/dev.py check --scope ui
 python tools/dev.py check --scope rust --dry-run
@@ -188,18 +150,18 @@ python tools/dev.py check --scope integration
 | Scope | What it covers |
 | --- | --- |
 | `tooling` | Tests `tests/devtools` with the standard library's unittest. This includes the [check of the bilingual documents](#checking-bilingual-documents) (`tools/bilingual_docs.py`). Then names, as a warning that does not stop the plan, the ADRs whose implementation was last checked long ago (`python tools/adr_catalog.py --stale`) |
-| `node` | Run `setup --scope ui` and `setup --scope rust` first. Cargo runs offline during checks. Runs the `.test.js` / `.test.mjs` / `.test.ts` files under `src-ui` and Segal's tests (`packages/segal/src`) with Vitest (`vitest.config.js`). Starts the Vitest in `node_modules` directly with Node and fetches nothing. If Vitest is not installed, it points to `setup --scope ui` and stops. Then runs `cargo test --locked --manifest-path tools/text-gates/Cargo.toml` followed by the [UI text check](#checking-ui-text-and-translations) (`tools/text-gates/src/source.rs`) and the [prose check](#checking-prose-docswriting) (`tools/text-gates/src/writing.rs`) |
+| `text` | Rust text gates and their tests |
 | `lint` | Checks `LINT_PATHS` in `tools/dev.py` (`tests/voice`, `tests/devtools` and the audio, distribution and development tools) with Ruff. No automatic fixes. The voice CI runs the same scope |
 | `voice` | The contract tests without models, run with `tests/voice/pytest.ini`, and the two standalone tests in `tests/platform` |
-| `ui` | The `node` checks above (with the same setup), the lint and formatting checks of [Biome](#ui-lint-and-formatting-biome), type checking (`npm run typecheck`), `npm run vite-build` and the build of the component catalog (`npm run build:catalog`, into `build/storybook/`). No browser interaction |
-| `rust` | `cargo check --locked --offline` of `src-tauri`, and the tests of `native/app-identity`, `native/net-transport`, `native/server-runner`, `native/speech-server`, `native/ops`, `native/audio-routing`, `native/adapters`, `native/translation`, `native/transcription`, `native/openvr-client`, `native/onnx-runtime`, `native/vr-overlay`, `native/voice-conversion`, `native/translate-onnx`, `native/tts`, `native/core`, `native/ocr-runtime`, `native/rvc-runtime`, `native/talk-ai`, `native/error-codes`, `native/model-catalog`, `native/llama-server`, `native/voicevox`, `native/platform`, `native/i18n`, `native/ui`, `native/ui-vr`, `native/overlay` and `native/app`, run with cargo-nextest (`cargo nextest run --locked --offline`). A binary that builds only with features (`required-features` in `Cargo.toml`, such as the RVC worker `astarot-rvc-worker`) is skipped by that run, so its tests run on their own with those features (`--features <features> --bin <binary>`). nextest does not run doctests, so for the crates that have `src/lib.rs` it then runs `cargo test --doc`. Fails without the cache or the OS dependencies (on Linux, the development files of `libpipewire-0.3` and libclang; `src-tauri` also uses them, through the core) |
-| `rustdoc` | Builds the documentation of every member of the [Cargo workspace](#the-cargo-workspace) with `cargo doc --locked --offline --no-deps --document-private-items`, private items included, and fails on a link in a documentation comment (`` [`name`] ``) that names nothing or names two things (rustdoc's `broken_intra_doc_links`). It runs twice, as the Tauri app (`src-tauri`) cannot be built together with the crates on CPUI (`RUSTDOC_RUNS` in `tools/dev.py`). A module built for one system only is documented only on that system, so CI runs it on Linux and on Windows (`rust-docs.yml`). Needs the same OS dependencies and Tauri resources as `rust` |
-| `integration` | The [integration tests](#integration-tests-playwright). Builds `native/browser-core-bridge` with `cargo build --locked --offline` and runs its own tests with `cargo test --locked --offline`, builds the UI with `tests/integration/vite.config.ts`, then runs the tests in Chromium and WebKit with Playwright. Does not fetch browsers. If they are not installed, it points to `setup --scope integration` and stops |
+| `ui` | Text gates, Biome lint and format |
+| `rust` | Run `cargo nextest run` and library doctests offline for `native/app-identity`, `native/net-transport`, `native/server-runner`, `native/speech-server`, `native/ops`, `native/audio-routing`, `native/adapters`, `native/translation`, `native/transcription`, `native/openvr-client`, `native/onnx-runtime`, `native/vr-overlay`, `native/voice-conversion`, `native/translate-onnx`, `native/tts`, `native/core`, `native/ocr-runtime`, `native/rvc-runtime`, `native/talk-ai`, `native/error-codes`, `native/model-catalog`, `native/llama-server`, `native/voicevox`, `native/platform`, `native/i18n`, `native/ui`, `native/ui-vr`, `native/overlay`, `native/app` |
+| `rustdoc` | Check links across the workspace with the transcription test doubles enabled |
+| `integration` | CPUI settings through the core (`native/app/tests/settings_pages.rs`) |
 | `workflows` | Checks the workflows and our own actions with actionlint (including shellcheck) and zizmor ([repository checks](#repository-checks)) |
 | `crates` | Checks the licenses, the banned settings and the sources of the dependencies of the Cargo workspace with cargo-deny ([repository checks](#repository-checks)). Needs `setup --scope rust` first |
 | `links` | Checks the links between the repository's Markdown files and the links to headings with lychee. Does not query external sites ([repository checks](#repository-checks)) |
 | `hooks` | Checks the Git hook settings (`hk.pkl`) with `hk validate` ([Git hooks](#git-hooks)) |
-| `quick` | `tooling`, `node`, `lint`. The default |
+| `quick` | `tooling`, `text`, `lint`. The default |
 | `all` | The targets above other than `quick` (`GROUPS["all"]` in `tools/dev.py`). It takes a long time, so run it explicitly when integrating |
 | `commits` | Checks the format of the new commits from `--base` to HEAD |
 | `secrets` | Checks the new commits from `--base` to HEAD for keys and tokens with gitleaks ([repository checks](#repository-checks)) |
@@ -208,8 +170,6 @@ python tools/dev.py check --scope integration
 For Python, the dedicated venv comes first, then an existing `.venv`. With `--python`, that executable is used. Running `all` without the dedicated venv does not silently skip missing dependencies. You can check first with `doctor --scope all`.
 
 `doctor` and `check` do not fetch dependency packages or models, and do not start the app, the microphone, speech output or GPU inference. In child processes they remove the environment variables that start with `ASTAROT_` and `VRCT_`, extra pytest arguments and the automatic loading of external plugins, and they put Hugging Face offline. They also remove the variables that point Git at another repository (`GIT_DIR`, `GIT_WORK_TREE` and the like), so that Git always reads the checkout being checked. These settings keep tests from starting by mistake; they are not a network sandbox that contains arbitrary test code. The HTTP/UDP contract tests use temporary local ports. In a sandbox that forbids networking, those tests fail.
-
-`check` creates caches and temporary files for the checks, and rewrites `dist` for the UI and Cargo's build directory for Rust. It does not call npm's `dev` / `build`, which delete the build output (`build/`, `dist/`, `src-tauri/bin/`, and `target/` too for `dev`) before they start or build the app. When rustc is present, the tooling tests compile and run the unit tests of `src-tauri/src/single_instance.rs` in a temporary directory (`tests/devtools/test_single_instance.py`). Release builds run in the dedicated workspace described in [the Linux build steps](internals/linux-build-pipeline.md).
 
 The run stops at the first failure. The exit codes are:
 
@@ -224,7 +184,7 @@ For machine processing, use `python tools/dev.py doctor --scope voice --json`. I
 
 ### The Cargo workspace
 
-The Tauri app (`src-tauri`), the crates in `native/` and the text checks in `tools/text-gates` are the members of one Cargo workspace, the root `Cargo.toml` (#1353). They share one `Cargo.lock` and build into `target/` at the root. A dependency that two or more members use is declared once, with an exact version, in `[workspace.dependencies]`. Each member names it with `workspace = true` and adds the features it needs. `tests/devtools/test_cargo_workspace.py` checks this.
+The crates in `native/` and the text checks in `tools/text-gates` are the members of one Cargo workspace, the root `Cargo.toml` (#1353). They share one `Cargo.lock` and build into `target/` at the root. A dependency that two or more members use is declared once, with an exact version, in `[workspace.dependencies]`. Each member names it with `workspace = true` and adds the features it needs. `tests/devtools/test_cargo_workspace.py` checks this.
 
 - Build and test one crate at a time, by its manifest or its package: `cargo nextest run --manifest-path native/core/Cargo.toml` or `cargo nextest run -p astarot-core`. Cargo then turns on only the features that the crate and its dependencies ask for, as `check --scope rust` and CI do. cargo-nextest runs each test in a process of its own, as `check --scope rust` does for every crate and CI does for `native/core`. CI runs the other crates with `cargo test`, which runs the tests of one test binary in one process, so a failure that comes from state those tests share shows up only that way. cargo-nextest runs no doctests. For a crate with a library (`src/lib.rs`), `cargo test --doc` with the same `--manifest-path` or `-p` runs them; without one, it tests the root's `default-members` instead. `--workspace` turns on the features of every member together. `ort`, for one, then gets both the ONNX Runtime that the crates' own tests link and the loading at run time that the app uses.
 - `cargo build` and `cargo run` at the root build the CPUI app (`native/app`, selected by `default-members`).
@@ -267,138 +227,13 @@ The workflows are in `.github/workflows/`. The audit of 2026-11-29 (`docs/ci/wor
 - The jobs that run in a matrix on both systems use `ubuntu-latest` and `windows-latest`, and the names of their checks contain these labels. The other Linux jobs name a fixed version (`ubuntu-24.04`), so that the Linux candidate and the tools do not change when GitHub moves its default. Scorecard uses `ubuntu-latest`, because its API accepts only the labels in its list. `pipeline-latency.yml` and `bencher-measures.yml` only send to Bencher, and may use either.
 - The caches are saved on the default branch (`main`) only (`save-if` of `Swatinem/rust-cache`, `cache_save` of `jdx/mise-action`), and pull requests read them. A manual run of `build-linux.yml` or `release.yml` builds a release candidate and restores no cache. `tests/voice/test_security_regressions.py` checks both rules.
 
-## TypeScript and styles in the UI
-
-Under [ADR-010](adr/adr-010-frontend-stack.md), the UI moves from JavaScript to TypeScript in stages. The move of the styles from SCSS Modules to vanilla-extract finished in #957. Since stage 7, no JavaScript is left in `src-ui` or `locales`. What remains is the finishing work of stage 8: removing `allowJs` from `tsconfig.json` and tightening the checks. It is on hold until it is decided when the CPUI app ships ([the TypeScript migration plan](typescript-migration.md)). The conventions are below (a proposal set in the first stage, to be confirmed in review).
-
-- Write new logic and views in TypeScript (`.ts`, or `.tsx` for files with JSX). Write styles with vanilla-extract (`.css.ts`). Do not use SCSS.
-- Type checking is `npm run typecheck`. `check --scope ui` runs it too, and so does CI. TypeScript files are checked with `strict`. JavaScript files are not checked; their types are only inferred when they are read.
-- Type checking runs with two configurations: `tsconfig.json` for the app's source, and `tsconfig.test.json` for the tests (`*.test.ts`) and the test infrastructure (`src-ui/logics/test/`). The tests and the infrastructure run in Node, so only `tsconfig.test.json` reads the Node types (`@types/node`). If the app's source uses a Node API by accident, the `tsconfig.json` check stops it. Segal's sources are also checked with their own configuration (`packages/segal/tsconfig.json`), which has none of the app's path aliases; Segal's tests are checked with the app's tests in `tsconfig.test.json`.
-- The UI's kit, Segal, is the npm package `astarot-segal` in `packages/segal/` (#689), a workspace of the root `package.json`. The screens import it by that name (`astarot-segal`, `astarot-segal/theme` and `astarot-segal/styles`), not by a path. Segal's sources import only their own files and the packages its `package.json` names (`packages/segal/src/kit.test.ts` checks this). Its `README.md` says what a page needs to use it.
-- Do not use `any`, `as unknown as`, `@ts-ignore` or `@ts-expect-error`. Take values from the backend as `unknown` and narrow them. Keep the existing runtime shape checks as well. `test_typescript_strictness.py` in `check --scope tooling` counts these.
-- The order of the move and what remains are in [the TypeScript migration plan](typescript-migration.md).
-- Keep TypeScript source in a form that becomes JavaScript by erasing the types alone (a form that also runs as it is under Node's type stripping). Use only erasable syntax (no `enum`, `namespace` or constructor parameter properties), write type-only imports as `import type`, and write relative imports with the extension, as in `./name.ts`. `erasableSyntaxOnly`, `verbatimModuleSyntax` and `allowImportingTsExtensions` in `tsconfig.json` check this.
-
-### Domain state in the UI
-
-- A part of the UI keeps its state with `createDomainStore` (`src-ui/logics/state/`, #1331): it names its fields and their first values once, and gets an atom per field that React and the receive handlers read and write, one setter per field, `reset` and the `observation_id` check of a polled snapshot (`accept`). The settings and the main switches keep `createAtomWithHook` (`store.ts`).
-- A domain that takes the core's answers says so where it is made: `receive` for its 200 answers by endpoint, `lifecycle` for what it does when the core stops (`backendStopped`) and when it has started (`backendReady`), and `poll` for what it asks again while it is busy. The receive routes (`useReceiveRoutes.ts`) run them in every window that receives the core's lines; there is no central list to add them to (#1326).
-- Name such a domain after its hook without `use` (`useGpuCheck` gives `gpuCheck`). The IPC reference names its receivers by the hook (`useGpuCheck.updateState`), from the route manifest in `tests/contracts/`.
-- The settings take their answers the same way, by category. Each setting's template says which endpoints it takes answers on and which function takes each (`settingAnswers.ts`), and `ui_config_setter.ts` registers them for the category its hook is named after (`useTranslation`'s for `translation`). An answer no template makes, such as one that saves two settings, is written there by hand.
-- A part whose state is in `createAtomWithHook` atoms (the main switches, the message log, the meters and others) registers its answers in its module with `registerReceivers`, under its hook's name without `use`, and writes the atoms with the update `createAtomWithHook` gives for use outside React. An endpoint whose answer the UI only takes is listed in `ANSWER_ONLY_ENDPOINTS` (`useReceiveRoutes.ts`); the routes log an endpoint in neither as invalid.
-- `src-ui/logics/state/domainStores.test.ts` checks that no module makes atoms by hand, but for the factories and the derived atoms that read a domain's own.
-
-### UI tests (Vitest)
-
-The UI tests run on Vitest. The configuration is `vitest.config.js`; it does not read the app's Vite configuration (the SVG, YAML and vanilla-extract plugins). The environment is Node, with no DOM.
-
-```sh
-npm test                 # run the UI tests once
-npx vitest run src-ui/logics/common/meterValue.test.ts   # narrow to one file
-npm run test:watch       # watch for changes and rerun
-npm run test:coverage    # coverage (HTML and json-summary in build/coverage/ui)
-```
-
-- Coverage counts the source in `src-ui` and `packages/segal/src` minus the files that no unit test is for (`coverage.exclude` in `vitest.config.js`). Mutation testing leaves the same files out (`mutator.config.mjs`); when you add a file to one list, add it to the other.
-  - The tests, the test infrastructure (`src-ui/logics/test/`), the test data (`src-ui/logics/_test_data.ts`) and type declarations.
-  - Styles (`.css.ts`), and the style functions that only `.css.ts` files call (`src-ui/views/common_css/mixins.ts`). They run once, in the build; the tests read the class names.
-  - Pages that are looked at, not tested: the component catalog (`src-ui/views/kit_catalog/`, Storybook's stories) and the kit's sample page (`src-ui/views/kit_lab/`, for `kit-lab.html`, which opens on the development server only).
-  - Icon components that take no decision: a fixed SVG drawing that passes its props on, like the `.svg` images (`src-ui/views/vr/VrLauncherIcons.tsx`). A component that decides what it draws is counted, such as `VrHandIcon.tsx`, which mirrors the right hand.
-- A branch that the app never takes is left out with a `/* v8 ignore next -- <why> */` comment just above the statement, with the reason in the comment (decided 2026-11-30). This is for two kinds only: a check that a type from outside the UI asks for (a ref or `querySelector` that may be `null`) where the element is always there, and a branch that only React's StrictMode reaches in development. A defence that the UI's own types allow is not left out: make the type match the values and remove it. Search for `v8 ignore` to review them.
-  - For an `if` whose body runs but whose missing `else` never happens, write `/* v8 ignore else -- <why> */` above it instead: only the missing `else` is left out, and the body stays counted.
-  - Put the comment before a whole statement, such as an `if` guard. The TypeScript transform (oxc) drops a comment inside an expression, so a comment before a `??` or `?:` arm has no effect.
-- Assertions use `node:assert/strict`. Import `test` and `vi` from `vitest`.
-- Register cleanup with `context.onTestFinished(fn)`. `src-ui/logics/test/vitestSetup.ts` calls the callbacks in the order they were registered, as node:test's `after` does (Vitest's default is the reverse order).
-- Fake clocks use `vi.useFakeTimers({ toFake: [...] })` and `vi.advanceTimersByTime(ms)`. Real time comes back when the test ends. `vi.spyOn` is undone before the next test (`restoreMocks`).
-- Vite also transforms the source that `loadModule` in `hookHarness.ts` loads (`src-ui/logics/test/harnessModules.ts`). For a module loaded with `?harness`, after the TypeScript and JSX transforms, its imports and exports are wrapped in a function that takes `require` and `exports`. `loadModule` calls that function with the stand-ins the test passed. As before, the top level of the source runs again on every load. Source loaded this way also counts toward coverage and is a target of mutation testing. The code that the transform writes itself (Babel's interop helpers, the assignments to `exports`, and the loop that copies another module's exports for `export *`) maps to no place in the source, so coverage counts only what the source has. One gap remains: when a test run loads the same source both ways, through `loadModule` and by a plain import, the two builds can end a node at different columns, and coverage counts it twice. The copy from the build that ran less can show as not covered (for example `watch = []` in `src-ui/logics/state/createDomainStore.ts`).
-- `loadModule` does not load an import that the test did not pass (it stops with `Unexpected dependency`). To make the module use the same singleton as the test (such as `inFlightRequests.ts`), pass the module that the test file imported, as it is (`ipcClient.test.ts`).
-- The client that sends to the core (`ipcClient.ts`) is the exception. A module whose test passes none gets a stand-in in which `sendCommand` gives `true` and `requestCommand` ends as `unconfirmed`, since no core answers. No request is in flight in it, so its `receiveReply` settles nothing and its `stopRequests` ends nothing. A stand-in that gives only some of the functions gets the rest from that one, and `lineOf` is the real one. The test may name the module from any path (`hookHarness.ts`).
-- `import.meta.hot` (Vite's hot module replacement) is one of the stand-ins too. If the test passes it under the name `HOT_DEPENDENCY` (`harnessModules.ts`), the module uses it. If not, it is `undefined`, as in a build. A test that carries state across a replacement passes the same stand-in and loads the module again (`useHotkeys.test.ts`).
-- When you move an existing `.js` file to `.ts`, rewrite every reference in the same commit: the imports in views, the loading in tests, and the paths that Python tests or tools point to.
-- `src-ui/views/app/_index_css/variables.css` is the source of truth for the values of the design tokens. From vanilla-extract, `vars` in `src-ui/views/theme/vars.css.ts` refers to the same variables. It joins two lists of names: Segal's contract (`packages/segal/src/theme.css.ts`), which names exactly the tokens Segal's sources use, and the app's own tokens. When you add a token, write it in `variables.css` and in one of the two lists: Segal's if one of its components uses it, otherwise the app's (`vars.test.ts` detects any mismatch, and Segal's `kit.test.ts` a token in the wrong list).
-- Radix UI is used for behavior and accessibility; the look comes from vanilla-extract. When you add a Radix component, check whether it inserts a `<style>` element at runtime. The CSP allows inserted styles by hash, and `contentSecurityPolicy.test.ts` counts them. Radix's Popover brings react-remove-scroll's `<style>`, which it inserts only when the popover is modal; the app's popovers are never modal, so the test counts that one apart and checks that no popover is made modal.
-- Animation comes from [Motion](https://motion.dev/) (`motion`), through the kit only (#1378): `packages/segal/src/motion.ts` imports it, and the screens take their motion from the kit's parts and `useAppear` (Segal's `kit.test.ts` and the app's `src-ui/views/segalUse.test.ts` stop any other import). It uses `motion/mini`, which runs on the Web Animations API and inserts no `<style>`. Motion's React components are not used yet; `AnimatePresence` with `mode="popLayout"` would insert a `<style>` at runtime, which the CSP test would count. The reduced-motion rule lives in `motion.ts` too: with reduced motion, only opacity changes.
-
-### UI lint and formatting (Biome)
-
-The UI's TypeScript and JavaScript are linted and formatted with [Biome](https://biomejs.dev/). Its version is pinned in `mise.toml` (`mise install` installs it), and its configuration is `biome.json`. `check --scope ui` runs `biome lint` and `biome format`. Both only check and do not rewrite files.
-
-```sh
-biome lint                     # lint (targets: files.includes in biome.json)
-biome format                   # check formatting (targets: formatter.includes)
-biome format --write <file>    # format
-biome lint --write <file>      # apply only the safe automatic fixes
-```
-
-- The targets are `.ts` and `.tsx` in `src-ui` and `packages/segal/src`, `.ts` in `locales`, `.mjs` in `tools/`, and `.js` and `.mjs` at the root of the repository. `site/` is handled by another tool, so it is not included.
-- Lint uses the recommended rules (`preset: "recommended"`). The rules that had violations when Biome was introduced are set to warnings (`warn`) in `biome.json` and do not stop `check`. The rules that had none stay errors, so a new violation stops it.
-- The Playwright domain rules (`domains.playwright`) are turned off. Biome turns them on automatically when it sees the `@playwright/test` dependency, but the Playwright tests (`tests/integration/`) are outside the targets, and inside the targets those rules wrongly flag functions named `describe`.
-- For now, formatting applies only to the files in `formatter.includes` (the configuration files at the root of the repository and `.mjs` in `tools/`). `src-ui` and `locales` are not formatted.
-- Indentation and line endings follow `.editorconfig` (`useEditorconfig`). The line width is 120 characters.
-- To turn a rule off in one place only, write `// biome-ignore lint/<group>/<rule>: <reason>` with a reason. ESLint comments (`eslint-disable`) have no effect.
-- The `.eslintrc.json` and the ESLint dependencies that used to be here were removed. `check` did not call them, and no check used them.
+## Native UI tests
 
 ### Native screens through the core
 
 Run `cargo test --locked -p astarot-app --test settings_pages` for the CPUI settings screens. These tests run in the Rust checks. They start the core with temporary settings and stand-ins for devices and services. CT-42 sends two changes to the same endpoint from separate language panels and checks the refusal and the fresh values. CT-43 operates the window name field off screen and checks what survives a page change and a restart.
 
-The other tests in `native/app/tests/` cover the first run, messages, Stop and Mute, model consent and Talk AI settings. Use the browser suite below for the React screens. It cannot exercise CPUI.
-
-### Integration tests (Playwright)
-
-These tests operate the UI and check, in a single test, the whole path through the core and the Rust crates, out to what leaves the app and back to the result on screen ([ADR-017](adr/adr-017-integration-tests-through-the-core.md)). They live in `tests/integration/` and run with Playwright in both Chromium and WebKit. In CI, the `integration` job in `voice-tests.yml` runs them on Linux and Windows for every pull request. Tests that go through the shell and the OS in the form of the release package (`tests/platform`, `tools/native_acceptance.py`) are called E2E and are not covered here.
-
-```sh
-python tools/dev.py setup --scope ui
-python tools/dev.py setup --scope integration    # fetch the host's dependencies, Chromium and WebKit
-python tools/dev.py check --scope integration    # build the host and the UI, and run in both browsers
-# after building, run with fewer browsers or files
-node node_modules/@playwright/test/cli.js test --config tests/integration/playwright.config.ts --project chromium translationCatalog.spec.ts
-```
-
-- The UI page, `tests/integration/app/`, loads the app's real entry point (`src-ui/views/app/index.tsx`). Before loading it, the page installs Tauri's official fake (`mockIPC` from `@tauri-apps/api/mocks`). Only the exchanges with the core (`backend_start`, `backend_write`, `backend_kill`) go over WebSocket to the core's host; the fakes in `tauriStandIns.ts` answer the other Tauri calls. The app's code has no branches for tests.
-- The core's host, `native/browser-core-bridge`, starts the core with the same fake `Services` as `native/core/tests/common` (audio devices, TTS output, OSC, recording and an in-memory store for keys) and connects it to the UI over WebSocket. Each test starts one host, with its own settings folder and port.
-- Fakes in `standIns.ts` take the place of the external services (the translation API, the TTS server and the OSC receiver), and the test checks what reached them. Tests can also read the files in the settings folder (`config.json`, `translation_catalog.json`, logs) (`fixtures.ts`).
-- When you make the app call a new Tauri command, add an answer for it to `tauriStandIns.ts`. A call with no answer is recorded, and the test fails there.
-- At the end, each test checks that the page had no errors and that no Tauri call went unanswered.
-- Playwright's WebKit is built for Ubuntu, and on other Linux distributions it may not start because OS libraries are missing. On Ubuntu, `node node_modules/@playwright/test/cli.js install-deps chromium webkit` installs them. If you cannot run WebKit locally, run Chromium only and leave WebKit to CI.
-- Results are in `build/integration/results` (screenshots and traces of failed tests).
-
-### Mutation testing for the UI
-
-Mutation testing puts small deliberate changes (mutants) into the source and checks whether any test fails. Coverage only looks at whether code ran; mutation testing measures whether the tests notice a difference in values. The tool is [@mizchi/mutator](https://www.npmjs.com/package/@mizchi/mutator) (pinned to 0.5.3 in `package.json`). It does not run in CI; you run it by hand. When to run it is in "When to run mutation testing" below.
-
-```sh
-npm run test:mutation                                                  # the whole target set
-npm run test:mutation -- --include src-ui/logics/flow/flowGraph.ts    # narrow to one file
-npm run test:mutation -- --reporter text --reporter json               # also write every result to .mutator/report/mutation.json
-npm run test:mutation -- --reporter agent > build/mutants.json         # list of undetected mutants (key, location, covering tests)
-npx mutator accept <key> --reason "<why it was judged equivalent>"     # record an equivalent mutant
-```
-
-The targets are listed in `mutator.config.mjs`: `.ts` and `.tsx` in `src-ui/logics`, `src-ui/views` and `packages/segal/src`, excluding the files that coverage leaves out (`coverage.exclude` in `vitest.config.js`, listed under "UI tests (Vitest)"). mutator inserts mutations during Vite's transform. Besides the source that the tests import, the hooks, bridges and components loaded through `loadModule` (`hookHarness.ts`) or `loadBridgeRoutes` (`bridgeHarness.ts`) also go through Vite, so they can be targets too. Mutations in source that no test runs count as NoCoverage and are included in the score.
-
-How to read the results:
-
-| Status | Meaning | Counted as |
-|---|---|---|
-| Killed / Timeout | A test failed or hung | Detected |
-| Survived | Tests ran, but none failed. `not infected` means that no test gives an input for which the original and the mutant produce different values | Undetected |
-| NoCoverage | No test runs that line | Undetected |
-| CompileError | Not run because the types do not match (decided by `tsc`) | Not in the denominator |
-| Ignored | Code that only logs (`console.*` and similar), or an equivalent mutant recorded in `mutator.accepted.json` | Not in the denominator |
-
-The score is detected ÷ (detected + undetected).
-
-- Read the code for each undetected mutant and decide whether a test is missing or the mutant is equivalent, that is, no input changes the result. If it is equivalent, record it with a reason using `npx mutator accept` and commit `mutator.accepted.json`. If a recorded line changes, the next run reports the record as stale.
-- No kind of mutation is excluded (`excludedMutators`). String replacement (`StringLiteral`) often produces equivalent mutants, but it also found many real gaps, such as endpoint names in tables and node IDs.
-- In a test that passes stand-ins to `loadModule`, the replaced source does not run. For a file with many undetected mutants, check how the tests that use the file load it before you decide whether the mutants are equivalent. A module that Node loads directly from a `data:` URL is invisible to mutator. Tests load source through `loadModule` or import.
-- Vitest 5 keeps transformed modules in `node_modules/.vitest-cache` (`fsModuleCache`, on by default). mutator does not tell this cache apart from its own instrumentation. So when you run with different targets, uninstrumented modules are loaded, almost everything becomes NoCoverage without any error, and the score drops to near 0%. `npm run test:mutation` uses `vitest.mutator.config.js` (a configuration with this cache turned off). Do not run it with another configuration, as in `npx mutator --config vitest.config.js`.
-- The result cache is in `.mutator/` (ignored by Git), and the next run reuses the results where the function and the tests have not changed. 0.2.0 keeps only the results of the last run, so a full run after a run narrowed with `--include` reruns almost everything. Runs share `.mutator/`, so do not run two at the same time in one working tree.
-- When you do a full run after a run narrowed with `--include`, add `--full-dry-run`. Without it, part of the coverage collection uses the results of the narrowed run, and mutations in files that were not targets in that run are counted as NoCoverage (this happened on 2026-11-21 with 64 files and about 3,600 mutants).
-- Also add `--full-dry-run` when you narrow a run with an `--include` range that differs from the previous run. Without it, even mutations in files whose tests pass can all show up as NoCoverage (this happened on 2026-11-23 with 438 mutants in `views/app/io_flow`).
-- A full run from scratch took about 35 minutes locally (Linux, 16 in parallel) (2026-11-21, 40,552 mutants). When much of the previous run's results can be reused, it ends in a few minutes. When you report results, give the target range and the measurement conditions (version, parallelism, hardware), and do not present the score as a guarantee of quality.
-- A problem has been reported in 0.2.0 where the path separators do not match on Windows and nothing is instrumented (Issue #550). These steps were checked on Linux.
+The other tests in `native/app/tests/` cover the first run, messages, Stop and Mute, model consent and Talk AI settings.
 
 ### Rust coverage and mutation testing
 
@@ -426,7 +261,7 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 - Coverage is measured per crate, with that crate's own tests only. The crates share one workspace, but `cargo llvm-cov` with a crate's manifest reports only that crate's files. Code reached from the core's integration tests does not count in that crate's figure, and neither do the tests that need a real PipeWire (`--ignored`). So that coverage can be measured even when tests fail, `tools/rust_coverage.py` passes `--ignore-run-fail` and lists the failing crates in the table.
 - `tools/rust_coverage.py` runs a crate's tests and its report as two steps (`cargo llvm-cov --no-report`, then `cargo llvm-cov report`). In between, llvm-profdata reads each profile (`*.profraw`). A profile it cannot read, such as one from a child process that was stopped while it wrote its profile, would stop the merge for the whole crate. So it is left out, and the Note column says how many were left out. A crate is listed as not measured only when none of its profiles can be read.
 - Lines that no test runs on purpose (unreachable lines, guards against input the callers never pass, and lines that need a downloaded model or the ONNX Runtime library) are listed in `tools/rust_coverage_exclusions.toml`, each with the reason and a fingerprint of the lines' text. The main table still counts them, and the README badge uses its total. A second table, "Without the ledger's lines", gives the line figures without them. They are counted as llvm-cov counts lines: a line with a closure on it counts once for each function, so the number left out is larger than the number of those lines in LCOV. Lines of the kind `not-found` are left out of that figure too, but counted in a column of their own, because a search that did not reach them does not prove that no input does (decision of 2026-12-02).
-- The ledger may name any crate of the workspace (`CARGO_MEMBERS` in `tools/dev.py`), not only the ones CI measures. CI does not measure `src-tauri`, so its entries take effect when you measure it yourself with `python tools/rust_coverage.py --crate src-tauri`.
+- The ledger may name any crate of the workspace (`CARGO_MEMBERS` in `tools/dev.py`), not only the ones CI measures.
 - When a change moves the lines of an entry or changes their text, the entry no longer matches the source. Its lines count again, and `python tools/rust_coverage.py --check-ledger` warns and names the entry, with the new lines when the same text has only moved. The developer CLI tests (`check --scope tooling`) run this check: a stale entry only warns, and an entry of the wrong form fails. Bring the entry up to date in the same change. For a new entry, leave out `fingerprint`, and the check prints the value to write.
 - cargo-mutants does nothing unless all tests pass without mutations.
 - Because the crates share one Cargo workspace, cargo-mutants matches `-f` and `examine_globs` against paths from the workspace root (for example `native/ops/src/downloads/catalog.rs`). Passing a crate-relative path such as `-f src/downloads/catalog.rs` matches nothing and exits with code 0 ("Found 0 mutants"). A crate-local `.cargo/mutants.toml` is also read only when passed with `--config .cargo/mutants.toml`, and without `--output .` cargo-mutants writes `mutants.out/` at the workspace root instead of the crate's folder (rotating `mutants.out.old/` and dropping earlier crate results on subsequent runs).
@@ -445,22 +280,18 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 mise run mutation:changed                                 # changes since the fork point from origin/HEAD (origin/main)
 mise run mutation:changed -- --base astarot/main          # when you fetch main from a remote with another name
 mise run mutation:changed -- --dry-run                    # only show what would run
-mise run mutation:changed -- --ui-only                    # the UI only (--rust-only for Rust only)
 ```
 
 - The changes are the diff from the fork point of `--base` and HEAD to the working tree. Uncommitted changes are included. New files count once you `git add` them.
-- For the UI, mutator's `--since` runs and reports only the mutations inside the diff. The targets are the same as in `mutator.config.mjs`. The score shown is the score of the changed code.
 - For Rust, cargo-mutants' `--in-diff` runs only the mutations inside the diff, for each crate in `NATIVE_CRATES` in `tools/dev.py` whose `src/` changed. As in the section above, `native/core` runs with `--in-place` and only its unit tests (`-- --lib`).
 - Survived mutants do not make the run fail. Read each one and decide whether a test is missing or the mutant is equivalent (the two sections above). The run fails only when a tool could not run (for example, when tests fail without mutations).
-- Results are in `.mutator/report/` for the UI and in `<crate>/mutants.out/` for Rust.
 
 ### When to run mutation testing
 
 Phase 3 of [Issue #550](https://github.com/kein5/astarot/issues/550) decided the following (2026-11-23, decision in PR #975). Mutation testing does not run in CI.
 
-- For a pull request that changes UI logic (`src-ui/logics`, `src-ui/views`, `packages/segal/src`) or the `src/` of a Rust crate, running `mise run mutation:changed` is recommended. It is not required. If you run it, write the numbers of Survived and NoCoverage mutants, and whether you read each one, in the "Verification" section of the pull request description (the pull-request skill). A pull request that does not run it does not have to say why (decision of 2026-12-09).
-- Before a stable release, run the whole UI side and all of the main Rust crates (the list below) (the release skill). Do not run it for betas.
-  - UI: `npm run test:mutation -- --full-dry-run --reporter text --reporter json`. Every result goes to `.mutator/report/mutation.json`. Locally (Linux, 16 in parallel) it took from 40 minutes to two and a half hours (depending on the load on the machine). The run is long, so run it detached from the terminal.
+- For a pull request that changes the `src/` of a Rust crate, running `mise run mutation:changed` is recommended. It is not required. If you run it, write the numbers of Survived and NoCoverage mutants, and whether you read each one, in the "Verification" section of the pull request description (the pull-request skill). A pull request that does not run it does not have to say why (decision of 2026-12-09).
+- Before a stable release, run all of the main Rust crates (the list below) (the release skill). Do not run it for betas.
   - Rust: run the whole list of main crates at each milestone (2026-11-23, decision in PR #982). The list is the pure logic, independent of time and waiting, that #871 and `native/translation/.cargo/mutants.toml` have targeted. To change the list, edit this table.
 
     | Crate | Targets | Tests run | Command (in the crate's folder) |
@@ -475,43 +306,11 @@ Phase 3 of [Issue #550](https://github.com/kein5/astarot/issues/550) decided the
 
 ## Checking UI text and translations
 
-`locales/en.yml` and `locales/ja.yml` are the source of truth for the text shown to users. The UI takes text out with `t("key")` and does not write it in the code. This covers labels, buttons, descriptions, notifications, dialogs, validation messages, tooltips, the names and descriptions read out by screen readers, and the text that shows backend errors.
-
-`tools/text-gates/src/source.rs` checks this. It is part of `check --scope node` and `check --scope ui`, and it runs in CI too. On failure it shows the file, the line and the cause.
-
-```sh
-cargo run --locked -p text-gates -- i18n                    # check only
-cargo run --locked -p text-gates -- i18n --inventory        # count the known hard-coded text by place and kind
-cargo run --locked -p text-gates -- i18n --update-baseline  # rewrite the baseline after reducing hard-coded text
-```
-
-It checks the following:
-
-- English and Japanese have the same set of keys. No value is empty.
-- The `{{name}}` interpolation variables form the same set of names as in English.
-- Plurals (`_one`, `_other` and so on) have every form the language needs. The target of each `$t(key)` exists.
-- The keys that the UI names exist in `en.yml`. This covers `t()`, `i18n.t()`, `i18nKey`, the fixed part of a template (`main_page` in `` t(`main_page.${id}`) ``) and strings that look like keys in a known namespace.
-- There is no new hard-coded text in JSX strings, in attributes that users see (`title`, `placeholder`, `alt`, `label`, `aria-label` and others), in the `label` of options or in similar places.
-- Linux CI checks the [Segal](https://github.com/kein5/segal/tree/main) revision pinned in `Cargo.toml`. It compares `src-ui/logics/theme/theme_tokens.txt` with Segal’s `tests/data/theme_tokens.txt` and checks the crate for hard-coded text. To repeat the text check with that revision in `target/segal`, run `ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n`. The workspace excludes `target/segal` so that Segal uses its own lock file. From the ASTAROT root, run `cargo test --locked --manifest-path target/segal/Cargo.toml` to test that revision, including the Rust theme calculations.
-- There is no new hard-coded text in the Rust source of the CPUI crates (`native/ui`, `native/ui-vr`, `native/app`, `native/platform`, `native/overlay` and `native/i18n`). The check takes two kinds of string literal as text: one with Japanese in it, wherever it stands, and any other one handed to a call that shows it, such as `ui.button("Save")`. `label` in `tools/text-gates/src/rust.rs` lists those calls. It does not read comments, `#[cfg(test)]` items, `#[test]` functions or a crate's `tests/` folder. A string that names a key, such as the argument of `Key::find("studio.minimize")`, must exist in `en.yml`.
-
-The hard-coded text that existed when the check started is recorded in `tools/i18n_gate/baseline.json` as a count per file. The check fails when a count goes up. It also fails when a count goes down, until you rewrite the baseline with `--update-baseline`, so that removed hard-coded text does not come back.
-
-A string that is not translated becomes an exception, with a reason.
-
-- Add product names, service names, protocol names and units to `terms` in `tools/i18n_gate/exceptions.yml`.
-- For a single line, write `// i18n-exempt: reason` at the end of that line or on the line before it (`{/* i18n-exempt: reason */}` inside JSX).
-- For several consecutive lines, enclose them in `// i18n-exempt-start: reason` and `// i18n-exempt-end`.
-
-User input, names received from outside, protocol identifiers and strings written only to logs are not subject to translation in the first place, and the check does not treat them as UI text either. Where a key is built before it is passed (such as `` t(`backend_errors.${code}`) ``), only the fixed part can be checked, so tests cover the rest.
-
-The CPUI app reads the same locale files. When `native/i18n` (`astarot-i18n`) builds, it turns them into one Fluent file per language and one Rust constant per key. Nothing it generates is committed. A view writes `tr!(keys::studio::MINIMIZE)`, and `tr!(keys::common::COPY_VERSION, version = v)` for a text with variables. A key that does not exist does not build, and neither does a variable that is missing or misspelled. The crate's tests compare every text of both languages with what i18next shows. The build stops on text it cannot turn into the same words: `$t()` nesting, a format such as `{{count, number}}`, and a key with a character other than letters, digits and `_`. The words of an error code are looked up with `astarot_i18n::errors`, which follows `src-ui/logics/errors/errorText.ts`.
-
-Text that only the CPUI screens have is under `cpui` in the locale files, in one group for each screen (`cpui.first_run`, `cpui.quick_chat`, `cpui.settings`, `cpui.realtime` and `cpui.vr_routes`). Text that the Tauri UI has too is used from its own key, such as `studio.minimize`. The language is one for the whole process, and before it is set a text is shown as the id of its key. A test that reads text from a CPUI screen therefore takes its turn with `astarot_i18n::testing::use_language("ja")` or `use_language("en")`.
+Edit `locales/en.yml` and `locales/ja.yml` together. The build of `native/i18n` converts the YAML to Fluent. Run `cargo run --locked -p text-gates -- i18n` for missing keys, empty values, interpolation variables and untranslated Rust strings. Record the reason for each intentional exception in the gate's exception list. Linux CI checks translations against the Segal revision pinned in Cargo.toml. The four old frontend checks run only on test fixtures.
 
 ## Checking prose (docs/writing)
 
-The rules for prose are set in [the Japanese writing guideline](writing/japanese-guideline.md) and [the English writing guideline](writing/english-guideline.md). `tools/text-gates/src/writing.rs` checks the rules among them that a pattern can catch. It is part of `check --scope node`, and it runs in `check` (the light checks) and in CI as well. It shows each finding with the file, the line and the rule, marked `error` or `warning`. Only an error fails the check. A warning leaves the exit code at 0, and CI shows it as a GitHub annotation.
+The rules for prose are set in [the Japanese writing guideline](writing/japanese-guideline.md) and [the English writing guideline](writing/english-guideline.md). `tools/text-gates/src/writing.rs` checks the rules among them that a pattern can catch. It is part of `check --scope text`, and it runs in `check` (the light checks) and in CI as well. It shows each finding with the file, the line and the rule, marked `error` or `warning`. Only an error fails the check. A warning leaves the exit code at 0, and CI shows it as a GitHub annotation.
 
 ```sh
 cargo run --locked -p text-gates -- writing                      # check only
@@ -565,7 +364,7 @@ The Python backend's fake SteamVR (`src-python/test/fake_openvr.py`), and `tools
 
 ## EditorConfig and commit format
 
-`.editorconfig` sets UTF-8, LF and a final newline. The base indentation is four spaces, and two for JSON/YAML/TOML/HTML/CSS/SCSS. Trailing spaces in Markdown, and the whitespace and final newline in patch/diff files, carry meaning, so they are not stripped across the board. The settings apply to the files you edit in an editor from now on. Biome formats the UI's TypeScript and JavaScript with the same settings ([UI lint and formatting](#ui-lint-and-formatting-biome)). No command was added to reformat the other existing files in bulk. Use an editor or extension that supports [the EditorConfig specification](https://editorconfig.org/).
+`.editorconfig` sets UTF-8, LF and a final newline. The base indentation is four spaces, and two for JSON/YAML/TOML/HTML/CSS/SCSS. Trailing spaces in Markdown, and the whitespace and final newline in patch/diff files, carry meaning, so they are not stripped across the board. The settings apply to the files you edit in an editor from now on. Biome formats the UI's TypeScript and JavaScript with the same settings ([UI lint and formatting](#native-ui-tests)). No command was added to reformat the other existing files in bulk. Use an editor or extension that supports [the EditorConfig specification](https://editorconfig.org/).
 
 Cocogitto is a tool for Conventional Commits, and its command is `cog`. For example, `feat(dev): add developer checks` is a feature addition and `fix(tts): preserve cancellation state` is a bug fix. The format follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 
@@ -601,7 +400,7 @@ The development CLI does not install hooks on its own. To install them, a develo
 | --- | --- | --- |
 | pre-commit | gitleaks | Keys and tokens in the staged changes. Found values are not shown |
 | pre-commit | actionlint (including shellcheck), zizmor | Changed workflows and our own actions. Same settings as `check --scope workflows` |
-| pre-commit | Biome | Lint and formatting of changed TypeScript and JavaScript in the UI. Same settings as `check --scope ui` (`biome.json`); files outside the targets are not read. The rules not yet fixed are warnings, so they do not stop the commit |
+| pre-commit | Biome | Lint and formatting of changed JavaScript tools. Same settings as `check --scope ui` (`biome.json`); files outside the targets are not read. The rules not yet fixed are warnings, so they do not stop the commit |
 | pre-commit | spec-diagrams | The diagram pages of the spec reference (`crate-dependencies.md`, `state-machines.md`) against their sources, as `check --scope tooling` checks them (`python tools/spec_diagrams.py --check`), when a commit changes a Cargo manifest, `native/`, the diagrams' data files or the pages. A commit that changes the sources without `mise run diagrams` stops here |
 | pre-commit | lychee | Links in changed Markdown (except `site/`). Does not query external sites |
 | commit-msg | cocogitto | Conventional Commits (`cog.toml`). Like the hook in `cog.toml`, lets `fixup!`, `squash!` and `amend!` commits through (CI rejects them) |
@@ -678,7 +477,7 @@ The weekly run reads the logs of the failed jobs of the workflows that run tests
 
 The job summary lists the tests that passed on a rerun in the last 28 days, as far as the weekly runs' records reach (see the limits below). Each has an owner and a deadline:
 
-- The owner is the side the test's file is on: `rust` for `native/`, `src-tauri/` and `tools/text-gates/`, `ts` for `src-ui/`, `packages/` and `tests/integration/`, and `python` for the rest (the Python tools and their tests).
+The log reader also recognizes the retired browser suites in historical runs.
 - The deadline is 14 days after the first failure that passed on a rerun. A test is past its deadline from the next day, counted on the day the weekly run runs (UTC).
 - A test keeps that first day while it stays in the list, also once the failure is older than 28 days: each weekly run keeps the first day it gave each test, and the next runs read it back. A test that has not failed and passed on a rerun for 28 days leaves the list.
 
@@ -724,14 +523,13 @@ mise install                 # mise.tomlの版のNode、Rust、Python、uv、Coc
 mise tasks                   # タスクの一覧
 mise run doctor              # 足りないツールや依存を表示する
 mise run setup:headless      # モデルなしの試験に使うPythonの依存を入れる
-mise run setup:ui            # UIの依存を入れる
 mise run setup:rust          # オフラインで文章と翻訳を検査するために依存を取得する
 mise run check               # 軽量チェック
 ```
 
 タスクの中身は `python tools/dev.py` などの既存のCLIです。miseはその前に固定した版のツールをPATHの先頭に置きます。追加の引数はタスク名の後ろに書きます（`mise run check:voice --dry-run` など）。miseを使わずに `python tools/dev.py` を直接呼んでもかまいません。そのときは、PATHにあるツールの版を自分で合わせます。
 
-`doctor` は不足を表示します。`setup` は指定した依存関係を導入します。`check` の既定値は `quick` で、開発CLIの試験、UIの試験（Vitest）、Ruffを実行します。詳しいコマンドは各サブコマンドの `--help` で確認できます。開発CLI自体はPython 3.11以降の標準ライブラリだけで動きます。
+`doctor` は不足を表示します。`setup` は指定した依存関係を導入します。`check` の既定値は `quick` で、開発CLIの試験、Rust の翻訳・文章検査、Ruffを実行します。詳しいコマンドは各サブコマンドの `--help` で確認できます。開発CLI自体はPython 3.11以降の標準ライブラリだけで動きます。
 
 | タスク | 中身 |
 | --- | --- |
@@ -746,12 +544,10 @@ mise run check               # 軽量チェック
 | `component-map` | [構成図](spec/reference/component-map.md#astarotの構成図日本語版)を作り直す（`python tools/component_map.py --write`） |
 | `diagrams` | [クレートの依存](spec/reference/crate-dependencies.md#クレートの依存日本語版)と[状態機械](spec/reference/state-machines.md#状態機械日本語版)を作り直す（`python tools/spec_diagrams.py --write`） |
 | `build:voice-gate`、`build:rvc-worker`、`build:voicevox-worker` | 音声の補助プログラム、RVCのワーカー、VOICEVOXのワーカーを `build/` にビルドする |
-| `build:windows`、`build:linux` | `npm run build`、`python tools/build_linux.py` |
+| `build:windows`、`build:linux` | `python tools/build_windows.py --package ASTAROT.zip`、`python tools/build_linux.py` |
 | `mutation:changed` | `python tools/mutation_changed.py`。作業中の枝が変えた所だけを、画面とRustでミューテーションテストにかける（[変えた所のミューテーションテスト](#変えた所のミューテーションテスト)）。検証には含めない |
 | `changelog:print` | 次のリリースの変更を、書き込まずに表示する |
 | `changelog:notes` | 正式版のリリースノートの雛形を `docs/release-notes/<版>.md` に作る。既にあれば上書きしない（[リリースノートの書式](release-notes/README.md#雛形から書き始める)） |
-| `dev:web` | Web UIの開発サーバー（Vite）。検証には含めない |
-| `dev:catalog` | UIの部品のカタログ（Storybook）を `http://localhost:6006` で開く（[部品](design/components/README.md)）。検証には含めない |
 
 機能仕様書の一覧（`docs/spec/reference/` のエンドポイント、エラーコード、設定キー）は中核とUIのコードから生成します。エンドポイント、エラーコード、設定キーを変えたら `mise run spec` で作り直します。`check` はこの一覧が最新かどうかも確かめます。仕様書の入口は [docs/spec/README.md](spec/README.md) です。
 
@@ -761,7 +557,7 @@ mise run check               # 軽量チェック
 
 [クレートの依存](spec/reference/crate-dependencies.md#クレートの依存日本語版)と[状態機械](spec/reference/state-machines.md#状態機械日本語版)は、`tools/spec_diagrams.py` が `docs/spec/reference/` に生成する図のページです（[設計](design/reference-diagrams/README.md#仕様参照ページへの図の自動生成設計提案日本語版)）。クレートの依存は Cargo のマニフェストから読み、Cargo の外の C の補助プログラムと画面は `tools/crate_dependencies.toml` にあります。このページは Cargo のパッケージをすべて載せ、構成図はコードネームを載せます。状態機械は `tools/state_machines/` の定義から描き、各状態機械の隣の試験が定義をコードと照らし合わせます（[項目と試験](../tools/state_machines/README.md)）。定義は、状態機械と試験の駆動の関数と同じプルリクエストで直します。マニフェスト、データファイル、定義のどれかを変えたら、`mise run diagrams` でページを作り直します（`mise run spec` もこれを実行します）。`check` は `tests/devtools/test_spec_diagrams.py` で元の資料とページの古さを確かめ、Cargo が入っている環境では、道具が読む依存を `cargo metadata` とも比べます。Git のフック `spec-diagrams` は、元の資料を変えたコミットで、ページを書かずに同じ検査をします。
 
-開発CLI（`tools/dev.py`）の近道は、miseのタスクだけに置きます（2026-11-21）。npmのスクリプトのうち`stage-resources`、`clean`、`clean-soft`、`update-version`、`changelog`はPythonを直接呼びます。ほかの用途はVite、Tauri、アプリの起動（`npm run dev-fast` など）、TauriのアプリのWindowsの配布物のビルド（`npm run build`、`npm run release`。0.9.0ベータの配布物はCPUIのアプリを入れ、[配布候補の作成](readme_build.md#配布候補の作成)のとおり`tools/build_windows.py`と`tools/nsis_installer.py`で組みます）、UIの試験（`npm test`、Vitest）、型チェック（`npm run typecheck`）などです。miseを有効にしたシェル（`mise activate`）から呼ぶと、npmのスクリプトも固定した版で動きます。
+開発用のコマンドは mise タスクで実行します。npm は配布用の署名ツールと版の更新に使います。
 
 以前はnpmにも同じ近道があり、miseと食い違っていました（npmの `check:commits` は `--base` を渡さず、範囲の検査の名前は `test:*` でした）。npmの近道は、次のmiseのタスクに替わりました。
 
@@ -786,7 +582,7 @@ miseを[公式の手順](https://mise.jdx.dev/getting-started.html)で入れ、�
 | Python | 3.14.10 | ビルドの道具と試験に使う。`pyproject.toml` の `requires-python` には同じマイナー版（3.14）を書く。0.5.0から配布物にPythonは入らない |
 | uv | 0.13.10 | |
 | Cocogitto | 7.0.0 | コマンド名は `cog` |
-| Biome | 2.6.9 | UIのTypeScriptとJavaScriptのlintと整形（[UIのlintと整形](#uiのlintと整形biome)） |
+| Biome | 2.6.9 | JavaScript の開発ツールの lint と整形 |
 | actionlint | 1.7.12 | ワークフローの書き方を確かめる |
 | shellcheck | 0.11.0 | ワークフローの `run:` のシェルのスクリプトを確かめる（actionlintから呼ばれる） |
 | zizmor | 1.33.1 | ワークフローの安全の問題を確かめる |
@@ -834,11 +630,7 @@ uvはmise以外で入れたPython（uvが自分で取得したものを含む）
 | ast-grep | [ast-grep quick start](https://ast-grep.github.io/guide/quick-start.html) |
 | syft | [Syft installation](https://github.com/anchore/syft#installation) |
 
-LinuxのTauri検証にはWebKitGTK 4.1などの開発ライブラリも必要です。必要なパッケージは[Linuxビルド手順](internals/linux-build-pipeline.md)にあります。`doctor --scope rust` は主要ライブラリをpkg-configで調べます。WindowsではTauri用のC++ビルド環境などを別途用意します。Rustのコンパイル成功は、インストーラーの実機確認とは別です。
-
 Linuxでは、`native/platform`のポータル試験で`dbus-daemon`を使って試験専用のバスを起動します。デスクトップにログインしたり、ポータルを起動したりする必要はありません。
-
-Linuxのトレイ用ライブラリは `ayatana-appindicator3-0.1` または `appindicator3-0.1` のどちらかがあれば診断を通します。Ubuntu向けのAyatanaパッケージ名を他のディストリビューションへ一律に要求しません。[Tauriの前提条件](https://v2.tauri.app/start/prerequisites/)と、使用中のlibappindicator-sys 0.9.0が両方のライブラリを扱う実装に合わせています。
 
 ## 依存関係の準備
 
@@ -847,53 +639,22 @@ Linuxのトレイ用ライブラリは `ayatana-appindicator3-0.1` または `ap
 | スコープ | 実行内容と保存先 |
 | --- | --- |
 | `headless` | `uv.lock` の `voice-test` グループだけを `build/dev/headless-venv` に同期 |
-| `ui` | `npm ci --ignore-scripts` でルートの `node_modules` を準備 |
+| `ui` | ワークスペースの Cargo.lock に従って依存を取得 |
 | `browser` | `uv.lock` の `voice-ui-test` グループを `build/dev/browser-venv` に同期。既存venvへの追加も可 |
-| `rust` | `cargo fetch --locked` で、ルートの `Cargo.lock` に従う依存を取得。[Cargoのワークスペース](#cargoのワークスペース)のすべてのメンバー（`tools/dev.py` の `CARGO_MEMBERS`。`src-tauri`、`tools/text-gates`、`NATIVE_CRATES` にある `native/` のクレート、結合テストの `native/browser-core-bridge`、クレートの試験が共有する偽物の `native/test-fakes`）の、すべてのシステムの分を取る。下の `check --scope crates` が読む |
-| `resources` | `tools/app_resources.py stage --allow-missing` で `src-tauri/bin/_internal` を `build/` にあるもので作り直す |
-| `integration` | [結合テスト](#結合テストplaywright)の準備。`native/browser-core-bridge` の依存を `cargo fetch --locked` で取得し、Playwright の Chromium と WebKit を取得する（合わせて数百 MB）。先に `setup --scope ui` が要る。ブラウザが使う OS のライブラリは入れない |
+| `rust` | ワークスペースの Cargo.lock に従って依存を取得 |
+| `resources` | 用意できた資源を `build/_internal` に配置 |
+| `integration` | ワークスペースの Cargo.lock に従って依存を取得 |
 | `hooks` | `hk.pkl` のGitのフックを `hk install` でこの複製に入れる（[Gitのフック](#gitのフック)）。ほかのスコープでは入れない |
 
 専用venvには所有マーカーを保存します。同じ場所にマーカーのない既存ディレクトリやシンボリックリンクがある場合は停止し、削除しません。Pythonのスコープはいずれも、`tools/check_python_lock.py`でロック全体のアーカイブのSHA-256とGit依存の完全なcommit SHAを検査します。続いて、`uv.lock` からハッシュと間接依存を含む一覧を `uv export` で `build/dev/<scope>-requirements.txt` に書き出し、専用venvへ `uv pip sync` で同期します。uvは一覧にあるハッシュを照合し、不一致なら停止します。CIと同じくホイールだけを入れます（`--no-build`）。ソース配布物からビルドするとそのパッケージのスクリプトが動くので、ロックのホイールが合わないPythonやシステムでは、ビルドせずに停止します。Git依存にはアーカイブのハッシュを要求せず、固定commitを使います。`--python` で既存venvを指定した場合（`browser` のみ）は `uv pip install -r` で追加し、ほかのパッケージは削除しません。[uvの環境指定](https://docs.astral.sh/uv/pip/environments/)と[依存の固定・同期](https://docs.astral.sh/uv/pip/compile/)を参照してください。
 
-`setup --scope ui` は既存の `node_modules` をnpmの仕様どおり作り直します。package.jsonとpackage-lock.jsonに不一致があれば失敗し、lockを更新しません。[npm ciの仕様](https://docs.npmjs.com/cli/v11/commands/npm-ci)を参照してください。
-
-依存のインストールのスクリプト（`preinstall`、`install`、`postinstall`）は動きません。`setup --scope ui`、`tools/build_linux.py`、すべてのワークフローが `--ignore-scripts` を付け、ルート、`site/`、`site/motion/` の `.npmrc` が `ignore-scripts=true` を設定するので、そのままの `npm ci` や `npm install` でも動きません。npmは最も近い `package.json` のあるフォルダーの `.npmrc` を読むので、3つのプロジェクトがそれぞれ持っています。スクリプトが要る依存はありません。`tests/voice/test_security_regressions.py` の `INSTALL_SCRIPTS` がスクリプトを持つ依存とその中身を並べ、新しくスクリプトを持つ依存が入ると、中身を読んで並べるまで試験が失敗します。`npm run <名前>` は指定したスクリプトを動かしますが、この設定はその `pre` と `post` のスクリプトを止めるので、試験が `package.json` にそれらがないことを確かめます。
-
 Windowsでも `headless`、`ui`、`browser`、`rust`、`resources` は同じ入口です。Pythonのバックエンドと、その環境を作る手順（`.venv`、`.venv_cuda`、`.venv_linux` を作っていた `mise run setup:app` と `bat\install.bat`）は0.6.0で消しました（#285）。`uv.lock` には道具と試験の依存だけが残っています。
-
-### Tauriが読む資源を用意する
-
-`tauri.conf.json` は `src-tauri/bin/_internal` を配布物の `_internal` として同梱します。このフォルダがないと、`cargo check`、`tauri dev`、`tauri build` が止まります。新しいcheckoutでは次の順に用意して診断します。
-
-```sh
-python tools/dev.py setup --scope resources --dry-run
-python tools/dev.py setup --scope resources
-python tools/dev.py doctor --scope rust
-python tools/dev.py check --scope rust
-```
-
-`setup --scope resources` はフォルダを作り直し、`build/` にあるspeech.cpp、RVCのworker、Rustのライセンス文と、リポジトリの `LICENSE`、`NOTICE.md` を写します。足りないものは表示しますが、失敗にはしません。開発用のビルド（debug）は、speech.cppなどをチェックアウトの `build/` から直接読みます（`native/core/src/resources.rs`）。配布物の中身をそろえるときは `npm run build-resources`（Windows）を使います。
-
-0.4までの開発用sidecar（`utils/dev_sidecar`、`setup --scope sidecar`、`npm run dev-fast` のPython起動）は、Pythonの同梱をやめたときに削除しました。Pythonのバックエンド（`src-python/`）は0.6.0で消しました。その振る舞いを確かめたいときは、0.5.xのタグのcheckoutか、0.4.xの配布物を使います。
-
-### 既存Linux環境へUI試験の依存を追加する
-
-```sh
-python tools/dev.py setup --scope browser --python path/to/venv/bin/python --dry-run
-python tools/dev.py setup --scope browser --python path/to/venv/bin/python
-python tools/dev.py doctor --scope browser --python path/to/venv/bin/python
-```
-
-この操作は選んだvenv（`mise.toml` と同じPython 3.14）に必要なパッケージを追加・更新します。無関係なパッケージをsyncで削除しません。システムPythonは拒否します。Windowsのvenvなら `.venv\Scripts\python.exe` のように実行ファイルを指定します。
-
-PlaywrightのPythonパッケージとChromium実行ファイルは別です。`setup --scope browser` はChromiumやOSライブラリを取得しません。ブラウザ試験の実行条件は[モデル取得UIの検証記録](internals/model-downloads.md)を参照してください。通常の `check` は実機・ブラウザ試験の有効化変数を除外するため、専用試験は個別の手順で実行します。Windowsの長時間運転と実マイクの試験は[Windowsの実機試験](records/windows-field-tests.md)にあります。
 
 ## 検証する対象を選ぶ
 
 ```sh
 python tools/dev.py check --scope tooling
-python tools/dev.py check --scope node
+python tools/dev.py check --scope text
 python tools/dev.py check --scope voice
 python tools/dev.py check --scope ui
 python tools/dev.py check --scope rust --dry-run
@@ -903,18 +664,18 @@ python tools/dev.py check --scope integration
 | スコープ | 内容 |
 | --- | --- |
 | `tooling` | 標準ライブラリのunittestで `tests/devtools` を検証。[2か国語の文書の検査](#2か国語の文書の検査)（`tools/bilingual_docs.py`）もここに含まれる。続けて、実装を確かめた日の古い ADR を、計画を止めない警告で挙げる（`python tools/adr_catalog.py --stale`） |
-| `node` | 先に `setup --scope ui` と `setup --scope rust` を実行する。検査中は Cargo がオフラインで動く。`src-ui` 以下の `.test.js` / `.test.mjs` / `.test.ts`、Segalの試験（`packages/segal/src`）を Vitest で実行（`vitest.config.js`）。`node_modules` の Vitest を Node で直接起動し、取得はしない。未導入なら `setup --scope ui` を案内して止まる。続けて `cargo test --locked --manifest-path tools/text-gates/Cargo.toml` で検査ツールを試験し、[文言の検査](#uiの文言と翻訳の検査)（`tools/text-gates/src/source.rs`）と[文章の検査](#文章の検査docswriting)（`tools/text-gates/src/writing.rs`）を実行する |
+| `text` | Rust の翻訳・文章検査とそのテスト |
 | `lint` | `tools/dev.py` の `LINT_PATHS`（`tests/voice`、`tests/devtools`、音声・配布・開発の道具）をRuffで検査。自動修正なし。voice CIも同じスコープを実行する |
 | `voice` | `tests/voice/pytest.ini` を使ったモデルなしの契約試験と、`tests/platform`にある単体の試験2件 |
-| `ui` | 上の `node` と同じ準備と検査、[Biome](#uiのlintと整形biome)のlintと整形の検査、型チェック（`npm run typecheck`）、`npm run vite-build`、部品のカタログのビルド（`npm run build:catalog`、`build/storybook/` へ）。ブラウザの操作は含まない |
-| `rust` | `src-tauri` の `cargo check --locked --offline` と、`native/app-identity`、`native/net-transport`、`native/server-runner`、`native/speech-server`、`native/ops`、`native/audio-routing`、`native/adapters`、`native/translation`、`native/transcription`、`native/openvr-client`、`native/onnx-runtime`、`native/vr-overlay`、`native/voice-conversion`、`native/translate-onnx`、`native/tts`、`native/core`、`native/ocr-runtime`、`native/rvc-runtime`、`native/talk-ai`、`native/error-codes`、`native/model-catalog`、`native/llama-server`、`native/voicevox`、`native/platform`、`native/i18n`、`native/ui`、`native/ui-vr`、`native/overlay`、`native/app` の試験を、cargo-nextestで実行（`cargo nextest run --locked --offline`）。機能を指定しないとビルドしないバイナリ（`Cargo.toml` の `required-features`。RVCのworker `astarot-rvc-worker` など）はこの実行で飛ばされるので、その機能を付けて別に試験する（`--features <機能> --bin <バイナリ>`）。nextestはdoctestを流さないので、`src/lib.rs` のあるクレートは続けて `cargo test --doc` を実行する。キャッシュやOS依存（Linuxでは `libpipewire-0.3` の開発ファイルとlibclang。`src-tauri` も中核を通して使う）がなければ失敗 |
-| `rustdoc` | [Cargoのワークスペース](#cargoのワークスペース)のすべてのメンバーの文書を、非公開の項目も含めて `cargo doc --locked --offline --no-deps --document-private-items` で作り、文書のコメントのリンク（`` [`名前`] ``）が何も指さないか2つのものを指すと失敗する（rustdocの `broken_intra_doc_links`）。Tauriのアプリ（`src-tauri`）はCPUIを使うクレートと一緒に組めないので、2回に分けて流す（`tools/dev.py` の `RUSTDOC_RUNS`）。1つのシステムでだけ組むモジュールはそのシステムでしか文書にならないので、CIはLinuxとWindowsの両方で流す（`rust-docs.yml`）。`rust` と同じOS依存とTauriの資源が要る |
-| `integration` | [結合テスト](#結合テストplaywright)。`native/browser-core-bridge` を `cargo build --locked --offline` で組んで、そのクレート自身の試験を `cargo test --locked --offline` で実行し、`tests/integration/vite.config.ts` で画面を組んでから、Playwright で Chromium と WebKit の試験を流す。ブラウザは取得しない。未導入なら `setup --scope integration` を案内して止まる |
+| `ui` | 翻訳・文章検査と Biome の lint・整形検査 |
+| `rust` | 次のクレートで `cargo nextest run` とライブラリーの文書テストをオフラインで実行します。`native/app-identity`、`native/net-transport`、`native/server-runner`、`native/speech-server`、`native/ops`、`native/audio-routing`、`native/adapters`、`native/translation`、`native/transcription`、`native/openvr-client`、`native/onnx-runtime`、`native/vr-overlay`、`native/voice-conversion`、`native/translate-onnx`、`native/tts`、`native/core`、`native/ocr-runtime`、`native/rvc-runtime`、`native/talk-ai`、`native/error-codes`、`native/model-catalog`、`native/llama-server`、`native/voicevox`、`native/platform`、`native/i18n`、`native/ui`、`native/ui-vr`、`native/overlay`、`native/app` |
+| `rustdoc` | 音声認識のテスト用の代替実装を有効にして全クレートの文書リンクを検査 |
+| `integration` | CPUI の設定画面から中核までの試験（`native/app/tests/settings_pages.rs`） |
 | `workflows` | ワークフローと自前のアクションを、actionlint（shellcheckを含む）とzizmorで検査（[リポジトリの検査](#リポジトリの検査)） |
 | `crates` | Cargoのワークスペースの依存のライセンス、禁止の設定、取得元を、cargo-denyで検査（[リポジトリの検査](#リポジトリの検査)）。先に `setup --scope rust` が要る |
 | `links` | リポジトリのMarkdownのファイル同士のリンクと見出しへのリンクを、lycheeで検査。外部のサイトには問い合わせない（[リポジトリの検査](#リポジトリの検査)） |
 | `hooks` | Gitのフックの設定（`hk.pkl`）を `hk validate` で検査（[Gitのフック](#gitのフック)） |
-| `quick` | `tooling`、`node`、`lint`。既定値 |
+| `quick` | `tooling`、`text`、`lint`。既定値 |
 | `all` | 上記のうち `quick` 以外の対象（`tools/dev.py` の `GROUPS["all"]`）。時間がかかるため統合時に明示実行 |
 | `commits` | `--base` からHEADまでの新規コミット形式を検証 |
 | `secrets` | `--base` からHEADまでの新規コミットに、鍵やトークンが入っていないかをgitleaksで検査（[リポジトリの検査](#リポジトリの検査)） |
@@ -923,8 +684,6 @@ python tools/dev.py check --scope integration
 Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--python` があればその実行ファイルを使います。専用venvがない状態で `all` を実行しても、依存の不足を黙って省略しません。`doctor --scope all` で先に確認できます。
 
 `doctor` と `check` は依存パッケージ・モデルを取得せず、アプリ、マイク、発声、GPU推論を起動しません。子プロセスでは `ASTAROT_` と `VRCT_` で始まる環境変数、pytest追加引数・外部pluginの自動読込みを除外し、Hugging Faceをofflineにします。Gitに別のリポジトリを指させる変数（`GIT_DIR`、`GIT_WORK_TREE` など）も除外し、Gitが検査する作業ツリーを読むようにします。これは試験の誤起動を防ぐ設定であり、任意のテストコードを封じるネットワークsandboxではありません。HTTP/UDP契約試験はローカルの一時ポートを使います。通信を禁止するsandboxではその試験が失敗します。
-
-`check` はキャッシュや検証用の一時ファイルを作り、UIでは `dist`、RustではCargoのビルド先を書き換えます。ビルドの出力（`build/`、`dist/`、`src-tauri/bin/`、`dev` では `target/` も）を消してからアプリを起動またはビルドするnpmの `dev` / `build` は呼びません。tooling試験では、rustcがある場合に一時ディレクトリで `src-tauri/src/single_instance.rs` の単体試験をコンパイルして実行します（`tests/devtools/test_single_instance.py`）。配布ビルドは[Linuxビルド手順](internals/linux-build-pipeline.md)の専用workspaceで行います。
 
 最初に見つかった失敗で停止します。終了コードは次のとおりです。
 
@@ -939,7 +698,7 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 
 ### Cargoのワークスペース
 
-Tauriのアプリ（`src-tauri`）、`native/` のクレート、文言と文章の検査（`tools/text-gates`）は、ルートの `Cargo.toml` の1つのCargoのワークスペースのメンバーです（#1353）。`Cargo.lock` は1つを共有し、ビルドはルートの `target/` に入ります。2つ以上のメンバーが使う依存は、`[workspace.dependencies]` に1回だけ、正確な版で書きます。各メンバーは `workspace = true` で指定し、要るフィーチャーを足します。`tests/devtools/test_cargo_workspace.py` がこれを確かめます。
+`native/` のクレート、文言と文章の検査（`tools/text-gates`）は、ルートの `Cargo.toml` の1つのCargoのワークスペースのメンバーです（#1353）。`Cargo.lock` は1つを共有し、ビルドはルートの `target/` に入ります。2つ以上のメンバーが使う依存は、`[workspace.dependencies]` に1回だけ、正確な版で書きます。各メンバーは `workspace = true` で指定し、要るフィーチャーを足します。`tests/devtools/test_cargo_workspace.py` がこれを確かめます。
 
 - ビルドと試験は、クレートのマニフェストかパッケージを指定して、1つずつ行います（`cargo nextest run --manifest-path native/core/Cargo.toml` か `cargo nextest run -p astarot-core`）。そうすると、Cargoはそのクレートと依存が求めるフィーチャーだけを有効にします。`check --scope rust` とCIも同じです。cargo-nextestは試験を1つずつ別のプロセスで流します。`check --scope rust` はすべてのクレートを、CIは `native/core` をこの形で流します。CIはほかのクレートを `cargo test` で流し、1つの試験の実行ファイルの試験を1つのプロセスで流します。そのため、試験が共有する状態から来る失敗は、その形でしか出ません。cargo-nextestはdoctestを流しません。ライブラリ（`src/lib.rs`）のあるクレートは、同じ `--manifest-path` か `-p` を付けた `cargo test --doc` で流します。付けないと、ルートの `default-members` を試験します。`--workspace` を付けると、すべてのメンバーのフィーチャーがまとめて有効になります。たとえば `ort` は、クレート自身の試験がリンクするONNX Runtimeと、アプリが使う実行時の読み込みの両方を持つことになります。
 - ルートでの `cargo build` と `cargo run` は、`default-members` で指定した CPUI アプリ（`native/app`）をビルドします。
@@ -982,138 +741,13 @@ Tauriのアプリ（`src-tauri`）、`native/` のクレート、文言と文章
 - 両方のOSでmatrixを組むジョブは`ubuntu-latest`と`windows-latest`を使い、そのチェックの名前にもこの名前が入ります。ほかのLinuxのジョブは固定の版（`ubuntu-24.04`）を指定し、GitHubが既定の版を変えても、Linux候補や道具が変わらないようにします。ScorecardはAPIが一覧の名前しか受け付けないので`ubuntu-latest`です。`pipeline-latency.yml`と`bencher-measures.yml`はBencherに送るだけなので、どちらでも構いません。
 - キャッシュは既定のブランチ（`main`）でだけ保存し（`Swatinem/rust-cache`の`save-if`、`jdx/mise-action`の`cache_save`）、PRはそれを読みます。`build-linux.yml`と`release.yml`の手動の実行はリリース候補を作るので、キャッシュを戻しません。`tests/voice/test_security_regressions.py`が両方の決まりを確かめます。
 
-## UIのTypeScriptとスタイル
-
-[ADR-010](adr/adr-010-frontend-stack.md)により、UIはJavaScriptからTypeScriptへ段階的に移ります。スタイルのSCSS Modulesからvanilla-extractへの移行は、#957で終わりました。第7段までで、`src-ui`と`locales`にJavaScriptは残っていません。残っているのは第8段の仕上げで、`tsconfig.json`から`allowJs`を外し、検査を強めます。この段は、CPUIのアプリを配布する時期が決まるまで止めています（[TypeScript移行計画](typescript-migration.md)）。規約は次のとおりです（第一段で定めた案で、レビューで確定します）。
-
-- 新しく書くロジックとビューはTypeScript（`.ts`、JSXを含むものは `.tsx`）で書きます。スタイルはvanilla-extract（`.css.ts`）で書きます。SCSSは使いません。
-- 型チェックは `npm run typecheck` です。`check --scope ui` も実行し、CIでも動きます。TypeScriptのファイルは `strict` で検査します。JavaScriptのファイルは検査せず、型を推論して読むだけです。
-- 型チェックは2つの設定で走ります。アプリのソースは `tsconfig.json`、試験（`*.test.ts`）と試験の基盤（`src-ui/logics/test/`）は `tsconfig.test.json` です。試験と基盤はNodeで動くので、`tsconfig.test.json` だけがNodeの型（`@types/node`）を読みます。アプリのソースがNodeのAPIをうっかり使うと、`tsconfig.json` の検査で止まります。Segalのソースは、アプリのパスの別名を持たない専用の設定（`packages/segal/tsconfig.json`）でも検査します。Segalの試験は、アプリの試験と一緒に `tsconfig.test.json` で検査します。
-- UIのキットのSegalは、`packages/segal/` にあるnpmのパッケージ `astarot-segal` です（#689）。ルートの `package.json` のワークスペースです。画面はパスではなく、この名前（`astarot-segal`、`astarot-segal/theme`、`astarot-segal/styles`）でimportします。Segalのソースがimportするのは、自分のファイルと、Segalの `package.json` に書いたパッケージだけです（`packages/segal/src/kit.test.ts` が確かめます）。使うページに要るものは、Segalの `README.md` にあります。
-- `any`、`as unknown as`、`@ts-ignore`、`@ts-expect-error` は使いません。バックエンドから届く値は `unknown` として受けて絞り込みます。既存の実行時の形の検査も残します。`check --scope tooling` の `test_typescript_strictness.py` がこれらを数えます。
-- 移す順序と残りの範囲は [TypeScript 移行計画](typescript-migration.md) にあります。
-- TypeScriptのソースは、型を消すだけでJavaScriptになる形にそろえます（Nodeの型の除去でもそのまま動く形です）。消去できる構文だけを使い（`enum`、`namespace`、コンストラクター引数のプロパティは使いません）、型だけのimportは `import type` にし、相対importは `./name.ts` のように拡張子まで書きます。`tsconfig.json` の `erasableSyntaxOnly`、`verbatimModuleSyntax`、`allowImportingTsExtensions` がこれを確かめます。
-
-### UIのドメインの状態
-
-- UIの一部分は、状態を `createDomainStore`（`src-ui/logics/state/`、#1331）で持ちます。フィールドと最初の値を一度だけ並べると、Reactと受信の処理が読み書きするフィールドごとのatom、フィールドごとのsetter、`reset`、問い合わせた状態の `observation_id` の確認（`accept`）ができます。設定とメインのスイッチは `createAtomWithHook`（`store.ts`）のままです。
-- 中核の応答を受け取るドメインは、作るところでそれを書きます。エンドポイントごとの200の応答は `receive`、中核が止まったとき（`backendStopped`）と起動したとき（`backendReady`）にすることは `lifecycle`、処理中に繰り返し問い合わせることは `poll` です。受信の経路（`useReceiveRoutes.ts`）が、中核の行を受け取るどのウィンドウでもこれを動かします。足すための中央の一覧はありません（#1326）。
-- そうしたドメインには、フックの名前から `use` を除いた名前を付けます（`useGpuCheck` なら `gpuCheck`）。IPCの参照は、`tests/contracts/`の経路の一覧から、受信先をフックの名前で書きます（`useGpuCheck.updateState`）。
-- 設定も同じ形で、カテゴリごとに応答を受け取ります。各設定のテンプレートが、応答を受け取るエンドポイントと、それぞれを受け取る関数を決め（`settingAnswers.ts`）、`ui_config_setter.ts` がそれを、フックの名前に当たるカテゴリに登録します（`useTranslation` の分は `translation`）。2つの設定を保存する応答のように、どのテンプレートも作らない応答は、そこに手で書きます。
-- 状態を `createAtomWithHook` のatomに持つ部分（メインのスイッチ、会話のログ、音量のメーターなど）は、モジュールの中で `registerReceivers` を使い、フックの名前から `use` を除いた名前で応答を登録します。atomには、`createAtomWithHook` が返す、Reactの外から使う更新で書きます。応答を受け取るだけのエンドポイントは `ANSWER_ONLY_ENDPOINTS`（`useReceiveRoutes.ts`）に並べます。どちらにもないエンドポイントは、受信の経路が無効なエンドポイントとしてログに書きます。
-- `src-ui/logics/state/domainStores.test.ts` が、仕組みと、ドメインのatomを読む派生のatomのほかに、atomを手で作るモジュールがないことを確かめます。
-
-### UIの試験（Vitest）
-
-UIの試験は Vitest で動きます。設定は `vitest.config.js` で、アプリの Vite の設定（SVG、YAML、vanilla-extract のプラグイン）は読みません。環境は Node で、DOM はありません。
-
-```sh
-npm test                 # UI の試験を1回実行する
-npx vitest run src-ui/logics/common/meterValue.test.ts   # ファイルを絞る
-npm run test:watch       # 変更を監視して実行する
-npm run test:coverage    # カバレッジ（build/coverage/ui に HTML と json-summary）
-```
-
-- カバレッジが数えるのは、`src-ui` と `packages/segal/src` のソースから、単体の試験の対象でないファイルを除いたものです（`vitest.config.js` の `coverage.exclude`）。ミューテーションテストも同じファイルを除きます（`mutator.config.mjs`）。片方の一覧にファイルを足すときは、もう片方にも足します。
-  - 試験、試験の基盤（`src-ui/logics/test/`）、試験用のデータ（`src-ui/logics/_test_data.ts`）、型の宣言。
-  - スタイル（`.css.ts`）と、`.css.ts` だけが呼ぶスタイルの関数（`src-ui/views/common_css/mixins.ts`）。ビルドのときに一度だけ動き、試験はクラス名を読みます。
-  - 試験でなく目で確かめるページ。部品カタログ（`src-ui/views/kit_catalog/`、Storybook の stories）と、kit の見本のページ（`src-ui/views/kit_lab/`。`kit-lab.html` は開発サーバーでだけ開きます）です。
-  - 判断を持たないアイコンの部品。決まった SVG を描き、props を渡すだけのもので、`.svg` の画像と同じ扱いです（`src-ui/views/vr/VrLauncherIcons.tsx`）。描くものを自分で決める部品は数えます。たとえば `VrHandIcon.tsx` は右手を左右反転します。
-- アプリが通らない分岐は、その文のすぐ上に `/* v8 ignore next -- <理由> */` を書いて外し、理由をコメントに書きます（2026-11-30 の決定）。対象は2種類だけです。1つは、UI の外の型が求める確かめで、要素が必ずあるもの（`null` になりうる ref や `querySelector`）です。もう1つは、開発時の React の StrictMode だけが通る分岐です。UI 自身の型が許している防御は外さず、型を値に合わせて消します。見直すときは `v8 ignore` で探します。
-  - 中身は実行されるが、書かれていない `else` に当たる道を通らない `if` には、代わりにその上に `/* v8 ignore else -- <理由> */` を書きます。外れるのは書かれていない `else` だけで、中身は数えたままです。
-  - コメントは `if` の確かめなど、文の全体の前に置きます。TypeScript の変換（oxc）は式の中のコメントを消すので、`??` や `?:` の腕の前に書いても効きません。
-- アサーションは `node:assert/strict` を使います。`test` と `vi` は `vitest` から import します。
-- 後片付けは `context.onTestFinished(fn)` で登録します。`src-ui/logics/test/vitestSetup.ts` が、node:test の `after` と同じく登録した順に呼びます（Vitest の既定は逆順）。
-- 時計の偽装は `vi.useFakeTimers({ toFake: [...] })` と `vi.advanceTimersByTime(ms)` です。テストが終わると実時間に戻ります。`vi.spyOn` は次のテストの前に元に戻ります（`restoreMocks`）。
-- `hookHarness.ts` の `loadModule` で読むソースも、Vite が変換します（`src-ui/logics/test/harnessModules.ts`）。`?harness` を付けて読み込むと、TypeScript と JSX の変換のあと、import と export を `require` と `exports` を受け取る関数に包みます。`loadModule` はその関数を、試験が渡した差し替え品で呼びます。読み込むたびにソースの最上位が実行し直されるのは、前と同じです。この読み込み方のソースも、カバレッジに数えられ、ミューテーションテストの対象になります。変換が自分で書き足すコード（Babelの相互運用の補助関数、`exports`への代入、`export *`で別のモジュールのexportを写すループ）は、ソースのどこにも対応させません。そのため、カバレッジが数えるのはソースにあるものだけです。ただし、1回の試験の実行で同じソースを両方の読み込み方（`loadModule` と普通の import）で読むと、2つの変換で同じ構文の要素の終わりの列がずれ、カバレッジがその要素を2回数えることがあります。実行の少ない方の写しが未計測に見えます（たとえば `src-ui/logics/state/createDomainStore.ts` の `watch = []`）。
-- `loadModule` は、試験が渡さなかった import を読みません（`Unexpected dependency` で止まります）。試験と同じシングルトン（`inFlightRequests.ts` など）を使わせるときは、試験ファイルが import したモジュールをそのまま渡します（`ipcClient.test.ts`）。
-- 中核へ送る部品（`ipcClient.ts`）だけは例外です。試験が渡さなかったモジュールには代役が入ります。代役の `sendCommand` は `true` を返し、`requestCommand` は答える中核がないので `unconfirmed` で終わります。代役には処理中の要求がないので、`receiveReply` は何も確定せず、`stopRequests` は何も終わらせません。関数の一部だけを渡した代役は、残りをこの代役から補います。`lineOf` は本物です。試験はどのパスで渡してもかまいません（`hookHarness.ts`）。
-- `import.meta.hot`（Viteのモジュールの差し替え）も、差し替え品の1つです。試験が `HOT_DEPENDENCY`（`harnessModules.ts`）の名前で渡せば、モジュールはそれを使います。渡さなければ `undefined` で、ビルドしたときと同じです。差し替えをまたいで状態を引き継ぐ試験は、同じ品を渡してモジュールを読み直します（`useHotkeys.test.ts`）。
-- 既存の `.js` を `.ts` に移すときは、同じコミットで参照をすべて書き換えます。ビューのimport、試験の読み込み、Pythonの試験やツールが指すパスが対象です。
-- デザイントークンの値は `src-ui/views/app/_index_css/variables.css` が正本です。vanilla-extractからは `src-ui/views/theme/vars.css.ts` の `vars` で同じ変数を参照します。`vars` は名前の一覧2つを合わせたものです。1つはSegalの契約（`packages/segal/src/theme.css.ts`）で、Segalのソースが使うトークンをちょうどそのとおりに並べます。もう1つはアプリだけが使うトークンです。トークンを足したら、`variables.css` と、2つの一覧のどちらかに書きます。Segalの部品が使うならSegalの一覧、そうでなければアプリの一覧です（`vars.test.ts` が食い違いを、Segalの `kit.test.ts` が一覧の取り違えを検出します）。
-- Radix UIは振る舞いとアクセシビリティに使い、見た目はvanilla-extractで付けます。Radixの部品を足すときは、実行時に `<style>` 要素を差し込むかどうかを確かめます。CSPは差し込まれるスタイルをハッシュで許可していて、`contentSecurityPolicy.test.ts` がその数を数えています。RadixのPopoverはreact-remove-scrollの `<style>` を連れてきますが、差し込むのはモーダルのときだけです。アプリのポップオーバーはモーダルにしないので、試験はそれを別に数え、モーダルにしたポップオーバーがないことを確かめます。
-- アニメーションは[Motion](https://motion.dev/)（`motion`）で付け、キットを通してだけ使います（#1378）。importするのは `packages/segal/src/motion.ts` だけで、画面はキットの部品と `useAppear` から動きを受け取ります（ほかのimportは、Segalの `kit.test.ts` とアプリの `src-ui/views/segalUse.test.ts` が止めます）。使うのは `motion/mini` で、Web Animations APIの上で動き、`<style>` を差し込みません。MotionのReactの部品はまだ使っていません。`mode="popLayout"` の `AnimatePresence` は実行時に `<style>` を差し込むので、CSPの試験に数えられます。動きを減らす設定の決まりも `motion.ts` に置いています。動きを減らす設定では、不透明度だけを変えます。
-
-### UIのlintと整形（Biome）
-
-UIのTypeScriptとJavaScriptは [Biome](https://biomejs.dev/) でlintと整形を行います。版は `mise.toml` で固定していて（`mise install` で入ります）、設定は `biome.json` です。`check --scope ui` が `biome lint` と `biome format` を実行します。どちらも検査だけで、ファイルを書き換えません。
-
-```sh
-biome lint                     # lint（対象は biome.json の files.includes）
-biome format                   # 整形の検査（対象は formatter.includes）
-biome format --write <ファイル>  # 整形する
-biome lint --write <ファイル>    # 安全な自動修正だけを当てる
-```
-
-- 対象は `src-ui` と `packages/segal/src` の `.ts` と `.tsx`、`locales` の `.ts`、`tools/` の `.mjs`、リポジトリ直下の `.js` と `.mjs` です。`site/` は別の道具で扱うので含めません。
-- lintは推奨のルール（`preset: "recommended"`）を使います。導入の時点で違反のあったルールは `biome.json` で警告（`warn`）にしてあり、`check` を止めません。違反のなかったルールはエラーのままなので、新しく増えると止まります。
-- Playwright の領域のルール（`domains.playwright`）は切ってあります。Biome は `@playwright/test` の依存を見て自動で有効にしますが、Playwright の試験（`tests/integration/`）は対象の外で、対象の中では `describe` という名前の関数を誤って指摘するためです。
-- 整形を当てるのは、いまは `formatter.includes` のファイル（リポジトリ直下の設定ファイルと `tools/` の `.mjs`）だけです。`src-ui` と `locales` は整形していません。
-- 字下げと改行は `.editorconfig` に従います（`useEditorconfig`）。1行の長さは120字です。
-- ルールをその場所だけ外すときは、理由を添えて `// biome-ignore lint/<グループ>/<ルール>: <理由>` と書きます。ESLintのコメント（`eslint-disable`）は効きません。
-- 前に置いていた `.eslintrc.json` と ESLint の依存は外しました。`check` から呼ばれておらず、検査には使われていませんでした。
+## ネイティブ画面の試験
 
 ### ネイティブ画面から中核を通る試験
 
 CPUI の設定画面は `cargo test --locked -p astarot-app --test settings_pages` で試験します。Rust の検査でも実行します。設定の保存先を一時フォルダーにし、機器と外部サービスを代替して中核を起動します。CT-42 では、2つの言語設定画面から同じエンドポイントへ変更を送り、拒否の通知と読み直した値を確かめます。CT-43 では画面をメモリー上に描き、ウィンドウ名を入力して、ページの移動後と再起動後に残る値を確かめます。
 
-`native/app/tests/` のほかの試験では、初回設定、メッセージ、停止とミュート、モデル取得の同意、トーク AI の設定を扱います。次のブラウザー試験は React の画面を操作します。CPUI の画面は操作できません。
-
-### 結合テスト（Playwright）
-
-画面を操作して、中核と Rust のクレートを通り、外への出口と画面の結果までを 1 本で確かめる試験です（[ADR-017](adr/adr-017-integration-tests-through-the-core.md)）。試験は `tests/integration/` にあり、Playwright で Chromium と WebKit の両方で流します。CI では `voice-tests.yml` の `integration` のジョブが、すべての PR で Linux と Windows で流します。配布物の形で殻と OS を通す試験（`tests/platform`、`tools/native_acceptance.py`）は E2E と呼び、ここには含めません。
-
-```sh
-python tools/dev.py setup --scope ui
-python tools/dev.py setup --scope integration    # ホストの依存と Chromium、WebKit を取得する
-python tools/dev.py check --scope integration    # ホストと画面を組んで、両方のブラウザで流す
-# 組んだあと、ブラウザやファイルを絞って流す
-node node_modules/@playwright/test/cli.js test --config tests/integration/playwright.config.ts --project chromium translationCatalog.spec.ts
-```
-
-- **画面**：`tests/integration/app/` は、アプリの本物の入り口（`src-ui/views/app/index.tsx`）を読み込むページです。読み込む前に Tauri の公式の偽物（`@tauri-apps/api/mocks` の `mockIPC`）を入れます。中核とのやり取り（`backend_start`、`backend_write`、`backend_kill`）だけを WebSocket で中核のホストへ流し、ほかの Tauri の呼び出しには `tauriStandIns.ts` の偽物が答えます。アプリのコードに試験用の分岐はありません。
-- **中核のホスト**：`native/browser-core-bridge` は、中核を `native/core/tests/common` と同じ偽物の `Services`（音声の機器、読み上げの出力、OSC、録音、メモリーの鍵の保存先）で起動し、WebSocket で画面とつなぎます。試験ごとに、自分の設定のフォルダーとポートで 1 つ起動します。
-- **外のサービス**：翻訳の API、読み上げのサーバー、OSC の受け手は `standIns.ts` の偽物が受け、届いたものを試験が確かめます。設定のフォルダーのファイル（`config.json`、`translation_catalog.json`、ログ）も試験から読めます（`fixtures.ts`）。
-- **アプリが新しい Tauri のコマンドを呼ぶようにしたら**、`tauriStandIns.ts` に答えを足します。答えのない呼び出しは記録され、試験はそこで失敗します。
-- **試験の終わり**に、ページのエラーがないことと、答えのない Tauri の呼び出しがないことを確かめます。
-- **Linux の WebKit**：Playwright の WebKit は Ubuntu 向けに組まれていて、Ubuntu 以外では OS のライブラリが足りずに起動しないことがあります。Ubuntu では `node node_modules/@playwright/test/cli.js install-deps chromium webkit` で入ります。手元で WebKit を流せないときは、Chromium だけを流し、WebKit は CI で確かめます。
-- 結果は `build/integration/results`（失敗した試験の画面写真とトレース）にあります。
-
-### UIのミューテーションテスト
-
-ミューテーションテストは、ソースにわざと小さな変更（ミュータント）を入れ、どれかのテストが失敗するかを確かめます。カバレッジは「実行されたか」しか見ませんが、こちらは「値の違いをテストが見ているか」を測ります。道具は [@mizchi/mutator](https://www.npmjs.com/package/@mizchi/mutator)（`package.json`で0.5.3に固定）です。CIでは回さず、手で回します。回す場面は下の「ミューテーションテストを回す場面」にあります。
-
-```sh
-npm run test:mutation                                                  # 対象の全体
-npm run test:mutation -- --include src-ui/logics/flow/flowGraph.ts    # ファイルを絞る
-npm run test:mutation -- --reporter text --reporter json               # 全件を .mutator/report/mutation.json にも書く
-npm run test:mutation -- --reporter agent > build/mutants.json         # 未検出の一覧（キー、場所、覆うテスト）
-npx mutator accept <キー> --reason "<等価と判断した理由>"               # 等価なミュータントを記録する
-```
-
-対象は `mutator.config.mjs` に書いてあります。`src-ui/logics`、`src-ui/views`、`packages/segal/src` の `.ts` と `.tsx` で、カバレッジが除くファイル（`vitest.config.js` の `coverage.exclude`。「UIの試験（Vitest）」に一覧があります）は除きます。mutator は Vite の変換の中で変異を入れます。試験が import するソースに加え、`loadModule`（`hookHarness.ts`）や `loadBridgeRoutes`（`bridgeHarness.ts`）で読むフック、橋渡し、部品も Vite を通るので、対象にできます。どの試験も実行しないソースの変異は NoCoverage として数え、スコアに入れます。
-
-結果の読み方:
-
-| 状態 | 意味 | 扱い |
-|---|---|---|
-| Killed / Timeout | どれかのテストが失敗した、または止まった | 検出 |
-| Survived | テストは実行したが、どれも失敗しなかった。`not infected` は、元と変異で値が変わる入力をどのテストも与えていない | 未検出 |
-| NoCoverage | どのテストもその行を実行しない | 未検出 |
-| CompileError | 型が合わないので実行しない（`tsc` で判定） | 分母に入れない |
-| Ignored | ログだけの処理（`console.*` など）か、`mutator.accepted.json` に記録した等価なもの | 分母に入れない |
-
-スコアは「検出 ÷（検出＋未検出）」です。
-
-- 未検出は1件ずつコードを読み、テストの不足か、どの入力でも結果が変わらない等価なミュータントかを判断します。等価なら `npx mutator accept` で理由と一緒に記録し、`mutator.accepted.json` をコミットします。記録した行が変わると、次の実行で「古い」と報告されます。
-- 変異の種類ごとの除外（`excludedMutators`）はしていません。文字列の置き換え（`StringLiteral`）は等価になりやすい一方、表のエンドポイント名やノードのIDなど、本物の穴も多く見つかったためです。
-- `loadModule` に差し替え品を渡したテストでは、差し替えたソースは実行されません。未検出が多いファイルは、等価か判断する前に、そのファイルを使うテストの読み込み方を確かめます。`data:` URL でNodeに直接モジュールを読ませると、mutator には見えません。試験はソースを `loadModule` か import で読みます。
-- Vitest 5 は変換したモジュールを `node_modules/.vitest-cache` に残します（`fsModuleCache`、既定で有効）。mutator はこのキャッシュと自分の計装を区別しません。そのため、対象を変えて回すと計装のないモジュールが読まれ、エラーなしで NoCoverage ばかりになり、スコアが0%近くまで落ちます。`npm run test:mutation` は `vitest.mutator.config.js`（このキャッシュを切った設定）を使います。`npx mutator --config vitest.config.js` のように、ほかの設定で回さないでください。
-- 結果のキャッシュは `.mutator/` にあり（Gitの対象外）、次の実行では関数とテストが変わっていないものを再利用します。0.2.0 は最後の実行の結果だけを持つので、`--include` で絞って回した後の全体の実行は、ほぼ全件を回し直します。`.mutator/` を共有するので、同じ作業ツリーで2つ同時に回さないでください。
-- `--include` で絞って回した後に全体を回すときは、`--full-dry-run` を付けます。付けないと、カバレッジの収集の一部に絞った回の結果が使われ、そのときに対象でなかったファイルの変異が NoCoverage と数えられます（2026-11-21 に、64 ファイル・約 3,600 件で起きました）。
-- `--include` の範囲を前の回から変えて絞って回すときも、`--full-dry-run` を付けます。付けないと、試験が通っているファイルの変異まで、全部 NoCoverage と出ることがあります（2026-11-23 に、`views/app/io_flow` の 438 件で起きました）。
-- 全体を最初から回すと、手元（Linux、並列16）で35分ほどかかりました（2026-11-21、変異40,552件）。前の回の結果を使える部分が多ければ、数分で終わります。結果を報告するときは、対象の範囲と計測した条件（版、並列数、機材）を添え、スコアを品質の保証として書かないでください。
-- 0.2.0 には、Windows でパスの区切りが合わず計装されない問題が報告されています（Issue #550）。手順は Linux で確かめたものです。
+`native/app/tests/` のほかの試験では、初回設定、メッセージ、停止とミュート、モデル取得の同意、トーク AI の設定を扱います。
 
 ### Rustのカバレッジとミューテーションテスト
 
@@ -1141,7 +775,7 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 - カバレッジはクレートごとに、そのクレートの試験だけで測ります。クレートは1つのワークスペースにまとまっていますが、クレートのマニフェストを指定した `cargo llvm-cov` は、そのクレートのファイルだけを報告します。中核の統合試験から通っているコードも、そのクレートの数字には入りません。実機のPipeWireが要る試験（`--ignored`）も入りません。試験が落ちても測れるよう、`tools/rust_coverage.py` は `--ignore-run-fail` を付け、落ちたクレートは表に書きます。
 - `tools/rust_coverage.py` は、クレートの試験と集計を2つの段に分けて流します（`cargo llvm-cov --no-report` のあとに `cargo llvm-cov report`）。その間に、llvm-profdata で各プロファイル（`*.profraw`）を読みます。読めないプロファイル（プロファイルを書いている途中で止められた子プロセスのものなど）が1つでもあると、そのクレートの集計全体が止まります。そのため読めないものは外し、外した数を表の Note の列に書きます。読めるプロファイルが1つもないときだけ、そのクレートを測れなかったものとして表に書きます。
 - 試験がわざと通さない行（どの入力でも届かない行、呼び出し元が渡さない入力への守り、取得したモデルか ONNX Runtime のライブラリが要る行）は、`tools/rust_coverage_exclusions.toml` に、理由とその行の文字列の指紋（`fingerprint`）と一緒に書きます。最初の表はこれらの行も数え、READMEのバッジもその合計を使います。2つ目の表（Without the ledger's lines）が、これらの行を除いた行の数字です。数え方は llvm-cov と同じです。クロージャーのある行は関数ごとに数えるので、除いた行の数は、LCOVで数えた行の数より多くなります。種類が `not-found` の行もこの数字からは除きますが、行数は別の列に分けて出します。探しても届かなかったというだけで、どの入力でも届かないことの証明にはならないからです（2026-12-02 の決定）。
-- 台帳には、CI が測るクレートだけでなく、ワークスペースのどのクレート（`tools/dev.py` の `CARGO_MEMBERS`）の項目も書けます。CI は `src-tauri` を測らないので、その項目が効くのは `python tools/rust_coverage.py --crate src-tauri` で手元で測ったときです。
+- 台帳には、CI が測るクレートだけでなく、ワークスペースのどのクレート（`tools/dev.py` の `CARGO_MEMBERS`）の項目も書けます。
 - 変更で台帳の項目の行が動いたり、その行の文字列が変わったりすると、その項目はソースと合わなくなります。合わない項目の行は数字に戻り、`python tools/rust_coverage.py --check-ledger` が警告を出して項目を示します。同じ文字列が動いただけのときは、新しい行番号も示します。この検査は開発用CLIの試験（`check --scope tooling`）が流します。ずれた項目は警告だけで、形の誤った項目は失敗にします。項目は、行を動かした変更の中で直してください。新しい項目は `fingerprint` を書かずに検査を流すと、書く値を示します。
 - cargo-mutants は、変異のない状態で試験がすべて通らないと何もしません。
 - クレートは1つのCargoワークスペースを共有するため、cargo-mutants は `-f` と `examine_globs` をワークスペースのルートからのパス（たとえば `native/ops/src/downloads/catalog.rs`）で照合します。クレートからの相対パス（`-f src/downloads/catalog.rs` など）を書くと1件も一致せず、終了コード0（Found 0 mutants）で終わります。クレート内の `.cargo/mutants.toml` も `--config .cargo/mutants.toml` で指定したときだけ読まれます。また、`--output .` を付けないと結果がクレートのフォルダーではなくワークスペースのルートの `mutants.out/` に書かれ、続けて別クレートを回すと `mutants.out.old/` の回転で前の結果が消えます。
@@ -1160,22 +794,18 @@ cd native/core && PROPTEST_DISABLE_FAILURE_PERSISTENCE=1 cargo mutants --in-plac
 mise run mutation:changed                                 # origin/HEAD（origin/main）との分岐点からの変更
 mise run mutation:changed -- --base astarot/main          # main を別の名前のリモートで取っているとき
 mise run mutation:changed -- --dry-run                    # 何を回すかだけを表示する
-mise run mutation:changed -- --ui-only                    # 画面だけ（--rust-only でRustだけ）
 ```
 
 - 変更は、`--base` と HEAD の分岐点から作業ツリーまでの差分です。コミットしていない変更も入ります。新しいファイルは `git add` してから数えられます。
-- 画面: mutator の `--since` で、差分の中の変異だけを回して報告します。対象は `mutator.config.mjs` と同じです。表示されるスコアは、変えた所のスコアです。
 - Rust: `tools/dev.py` の `NATIVE_CRATES` のうち `src/` が変わったクレートごとに、cargo-mutants の `--in-diff` で差分の中の変異だけを回します。`native/core` は、上の節のとおり `--in-place` で単体の試験（`-- --lib`）だけを流します。
 - Survived があっても失敗にはしません。1件ずつ読み、試験の不足か等価なミュータントかを判断します（上の2つの節）。道具が回せなかったとき（変異のない状態で試験が落ちるなど）だけ失敗します。
-- 結果は、画面が `.mutator/report/`、Rustが `<クレート>/mutants.out/` にあります。
 
 ### ミューテーションテストを回す場面
 
 [Issue #550](https://github.com/kein5/astarot/issues/550) の Phase 3 で、次のように決まりました（2026-11-23、PR #975 の判断）。CIでは回しません。
 
-- **PR**: 画面のロジック（`src-ui/logics`、`src-ui/views`、`packages/segal/src`）か、Rustのクレートの `src/` を変えたPRでは、`mise run mutation:changed` を回すことを勧めます。必須ではありません。回したら、PRの本文の「確認したこと」に、Survived と NoCoverage の件数と、それを1件ずつ読んだかどうかを書きます（pull-requestスキル）。回さなかったPRは、その理由を書かなくてかまいません（2026-12-09の決定）。
+- **PR**: Rustのクレートの `src/` を変えたPRでは、`mise run mutation:changed` を回すことを勧めます。必須ではありません。回したら、PRの本文の「確認したこと」に、Survived と NoCoverage の件数と、それを1件ずつ読んだかどうかを書きます（pull-requestスキル）。回さなかったPRは、その理由を書かなくてかまいません（2026-12-09の決定）。
 - **正式版の前**: 画面側の全体と、Rustの主なクレート（下の一覧）の全部を回します（releaseスキル）。ベータでは回しません。
-  - 画面: `npm run test:mutation -- --full-dry-run --reporter text --reporter json`。全件の結果は `.mutator/report/mutation.json` に出ます。手元（Linux、並列16）で40分から2時間半かかりました（機材の負荷によります）。長いので、端末から切り離して回します。
   - Rust: 主なクレートの一覧を、節目ごとに全部回します（2026-11-23、PR #982 の判断）。一覧は、#871 と `native/translation/.cargo/mutants.toml` で対象にしてきた、時刻や待ちに頼らない純粋なロジックです。一覧を変えるときは、この表を直します。
 
     | クレート | 対象 | 流す試験 | コマンド（クレートのフォルダーで） |
@@ -1190,43 +820,11 @@ mise run mutation:changed -- --ui-only                    # 画面だけ（--rus
 
 ## UIの文言と翻訳の検査
 
-利用者に見せる文言は `locales/en.yml` と `locales/ja.yml` が正本です。UIは `t("キー")` で取り出し、コードに直接書きません。対象はラベル、ボタン、説明、通知、ダイアログ、検証のメッセージ、ツールチップ、読み上げ用の名前と説明、バックエンドのエラーを表示する文言です。
-
-`tools/text-gates/src/source.rs` がこれを検査します。`check --scope node` と `check --scope ui` に含まれ、CIでも動きます。失敗するとファイルと行と原因を表示します。
-
-```sh
-cargo run --locked -p text-gates -- i18n                    # 検査だけ
-cargo run --locked -p text-gates -- i18n --inventory        # 既知の直書きを場所と種類ごとに数える
-cargo run --locked -p text-gates -- i18n --update-baseline  # 直書きを減らしたあとに基準を書き直す
-```
-
-検査する内容は次のとおりです。
-
-- 英語と日本語で、キーの集合が同じこと。値が空でないこと。
-- `{{name}}` の補間変数が英語と同じ名前の組であること。
-- 複数形（`_one`、`_other` など）に、その言語が必要とする形がそろっていること。`$t(キー)` の参照先があること。
-- UIが名指しするキーが `en.yml` にあること。`t()`、`i18n.t()`、`i18nKey`、テンプレートの固定部分（`` t(`main_page.${id}`) `` なら `main_page`）、既知の名前空間のキーに見える文字列が対象です。
-- JSXの文字列、利用者に見える属性（`title`、`placeholder`、`alt`、`label`、`aria-label` など）、選択肢の `label` などに、新しい直書きがないこと。
-- LinuxのCIでは、`Cargo.toml`で指定した[Segal](https://github.com/kein5/segal/tree/main)の版を使います。`src-ui/logics/theme/theme_tokens.txt`とSegalの`tests/data/theme_tokens.txt`を照合し、文言の直書きを検査します。手元で同じ版を`target/segal`に置くと、`ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n`で文言を検査できます。`target/segal`はASTAROTのワークスペースから除外しているので、Segal自身のロックファイルを使えます。ASTAROTのルートで`cargo test --locked --manifest-path target/segal/Cargo.toml`を実行すると、その版のテーマ計算を含むRustのテストが動きます。
-- CPUIのクレート（`native/ui`、`native/ui-vr`、`native/app`、`native/platform`、`native/overlay`、`native/i18n`）のRustのソースに、新しい直書きがないこと。検査が文言とみなす文字列リテラルは2種類です。日本語を含むものは、どこに書いてあっても対象です。それ以外は、`ui.button("Save")` のように、渡した文字列を表示する呼び出しの引数が対象です。その呼び出しは `tools/text-gates/src/rust.rs` の `label` に挙げています。コメント、`#[cfg(test)]` の項目、`#[test]` の関数、クレートの `tests/` は読みません。`Key::find("studio.minimize")` の引数のようにキーを名指しする文字列は、`en.yml` にある必要があります。
-
-検査を始めたときにあった直書きは `tools/i18n_gate/baseline.json` にファイルごとの件数で記録してあります。件数が増えると失敗します。減ったときも、消した直書きが戻らないように、`--update-baseline` で基準を書き直すまで失敗します。
-
-翻訳しない文字列は理由を書いて例外にします。
-
-- 製品名、サービス名、プロトコル名、単位は `tools/i18n_gate/exceptions.yml` の `terms` に足します。
-- 1行だけなら、その行の末尾か直前の行に `// i18n-exempt: 理由`（JSXの中では `{/* i18n-exempt: 理由 */}`）と書きます。
-- 続く数行なら `// i18n-exempt-start: 理由` と `// i18n-exempt-end` で囲みます。
-
-利用者の入力、外部から受け取った名前、プロトコルの識別子、ログだけに出す文字列は、もともと翻訳の対象ではありません。検査もそれらを画面の文言とは見なしません。キーを組み立てて渡す箇所（`` t(`backend_errors.${code}`) `` など）は固定部分しか確かめられないので、試験で補います。
-
-CPUIのアプリも同じlocalesのファイルを読みます。`native/i18n`（`astarot-i18n`）はビルドのときに、言語ごとのFluentのファイルと、キーごとのRustの定数を作ります。作ったものはコミットしません。画面では `tr!(keys::studio::MINIMIZE)` と書き、変数のある文言は `tr!(keys::common::COPY_VERSION, version = v)` と書きます。存在しないキーはビルドできません。変数が足りないときや、名前を間違えたときも同じです。このクレートの試験は、両方の言語のすべての文言を、i18nextが表示する文と比べます。同じ文にできない文言があるとビルドが止まります。`$t()` の入れ子、`{{count, number}}` のような書式、英数字と `_` 以外の文字を含むキーです。エラーコードの文言は `astarot_i18n::errors` で引きます。引き方は `src-ui/logics/errors/errorText.ts` に合わせています。
-
-CPUIの画面にしかない文言は、localesの `cpui` の下に画面ごとにまとめます（`cpui.first_run`、`cpui.quick_chat`、`cpui.settings`、`cpui.realtime`、`cpui.vr_routes`）。TauriのUIにもある文言は、`studio.minimize` のように、そちらのキーを使います。言語はプロセスに1つで、設定する前は文言の代わりにキーのidが出ます。そのため、CPUIの画面の文言を読む試験は `astarot_i18n::testing::use_language("ja")` か `use_language("en")` で順番を取ります。
+`locales/en.yml` と `locales/ja.yml` を一緒に更新します。`native/i18n` のビルドで YAML から Fluent に変換します。`cargo run --locked -p text-gates -- i18n` でキーの欠落、空の値、埋め込み変数と Rust の未翻訳文字列を確認します。意図的に訳さない場合は検査の除外リストに理由を残します。Linux の CI は Cargo.toml で固定した Segal の翻訳も確認します。旧画面専用の検査4件は試験用の入力だけに適用します。
 
 ## 文章の検査（docs/writing）
 
-文章の決まりの正本は [日本語の文章ルール](writing/japanese-guideline.md) と [英語の文章ルール](writing/english-guideline.md) です。そのうち形で確かめられる決まりを、`tools/text-gates/src/writing.rs` が検査します。`check --scope node` に含まれ、`check`（軽量チェック）とCIでも動きます。見つけたものごとに、ファイル、行、決まりと、`error` か `warning` かを表示します。失敗にするのはエラーだけです。警告だけなら終了コードは 0 のままで、CIでは GitHub の注記として出ます。
+文章の決まりの正本は [日本語の文章ルール](writing/japanese-guideline.md) と [英語の文章ルール](writing/english-guideline.md) です。そのうち形で確かめられる決まりを、`tools/text-gates/src/writing.rs` が検査します。`check --scope text` に含まれ、`check`（軽量チェック）とCIでも動きます。見つけたものごとに、ファイル、行、決まりと、`error` か `warning` かを表示します。失敗にするのはエラーだけです。警告だけなら終了コードは 0 のままで、CIでは GitHub の注記として出ます。
 
 ```sh
 cargo run --locked -p text-gates -- writing                      # 検査だけ
@@ -1280,7 +878,7 @@ Pythonのバックエンドの偽のSteamVR（`src-python/test/fake_openvr.py`�
 
 ## EditorConfigとコミット形式
 
-`.editorconfig` はUTF-8、LF、末尾改行を指定します。基本の字下げは空白4個、JSON/YAML/TOML/HTML/CSS/SCSSは2個です。Markdownの末尾空白、patch/diffの空白と末尾改行は意味があるため、一律削除を避けています。適用はエディターで今後編集するファイルが対象です。UIのTypeScriptとJavaScriptは、Biomeが同じ設定で整形します（[UIのlintと整形](#uiのlintと整形biome)）。それ以外の既存ファイルを一括整形するコマンドは追加していません。[EditorConfigの設定仕様](https://editorconfig.org/)に対応するエディターまたは拡張機能を使います。
+`.editorconfig` はUTF-8、LF、末尾改行を指定します。基本の字下げは空白4個、JSON/YAML/TOML/HTML/CSS/SCSSは2個です。Markdownの末尾空白、patch/diffの空白と末尾改行は意味があるため、一律削除を避けています。適用はエディターで今後編集するファイルが対象です。UIのTypeScriptとJavaScriptは、Biomeが同じ設定で整形します（[UIのlintと整形](#ネイティブ画面の試験)）。それ以外の既存ファイルを一括整形するコマンドは追加していません。[EditorConfigの設定仕様](https://editorconfig.org/)に対応するエディターまたは拡張機能を使います。
 
 CocogittoはConventional Commitsを扱うツールで、コマンド名が `cog` です。例えば `feat(dev): add developer checks` は機能追加、`fix(tts): preserve cancellation state` は不具合修正を表します。形式は[Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)に従います。
 
@@ -1308,7 +906,6 @@ CLIは指定refとHEADの共通祖先を求め、その後のコミットだけ�
 
 開発CLIはフックを自動では入れません。入れるときは、開発者が `setup --scope hooks`（[hk](#gitのフック)）を実行します。hkを使わないときは、`cog install-hook commit-msg` で `cog.toml` の同じ検査を入れられます（2026-11-21、#837の判断2でhkに寄せました）。履歴を書き換える `cog edit`、版とタグを作る `cog bump`、commit/push、公開hookも開発CLIに含めません。版は今までどおり `package.json` で決めて `npm run update-version` で反映し、タグはGitHub Releasesの下書きを公開したときにできます。
 
-
 ## Gitのフック
 
 `hk.pkl` は、hkで動かすGitのフックの設定です。使うときは、複製ごとに一度 `python tools/dev.py setup --scope hooks`（`mise run setup:hooks`。中身は `hk install`）を実行します。開発CLIは、ほかの準備やチェックではフックを入れません（2026-11-21、#837で決定）。Git 2.54以降では、`.git/hooks/` を書き換えずにGitの設定（`hook.<名前>.command`）として入ります。入ったフックはmiseのshimを通るので、hkも各手順の道具も `mise.toml` の版で動きます（先に `mise install`）。
@@ -1317,7 +914,7 @@ CLIは指定refとHEADの共通祖先を求め、その後のコミットだけ�
 | --- | --- | --- |
 | pre-commit | gitleaks | ステージした変更の鍵やトークン。見つけた値は表示しない |
 | pre-commit | actionlint（shellcheckを含む）、zizmor | 変えたワークフローと自前のアクション。`check --scope workflows` と同じ設定 |
-| pre-commit | Biome | 変えたUIのTypeScriptとJavaScriptのlintと整形。`check --scope ui` と同じ設定（`biome.json`）で、対象外のファイルは読まない。まだ直していない規則は警告なので、コミットは止まらない |
+| pre-commit | Biome | 変更した JavaScript ツールのlintと整形。`check --scope ui` と同じ設定（`biome.json`）で、対象外のファイルは読まない。まだ直していない規則は警告なので、コミットは止まらない |
 | pre-commit | spec-diagrams | 仕様の参照の図のページ（`crate-dependencies.md`、`state-machines.md`）と、その元。`check --scope tooling` と同じ検査（`python tools/spec_diagrams.py --check`）で、Cargoのマニフェスト、`native/`、図のデータのファイル、ページを変えたコミットで動く。元を変えて `mise run diagrams` をしていないコミットは、ここで止まる |
 | pre-commit | lychee | 変えたMarkdown（`site/` を除く）のリンク。外部のサイトには問い合わせない |
 | commit-msg | cocogitto | Conventional Commits（`cog.toml`）。`cog.toml` のフックと同じく、`fixup!`、`squash!`、`amend!` のコミットは通す（CIは拒否する） |
@@ -1393,7 +990,7 @@ CIの `core-integration` は、`native/core` の試験をcargo-nextestの `ci` �
 
 ジョブの要約に、直近28日に再実行で通った試験を、週ごとの実行の記録が届く範囲で並べます（下の限りを見ます）。どの試験にも担当と期限が付きます。
 
-- 担当は、試験のファイルがある側です。`native/`、`src-tauri/`、`tools/text-gates/` は `rust`、`src-ui/`、`packages/`、`tests/integration/` は `ts`、それ以外（Pythonの道具とその試験）は `python` です。
+過去のログに限り、旧画面の試験も分類します。
 - 期限は、再実行で通った最初の失敗から14日後です。期限の翌日から、期限を過ぎたものとして扱います。日付は週ごとの実行が動いた日（UTC）で数えます。
 - 一覧に残っている間は、その失敗が28日より古くなっても、試験は最初の日を保ちます。各回が試験ごとの最初の日を残し、次からの回がそれを読み戻すためです。28日の間、落ちて再実行で通ることがなかった試験は、一覧から外れます。
 

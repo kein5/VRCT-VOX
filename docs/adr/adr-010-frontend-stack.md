@@ -3,17 +3,17 @@ date: 2026-11-15
 status: superseded
 era: python-sidecar
 validity: replaced
-validity_note: UI の枠組みを React に保つ決定は、ADR-021（デスクトップと VR の UI を CPUI による Rust ネイティブへ移す）が置き換えた。配布している Tauri のフロントエンドは、CPUI のアプリが置き換えるまで、この ADR のスタック（React、Vite、TypeScript、vanilla-extract、Radix UI）を保つ（ADR-021 の 2 の決定 2）。
+validity_note: React を使う決定は、画面を Rust の CPUI へ移す ADR-021 が置き換えた。
 superseded_by:
   - ADR-021
 implementation_status: partial
 implementation_checked: 2026-12-03
-implementation_note: src-ui の TypeScript への移行は第 7 段まで済み、JavaScript のファイルは残っていない（第 8 段の仕上げは未着手）。スタイルは vanilla-extract（.css.ts）に移り終わり、SCSS Modules のファイルは残っていない（#957）。Radix UI は、画面の部品のキット Segal（packages/segal）が @radix-ui/react-popover、@radix-ui/react-switch、@radix-ui/react-toggle、@radix-ui/react-toggle-group を使い、src-ui が @radix-ui/react-visually-hidden を使っている。
+implementation_note: React 版は削除し、native/ui と native/app に切り替えた。
 evidence:
   - docs/typescript-migration.md
   - package.json
-  - packages/segal/package.json
-  - src-ui/views
+  - native/ui
+  - docs/adr/adr-021-native-ui-on-cpui.md
 ---
 # ADR-010: Frontend stack (keep React and Vite, adopt TypeScript and vanilla-extract)
 

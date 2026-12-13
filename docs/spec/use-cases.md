@@ -2,6 +2,8 @@
 
 [日本語版](#ユースケース日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 What the user does with ASTAROT. For each use case, this file gives the trigger, the main flow, what happens when things go wrong, and the related screens, endpoints and sequences. Unless stated otherwise, the actor is the user (a person who speaks Japanese in VRChat).
 
 | ID | Use case | Sequence |
@@ -287,6 +289,8 @@ What the user does with ASTAROT. For each use case, this file gives the trigger,
 ---
 
 # ユースケース（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 利用者がASTAROTで何をするか。1件ごとに、きっかけ、主な流れ、うまくいかないとき、関係する画面・エンドポイント・シーケンスを書く。主体は特に書かない限り利用者（VRChatで日本語を話す人）である。
 

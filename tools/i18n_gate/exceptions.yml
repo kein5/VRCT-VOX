@@ -3,13 +3,11 @@
 # terms: words that read the same in every language: product and service names, protocol
 #   and format names, units. A string made only of these (plus digits and punctuation)
 #   passes; anything else in it still needs a translation.
-# paths: files or folders (ending in "/") under src-ui, packages/segal/src or the CPUI crates
-#   (native/ui and the others source.rs lists) the gate does not scan for hard-coded text. Only
+# paths: files or folders in the CPUI crates listed in source.rs. Only
 #   for code that never reaches a user, such as developer tools.
 #
 # For one line in the code, write a comment on that line or the line above instead:
 #   // i18n-exempt: <why this text is not translated>
-#   {/* i18n-exempt: <why> */}
 # and for a run of lines (a table of service names, say):
 #   // i18n-exempt-start: <why>
 #   ...
@@ -42,6 +40,4 @@ terms:
     reason: unit (milliseconds)
   - text: px
     reason: unit (pixels)
-paths:
-  - path: src-ui/views/kit_catalog/
-    reason: the UI kit's component catalog (Storybook, npm run dev:catalog); a development tool that is not in the build. Its stories name variants and states in the code's words and show the app's text through locales/
+paths: []

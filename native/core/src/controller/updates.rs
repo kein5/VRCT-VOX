@@ -1,8 +1,8 @@
 //! The update endpoints of the Python backend ([`controller.py`]: `listAvailableReleases`,
 //! `updateSoftware`, `updateCudaSoftware`, `checkSoftwareUpdated`; [`model.py`]).
 //!
-//! The updater itself belongs to the host: the core cannot reach Tauri's updater, so it takes
-//! one from [`super::Services::software_updates`]. The app (`src-tauri/src/app_update.rs`)
+//! The updater itself belongs to the host: the core receives
+//! one from [`super::Services::software_updates`]. The app (`native/app/src/update.rs`)
 //! gives the same updater its own update page uses: GitHub releases of the project, the
 //! channel of the running version, signed downloads. Without a host the updater is
 //! [`Disabled`], which answers as Python shipped it (`BUILTIN_UPDATER_ENABLED = False`): no

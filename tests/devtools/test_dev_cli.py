@@ -54,9 +54,9 @@ class DeveloperCLITests(unittest.TestCase):
             'cocogitto = "7.0.0"\n', encoding="utf-8")
         self.assertEqual(self.dev.pinned_versions(self.root), {"node": "22.15.0", "cargo": "1.100.0", "cog": "7.0.0"})
         with patch.dict(os.environ, {"PATH": ""}):
-            code, output = self.call("doctor", "--scope", "node", "--json")
+            code, output = self.call("doctor", "--scope", "text", "--json")
         self.assertEqual(code, 2)
-        self.assertIn("mise.toml pins 22.15.0", output)
+        self.assertIn("mise.toml pins 1.100.0", output)
 
     def test_doctor_runs_without_mise_toml(self):
         self.assertEqual(self.dev.pinned_versions(self.root), {})
@@ -181,84 +181,24 @@ class DeveloperCLITests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(list(external.iterdir()), [])
 
-    def test_node_scope_runs_the_installed_vitest(self):
-        folder = self.root / "src-ui/area with spaces"
-        folder.mkdir(parents=True)
-        # Any one of the patterns in vitest.config.js counts as a test.
-        for name in ("one.test.js", "future.test.mjs", "typed.test.ts"):
-            (folder / name).write_text('')
-            code, output = self.call("check", "--scope", "node", "--dry-run")
-            self.assertEqual(code, 0, name)
-            # Vitest finds the files itself; Node runs the local copy.
-            self.assertIn("node_modules/vitest/vitest.mjs run", output)
-            self.assertNotIn("npx", output)
-            self.assertNotIn("npm ci", output)
-            (folder / name).unlink()
 
-    def test_node_scope_asks_for_setup_when_vitest_is_missing(self):
-        (self.root / "src-ui").mkdir(parents=True)
-        (self.root / "src-ui/one.test.js").write_text('')
-        code, output = self.call("check", "--scope", "node")
-        self.assertEqual(code, 2)
-        self.assertIn("setup --scope ui", output)
-
-    def test_node_scope_runs_the_i18n_and_writing_gates_and_their_tests(self):
-        (self.root / "src-ui").mkdir(parents=True)
-        (self.root / "src-ui/one.test.js").write_text('')
-        code, output = self.call("check", "--scope", "node", "--dry-run")
+    def test_text_scope_runs_the_i18n_and_writing_gates_and_their_tests(self):
+        code, output = self.call("check", "--scope", "text", "--dry-run")
         self.assertEqual(code, 0)
-        checks = ["vitest.mjs run", "cargo test --locked --manifest-path tools/text-gates/Cargo.toml",
+        checks = ["cargo test --locked --manifest-path tools/text-gates/Cargo.toml",
                   "text-gates -- i18n", "text-gates -- writing"]
         positions = [output.index(check) for check in checks]
         self.assertEqual(positions, sorted(positions))
-        config = (Path(__file__).resolve().parents[2] / "vitest.config.js").read_text(encoding="utf-8")
-        self.assertNotIn("_gate/", config)
 
-    def test_ui_scope_runs_the_type_check_before_the_build(self):
-        folder = self.root / "src-ui"
-        folder.mkdir(parents=True)
-        (folder / "one.test.js").write_text('')
+    def test_ui_scope_checks_text_and_biome(self):
         code, output = self.call("check", "--scope", "ui", "--dry-run")
         self.assertEqual(code, 0)
-        self.assertLess(output.index("typecheck"), output.index("vite-build"))
-
-    def test_ui_scope_builds_the_component_catalog_after_the_app(self):
-        folder = self.root / "src-ui"
-        folder.mkdir(parents=True)
-        (folder / "one.test.js").write_text('')
-        code, output = self.call("check", "--scope", "ui", "--dry-run")
-        self.assertEqual(code, 0)
-        # Storybook's build of the kit's stories (#1153, decision 5), after the app's own build.
-        self.assertLess(output.index("vite-build"), output.index("run build:catalog"))
-        # The script builds into build/, which Git ignores, not into the app's dist/.
-        scripts = json.loads((Path(__file__).resolve().parents[2] / "package.json").read_text(encoding="utf-8"))["scripts"]
-        self.assertEqual(scripts["build:catalog"], "storybook build --output-dir build/storybook")
-        # The node scope (part of quick) does not build it.
-        code, output = self.call("check", "--scope", "node", "--dry-run")
-        self.assertNotIn("build:catalog", output)
-
-    def test_ui_scope_runs_biome_before_the_type_check(self):
-        folder = self.root / "src-ui"
-        folder.mkdir(parents=True)
-        (folder / "one.test.js").write_text('')
-        code, output = self.call("check", "--scope", "ui", "--dry-run")
-        self.assertEqual(code, 0)
-        # Lint, then the format check (read-only: no --write), before the type check.
-        self.assertLess(output.index("biome lint"), output.index("biome format"))
-        self.assertLess(output.index("biome format"), output.index("typecheck"))
-        self.assertNotIn("--write", output)
-        # The node scope (part of quick) does not need Biome.
-        code, output = self.call("check", "--scope", "node", "--dry-run")
-        self.assertNotIn("biome", output)
+        for step in ("text-gates -- writing", "biome lint", "biome format"):
+            self.assertIn(step, output)
 
     def test_doctor_takes_biome_only_at_the_pinned_version(self):
         (self.root / "mise.toml").write_text('[tools]\nbiome = "2.6.6"\n')
         self.assertEqual(self.dev.pinned_versions(self.root).get("biome"), "2.6.6")
-
-    def test_node_scope_does_not_pass_when_no_tests_were_found(self):
-        code, output = self.call("check", "--scope", "node", "--dry-run")
-        self.assertEqual(code, 2)
-        self.assertIn("No UI tests", output)
 
     def test_rust_check_uses_only_locked_cached_dependencies(self):
         code, output = self.call("check", "--scope", "rust", "--dry-run")
@@ -267,33 +207,14 @@ class DeveloperCLITests(unittest.TestCase):
         self.assertIn("--locked", output)
         self.assertNotIn("cargo fetch", output)
 
-    def test_integration_builds_the_core_host_and_the_page_before_the_tests(self):
-        # ADR-017: the screens in Chromium and WebKit, through the core's host of its own crate.
+    def test_integration_checks_native_settings(self):
         code, output = self.call("check", "--scope", "integration", "--dry-run")
         self.assertEqual(code, 0)
-        host = output.index("cargo build --locked --offline --manifest-path native/browser-core-bridge/Cargo.toml")
-        # The host's own tests (#1419): the integration job is the one that builds it, on Windows too.
-        host_tests = output.index("cargo test --locked --offline --manifest-path native/browser-core-bridge/Cargo.toml")
-        page = output.index("vite.js build --config tests/integration/vite.config.ts")
-        tests = output.index("@playwright/test/cli.js test --config tests/integration/playwright.config.ts")
-        self.assertLess(host, host_tests)
-        self.assertLess(host_tests, page)
-        self.assertLess(page, tests)
-        self.assertNotIn("playwright install", output, "a check never downloads the browsers")
+        self.assertIn("cargo test --locked --offline -p astarot-app --test settings_pages", output)
         self.assertIn("integration", self.dev.GROUPS["all"])
-
-    def test_integration_asks_for_setup_when_playwright_is_missing(self):
-        code, output = self.call("check", "--scope", "integration")
-        self.assertEqual(code, 2)
-        self.assertIn("setup --scope ui", output)
-
-    def test_integration_setup_fetches_the_host_crate_and_both_browsers(self):
-        (self.root / "node_modules/@playwright/test").mkdir(parents=True)
-        (self.root / "node_modules/@playwright/test/cli.js").write_text("")
         code, output = self.call("setup", "--scope", "integration", "--dry-run")
         self.assertEqual(code, 0)
-        self.assertIn("fetch --locked --manifest-path native/browser-core-bridge/Cargo.toml", output)
-        self.assertIn("@playwright/test/cli.js install chromium webkit", output)
+        self.assertIn("fetch --locked --manifest-path Cargo.toml", output)
 
     def test_workflow_check_runs_actionlint_and_zizmor_on_the_whole_repository(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
@@ -383,17 +304,16 @@ class DeveloperCLITests(unittest.TestCase):
         spec.loader.exec_module(catalog)
         self.assertEqual(dates.warn_on, (catalog.STALE_EXIT,))
 
-    def test_rustdoc_check_fails_on_broken_doc_links_in_two_runs(self):
+    def test_rustdoc_check_fails_on_broken_doc_links_in_the_workspace(self):
         # The Tauri app cannot be built together with the crates on CPUI, so it is documented apart.
         code, output = self.call("check", "--scope", "rustdoc", "--dry-run")
         self.assertEqual(code, 0)
         lines = [line for line in output.splitlines() if line.startswith("[Rust doc links")]
-        self.assertEqual(len(lines), 2, output)
+        self.assertEqual(len(lines), 1, output)
         for line in lines:
             self.assertIn("rustdoc::broken_intra_doc_links", line)
             self.assertIn(" doc --locked --offline --no-deps --document-private-items --keep-going ", line)
-        self.assertTrue(lines[0].endswith("--workspace --exclude astarot"), lines[0])
-        self.assertTrue(lines[1].endswith("--package astarot"), lines[1])
+        self.assertTrue(lines[0].endswith("--workspace --features astarot-test-fakes/transcription"), lines[0])
         # The value of cargo's --config is TOML: a broken link is an error, not a warning.
         flags = tomllib.loads(self.dev.RUSTDOC_DENY)["build"]["rustdocflags"]
         self.assertEqual(flags, ["-D", "rustdoc::broken_intra_doc_links"])
@@ -426,18 +346,18 @@ class DeveloperCLITests(unittest.TestCase):
             os.environ.pop("CARGO_ENCODED_RUSTDOCFLAGS", None)
             run.return_value.returncode = 0
             self.assertEqual(self.call("check", "--scope", "rustdoc")[0], 0)
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 1)
         for call in run.call_args_list:
             self.assertEqual(call.kwargs["env"]["RUSTDOCFLAGS"], f"--cfg probe {deny}")
             self.assertEqual(call.kwargs["env"]["CARGO_NET_OFFLINE"], "true")
 
-    def test_rustdoc_doctor_asks_for_cargo_and_the_tauri_resources_but_not_nextest(self):
+    def test_rustdoc_doctor_asks_for_cargo__but_not_nextest(self):
         with patch.object(self.dev.sys, "platform", "win32"), \
                 patch.object(self.dev.shutil, "which", return_value=None):
             code, output = self.call("doctor", "--scope", "rustdoc", "--json")
         self.assertEqual(code, 2, output)
         rows = {row["name"]: row["status"] for row in json.loads(output)["checks"]}
-        self.assertEqual((rows.get("cargo"), rows.get("Tauri resources")), ("missing", "missing"), rows)
+        self.assertEqual(rows.get("cargo"), "missing", rows)
         self.assertNotIn("cargo-nextest", rows)
 
     def test_hooks_setup_installs_hk_hooks_only_when_asked(self):
@@ -622,26 +542,6 @@ class DeveloperCLITests(unittest.TestCase):
             code, output = self.call("doctor", "--scope", "browser", "--json")
         self.assertEqual(code, 0, output)
 
-    def test_linux_tray_library_accepts_either_provider_but_not_neither(self):
-        resources = self.root / "src-tauri/bin/_internal"
-        resources.mkdir(parents=True)
-        (resources / "resource").write_text("existing")
-        for available in ("appindicator3-0.1", "ayatana-appindicator3-0.1", None):
-            with self.subTest(available=available):
-                def lookup(argv, root):
-                    if "-vV" in argv:
-                        return subprocess.CompletedProcess(argv, 0, "host: x86_64-unknown-linux-gnu\n", "")
-                    if argv[0] == "pkg-config":
-                        missing = argv[-1] in ("appindicator3-0.1", "ayatana-appindicator3-0.1") and argv[-1] != available
-                        return subprocess.CompletedProcess(argv, int(missing), "", "")
-                    return subprocess.CompletedProcess(argv, 0, "cargo 1.99.1", "")
-                with patch.object(self.dev.sys, "platform", "linux"), \
-                        patch.object(self.dev.shutil, "which", side_effect=lambda name: name), \
-                        patch.object(self.dev, "probe", side_effect=lookup):
-                    code, output = self.call("doctor", "--scope", "rust", "--json")
-                self.assertEqual(code, 0 if available else 2, output)
-                if available:
-                    self.assertIn(available, output)
 
     def test_commits_requires_explicit_base_instead_of_scanning_old_history(self):
         code, output = self.call("check", "--scope", "commits", "--dry-run")

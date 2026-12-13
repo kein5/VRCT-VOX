@@ -7,7 +7,7 @@ of the GUI: started with the GUI's values, it may load the AppImage's libraries 
 places that start one give it the host's values back (`astarot_app_identity::appimage`), and only a
 real AppImage shows a place that does not.
 
-This reads the app's Rust sources (`native/*/src` and `src-tauri/src`, without their tests) without
+This reads the app's Rust sources (`native/*/src`, without their tests) without
 building them. Every file that makes a `Command` must be one of the places listed here, and each must
 still give the program the host's environment the way the list says. A new place that starts a
 program fails here until it does the same and is added.
@@ -38,7 +38,6 @@ SITES = {
     "native/tts/src/in_app_voicevox.rs": "appimage::restore_host_environment(",
     "native/voice-conversion/src/runtime.rs": "appimage::restore_host_environment(",
     "native/voice-conversion/src/worker.rs": "appimage::restore_host_environment(",
-    "src-tauri/src/portal_screencast.rs": "appimage::restore_host_environment(",
 }
 
 COMMAND = re.compile(r"\bCommand::new\(")
@@ -61,7 +60,7 @@ def is_test_file(path):
 def starting_files(root):
     """The source files outside the tests that make a `Command`, relative to `root`."""
     found = []
-    folders = sorted(root.glob("native/*/src")) + [root / "src-tauri/src"]
+    folders = sorted(root.glob("native/*/src"))
     for folder in folders:
         for path in sorted(folder.rglob("*.rs")):
             relative = path.relative_to(root)
@@ -105,7 +104,6 @@ class ChildEnvironmentTests(unittest.TestCase):
                 "native/quiet/src/lib.rs": "fn plain() {}\n\n#[cfg(test)]\nmod tests {\n    fn t() { Command::new(\"x\"); }\n}\n",
                 "native/quiet/src/unix.rs": "fn plain() {}\n\n#[cfg(all(test, unix))]\nmod tests {\n    fn t() { Command::new(\"x\"); }\n}\n",
                 "native/quiet/src/part/tests.rs": "fn t() { Command::new(\"x\"); }\n",
-                "src-tauri/src/lib.rs": "fn plain() {}\n",
             }.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text, encoding="utf-8")

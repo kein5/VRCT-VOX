@@ -13,8 +13,8 @@ first and the Japanese version after it.
 Both modes also compare the data with the Cargo packages of the repository and print a
 warning, without changing the exit code, for each package whose folder no entry names as its
 path. A new crate then shows up instead of silently missing from the map. The app
-(src-tauri) and the crates in native/ are the members of the root Cargo workspace (Cargo.toml,
-#1353). The comparison reads Cargo.toml at the root, in src-tauri and in each folder of
+(native/app) and the crates in native/ are the members of the root Cargo workspace (Cargo.toml,
+#1353). The comparison reads Cargo.toml at the root, in each folder of
 native/, plus the members that any of them lists under [workspace], so a crate that is not yet
 a member is found too. Code that is not a Cargo package, such as the UI or the C helper
 programs in native/, is not found this way.
@@ -333,7 +333,7 @@ def load(root: Path, errors: list[str]) -> ComponentMap | None:
 def cargo_packages(root: Path, warnings: list[str]) -> dict[str, str]:
     """Folder (relative to the root) -> package name of each Cargo package found as the docstring says."""
     base = root.resolve()
-    queue = [base / "Cargo.toml", base / "src-tauri" / "Cargo.toml", *sorted((base / "native").glob("*/Cargo.toml"))]
+    queue = [base / "Cargo.toml", *sorted((base / "native").glob("*/Cargo.toml"))]
     packages: dict[str, str] = {}
     seen: set[Path] = set()
     while queue:

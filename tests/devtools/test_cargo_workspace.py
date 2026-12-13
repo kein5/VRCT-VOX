@@ -57,7 +57,7 @@ class MembersTest(unittest.TestCase):
 
     def test_every_rust_crate_of_the_repository_is_a_member(self):
         crates = {path.parent.relative_to(ROOT).as_posix() for path in ROOT.glob("native/*/Cargo.toml")}
-        self.assertLessEqual(crates | {"src-tauri"}, set(workspace()["members"]))
+        self.assertLessEqual(crates, set(workspace()["members"]))
 
     def test_a_build_at_the_root_means_the_app(self):
         self.assertEqual(workspace()["default-members"], ["native/app"])
@@ -93,14 +93,14 @@ class MembersTest(unittest.TestCase):
 class WorkflowPathsTest(unittest.TestCase):
     def test_a_workflow_that_follows_the_crates_follows_the_root_manifest_and_lock(self):
         # A dependency update changes only the root Cargo.toml and Cargo.lock (#1353). Until then
-        # each crate's lock file was under native/** or src-tauri/**, so a workflow that lists
+        # each crate's lock file was under native/**, so a workflow that lists
         # those folders in its paths ran on every update; it has to list the root files now, or
         # an update that breaks the app's build never runs it.
         workflows = sorted((ROOT / ".github/workflows").glob("*.yml"))
         followers = 0
         for workflow in workflows:
             patterns = set(re.findall(r"^\s*-\s*'([^']+)'\s*$", workflow.read_text(encoding="utf-8"), re.MULTILINE))
-            if not patterns & {"native/**", "src-tauri/**"}:
+            if not patterns & {"native/**", "tools/text-gates/**"}:
                 continue
             followers += 1
             with self.subTest(workflow=workflow.name):
@@ -108,9 +108,9 @@ class WorkflowPathsTest(unittest.TestCase):
         self.assertGreater(followers, 0)
 
 
-class TauriOutputTest(unittest.TestCase):
-    def test_the_installer_templates_paths_reach_src_tauri_from_where_tauri_writes_the_script(self):
-        # Tauri writes the NSIS script to target/<profile>/nsis/x64/ in the workspace's target
+class InstallerOutputTest(unittest.TestCase):
+    def test_the_installer_templates_paths_reach_distribution_from_the_output_directory(self):
+        # tools/nsis_installer.py writes the NSIS script to target/<profile>/nsis/x64/ in the workspace's target
         # folder (#1353), and makensis reads the template's relative paths from there.
         import re
         script = ROOT / "target" / "release" / "nsis" / "x64"

@@ -38,13 +38,6 @@ kind = "helper"
 role = "Copies the newest frame of the window shared through the ScreenCast portal into a file, for chat reading (Linux)"
 role_ja = "ScreenCastのポータルで共有したウィンドウの最新のフレームを、チャットの読み取りのためにファイルへ写す（Linux）"
 
-[[part]]
-id = "src_ui"
-path = "src-ui"
-kind = "ui"
-role = "The screens (React and TypeScript), which talk to the core over IPC"
-role_ja = "画面（ReactとTypeScript）。IPCで中核とやり取りする"
-
 [[link]]
 from = "astarot-audio-routing"
 to = "voice_gate"
@@ -58,19 +51,7 @@ label = "starts"
 label_ja = "起動する"
 
 [[link]]
-from = "astarot"
+from = "astarot-ocr-runtime"
 to = "screen_capture"
 label = "starts"
 label_ja = "起動する"
-
-[[link]]
-from = "astarot"
-to = "src_ui"
-label = "shows in its windows"
-label_ja = "ウィンドウに表示する"
-
-[[link]]
-from = "astarot-browser-core-bridge"
-to = "src_ui"
-label = "connects it to the core in tests"
-label_ja = "試験で中核につなぐ"

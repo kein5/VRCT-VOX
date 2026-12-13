@@ -84,8 +84,8 @@ def test_the_setter_sets_the_variable_onnx_runtime_reads():
 
 
 def test_the_app_sets_the_variable_before_anything_starts():
-    text = (ROOT / "src-tauri" / "src" / "lib.rs").read_text(encoding="utf-8")
-    first_statement = _first_statement(text, "pub fn run()")
+    text = (ROOT / "native/app/src/main.rs").read_text(encoding="utf-8")
+    first_statement = _first_statement(text, "fn main() -> Result<(), cpui::Error>")
     assert "astarot_core::shipped_libraries::disable_onnx_runtime_telemetry" in first_statement
     core = (NATIVE / "core" / "src" / "shipped_libraries.rs").read_text(encoding="utf-8")
     assert SETTER in core

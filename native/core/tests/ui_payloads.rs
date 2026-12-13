@@ -1,10 +1,5 @@
-//! What the core answers the reads whose answers the UI checks at its boundary
-//! (`src-ui/logics/ipc/codecs/`, #1334), for the UI's contract tests.
-//!
-//! The UI checks the shape of these answers by hand-written decoders (decided as ★7 (a)). This
-//! test writes the core's own answers, on a fresh configuration, to
-//! `tests/contracts/core_payloads.json`, and fails when the committed file differs, so a
-//! change to one of these answers shows up in the UI's contract test as well:
+//! Compatibility snapshots of the core's replies on a fresh configuration (#1334).
+//! This test compares them with `tests/contracts/core_payloads.json`. To update the fixture:
 //!
 //! ```sh
 //! VRCT_UI_PAYLOADS_WRITE=1 cargo test --manifest-path native/core/Cargo.toml --test ui_payloads

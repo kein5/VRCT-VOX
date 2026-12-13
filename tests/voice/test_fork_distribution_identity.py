@@ -10,13 +10,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_fork_identity_and_backend_contract():
-    conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+    conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
     # The installer's title, install folder, shortcuts, the Apps list and the executable's
     # version information show productName (Issue #535). The executable moved with its own step of
     # ADR-014 (2.5 and 2.6): the installer replaces vrct-vox.exe, and the window class follows it.
     assert conf["productName"] == "ASTAROT"
     assert conf["mainBinaryName"] == "astarot"
-    # The app ID moved with the desktop integration's migration (ADR-014, 2.6): Tauri's data
+    # The app ID moved with the desktop integration's migration (ADR-014, 2.6): the data
     # folder, the portals' app id and the desktop file follow it.
     assert conf["identifier"] == "io.github.kein5.astarot"
     assert conf["bundle"]["publisher"] == "kein5"
@@ -28,26 +28,22 @@ def test_fork_identity_and_backend_contract():
     assert len(notices) == 2
     assert conf["bundle"]["copyright"] == ", ".join(notices)
     assert "'" not in conf["bundle"]["copyright"]
-    # The window title is the display name (ADR-011 P1).
-    assert conf["app"]["windows"][0]["title"] == "ASTAROT"
-    # The backend runs inside the app: no program ships beside it and the UI starts none.
-    assert "externalBin" not in conf["bundle"]
-    assert conf["bundle"]["resources"] == {"bin/_internal": "_internal"}
-    controller = (ROOT / "src-ui/views/app/_app_controllers/StartPythonController.tsx").read_text(encoding="utf-8")
-    assert "Command.sidecar" not in controller and "plugin-shell" not in controller
-    assert "createCoreBackendCommand" in controller
+    app = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))
+    assert app["dependencies"]["astarot-core"]["path"] == "../core"
 
 
 def test_build_metadata_and_launchers_agree_on_renamed_binaries():
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
-    cargo = tomllib.loads((ROOT / "src-tauri/Cargo.toml").read_text(encoding="utf-8"))
+    cargo = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))
     cargo_lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     # The packages are astarot (ADR-014, PR 12), and so is the executable (PR 6).
-    assert package["name"] == lock["name"] == lock["packages"][""]["name"] == cargo["package"]["name"] == "astarot"
-    assert any(p["name"] == "astarot" and p["version"] == cargo["package"]["version"] for p in cargo_lock["package"])
-    conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
-    assert [b["name"] for b in cargo["bin"]] == ["astarot"] == [conf["mainBinaryName"]]
+    assert package["name"] == lock["name"] == lock["packages"][""]["name"] == "astarot"
+    assert cargo["package"]["name"] == "astarot-app"
+    assert any(p["name"] == "astarot-app" and p["version"] == cargo["package"]["version"] for p in cargo_lock["package"])
+    conf = json.loads((ROOT / "distribution/product.json").read_text(encoding="utf-8"))
+    assert [b["name"] for b in cargo["bin"]] == ["astarot-app"]
+    assert conf["mainBinaryName"] == "astarot"
     desktop = (ROOT / "tools/appimage/astarot.desktop").read_text(encoding="utf-8")
     # Name is only shown in menus (ADR-011 P1); the file name, Exec, Icon and StartupWMClass identify the app.
     # Exec and StartupWMClass follow the executable (ADR-014, 2.6); the file name and the icon are
@@ -85,10 +81,6 @@ KEPT_IDENTIFIERS = (
      'STABLE_MANIFEST: &str = "https://vrct-vox-updates.kei9d09.workers.dev/latest.json"'),
     ("native/app/src/update.rs",
      'BETA_MANIFEST: &str = "https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json"'),
-    ("src-tauri/src/app_update.rs",
-     'STABLE_MANIFEST: &str = "https://vrct-vox-updates.kei9d09.workers.dev/latest.json"'),
-    ("src-tauri/src/app_update.rs",
-     'BETA_MANIFEST: &str = "https://vrct-vox-updates.kei9d09.workers.dev/beta/latest.json"'),
     ("native/ops/src/telemetry/client.rs",
      'ENDPOINT: &str = "https://vrct-vox-telemetry.kei9d09.workers.dev/v1/events"'),
     # The chat box detector: a downloaded model is found by its ID, folder and repository.
@@ -124,17 +116,6 @@ def test_a_name_kept_under_the_old_name_is_unchanged(path, text):
     )
 
 
-# CT-03 (docs/spec/contracts.md): the updater plugin still asks the Worker of the old name.
-def test_the_updater_still_asks_the_worker_of_the_old_name():
-    conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
-    assert conf["plugins"]["updater"]["endpoints"] == ["https://vrct-vox-updates.kei9d09.workers.dev/latest.json"]
-
-
-def test_tauri_uses_the_same_update_key_as_cpui():
-    conf = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
-    assert conf["plugins"]["updater"]["pubkey"] == (ROOT / "native/app/updater.pub").read_text(encoding="ascii").strip()
-
-
 def test_installer_never_skips_the_package_checksum():
     script = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
     assert '"HTTP|404"' not in script
@@ -152,7 +133,7 @@ def test_installer_downloads_belong_to_fork():
 # release (Issue #534), so GitHub no longer forwards it. Shipped code and the release workflow
 # must name the current repository, or downloads newer than 0.5.0 return 404.
 OLD_REPOSITORY = re.compile(r"(github\.com|repos)/kein5/VRCT-VOX\b", re.IGNORECASE)
-SHIPPED = ("distribution", "src-tauri", "native", "src-ui", "spec", "tools/build.bat")
+SHIPPED = ("distribution", "native", "spec", "tools/build.bat")
 RELEASE_FILES = (".github/workflows/prepare-release.yml", ".github/workflows/release-draft-auto.yml",
                  "tools/release_candidate.py", "tools/release_automation.py",
                  "tools/updater_manifest.py", "tools/linux_packages.py")

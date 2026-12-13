@@ -1,6 +1,0 @@
-{
-    "identifier": "avatar-overlay",
-    "description": "The AI's avatar over the desktop (#977) only listens for the notice that its cues or its model changed; native commands that check its label hand them over and read the VRM file the main window named.",
-    "windows": ["avatar_overlay"],
-    "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
-}

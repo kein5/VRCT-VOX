@@ -118,7 +118,7 @@ The app's components are aligned with the components of
 their parts, `data-slot` names, sizes and state styles follow shadcn/ui's
 Radix and native components, translated from Tailwind into vanilla-extract
 and drawn in the ASTAROT colors. No shadcn/ui package is a dependency. The
-first aligned components are the settings kit, now Segal in `packages/segal/`.
+first aligned components are the settings kit, now maintained at https://github.com/kein5/segal.
 shadcn/ui is licensed under the MIT License:
 
 ```text

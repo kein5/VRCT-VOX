@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: How to run ASTAROT's real-app E2E tests (tools/native_acceptance.py) and the SERGULATH real-machine suite (Windows PC + Steam Frame) and report the results. Use when running them after a beta is published, before a stable release or after changing the native GUI, the SteamVR overlay or the installer's update path, and when posting E2E results to issues or updating the test overview and the E2E badge. Not for changes only to tests/integration (Playwright and the real core) or tests/installer, which CI runs, or for the usual unit and integration checks (python tools/dev.py check).
+description: How to run ASTAROT's real-app E2E tests (tools/native_acceptance.py) and the SERGULATH real-machine suite (Windows PC + Steam Frame) and report the results. Use when running them after a beta is published, before a stable release or after changing the native GUI, the SteamVR overlay or the installer's update path, and when posting E2E results to issues or updating the test overview and the E2E badge. Not for changes only to native/app/tests (CPUI and the real core) or tests/installer, which CI runs, or for the usual unit and integration checks (python tools/dev.py check).
 ---
 
 # Running E2E tests and reporting the results
@@ -17,7 +17,7 @@ The authoritative detailed steps are in each test's own documents. This skill do
 - The authoritative source for the real-app acceptance tests: [docs/internals/linux-build-pipeline.md](../../docs/internals/linux-build-pipeline.md), [docs/internals/release-candidates.md](../../docs/internals/release-candidates.md), `python tools/native_acceptance.py --help`
 - The authoritative source for the SERGULATH real-machine suite: `README.md`, `docs/README.ja.md`, `docs/checks/e2e-suite.md` and `docs/checks/soak-and-upgrade.md` in the SERGULATH repository
 
-The E2E tests that CI runs automatically (the tests in `tests/integration/` that use Playwright and the real core, and the Windows installer update scenarios in `tests/installer/`) are handled by `voice-tests.yml` and `installer-update-tests.yml`, and are not part of this skill's steps.
+CI checks CPUI through the core in `native/app/tests/` and Windows installer updates in `tests/installer/`. The WebDriver steps below apply only to archived 0.8.x binaries. Set `ASTAROT_TEST_APP` to the executable.
 
 ## 1. When to run (how this connects to the release steps)
 

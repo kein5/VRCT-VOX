@@ -17,13 +17,11 @@ class PathMatchingTests(unittest.TestCase):
     def test_matches_linux_candidate_inputs(self):
         for path in (
             ".github/workflows/build-linux.yml",
-            "src-tauri/src/lib.rs",
+            "native/app/src/lib.rs",
             "distribution/icons/128x128@2x.png",
             "tests/contracts/vr_layout.json",
-            "src-ui/App.tsx",
-            "packages/segal/src/Button.tsx",
+            "native/ui/App.tsx",
             "locales/ja.yml",
-            "vite.config.js",
             "native/core/src/lib.rs",
             "Cargo.toml",
             "Cargo.lock",
@@ -41,7 +39,7 @@ class PathMatchingTests(unittest.TestCase):
             "docs/internals/licensing.md",
             "LICENSE",
             "NOTICE.md",
-            "src-ui/a\nb.ts",
+            "native/ui/a\nb.ts",
         ):
             with self.subTest(path=path):
                 self.assertIsNotNone(subject.matches_linux_candidate(path))
@@ -87,7 +85,7 @@ class GitDiffCLITests(unittest.TestCase):
         self.git("config", "user.email", "t@example.invalid")
         self.git("config", "user.name", "tester")
         self.write_commit("README.md", "init\n", "chore: init")
-        self.write_commit("src-ui/app.ts", "export {}\n", "feat: app")
+        self.write_commit("native/ui/app.ts", "export {}\n", "feat: app")
 
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True)
@@ -121,15 +119,15 @@ class GitDiffCLITests(unittest.TestCase):
         self.assertEqual((code, out), (0, "run=false"))
 
     def test_watched_path_pr_runs_linux_candidate(self):
-        self.make_pr_merge("touch-tauri", lambda: self.write_commit("src-tauri/src/lib.rs", "// x\n", "fix: tauri"))
+        self.make_pr_merge("touch-app", lambda: self.write_commit("native/app/src/lib.rs", "// x\n", "fix: app"))
         code, out, err = self.run_cli()
         self.assertEqual((code, out), (0, "run=true"))
-        self.assertIn("src-tauri/src/lib.rs", err)
+        self.assertIn("native/app/src/lib.rs", err)
 
     def test_rename_out_of_watched_path_runs_linux_candidate(self):
         def rename():
             (self.repo / "docs").mkdir(exist_ok=True)
-            self.git("mv", "src-ui/app.ts", "docs/app.ts")
+            self.git("mv", "native/ui/app.ts", "docs/app.ts")
             self.git("commit", "-q", "-m", "refactor: move file")
 
         self.make_pr_merge("rename-out", rename)
@@ -145,7 +143,7 @@ class GitDiffCLITests(unittest.TestCase):
         from unittest import mock
 
         parents_ok = subprocess.CompletedProcess([], 0, stdout="aaa bbb ccc\n", stderr="")
-        bad_bytes = subprocess.CompletedProcess([], 0, stdout=b"src-ui/\xff.ts\x00", stderr=b"")
+        bad_bytes = subprocess.CompletedProcess([], 0, stdout=b"native/ui/\xff.ts\x00", stderr=b"")
         with mock.patch.object(subject.subprocess, "run", side_effect=[parents_ok, bad_bytes]):
             code, out, err = self.run_cli()
         self.assertEqual((code, out), (0, "run=true"))

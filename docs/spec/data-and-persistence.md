@@ -2,6 +2,8 @@
 
 [日本語版](#データ形式と保存日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 The main shapes of the data exchanged over IPC, and the files kept on disk. The list of setting keys is in [the setting key list](reference/config-keys.md) (generated).
 
 ## Main data shapes
@@ -379,7 +381,7 @@ Only while the settings page is open, the UI queries this endpoint once every se
 
 ### Moving the storage folders on Linux
 
-From 0.6.0, the Linux release builds move the settings folder and the data folder from `vrct-vox` to `astarot` (section 2.4 of ADR-014). At the very start of startup, before reading anything inside them, the app decides each of the two folders once (`settle` in `native/core/src/storage/linux.rs`, called by `settle_folders` in `src-tauri/src/backend_host.rs`). For the rest of that run, every reader gets the same folder.
+From 0.6.0, the Linux release builds move the settings folder and the data folder from `vrct-vox` to `astarot` (section 2.4 of ADR-014). At the very start of startup, before reading anything inside them, the app decides each of the two folders once (`settle` in `native/core/src/storage/linux.rs`, called by `settle_folders` in `native/app/src/folders.rs`). For the rest of that run, every reader gets the same folder.
 
 - A folder given by an environment variable (`ASTAROT_CONFIG_DIR`, `ASTAROT_DATA_DIR` and the old names) is used as it is. It is not moved.
 - When only the old folder exists: it is moved by renaming it to the new name. The parent folder is the same, so even large models move at once without copying. A symbolic link to the new folder (with the target `astarot`) is placed at the old name. After going back to 0.5.x, and from scripts that use the old path, the same files can still be read. Then absolute paths in the saved files that point under the old folder are rewritten (`relocate_saved_paths` in `native/core/src/storage/mod.rs`).
@@ -411,7 +413,7 @@ From 0.7.0, the Windows installer moves the default install folder of 0.5.0 and 
 - If the process stops after the rename but before the keys are written, the old key remains, pointing to the old location. The next update sees that the old location is gone and that there is an install in the new location, takes this as an unfinished move, and fixes the shortcuts and the keys.
 - The uninstaller deletes the new key, and also the old key if it points to this install. It also deletes `installer_moved_from.txt`.
 
-At the very start of the next startup, before reading `config.json`, the app reads `installer_moved_from.txt` (`take_installer_move` in `native/core/src/storage/installer.rs`, called by `settle_folders` in `src-tauri/src/backend_host.rs`). It rewrites paths in the files of the settings folder that point under the old folder to the same place under the executable's folder, and then deletes the file. The files it rewrites and the `config.json.before-migration-storage` copy are the same as in [Moving the storage folders on Linux](#moving-the-storage-folders-on-linux). On Windows, paths are compared without regard to case, and `\` and `/` count as the same separator. When the old folder was in the same parent folder as the executable's folder, paths that reach that parent folder written another way are rewritten too.
+At the very start of the next startup, before reading `config.json`, the app reads `installer_moved_from.txt` (`take_installer_move` in `native/core/src/storage/installer.rs`, called by `settle_folders` in `native/app/src/folders.rs`). It rewrites paths in the files of the settings folder that point under the old folder to the same place under the executable's folder, and then deletes the file. The files it rewrites and the `config.json.before-migration-storage` copy are the same as in [Moving the storage folders on Linux](#moving-the-storage-folders-on-linux). On Windows, paths are compared without regard to case, and `\` and `/` count as the same separator. When the old folder was in the same parent folder as the executable's folder, paths that reach that parent folder written another way are rewritten too.
 
 - If the rewrite fails, the file stays and the next startup tries again.
 - If the file's content is not a single absolute path (empty, unreadable as text, several lines and so on), or if it points to the executable's folder itself, nothing is changed and the file is deleted.
@@ -558,7 +560,7 @@ Failures and exceptions are recorded at once, as before. Slow processing also ke
 | Variable | Effect |
 |---|---|
 | `ASTAROT_CONFIG_DIR` (also `VRCT_CONFIG_DIR`) | The location of `config.json`, logs, downloaded models, the voice conversion runtimes and the mute state. A folder given here is not moved |
-| `ASTAROT_DATA_DIR` (also `VRCT_DATA_DIR`) | The location of data for the Linux release builds (`src-tauri/src/backend_host.rs`). A folder given here is not moved |
+| `ASTAROT_DATA_DIR` (also `VRCT_DATA_DIR`) | The location of data for the Linux release builds (`native/app/src/folders.rs`). A folder given here is not moved |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME` | The base of the default locations for the Linux release builds (`astarot` under them; `vrct-vox` up to 0.5.x) |
 | `VRCT_CACHE_DIR`, `XDG_CACHE_HOME`, `HF_HOME` | The Python backend up to 0.4 used them for the cache location of the Linux release builds (`HF_HOME` was `<cache>/huggingface` when not set). The code of the 0.5.0 app and core does not use them for locations |
 | `ASTAROT_VOICE_TRACE`, `ASTAROT_VOICE_GC_DIAGNOSTICS` | TTS timing and GC records (for diagnostics) |
@@ -607,6 +609,8 @@ Realtime ASR listens to the microphone and the speaker of the Device page, as th
 ---
 
 # データ形式と保存（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 IPCでやり取りする主なデータの形と、ディスクに残すファイル。設定キーの一覧は[設定キー一覧](reference/config-keys.md)（生成）にある。
 
@@ -985,7 +989,7 @@ HTTPでプライベートLANやリンクローカルのアドレスへ接続す�
 
 ### Linuxの保存先の移動
 
-0.6.0から、Linuxの配布版は設定のフォルダーとデータのフォルダーを`vrct-vox`から`astarot`へ移す（ADR-014の2.4）。アプリは起動の最初、フォルダーの中を読む前に、2つのフォルダーをそれぞれ1回だけ決める（`native/core/src/storage/linux.rs`の`settle`。呼ぶのは`src-tauri/src/backend_host.rs`の`settle_folders`）。その起動のあいだ、どこから読んでも同じフォルダーになる。
+0.6.0から、Linuxの配布版は設定のフォルダーとデータのフォルダーを`vrct-vox`から`astarot`へ移す（ADR-014の2.4）。アプリは起動の最初、フォルダーの中を読む前に、2つのフォルダーをそれぞれ1回だけ決める（`native/core/src/storage/linux.rs`の`settle`。呼ぶのは`native/app/src/folders.rs`の`settle_folders`）。その起動のあいだ、どこから読んでも同じフォルダーになる。
 
 - 環境変数（`ASTAROT_CONFIG_DIR`、`ASTAROT_DATA_DIR`と旧名）で指定したフォルダーは、そのまま使う。移さない。
 - 旧のフォルダーだけがあるとき: 新しい名前に名前を変えて移す。親のフォルダーが同じなので、大きなモデルもコピーせずにすぐ移る。旧の名前には新しいフォルダーを指すシンボリックリンク（中身は`astarot`）を置く。0.5.xに戻しても、旧のパスを書いたスクリプトからも、同じファイルを読める。続けて、保存したファイルの中の旧のフォルダーの下を指す絶対パスを付け替える（`native/core/src/storage/mod.rs`の`relocate_saved_paths`）。
@@ -1017,7 +1021,7 @@ WindowsとLinuxの開発ビルドは、これまでどおり実行ファイル�
 - 名前を変えたあと、キーを書く前に止まったときは、旧のキーが旧の場所を指したまま残る。次の更新は、旧の場所がなく新しい場所にインストールがあるのを見て移動の続きと判断し、ショートカットとキーを直す。
 - アンインストーラーは新しいキーを消し、旧のキーもこのインストールを指していれば消す。`installer_moved_from.txt`も消す。
 
-アプリは次の起動の最初、`config.json`を読む前に`installer_moved_from.txt`を読む（`native/core/src/storage/installer.rs`の`take_installer_move`。呼ぶのは`src-tauri/src/backend_host.rs`の`settle_folders`）。設定のフォルダーのファイルの中で旧のフォルダーの下を指すパスを、実行ファイルのフォルダーの同じ場所へ付け替えてから、ファイルを消す。付け替えの対象と`config.json.before-migration-storage`の写しは[Linuxの保存先の移動](#linuxの保存先の移動)と同じである。Windowsではパスを大文字と小文字を区別せずに比べ、`\`と`/`を同じ区切りとして扱う。旧のフォルダーが実行ファイルのフォルダーと同じ親フォルダーにあったときは、その親フォルダーを別の書き方でたどったパスも付け替える。
+アプリは次の起動の最初、`config.json`を読む前に`installer_moved_from.txt`を読む（`native/core/src/storage/installer.rs`の`take_installer_move`。呼ぶのは`native/app/src/folders.rs`の`settle_folders`）。設定のフォルダーのファイルの中で旧のフォルダーの下を指すパスを、実行ファイルのフォルダーの同じ場所へ付け替えてから、ファイルを消す。付け替えの対象と`config.json.before-migration-storage`の写しは[Linuxの保存先の移動](#linuxの保存先の移動)と同じである。Windowsではパスを大文字と小文字を区別せずに比べ、`\`と`/`を同じ区切りとして扱う。旧のフォルダーが実行ファイルのフォルダーと同じ親フォルダーにあったときは、その親フォルダーを別の書き方でたどったパスも付け替える。
 
 - 付け替えに失敗したときはファイルを残し、次の起動でやり直す。
 - ファイルの中身が1つの絶対パスでないとき（空、文字として読めない、複数の行など）と、実行ファイルのフォルダーそのものを指すときは、何も変えずにファイルを消す。
@@ -1180,7 +1184,7 @@ ASR/翻訳5,000ms、従来のtotal 10,000ms。
 | 変数 | 働き |
 |---|---|
 | `ASTAROT_CONFIG_DIR`（`VRCT_CONFIG_DIR`も） | `config.json`、ログ、取得したモデル、声質変換の実行環境、ミュート状態の置き場所。指定したフォルダーは移さない |
-| `ASTAROT_DATA_DIR`（`VRCT_DATA_DIR`も） | Linux配布版のデータの置き場所（`src-tauri/src/backend_host.rs`）。指定したフォルダーは移さない |
+| `ASTAROT_DATA_DIR`（`VRCT_DATA_DIR`も） | Linux配布版のデータの置き場所（`native/app/src/folders.rs`）。指定したフォルダーは移さない |
 | `XDG_CONFIG_HOME`、`XDG_DATA_HOME` | Linux配布版の既定の置き場所の元（その下の`astarot`。0.5.xまでは`vrct-vox`） |
 | `VRCT_CACHE_DIR`、`XDG_CACHE_HOME`、`HF_HOME` | 0.4までのPythonバックエンドがLinux配布版のキャッシュの置き場所に使った（`HF_HOME`は未設定なら`<キャッシュ>/huggingface`）。0.5.0のアプリと中核のコードは置き場所に使わない |
 | `ASTAROT_VOICE_TRACE`、`ASTAROT_VOICE_GC_DIAGNOSTICS` | 読み上げの時間計測とGCの記録（診断用） |

@@ -1,5 +1,4 @@
-//! The text of an error code: which key of the locales says a code, as the Tauri UI decides it
-//! (`src-ui/logics/errors/errorText.ts`).
+//! Locale keys for errors the native UI displays.
 //!
 //! A code is the string on the wire (`astarot_error_codes::UiErrorCode::as_str`, a crate's own
 //! table, or one the UI itself reports such as `backend_unavailable`). The locales keep the texts

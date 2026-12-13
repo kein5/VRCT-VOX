@@ -35,7 +35,7 @@ Tools write the documents below. Do not edit them by hand. Regenerate them with 
 
 | Document | Command that regenerates it | Check that fails when it is out of date |
 |---|---|---|
-| The three lists in `docs/spec/reference/` | `mise run spec` (the tests that write the core's catalog and answers, with the browser contracts in `tests/contracts/` as inputs, then `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) | `native/core/tests/spec_catalog.rs`, `native/core/tests/ui_payloads.rs`, `src-ui/logics/ipc/routeManifest.test.ts`, `tests/devtools/test_spec_catalog.py` |
+| The three lists in `docs/spec/reference/` | `mise run spec` (the tests that write the core's catalog and answers, with the browser contracts in `tests/contracts/` as inputs, then `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) | `native/core/tests/spec_catalog.rs`, `native/core/tests/ui_payloads.rs`, `tests/devtools/test_spec_catalog.py` |
 | The index table in `docs/adr/README.md` | `python tools/adr_catalog.py --write` | `tooling` in `check` (`--check`) |
 | `docs/spec/reference/component-map.md` (edit `tools/component_map.toml`, not the page) | `mise run component-map` (`python tools/component_map.py --write`) | `tooling` in `check` (`tests/devtools/test_component_map.py`) |
 | `docs/spec/reference/crate-dependencies.md` and `state-machines.md` (edit the Cargo manifests, `tools/crate_dependencies.toml` or `tools/state_machines/`, not the pages) | `mise run diagrams` (`python tools/spec_diagrams.py --write`; `mise run spec` runs it too) | `tooling` in `check` (`tests/devtools/test_spec_diagrams.py`), and the test next to each state machine for its definition |
@@ -65,12 +65,7 @@ Tools write the documents below. Do not edit them by hand. Regenerate them with 
 ## 5. Update the user guide
 
 - Follow "The user guide (site/)" in `DESIGN.md` for its layout and design. Give a feature the same name on its main switch, its settings page, its hotkey and in the user guide (`DESIGN.md`).
-- When a screen changes and the user guide's screenshots go out of date, retake them with `tools/docs_screenshots.py`. The tool uses the screens of the integration tests and writes screenshots in both languages to `site/public/screenshots/ja/` and `site/public/screenshots/en/`. It needs the integration tests set up (`python tools/dev.py setup --scope ui` and `--scope integration`).
-
-  ```sh
-  uv run --no-project --with pillow==13.0.0 python tools/docs_screenshots.py
-  ```
-
+- Capture current CPUI screens for the guide when a screen changes.
 - The site is published from `main`. If the user guide describes the behavior of a version that is not released yet, it disagrees with the version users have. Some pull requests, such as the table of supported environments, are merged after the version is released (section 7 of the release skill).
 - To check locally, run the steps in the same order as the Pages workflow.
 

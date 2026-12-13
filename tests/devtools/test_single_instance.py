@@ -2,37 +2,12 @@
 import importlib.util
 import os
 from pathlib import Path
-import re
-import shutil
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-class SingleInstanceTests(unittest.TestCase):
-    def test_single_instance_is_registered_before_other_plugins_and_setup(self):
-        source = (ROOT / "src-tauri/src/lib.rs").read_text(encoding="utf-8")
-        plugins = re.findall(r"\.plugin\(\s*(\w+)::", source)
-        self.assertEqual(plugins[0], "tauri_plugin_single_instance")
-        self.assertLess(source.index("tauri_plugin_single_instance::init"), source.index(".setup("))
-        # ASTAROT_CONFIG_DIR, or VRCT_CONFIG_DIR (native/app-identity).
-        self.assertRegex(source, r"single_instance_enabled\(\s*cfg!\(debug_assertions\),\s*"
-                         r"astarot_app_identity::env::CONFIG_DIR\.value_os\(\)\.as_deref\(\)")
-
-    @unittest.skipUnless(shutil.which("rustc"), "requires rustc for the startup policy unit tests")
-    def test_rust_single_instance_policy(self):
-        with tempfile.TemporaryDirectory(prefix="vox single instance ") as directory:
-            binary = Path(directory) / ("policy.exe" if os.name == "nt" else "policy")
-            # The limits catch hangs, not slow builds: a cold Windows runner can
-            # spend over a minute locating the MSVC linker and scanning new files.
-            subprocess.run([shutil.which("rustc"), "--edition=2024", "--test", "-C", "debuginfo=0",
-                            str(ROOT / "src-tauri/src/single_instance.rs"), "-o", str(binary)],
-                           check=True, timeout=300)
-            subprocess.run([str(binary)], check=True, timeout=60)
 
 
 class NativeLaunchEnvironmentTests(unittest.TestCase):

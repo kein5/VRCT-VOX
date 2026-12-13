@@ -27,7 +27,7 @@ env:
   UV_PYTHON_PREFERENCE: only-system
   UV_PYTHON_DOWNLOADS: never
 jobs:
-  # The developer tools, the release and distribution checks and the UI (Python and Node), and on
+  # The developer tools, the release and distribution checks and the text gates (Python and Rust), and on
   # Linux the native helpers on a private PipeWire graph. The Python backend's own jobs
   # (backend-windows, backend-linux) went with it in 0.6.0 (#285); the core is core-integration's.
   headless:
@@ -42,7 +42,7 @@ jobs:
         with:
           persist-credentials: false
       # Cocogitto too: the tooling scope runs tools/changelog.py against real commits. Biome: the
-      # ui scope lints and checks the format of the UI's TypeScript. Rust runs both text gates and,
+      # ui scope lints and checks the format of JavaScript tools. Rust runs both text gates and,
       # on Linux, the voice gate helper's test on a private PipeWire graph (below).
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -102,8 +102,7 @@ jobs:
       - name: The core's speech and conversion on the managed route of a private PipeWire graph
         if: runner.os == 'Linux'
         run: cargo test --locked --manifest-path native/core/Cargo.toml --features pipewire --test spoken_route_live --test voice_managed_live -- --ignored
-      - run: npm ci --ignore-scripts
-      # Check the same Segal revision Cargo builds, including its copy of the TypeScript fixture.
+      # Check the same Segal revision Cargo builds, including its translations.
       - name: Read the Segal revision
         if: runner.os == 'Linux'
         id: segal
@@ -116,10 +115,9 @@ jobs:
           ref: ${{ steps.segal.outputs.rev }}
           path: target/segal
           persist-credentials: false
-      - name: Check Segal translations and theme data
+      - name: Check Segal translations
         if: runner.os == 'Linux'
         run: |
-          cmp src-ui/logics/theme/theme_tokens.txt target/segal/tests/data/theme_tokens.txt
           ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n
       # dev.py runs Cargo offline. Linux has already built text-gates for Segal.
       # On Windows, prepare the locked test dependencies before the offline check.
@@ -127,33 +125,7 @@ jobs:
         if: runner.os == 'Windows'
         run: cargo test --locked -p text-gates --no-run
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope ui
-      # Measure UI line coverage and split Vitest results into logics (unit) vs views (integration)
-      # for the README badges (published by publish-badges.yml on pushes to the default branch).
-      - name: Measure UI coverage and test split for badges
-        if: >-
-          always() && runner.os == 'Linux' &&
-          ((github.event_name == 'push' &&
-            github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
-           github.event_name == 'workflow_dispatch')
-        continue-on-error: true
-        run: |
-          npx vitest run --coverage --reporter=default --reporter=json --outputFile=build/coverage/ui/vitest-results.json
-          uv run --locked --no-build --only-group voice-test python -m tools.test_badges ui \
-            --coverage build/coverage/ui/coverage-summary.json \
-            --vitest build/coverage/ui/vitest-results.json \
-            --out build/badges/ui
-      - if: >-
-          always() && runner.os == 'Linux' &&
-          ((github.event_name == 'push' &&
-            github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
-           github.event_name == 'workflow_dispatch')
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: badge-ui
-          path: build/badges/ui/*.json
-          if-no-files-found: ignore
-          retention-days: 7
+
   # The Rust backend core through the connection the UI uses (Issue #285): start-up and
   # shut-down, settings carried over from the Python backend, the error codes, and the request
   # rules. No model, device or network.
@@ -337,41 +309,3 @@ jobs:
           path: build/badges/rust/*.json
           if-no-files-found: ignore
           retention-days: 7
-  # The integration tests (ADR-017): the app's screens, operated in Chromium and WebKit, through
-  # the real core and crates, with stand-ins for the devices and the services outside the app
-  # (tests/integration, native/browser-core-bridge).
-  integration:
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          version: 2026.11.14
-          install_args: node python rust
-          cache_save: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-      - run: npm ci --ignore-scripts
-      # The host's Rust dependencies and Playwright's Chromium and WebKit; on Linux also the
-      # system libraries they need.
-      - run: python tools/dev.py setup --scope integration
-      - if: runner.os == 'Linux'
-        run: node node_modules/@playwright/test/cli.js install-deps chromium webkit
-      - run: python tools/dev.py check --scope integration
-      - if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integration-${{ matrix.os }}
-          path: |
-            build/integration/results
-            build/integration/report
-          if-no-files-found: ignore
-          retention-days: 14

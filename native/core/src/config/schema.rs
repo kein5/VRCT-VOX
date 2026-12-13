@@ -779,8 +779,7 @@ fn hotkeys() -> Check {
     })
 }
 
-/// Experimental features the user turns on one by one (Issue #361). The UI lists the same ids
-/// (`src-ui/logics/configs/experimentalFeatures.ts`), and its test keeps the two lists equal. Up to
+/// Experimental features the user turns on one by one (Issue #361). Until
 /// 0.5 the Python backend listed them too ([`src-python/models/experimental_features.py`]).
 /// `saved_phrases` is #445, `talk_ai_proxy` the talk AI's proxy conversation (#1563), and
 /// `avatar_parameters` the avatar link (#382). A feature that graduates leaves both lists, and a
@@ -856,8 +855,8 @@ fn route_switches_default() -> Value {
 /// for, the second of the two axes the presets have had since #1569 (the design
 /// `docs/design/information-architecture/usage-presets-review-2026-11-30.md`, decisions ★2 and ★3).
 /// Each shows the features one purpose needs, in the settings menu and among the main switches;
-/// "all" shows every feature. The UI keeps what each one shows (`src-ui/logics/configs/usagePresets.ts`),
-/// from the switches and pages its catalog declares (`src-ui/logics/catalog/`). The ids of the
+/// "all" shows every feature. The UI keeps what each one shows (`native/ui/src/settings_frame/usage.rs`),
+/// from the switches and pages its catalog declares (`native/ui/src/settings_frame/pages.rs`). The ids of the
 /// first presets (`basic`, `multilingual`) are retired: a saved file that names them is mapped when
 /// it is loaded (`Config::migrate_usage_presets`).
 pub const USAGE_PRESET_IDS: &[&str] = &["translation", "nonverbal", "voice_changer", "accessibility", "all"];

@@ -85,11 +85,10 @@ jobs:
       - name: System build and runtime dependencies
         run: |
           # libclang-dev: the app's backend core binds libpipewire-0.3 (native/audio-routing).
-          # WebKitGTK and GTK: the Tauri app's unit tests below; the CPUI app needs neither.
           # The display libraries the CPUI app loads at run time, as the deb requires them
           # (tools/linux_packages.py, DISPLAY): winit stops without libxkbcommon-x11 on X11.
-          packages=(build-essential pkg-config binutils libwebkit2gtk-4.1-dev libssl-dev
-            libxdo-dev libayatana-appindicator3-dev librsvg2-dev libpipewire-0.3-dev libclang-dev
+          packages=(build-essential pkg-config binutils libssl-dev
+            librsvg2-dev libpipewire-0.3-dev libclang-dev
             pipewire-bin libvulkan1 libglfw3 libportaudio2 libasound2-dev
             libwayland-client0 libxkbcommon0 libx11-6 libx11-xcb1 libxcb1 libxkbcommon-x11-0
             libxcursor1 libxi6 libfontconfig1
@@ -136,14 +135,6 @@ jobs:
           cd build/linux/artifacts
           sha256sum -c ./*.tar.gz.sha256
           sha256sum -c ./*.AppImage.sha256
-      # The Tauri app's own unit tests (src-tauri) on Linux, which no other job runs: this job has
-      # the WebKitGTK and the other system libraries the app builds against (#881). Windows runs
-      # them in app-tests-windows.yml. The build above stages its _internal in build/linux, so the
-      # checkout's development _internal is staged from build/ first.
-      - name: App unit tests (src-tauri)
-        run: |
-          python tools/dev.py setup --scope resources
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
       # The CPUI app starts from the relocated, read-only package and from the AppImage, and draws
       # its main window on Xvfb (tests/platform/cpui_start.py). It draws itself: no WebDriver.
       - name: Relocated read-only package acceptance

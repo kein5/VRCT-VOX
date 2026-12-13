@@ -6,7 +6,7 @@ Python のサイドカーの中核（[`src-python/mainloop.py`](https://github.c
 
 - 要求の受け口（形式、ロック、初期化前の待機、即時に処理する要求、watchdog の知らせ）、エラーコード、設定（読み込み、Python 時代の設定からの移行、保存）、起動と終了ができています。試験も通ります。
 - 仕様のエンドポイントはすべて実装しました（設定、翻訳とメッセージの送信、音声認識、TTS と声質変換、音声デバイス、OCR、VR のオーバーレイ、speech.cpp サーバ、モデル取得、テレメトリ、OSC、WebSocket と OBS、更新）。引退させたものと、決まっていないことは [docs/internals/core-integration.md](../../docs/internals/core-integration.md) にあります。
-- 0.5.0 から、アプリは `src-tauri/src/backend_host.rs` からこのクレートを同じプロセスの中で動かします。これがただ一つのバックエンドで、Python のサイドカーは配布物に入りません。
+- 0.5.0 から、アプリは `native/app/src/lib.rs` からこのクレートを同じプロセスの中で動かします。これがただ一つのバックエンドで、Python のサイドカーは配布物に入りません。
 
 ## Python 版との対応
 
@@ -32,7 +32,7 @@ Python のサイドカーの中核（[`src-python/mainloop.py`](https://github.c
 | [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) と [`model.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/model.py) のチャットの読み取り（`*Ocr*`、`ocrMessage`、`startOCRCapture`、`updateOCRCaptureSettings`） | `controller::ocr`（撮影、エンジン、パイプラインは `ocr-runtime`） |
 | [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) の音声認識（`setEnable/DisableTranscription*`、`setEnable/DisableCheck*Threshold`、`micMessage`、`speakerMessage`、`_audioPipelineFailed*`、認識のキー、起動時のエンジンの確認）と [`model.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/model.py) の `_AudioDeviceSession` | `controller::transcription`（録音、エンジン、フレーズは `astarot-transcription`） |
 | [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) のリアルタイムの音声認識（`*RealtimeASR*`、`_enableRealtimeToggle`、`_startRealtime`、`_awaitAsrServer`） | `controller::realtime_asr`（セッションと字幕は `astarot_transcription::realtime`） |
-| [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) と [`model.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/model.py) の更新（`listAvailableReleases`、`checkSoftwareUpdated`、`updateSoftware`、`updateCudaSoftware`） | `controller::updates`（更新の仕組みは `Services::software_updates`。アプリは `src-tauri/src/app_update.rs` の `CoreUpdates` を渡す） |
+| [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) と [`model.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/model.py) の更新（`listAvailableReleases`、`checkSoftwareUpdated`、`updateSoftware`、`updateCudaSoftware`） | `controller::updates`（更新の仕組みは `Services::software_updates`。アプリは `native/app/src/update.rs` の `AppUpdater` を渡す） |
 | [`controller.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py) の TTS、直接の音声、声質変換、音声の経路（`getVoice*`、`setVoiceSettings`、`enableTts`、`disableTts`、`stopVoice`、`muteVoice`、`resumeVoice`、`*DirectVoice*`、`*VcRuntime*`、`getIoFlow`、`_publishChatVoice`、`_publishMicVoice`、TTS の `_speechServerEnded`）、[`io_flow.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/io_flow.py)、[`io_trace.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/io_trace.py) | `controller::voice`（読み上げは `astarot-tts`、直接の音声と RVC の worker と実行環境の準備は `astarot-voice-conversion`、経路のミュートと出力は `astarot-audio-routing`） |
 
 ## 変わらないこと
@@ -54,7 +54,7 @@ Python のサイドカーの中核（[`src-python/mainloop.py`](https://github.c
 - **更新**。Python は自前の更新の仕組みを止めて出荷していました。中核の更新のエンドポイントは、アプリの更新の画面と同じ Tauri の updater を使います（core-integration.md の「判断が要ること」の 20）。起動時の確認は `CHECK_SOFTWARE_UPDATES` がオンのときだけ通信します。オフなら尋ねずに「更新なし」を送ります。
 - **声質変換**。変換の持ち主はアプリのプロセスのスレッドで動き、別の router プロセスはありません。Linux の管理された経路での変換は動きません（`vc_start_failed`）。Seed-VC は保存できず（`vc_engine_unavailable`）、以前の版が保存した Seed-VC は読み込むときに RVC へ移します。実行環境の準備は RVC だけを出します（core-integration.md の「判断が要ること」の 10、「Linux の声質変換」「声質変換の router プロセス」）。
 - **音声タイピングの貼り付け先**。Python は SteamVR の起動を見つけたときに一度だけ、登録済みのアプリから最初の `steam.app.*` の名前を読み、それを貼り付け先にしていました。中核は貼り付けのたびに、SteamVR のシーンのアプリ（いま頭の中に映っているゲーム）を `IVRApplications` で読みます。キーが `steam.app.*` のものだけを使うのは Python と同じです。読むときは VR のオーバーレイと同じ OpenVR の接続を借り、オーバーレイが使っていなければ読んだあとに閉じます（`Services::vr` は `astarot_vr_overlay::shared::SharedVr`）。ウィンドウを前面に出して Ctrl+V を送る手順と、出せなかったときにコピーだけ行うことは Python と同じです（`astarot_adapters::clipboard`）。
-- **音声デバイス**。Windows のマイクは `Windows WASAPI` のホストの下だけに並びます。Python が MME などのホストで保存した選択は、起動時に WASAPI の同じデバイスへ移します。Linux で PipeWire のデバイスを並べるのは `pipewire` 機能を有効にしたときだけで、アプリ（src-tauri）は有効にします。試験は無効のまま動き、PipeWire が要りません。詳しくは [core-integration.md](../../docs/internals/core-integration.md) の「判断が要ること」の 4 にあります。
+- **音声デバイス**。Windows のマイクは `Windows WASAPI` のホストの下だけに並びます。Python が MME などのホストで保存した選択は、起動時に WASAPI の同じデバイスへ移します。Linux で PipeWire のデバイスを並べるのは `pipewire` 機能を有効にしたときだけで、Linux の配布用ビルド（native/app）は有効にします。試験は無効のまま動き、PipeWire が要りません。詳しくは [core-integration.md](../../docs/internals/core-integration.md) の「判断が要ること」の 4 にあります。
 
 ## ほかの領域から使うもの
 

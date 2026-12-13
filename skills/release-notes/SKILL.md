@@ -23,11 +23,11 @@ Do not write from the pull request descriptions alone. What a description plans 
 - Whether users can see the change. If they cannot, move it to "Internal changes".
 - What users can now do, or what was fixed. For a fix, also note what happened before.
 - UI text. For each key, note the wording in `locales/en.yml`. For an item that was renamed, also note its previous name from `locales/en.yml` at the previous version's tag.
-- Settings locations. Check in `src-ui` which item on which page it is. Also check whether it is inside the "More settings" fold.
+- Settings locations. Check in `native/ui` which item on which page it is. Also check whether it is inside the "More settings" fold.
 - Conditions and limits: the supported OS, only while another setting is on, and what has not been checked.
 - Data sent and consent: what is sent to outside services and when, and what users are asked to confirm.
 
-When there are many pull requests, you may hand the listing of facts to another agent. Even then, have it check UI text by the keys in `locales` and settings locations in `src-ui`.
+When there are many pull requests, you may hand the listing of facts to another agent. Even then, have it check UI text by the keys in `locales` and settings locations in `native/ui`.
 
 Do not write about a feature that is not implemented as if it were. When only the parts went in and there is no screen yet (such as Talk AI in 0.7.0-beta.1 and 0.7.0-beta.2), write what went in and what cannot be used yet.
 

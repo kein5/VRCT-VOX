@@ -3,15 +3,12 @@
     python tools/mutation_changed.py                          # against origin's default branch
     python tools/mutation_changed.py --base astarot/main      # the same branch under another remote
     python tools/mutation_changed.py --dry-run                # say what would run
-    python tools/mutation_changed.py --ui-only                # or --rust-only
 
 Mutation tests are not run in CI (#862, #871); a change to the logic is checked by hand, on what it
 changed. The change is the diff from the merge base of --base and HEAD to the working tree, so
 uncommitted edits count too; a new file counts once it is added to git (git add), as git diff
 shows it from then on.
 
-- UI: mutator's --since runs and reports only the mutants inside that diff, among the sources
-  mutator.config.mjs takes. The score it prints is the changed code's.
 - Rust: cargo-mutants --in-diff, crate by crate, for the crates of tools/dev.py (NATIVE_CRATES)
   whose src/ changed. native/core is mutated in place, one mutant at a time, with its unit tests
   only (docs/development.md says why). The crates are one Cargo workspace (#1353): cargo-mutants
@@ -26,18 +23,16 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from dev import NATIVE_CRATES  # noqa: E402
 
-MUTATOR_CONFIG = ROOT / "mutator.config.mjs"
 # The crate that cannot be copied to a scratch directory (relative paths to its sibling crates
 # differ between its dependencies and its test dependencies): it is mutated in place.
 IN_PLACE = "native/core"
@@ -46,39 +41,9 @@ RUST_JOBS = 4
 CARGO_MUTANTS_RAN = (0, 2, 3)
 
 
-def expand_braces(pattern: str) -> list[str]:
-    """src/**/*.{ts,tsx} -> src/**/*.ts, src/**/*.tsx (one brace group, as the config writes them)."""
-    match = re.search(r"\{([^{}]*)\}", pattern)
-    if not match:
-        return [pattern]
-    return [pattern[:match.start()] + choice + pattern[match.end():] for choice in match.group(1).split(",")]
-
-
-def config_patterns(text: str) -> tuple[list[str], list[str]]:
-    """mutator.config.mjs's include and exclude globs, braces expanded."""
-    def strings(key: str) -> list[str]:
-        found = re.search(rf"\b{key}:\s*\[(.*?)\]", text, re.DOTALL)
-        if not found:
-            raise SystemExit(f"{MUTATOR_CONFIG.name}: no {key} list")
-        body = "\n".join(line.split("//", 1)[0] for line in found.group(1).splitlines())
-        return [expanded for value in re.findall(r'"([^"]+)"', body) for expanded in expand_braces(value)]
-    return strings("include"), strings("exclude")
-
-
-def ui_sources(files: list[str], include: list[str], exclude: list[str]) -> list[str]:
-    """The changed files mutator mutates."""
-    def matches(file: str, patterns: list[str]) -> bool:
-        return any(PurePosixPath(file).full_match(pattern) for pattern in patterns)
-    return [file for file in files if matches(file, include) and not matches(file, exclude)]
-
-
 def rust_crates(files: list[str]) -> list[str]:
     """The crates whose sources (src/**/*.rs) changed, in tools/dev.py's order."""
     return [crate for crate in NATIVE_CRATES if any(file.startswith(f"{crate}/src/") and file.endswith(".rs") for file in files)]
-
-
-def ui_command(since: str, jobs: int | None) -> list[str]:
-    return ["npm", "run", "test:mutation", "--", "--since", since, *(["-j", str(jobs)] if jobs else [])]
 
 
 def rust_command(crate: str, diff: Path, jobs: int | None) -> list[str]:
@@ -158,10 +123,7 @@ def run(argv: list[str], cwd: Path, ran: tuple[int, ...]) -> bool:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default=None, help="the branch the change goes to (default: origin's default branch)")
-    side = parser.add_mutually_exclusive_group()
-    side.add_argument("--ui-only", action="store_true")
-    side.add_argument("--rust-only", action="store_true")
-    parser.add_argument("-j", "--jobs", type=int, help="parallel runs (mutator: half the CPUs; cargo-mutants: 4)")
+    parser.add_argument("-j", "--jobs", type=int, help="parallel runs (cargo-mutants: 4)")
     parser.add_argument("--dry-run", action="store_true", help="print what would run")
     args = parser.parse_args(argv)
     try:
@@ -175,24 +137,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"No merge base with {base}. Name the branch the change goes to: --base <remote>/<branch>.", file=sys.stderr)
         return 1
     files = git("diff", "--name-only", "--diff-filter=ACMR", since).split()
-    include, exclude = config_patterns(MUTATOR_CONFIG.read_text(encoding="utf-8"))
-    ui = [] if args.rust_only else ui_sources(files, include, exclude)
-    crates = [] if args.ui_only else rust_crates(files)
-    print(f"since {since[:12]} ({base}): {len(ui)} UI source(s), {len(crates)} Rust crate(s)")
-    for file in ui:
-        print(f"  {file}")
+    crates = rust_crates(files)
+    print(f"since {since[:12]} ({base}): {len(crates)} Rust crate(s)")
     for crate in crates:
         print(f"  {crate}")
-    if not ui and not crates:
+    if not crates:
         print("Nothing to mutate: no changed source that the mutation tests take.")
         return 0
     ok = True
-    if ui:
-        command = ui_command(since, args.jobs)
-        if args.dry_run:
-            print("$ " + " ".join(command))
-        else:
-            ok = run(command, ROOT, (0,)) and ok
     with tempfile.TemporaryDirectory(prefix="mutation-changed-") as scratch:
         for crate in crates:
             diff = Path(scratch) / (crate.replace("/", "_") + ".diff")
@@ -205,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 ok = run(command, ROOT / crate, CARGO_MUTANTS_RAN) and ok
     if not args.dry_run:
-        print("Results: .mutator/report/ (UI), <crate>/mutants.out/ (Rust). Read each survivor (docs/development.md).")
+        print("Results: <crate>/mutants.out/ (Rust). Read each survivor (docs/development.md).")
     return 0 if ok else 1
 
 

@@ -108,6 +108,8 @@ components:
 
 [日本語版](#astarotのデザイン日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 ## Overview
 
 **Creative North Star: "Dark Studio"**
@@ -351,6 +353,8 @@ The guide is a reading surface in the same Dark Studio, chosen on 2026-11-15 aft
 ---
 
 # ASTAROTのデザイン（日本語版）
+
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
 
 ## デザインの方向
 

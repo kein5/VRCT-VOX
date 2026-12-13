@@ -1,8 +1,6 @@
 """Build the Windows package, ASTAROT.zip, with the CPUI app (native/app) in it.
 
-From 0.9.0 the packages carry the CPUI app, which draws its windows itself, in place of the
-Tauri app (src-tauri), which shows its screens in WebView2. The package keeps its layout, so the
-installer and the in-app update of either app read it the same way:
+The installer and the in-app updater read the existing package layout.
 
     ASTAROT.zip
       astarot.exe          the CPUI app (Cargo's astarot-app.exe, under the packages' name)
@@ -13,8 +11,7 @@ installer and the in-app update of either app read it the same way:
 
 tools/build.bat stages `_internal` in build/windows/_internal, and the
 bundled font comes in through ASTAROT_INCLUDE_CPUI_FONTS. tools/nsis_installer.py builds the
-installer from the executable and that folder. `npm run release` still builds the Tauri app's
-package.
+installer from the executable and that folder.
 """
 import argparse
 import json

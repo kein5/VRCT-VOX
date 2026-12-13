@@ -21,10 +21,10 @@ import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCOPES = ("quick", "tooling", "node", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
+SCOPES = ("quick", "tooling", "text", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
           "links", "hooks", "vulns", "secrets", "commits", "all")
-GROUPS = {"quick": ("tooling", "node", "lint"),
-          "all": ("tooling", "node", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
+GROUPS = {"quick": ("tooling", "text", "lint"),
+          "all": ("tooling", "text", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
                   "links", "hooks")}
 # The native crates with tests of their own, tested one by one (each with its own package selected,
 # so that Cargo turns on only the features it asks for).
@@ -36,12 +36,8 @@ NATIVE_CRATES = ("native/app-identity", "native/net-transport", "native/server-r
                  "native/llama-server", "native/voicevox",
                  "native/platform", "native/i18n", "native/ui", "native/ui-vr",
                  "native/overlay", "native/app")
-# The members of the root Cargo workspace (Cargo.toml, #1353), which share one Cargo.lock: the
-# Tauri app, the text gates, the crates above, the integration tests' host (scope integration)
-# and the stand-ins the crates' tests share (native/test-fakes: no tests of its own; the tests of
-# the crates above build it).
 # tests/devtools/test_cargo_workspace.py keeps the root manifest's list equal to this one.
-CARGO_MEMBERS = ("src-tauri", "tools/text-gates", *NATIVE_CRATES, "native/browser-core-bridge", "native/test-fakes")
+CARGO_MEMBERS = ("tools/text-gates", *NATIVE_CRATES, "native/test-fakes")
 # The ADR catalog, and the exit code of its --stale when an implementation check is old.
 ADR_CATALOG = "tools/adr_catalog.py"
 ADR_STALE = 3
@@ -50,10 +46,7 @@ ADR_STALE = 3
 # rustdoc_environment() adds the same flag to them.
 RUSTDOC_DENY = 'build.rustdocflags=["-D", "rustdoc::broken_intra_doc_links"]'
 RUSTDOC_DENY_FLAGS = ("-D", "rustdoc::broken_intra_doc_links")
-# The documentation is built in two runs, as the Tauri app (package astarot) cannot be built in one
-# with the crates on CPUI: CPUI turns on the dlopen feature of yeslogic-fontconfig-sys, and
-# font-kit, which the app uses, does not build with it.
-RUSTDOC_RUNS = (("workspace", ("--workspace", "--exclude", "astarot")), ("Tauri app", ("--package", "astarot")))
+RUSTDOC_RUNS = (("workspace", ("--workspace", "--features", "astarot-test-fakes/transcription")),)
 # The lock files osv-scanner reads, named so that it never wanders into node_modules or target/.
 # tools/translation_onnx/requirements.txt is left out: it pins a local torch build (+cpu) that
 # osv-scanner cannot resolve, and nothing from it ships.
@@ -73,10 +66,6 @@ OSV_FOUND = 1
 GIT_LOCATION = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX")
 SETUP_SCOPES = ("headless", "ui", "browser", "rust", "resources", "integration", "hooks")
-# The integration tests (ADR-017): the core's host for the screens in a browser, and the browsers.
-INTEGRATION_HOST = "native/browser-core-bridge"
-INTEGRATION_BROWSERS = ("chromium", "webkit")
-PLAYWRIGHT_CLI = "node_modules/@playwright/test/cli.js"
 OWNER_FILE = ".vrct-vox-dev-env"
 OWNER = "VRCT-VOX developer environment v1\n"
 # Plain unit tests that live in tests/platform next to the helpers they test; the rest of
@@ -164,8 +153,6 @@ def execute(steps, root, *, dry_run):
             raise DevError(f"Missing executable: {argv[0]}. Run doctor for this scope.")
         argv[0] = executable
         try:
-            # npm.cmd needs cmd.exe on Windows. It only receives our fixed args;
-            # user paths/test names are always passed to native python/node/cog.
             result = subprocess.run(argv, cwd=root, env={**child_environment(), **step.env}, check=False)
         except OSError as exc:
             raise DevError(f"Cannot run {argv[0]}: {exc}") from exc
@@ -216,7 +203,6 @@ def reject_links(path, root):
 
 
 def setup_resources(args, root):
-    # tauri.conf.json bundles src-tauri/bin/_internal; tauri dev and cargo check need the folder.
     # A debug build reads speech.cpp and the helpers from build/ in the checkout itself.
     return execute([Step("development _internal", [sys.executable, str(root / "tools/app_resources.py"),
         "stage", "--allow-missing"])], root, dry_run=args.dry_run)
@@ -253,20 +239,10 @@ def checks_plan(args, root):
                     warning="An ADR's implementation was last checked long ago (the lines above). Check it "
                             "again and update implementation_status, implementation_checked and evidence "
                             "(docs/adr/README.md). This only warns."))
-        elif scope in ("node", "ui"):
-            if scope == "ui" and "node" in selected:
+        elif scope in ("text", "ui"):
+            if scope == "ui" and "text" in selected:
                 pass
             else:
-                # Refuse an empty run if the UI test tree moves.
-                if not any(p for pattern in ("*.test.js", "*.test.mjs", "*.test.ts")
-                           for p in (root / "src-ui").rglob(pattern)):
-                    raise DevError("No UI tests found under src-ui; refusing an empty check.")
-                # The installed Vitest, run by Node directly: no npx lookup and no download.
-                vitest = root / "node_modules/vitest/vitest.mjs"
-                if not args.dry_run and not vitest.is_file():
-                    raise DevError("Vitest is not installed. Run: python tools/dev.py setup --scope ui")
-                steps.append(Step("UI tests (Vitest)", ["node", vitest.relative_to(root).as_posix(), "run"]))
-                # The gates and their tests use Cargo even while the UI suite uses Vitest.
                 steps.append(Step("text gate tests", ["cargo", "test", "--locked", "--manifest-path",
                                                       "tools/text-gates/Cargo.toml"]))
                 for gate in ("i18n", "writing"):
@@ -277,33 +253,17 @@ def checks_plan(args, root):
                 # files its formatter covers. Both only read; `biome format --write` formats.
                 steps.append(Step("Biome lint", ["biome", "lint"]))
                 steps.append(Step("Biome format", ["biome", "format"]))
-                steps.append(Step("TypeScript", ["npm", "--ignore-scripts", "run", "typecheck"]))
-                steps.append(Step("Vite build", ["npm", "--ignore-scripts", "run", "vite-build"]))
-                # The UI kit's component catalog (Storybook, src-ui/views/kit_catalog/) into
-                # build/storybook/: the type check reads the stories, but only Storybook's own
-                # build shows a problem in its plugins or configuration (#1153, decision 5).
-                steps.append(Step("Component catalog build", ["npm", "--ignore-scripts", "run", "build:catalog"]))
         elif scope == "voice":
             steps.append(Step("voice pytest", [python, "-m", "pytest", "-c", "tests/voice/pytest.ini", "tests/voice",
                 *PLATFORM_UNIT_TESTS, "-q"]))
         elif scope == "lint":
             steps.append(Step("Ruff", [python, "-m", "ruff", "check", *LINT_PATHS]))
         elif scope == "integration":
-            # The screens, operated in Chromium and WebKit, through the real core (tests/integration).
-            if not args.dry_run and not (root / PLAYWRIGHT_CLI).is_file():
-                raise DevError("Playwright is not installed. Run: python tools/dev.py setup --scope ui, then --scope integration")
-            steps.append(Step("core host for the browser", ["cargo", "build", "--locked", "--offline",
-                "--manifest-path", f"{INTEGRATION_HOST}/Cargo.toml"]))
-            # The host's own tests (how it holds a page's connection, #1419), on the same builds.
-            steps.append(Step("core host's tests", ["cargo", "test", "--locked", "--offline",
-                "--manifest-path", f"{INTEGRATION_HOST}/Cargo.toml"]))
-            steps.append(Step("integration page", ["node", "node_modules/vite/bin/vite.js", "build",
-                "--config", "tests/integration/vite.config.ts", "--logLevel", "warn"]))
-            steps.append(Step("integration tests (Playwright)", ["node", PLAYWRIGHT_CLI, "test",
-                "--config", "tests/integration/playwright.config.ts"]))
+            steps.append(Step("CPUI settings through the core", ["cargo", "test", "--locked", "--offline",
+                "-p", "astarot-app", "--test", "settings_pages"]))
         elif scope == "rust":
             steps.append(Step("Cargo check", ["cargo", "check", "--locked", "--offline",
-                "--manifest-path", "src-tauri/Cargo.toml"]))
+                "--manifest-path", "native/app/Cargo.toml"]))
             for crate in NATIVE_CRATES:
                 # cargo-nextest runs each test in a process of its own; it does not run doctests,
                 # so a crate with a library runs them with cargo test --doc as before.
@@ -498,31 +458,19 @@ def doctor(args, root, *, preflight=False):
     row("Python CLI", "ok", sys.version.split()[0])
     selected = scopes(args)
     needed_tools = set()
-    if any(s in selected for s in ("node", "ui")):
-        needed_tools.update(("node", "cargo"))
-        if not (root / "node_modules").is_dir():
-            row("UI packages", "missing", "node_modules is absent", "python tools/dev.py setup --scope ui")
+    if any(s in selected for s in ("text", "ui", "integration")):
+        needed_tools.add("cargo")
     if "ui" in selected:
-        needed_tools.update(("npm", "biome"))
-    if "integration" in selected:
-        needed_tools.update(("node", "cargo"))
-        row("Playwright", "ok" if (root / PLAYWRIGHT_CLI).is_file() else "missing", PLAYWRIGHT_CLI,
-            "python tools/dev.py setup --scope ui, then setup --scope integration (downloads the browsers)")
+        needed_tools.add("biome")
     if "rust" in selected:
         needed_tools.add("cargo-nextest")
     if "rust" in selected or "rustdoc" in selected:
-        # Both build the Tauri app, whose build reads its resources and the Linux libraries.
         needed_tools.add("cargo")
-        resources = root / "src-tauri/bin/_internal"
-        row("Tauri resources", "ok" if resources.is_dir() and not resources.is_symlink() else "missing",
-            str(resources), "python tools/dev.py setup --scope resources stages what build/ has.")
         if sys.platform == "linux":
             if not shutil.which("pkg-config"):
                 row("native libraries", "missing", "pkg-config not found", "See Linux prerequisites in docs/development.md.")
             else:
-                for alternatives in (("webkit2gtk-4.1",),
-                                     ("ayatana-appindicator3-0.1", "appindicator3-0.1"),
-                                     ("openssl",),
+                for alternatives in (("openssl",),
                                      # native/audio-routing binds libpipewire (headers and libclang).
                                      ("libpipewire-0.3",)):
                     found = next((library for library in alternatives
@@ -608,21 +556,7 @@ def setup(args, root):
         # hk's Git hooks (hk.pkl), only when asked (#837): Git 2.54 and later keep them in the
         # clone's Git config; older Git gets them in .git/hooks.
         return execute([Step("Git hooks (hk.pkl)", ["hk", "install"])], root, dry_run=args.dry_run)
-    if args.scope == "ui":
-        return execute([Step("locked UI packages", ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund",
-            *(["--offline"] if args.offline else [])])], root, dry_run=args.dry_run)
-    if args.scope == "integration":
-        # The browsers are downloaded by Playwright's own installer (several hundred MB); the system
-        # libraries they need are not installed (on Ubuntu: npx playwright install-deps).
-        if not args.dry_run and not (root / PLAYWRIGHT_CLI).is_file():
-            raise DevError("Playwright is not installed. Run: python tools/dev.py setup --scope ui")
-        return execute([
-            Step(f"locked Rust dependencies {INTEGRATION_HOST}", ["cargo", "--config",
-                f"net.offline={'true' if args.offline else 'false'}", "fetch", "--locked",
-                "--manifest-path", f"{INTEGRATION_HOST}/Cargo.toml"]),
-            Step("Playwright browsers", ["node", PLAYWRIGHT_CLI, "install", *INTEGRATION_BROWSERS]),
-        ], root, dry_run=args.dry_run)
-    if args.scope == "rust":
+    if args.scope in ("rust", "ui", "integration"):
         # execute normally enforces Cargo offline. Dependency acquisition is
         # explicit here, so use Cargo's per-command override, never in check.
         # One lock file for the whole workspace: every member's dependencies, for every system.
@@ -685,7 +619,7 @@ def parser():
     for command in ("doctor", "check"):
         sub = commands.add_parser(command, help="Inspect local prerequisites" if command == "doctor" else "Run selected model-free checks")
         sub.add_argument("--scope", choices=(*SCOPES, "browser") if command == "doctor" else SCOPES,
-                         default="quick", help="quick = tooling + node + lint; all also runs ui, voice, Rust, integration, workflows, crates, links and hooks (default: quick)")
+                         default="quick", help="quick = tooling + text + lint; all also runs ui, voice, Rust, integration, workflows, crates, links and hooks (default: quick)")
         sub.add_argument("--python", help="Existing environment's Python executable; never installs packages")
         if command == "doctor":
             sub.add_argument("--json", action="store_true", help="Machine-readable diagnostics; missing prerequisites exit 2")

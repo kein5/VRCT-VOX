@@ -8,7 +8,6 @@ This page shows state machines of ASTAROT whose transitions decide what is safe:
 
 - [Bundled server lifecycle](#bundled-server-lifecycle)
 - [Talk AI conversation](#talk-ai-conversation)
-- [Tray companion hexagram](#tray-companion-hexagram)
 - [Managed voice route mute control](#managed-voice-route-mute-control)
 
 In each diagram, `[*]` is where the machine is made, or where it is done when a line goes to it. A line's label is what causes the transition; the table below the diagram gives its condition and what the machine does as it changes.
@@ -108,61 +107,6 @@ stateDiagram-v2
 | `Opening`, `Listening`, `Answering` | Stop |  | `Stopped` | Sends nothing more. |
 | `Stopped` | any later input |  | (done) | Ignores it: nothing is sent or told. |
 
-## Tray companion hexagram
-
-`Machine` holds where the tray companion's hexagram is, changed in one place (#1352). Its window is made when the switch is turned on, and the hexagram then hides at a screen edge, comes out half over it when the pointer rests there or for a moment on its own (#1502), and slides back behind the edge before its window hides (#1500). `Watch` decides from the pointer when it comes out, leaves, comes back and goes in.
-
-The code is in [`src-tauri/src/companion/machine.rs`](../../../src-tauri/src/companion/machine.rs). [`src-tauri/src/companion/machine/conformance.rs`](../../../src-tauri/src/companion/machine/conformance.rs) checks [`tools/state_machines/tray-hexagram.toml`](../../../tools/state_machines/tray-hexagram.toml) against it.
-
-Every change takes the next generation. A window call is asked for at the generation of the change that needs it and is carried out on the main thread only while that generation is still the latest, so a show asked for before the hexagram went in again, or before it was turned off, does nothing.
-
-```mermaid
-stateDiagram-v2
-  accTitle: Tray companion hexagram
-  accDescr: Tray companion hexagram: its states and the transitions between them, labelled with what causes each.
-  [*] --> Off: default Machine
-  Off --> Starting: begin_start()
-  Starting --> In: started(made)
-  Starting --> Off: started(not made)
-  In --> Out: come_out() or peek()
-  Out --> Out: peek()
-  Out --> Leaving: leave()
-  Leaving --> Out: come_back() or peek()
-  Leaving --> In: gone_in()
-  Out --> In: go_in()
-  Leaving --> In: go_in()
-  Starting --> Off: stop()
-  In --> Off: stop()
-  Out --> Off: stop()
-  Leaving --> Off: stop()
-```
-
-### States
-
-| State | Description |
-|---|---|
-| `Off` | The switch is off: the hexagram has no window. |
-| `Starting` | The switch was turned on and the window is being made. |
-| `In` | On, hidden at its edge. |
-| `Out` | On, half over its edge, with its window shown. |
-| `Leaving` | On, sliding back behind its edge. The window still shows until the page has drawn it gone. |
-
-### Transitions
-
-| From | Event | Condition | To | Effect |
-|---|---|---|---|---|
-| (made) | default Machine |  | `Off` |  |
-| `Off` | begin_start() | Off. A second start while one runs is refused. | `Starting` | Makes the window, at the generation answered. |
-| `Starting` | started(made) | The window was made, for the start of the current generation. | `In` |  |
-| `Starting` | started(not made) | The window could not be made, for the start of the current generation. | `Off` |  |
-| `In` | come_out() or peek() | The pointer rests near the edge for a moment, or the hexagram comes out for a moment on its own. | `Out` | Shows the window half over the edge. |
-| `Out` | peek() |  | `Out` | At the same place it stays out longer; elsewhere its window moves there. |
-| `Out` | leave() | The pointer has been away for a moment, or a moment out on its own is over. | `Leaving` | Its page slides it back behind the edge. |
-| `Leaving` | come_back() or peek() | The pointer is back on its window, or it comes out for a moment on its own. | `Out` |  |
-| `Leaving` | gone_in() | Its page has drawn it gone, or `LEAVE_WITHIN` (200 ms) has passed. | `In` | Hides the window. |
-| `Out`, `Leaving` | go_in() | Its edge, its place along it or its monitor changed, or its panel opened the main window. | `In` | Hides the window at once. |
-| `Starting`, `In`, `Out`, `Leaving` | stop() | The switch is turned off. | `Off` | Closes the window. A window made for a start that was turned off is not taken. |
-
 ## Managed voice route mute control
 
 `VoiceRoute` decides whether the speech the app makes may be heard. Its output stays closed until the OS gate of the managed source (when the route is managed) and the saved mute state both confirm a resume, and any doubt mutes it again and asks for another explicit resume (CT-23). Its states are the variants of `RoutePhase`, which `RouteStatus::phase()` derives from the fields of its status; the core sends the state to the UI as `phase` of `/get/data/voice_route`, in lower case.
@@ -235,7 +179,6 @@ ASTAROTの状態機械のうち、遷移が安全を決めるものを示す。�
 
 - [同梱サーバーのライフサイクル](#同梱サーバーのライフサイクル)
 - [おしゃべりAIの会話](#おしゃべりaiの会話)
-- [トレイのコンパニオンの六芒星](#トレイのコンパニオンの六芒星)
 - [管理対象の音声ルートのミュート制御](#管理対象の音声ルートのミュート制御)
 
 各図の`[*]`は、状態機械を作るところで、線が向かう側なら、状態機械が終わるところである。線のラベルは遷移のきっかけで、図の下の表に、その条件と、変わるときに状態機械がすることを書く。
@@ -334,61 +277,6 @@ stateDiagram-v2
 | `Answering` | InterruptかInterrupted | アプリが回答を止めたか（利用者が話し始めたか、止めるボタンを押した）、サービスが自分で止めたとき。 | `Listening` | 回答にまだ聞こえていない音声があれば、再生を止め、聞こえたところで回答を切る（`StopPlayback`、`Truncate`）。アプリが止めたときは、サービスがまだ作っている回答の中止も求める（`CancelResponse`）。 |
 | `Opening`、`Listening`、`Answering` | Stop（アプリが止めた） |  | `Stopped` | それ以降は何も送らない。 |
 | `Stopped` | そのあとの入力 |  | （終わり） | 入力を無視し、何も送らず、何も伝えない。 |
-
-## トレイのコンパニオンの六芒星
-
-`Machine`は、トレイのコンパニオンの六芒星がどこにあるかを1か所で持つ（#1352）。スイッチを入れるとウィンドウを作り、六芒星は画面の端に隠れる。ポインターがそこにとどまったとき、または自分から少しのあいだ（#1502）、端から半分出て、ウィンドウを隠す前に端の後ろへ滑って戻る（#1500）。いつ出て、離れ、戻り、隠れるかは、`Watch`がポインターから決める。
-
-コードは[`src-tauri/src/companion/machine.rs`](../../../src-tauri/src/companion/machine.rs)にある。[`src-tauri/src/companion/machine/conformance.rs`](../../../src-tauri/src/companion/machine/conformance.rs)が、[`tools/state_machines/tray-hexagram.toml`](../../../tools/state_machines/tray-hexagram.toml)をコードと照らし合わせる。
-
-変化のたびに世代番号が進む。ウィンドウの操作は、それが要る変化の世代番号で頼み、メインスレッドではその番号がいまも最新のときだけ行う。そのため、六芒星がもう一度隠れる前や、スイッチを切る前に頼んだ表示は何もしない。
-
-```mermaid
-stateDiagram-v2
-  accTitle: トレイのコンパニオンの六芒星
-  accDescr: トレイのコンパニオンの六芒星の状態と、きっかけを書いたその間の遷移。
-  [*] --> Off: default Machine
-  Off --> Starting: begin_start()
-  Starting --> In: started(made)
-  Starting --> Off: started(not made)
-  In --> Out: come_out() or peek()
-  Out --> Out: peek()
-  Out --> Leaving: leave()
-  Leaving --> Out: come_back() or peek()
-  Leaving --> In: gone_in()
-  Out --> In: go_in()
-  Leaving --> In: go_in()
-  Starting --> Off: stop()
-  In --> Off: stop()
-  Out --> Off: stop()
-  Leaving --> Off: stop()
-```
-
-### 状態
-
-| 状態 | 説明 |
-|---|---|
-| `Off` | スイッチが切れていて、六芒星のウィンドウはない。 |
-| `Starting` | スイッチが入り、ウィンドウを作っているところである。 |
-| `In` | オンで、端に隠れている。 |
-| `Out` | オンで、端から半分出て、ウィンドウを表示している。 |
-| `Leaving` | オンで、端の後ろへ滑って戻っているところである。ページが六芒星を描き終えて見えなくなるまで、ウィンドウは表示したままである。 |
-
-### 遷移
-
-| 元 | きっかけ | 条件 | 先 | すること |
-|---|---|---|---|---|
-| （作る） | `Machine::default`で作る |  | `Off` |  |
-| `Off` | `begin_start()` | オフのとき。起動の途中の2回目の起動は断る。 | `Starting` | 返した世代番号でウィンドウを作る。 |
-| `Starting` | `started(made)` | いまの世代番号の起動のために、ウィンドウを作れたとき。 | `In` |  |
-| `Starting` | `started(not made)` | いまの世代番号の起動のために、ウィンドウを作れなかったとき。 | `Off` |  |
-| `In` | `come_out()`か`peek()` | ポインターが端の近くに少しのあいだとどまったとき、または六芒星が自分から少しのあいだ出るとき。 | `Out` | ウィンドウを端から半分出して表示する。 |
-| `Out` | `peek()` |  | `Out` | 同じ場所なら長く出たままにし、別の場所ならウィンドウをそこへ動かす。 |
-| `Out` | `leave()` | ポインターが少しのあいだ離れていたとき、または自分から出ていた時間が終わったとき。 | `Leaving` | ページが六芒星を端の後ろへ滑らせて戻す。 |
-| `Leaving` | `come_back()`か`peek()` | ポインターがウィンドウの上に戻ったとき、または自分から少しのあいだ出るとき。 | `Out` |  |
-| `Leaving` | `gone_in()` | ページが六芒星を描き終えて見えなくなったか、`LEAVE_WITHIN`（200 ms）が過ぎたとき。 | `In` | ウィンドウを隠す。 |
-| `Out`、`Leaving` | `go_in()` | 端、端の中の位置、モニターのどれかが変わったとき、またはパネルがメインのウィンドウを開いたとき。 | `In` | すぐにウィンドウを隠す。 |
-| `Starting`、`In`、`Out`、`Leaving` | `stop()` | スイッチを切ったとき。 | `Off` | ウィンドウを閉じる。起動の途中で切ったときにできたウィンドウは使わない。 |
 
 ## 管理対象の音声ルートのミュート制御
 

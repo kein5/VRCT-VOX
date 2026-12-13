@@ -47,7 +47,7 @@ name = "Kit"
 kind = "internal"
 role = "UI kit"
 role_ja = "UIのkit"
-path = "src-ui/kit"
+path = "example/kit"
 
 [[component]]
 id = "outer"
@@ -106,7 +106,7 @@ class ComponentMapFixtureTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         (self.root / "tools").mkdir()
-        (self.root / "src-ui/kit").mkdir(parents=True)
+        (self.root / "example/kit").mkdir(parents=True)
         self.package("native/alpha", "astarot-alpha")
         self.data(DATA)
         code, printed = self.run_tool("--write")
@@ -216,11 +216,11 @@ class ComponentMapFixtureTests(unittest.TestCase):
 
     def test_a_cargo_package_without_an_entry_is_a_warning_not_a_failure(self):
         self.package("native/beta", "astarot-beta")
-        self.package("src-tauri", "astarot")
+        self.package("native/example", "astarot")
         code, printed = self.run_tool("--check")
         self.assertEqual(code, 0, printed)
         self.assertIn("warning: the Cargo package astarot-beta (native/beta) has no entry", printed)
-        self.assertIn("warning: the Cargo package astarot (src-tauri) has no entry", printed)
+        self.assertIn("warning: the Cargo package astarot (native/example) has no entry", printed)
         self.assertNotIn("astarot-alpha", printed)
 
     def test_unnamed_paths_suppress_expected_warnings_and_validate(self):
@@ -268,10 +268,10 @@ class ComponentMapFixtureTests(unittest.TestCase):
             ('role_ja = "中核"\n', "", "component 1: missing 'role_ja'"),
             ('path = "native/alpha"', 'path = "native/missing"', "path native/missing is not a folder"),
             ('path = "native/alpha"', 'path = "../outside"', "path must be a plain folder path"),
-            ('path = "src-ui/kit"', 'path = "src-ui/kit"\nrepository = "kein5/kit"',
+            ('path = "example/kit"', 'path = "example/kit"\nrepository = "kein5/kit"',
              "an internal component has a path, not a repository"),
             ('repository = "kein5/outer"', 'repository = "outer"', "repository must be 'owner/name'"),
-            ('repository = "kein5/outer"', 'repository = "kein5/outer"\npath = "src-ui/kit"',
+            ('repository = "kein5/outer"', 'repository = "kein5/outer"\npath = "example/kit"',
              "an external component has a repository, not a path"),
             ('status_ja = "設計の段階"\n', "", "give 'status' and 'status_ja' together"),
             ('label_ja = "移す予定"\n', "", "give 'label' and 'label_ja' together"),
@@ -279,7 +279,7 @@ class ComponentMapFixtureTests(unittest.TestCase):
             ('id = "kit"', 'id = "end"', "not a Mermaid keyword"),
             ('id = "kit"', 'id = "Kit-1"', "not a Mermaid keyword"),
             ('name = "Kit"', 'name = "Alpha"', "name 'Alpha' is used twice"),
-            ('path = "src-ui/kit"', 'path = "native/alpha"', "path native/alpha is given twice"),
+            ('path = "example/kit"', 'path = "native/alpha"', "path native/alpha is given twice"),
             ('to = "outer"\nline = "solid"', 'to = "nowhere"\nline = "solid"', "'to' names nowhere"),
             ('line = "dashed"', 'line = "dotted"', "line must be one of solid, dashed"),
             ('from = "astarot"', 'from = "outer"', "a relation joins two different entries"),

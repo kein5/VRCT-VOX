@@ -60,7 +60,7 @@ When a published version (`X.Y.Z`) has a bug to fix urgently, `main` may already
 
 ## Build the candidates
 
-1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `native/app/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. If the Cargo workspace includes the Tauri host, the command also updates its manifest and `tauri.conf.json`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
+1. On a PR branch targeting `release/X.Y`, set the version in `package.json` to `X.Y.Z-beta.N` (beta) or `X.Y.Z` (stable or patch), and run `npm run update-version` to carry it into `native/app/Cargo.toml`, `Cargo.lock`, `package-lock.json`, `pyproject.toml` and `uv.lock`. The same command regenerates the spec list that shows the version (`docs/spec/reference/config-keys.md`).
    For a stable release or patch only, run `npm run changelog` to write this version's section in `CHANGELOG.md`. Commit it together with the version change as `chore(release): version X.Y.Z`. The grouping and the steps are in [CONTRIBUTING.md](../../CONTRIBUTING.md#changelog-and-releases). Merge the PR into `release/X.Y` with a merge commit.
    Then run "Release: automatic draft" (`release-draft-auto.yml`) by hand on `release/X.Y` (`gh workflow run release-draft-auto.yml --ref release/X.Y`) to run steps 2 to 4 and [Make the draft](#make-the-draft) in one go. To build candidates by hand instead, go on from step 2.
 2. Run "Release: Linux candidate" in GitHub Actions by hand on `release/X.Y`. From 0.5.0 it builds one candidate that holds both the CPU and the Vulkan builds of speech.cpp, so there is nothing to choose. The file names are `ASTAROT-<version>-linux-x64-release` followed by `.tar.gz`, `.AppImage`, `.deb` or `.rpm` (`VRCT-VOX-<version>-…` up to 0.6.x, and `linux-x64-vulkan` or `linux-x64-cpu` up to 0.4).
@@ -162,7 +162,7 @@ So "Release: verified draft" checks the setting before anything else, and makes 
 
 ## Updater signatures and latest.json
 
-For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updates)), the job that makes the draft adds Tauri updater signatures to the `ASTAROT_setup.exe`, AppImage and tar.gz verified above (not to the copies under the old names). This signature is separate from code signing. The CPUI build and the release draft job read the same public key from `native/app/updater.pub` (key ID `1178836E5C9F510B`). The Tauri app carries the same key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+For in-app updates (#330, [App updates](../spec/external-interfaces.md#app-updates)), the job that makes the draft adds Tauri updater signatures to the `ASTAROT_setup.exe`, AppImage and tar.gz verified above (not to the copies under the old names). This signature is separate from code signing. The CPUI build and the release draft job read the same public key from `native/app/updater.pub` (key ID `1178836E5C9F510B`).
 
 - In `latest.json`, `tools/updater_manifest.py` writes `windows-x86_64` and `windows-x86_64-cpui` for the installer, `linux-x86_64` and `linux-x86_64-cpui` for the AppImage and `linux-x86_64-cpui-archive` for the tar.gz. CPUI checks its own entry first, including `linux-x86_64-cpui-archive` for `LinuxArchive`. With only the legacy Tauri entry, it can announce the version but cannot install it.
 - The private key is the secret `TAURI_SIGNING_PRIVATE_KEY` (the contents of the key file) of the environment `release`, which only `release/*` branches may use, and its password is `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` there (empty if the key has no password). Only one step reads the secrets: the step that signs and makes `latest.json` (`tests/voice/test_security_regressions.py` checks this). Candidate builds and PR runs do not read them.
@@ -438,7 +438,7 @@ Stop delivery in this order.
 
 From 0.9.0-beta.1 `tools/nsis_installer.py` builds the installer for the CPUI app, which does not use WebView2. It renders the template with the WebView2 mode `skip`, so the installer neither looks for the WebView2 Runtime nor downloads the bootstrapper. The next two paragraphs describe the installers that the Tauri CLI built up to 0.8.x.
 
-The Tauri build leaves out `bundle.windows.webviewInstallMode` in `src-tauri/tauri.conf.json`, so it uses Tauri's default `downloadBootstrapper` (`silent: true`). This behavior was confirmed with the local `@tauri-apps/cli/config.schema.json` and the build settings. This time, the mode was not changed.
+The historical 0.8.x Tauri build leaves out `bundle.windows.webviewInstallMode` in `src-tauri/tauri.conf.json`, so it uses Tauri's default `downloadBootstrapper` (`silent: true`). This behavior was confirmed with the local `@tauri-apps/cli/config.schema.json` and the build settings. This time, the mode was not changed.
 
 If the NSIS installer finds no WebView2 Runtime version in the HKLM or HKCU registry, it downloads the bootstrapper from Microsoft at `https://go.microsoft.com/fwlink/p/?LinkId=2124703` and runs it. The bootstrapper also connects to Microsoft and downloads the WebView2 Runtime. Microsoft and the redirect targets receive the IP address and the details of the requests. A build that chooses `embedBootstrapper` still bundles a program that downloads online, so the network access at run time remains. If an existing Runtime is detected, this download and run are skipped.
 
@@ -538,7 +538,7 @@ flowchart TD
 
 ## 候補を作る
 
-1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`native/app/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。CargoのワークスペースにTauriのホストがある場合は、そのマニフェストと`tauri.conf.json`にも反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
+1. `release/X.Y`宛てのPRブランチで`package.json`の版を`X.Y.Z-beta.N`（ベータ）または`X.Y.Z`（正式版・パッチ）にし、`npm run update-version`で`native/app/Cargo.toml`、`Cargo.lock`、`package-lock.json`、`pyproject.toml`、`uv.lock`へ反映します。版が載る仕様の一覧（`docs/spec/reference/config-keys.md`）も同じコマンドで作り直します。
    正式版とパッチのときだけ、続けて`npm run changelog`で`CHANGELOG.md`にこの版の節を書きます。版の変更と一緒に`chore(release): version X.Y.Z`でコミットします。分類と手順は[CONTRIBUTING.md](../../CONTRIBUTING.md#変更履歴とリリース)にあります。PRをマージコミットで`release/X.Y`へ統合します。
    その後、`release/X.Y`で「Release: automatic draft」（`release-draft-auto.yml`）を手動実行すると（`gh workflow run release-draft-auto.yml --ref release/X.Y`）、次の2〜4と[下書きを作る](#下書きを作る)をまとめて進めます。候補を手動で1つずつ作る場合は2から進めます。
 2. GitHub Actionsの「Release: Linux candidate」を`release/X.Y`で手動実行します。0.5.0からはspeech.cppのCPU版とVulkan版を両方入れた候補を1つ作るので、選ぶものはありません。ファイル名は`ASTAROT-<version>-linux-x64-release`に`.tar.gz`、`.AppImage`、`.deb`、`.rpm`を付けたものです（0.6.xまでは`VRCT-VOX-<version>-…`、0.4までは`linux-x64-vulkan`か`linux-x64-cpu`）。
@@ -916,7 +916,7 @@ CPUIのアプリをTauriのアプリの利用者に届けないあいだは（�
 
 0.9.0-beta.1からは、`tools/nsis_installer.py`がCPUIのアプリのインストーラーを組みます。CPUIのアプリはWebView2を使いません。テンプレートをWebView2の方式`skip`で書き出すので、インストーラーはWebView2 Runtimeを探さず、ブートストラッパーも取得しません。次の2つの段落は、0.8.xまでTauri CLIが組んだインストーラーのことです。
 
-Tauriのビルドでは、`src-tauri/tauri.conf.json`の`bundle.windows.webviewInstallMode`を省略しているため、Tauriの既定の`downloadBootstrapper`（`silent: true`）を使います。ローカルの`@tauri-apps/cli/config.schema.json`とビルド設定で確認した動作です。今回、このモードは変更していません。
+0.8.x 当時の Tauri のビルドでは、`src-tauri/tauri.conf.json`の`bundle.windows.webviewInstallMode`を省略しているため、Tauriの既定の`downloadBootstrapper`（`silent: true`）を使います。ローカルの`@tauri-apps/cli/config.schema.json`とビルド設定で確認した動作です。今回、このモードは変更していません。
 
 NSISインストーラーは、HKLMとHKCUのレジストリにWebView2 Runtimeのバージョンが見つからない場合、Microsoftの`https://go.microsoft.com/fwlink/p/?LinkId=2124703`からブートストラッパーを取得して実行します。ブートストラッパーもMicrosoftへ接続し、WebView2 Runtimeを取得します。Microsoftとリダイレクト先にはIPアドレスや要求の情報が伝わります。`embedBootstrapper`を選ぶビルドでも、同梱するのはオンライン取得用のプログラムなので、実行時の通信は残ります。既存Runtimeを検出した場合、この取得・実行は省きます。
 

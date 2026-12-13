@@ -5,11 +5,11 @@ binary, or `usr/lib/astarot/_internal` in the Linux packages. The folder keeps t
 PyInstaller resources, so the Windows installer's update step, which replaces `_internal` as a
 whole, also removes the Python runtime of an older version.
 
-    python tools/app_resources.py stage --output src-tauri/bin/_internal
-    python tools/app_resources.py stage --include-cpui-fonts --output src-tauri/bin/_internal
-    python tools/app_resources.py check src-tauri/bin/_internal
-    python tools/app_resources.py check --include-cpui-fonts src-tauri/bin/_internal
-    python tools/app_resources.py stage --allow-missing    # development: tauri dev needs the folder
+    python tools/app_resources.py stage --output build/_internal
+    python tools/app_resources.py stage --include-cpui-fonts --output build/_internal
+    python tools/app_resources.py check build/_internal
+    python tools/app_resources.py check --include-cpui-fonts build/_internal
+    python tools/app_resources.py stage --allow-missing    # development: allow a partial stage
 
 `stage` copies from the build folder (build/speechcpp from speechcpp_bundle.py, and on Linux
 build/speechcpp-cpu beside it: the Vulkan build and the CPU build ship together; the RVC worker
@@ -44,8 +44,7 @@ SPEECH_BUNDLES = {'windows': ('speechcpp',), 'linux': ('speechcpp', 'speechcpp-c
 SUDACHI_FILES = ('system.dic', 'LEGAL', 'LICENSE-2.0.txt', 'dictionary.json')
 
 # Bundled Japanese UI typeface for the CPUI desktop interface and caption overlay (SIL OFL 1.1;
-# ADR-020 D5 staging). Separated behind `--include-cpui-fonts` / `ASTAROT_INCLUDE_CPUI_FONTS=1`
-# so current Tauri releases omit the 9.15 MiB font until the CPUI switch, while enabling the flag
+# The release flag `--include-cpui-fonts` or `ASTAROT_INCLUDE_CPUI_FONTS=1`
 # stages the exact declared files into `_internal/fonts/` and `_internal/licenses/noto-sans-jp/`.
 INCLUDE_CPUI_FONTS_ENV = 'ASTAROT_INCLUDE_CPUI_FONTS'
 BUNDLED_FONT_FILES = ('fonts/NotoSansJP[wght].ttf',)
@@ -182,7 +181,7 @@ def main(argv=None):
                         default='windows' if sys.platform == 'win32' else 'linux')
     commands = parser.add_subparsers(dest='command', required=True)
     staging = commands.add_parser('stage', help='copy the shipped files into a fresh folder')
-    staging.add_argument('--output', type=Path, default=ROOT / 'src-tauri/bin/_internal')
+    staging.add_argument('--output', type=Path, default=ROOT / 'build/_internal')
     staging.add_argument('--build-dir', type=Path, default=ROOT / 'build')
     staging.add_argument('--allow-missing', action='store_true',
                          help='development: report what is missing but succeed (a debug build reads build/ in the checkout)')

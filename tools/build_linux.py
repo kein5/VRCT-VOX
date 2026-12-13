@@ -1,9 +1,6 @@
 """Build an unpublished Linux x86_64 tar.gz candidate: the app and its `_internal` folder.
 
-The app is the CPUI app (native/app, `--app cpui`, the default from 0.9.0), which draws its
-windows itself, or the Tauri app (src-tauri, `--app tauri`, the packages up to 0.8.x), which
-shows its screens in WebKitGTK. Either runs the Rust backend core in its own process; no Python
-is frozen or shipped. Either is installed as `astarot`, the executable's name in the packages.
+The CPUI app (native/app) runs the Rust core in process and ships as `astarot`.
 `_internal` holds what tools/app_resources.py lists for Linux: both pinned speech.cpp builds
 (the Vulkan build in build/speechcpp, the CPU build in build/speechcpp-cpu; the user chooses in
 the settings which one runs), the RVC worker, the audio and capture helpers, the readings'
@@ -19,7 +16,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tomllib
 
 try:
     from .app_resources import (INCLUDE_CPUI_FONTS_ENV, resolve_include_cpui_fonts,
@@ -45,7 +41,7 @@ def prepare_work(path):
         raise ValueError('dedicated build directory must not be a symlink')
     work = path.resolve()
     marker = work / '.vrct-linux-build'
-    if work == ROOT or work in ROOT.parents or work.is_relative_to(ROOT / 'src-tauri'):
+    if work == ROOT or work in ROOT.parents:
         raise ValueError('choose a dedicated build directory')
     if work.exists() and any(work.iterdir()) and (not marker.is_file() or marker.read_text(encoding='utf-8') != 'VRCT-VOX Linux staging v1\n'):
         raise ValueError('refusing an existing nonempty directory: choose a dedicated build directory')
@@ -57,68 +53,6 @@ def prepare_work(path):
 def run(argv, *, cwd=ROOT, env=None):
     print('+ ' + ' '.join(map(str, argv)), flush=True)
     subprocess.run(list(map(str, argv)), cwd=cwd, env=env, check=True)
-
-
-# Cargo reads every member, including developer tools, when it checks the
-# workspace lock file. src-tauri is staged separately with its app resources.
-WORKSPACE_CRATES = tuple(member for member in
-                         tomllib.loads((ROOT / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
-                         if member.startswith(('native/', 'tools/')))
-# Files outside those crates that they read at compile time (include_str!), at the same path in
-# the workspace: native/vr-overlay checks its layout against the VR page's, and its SteamVR
-# registration against the manifest the Windows package ships (#1384); native/app builds the
-# window's icon in (include_bytes!).
-# tests/devtools/test_build_linux.py keeps this list equal to what the crates include.
-CRATE_INPUTS = ('tests/contracts/ui.json', 'tests/contracts/vr_layout.json', 'distribution/steamvr/astarot.vrmanifest',
-                'docs/brand/astarot/icon-32.png')
-
-
-def tauri_workspace(work, internal):
-    workspace = work / 'workspace'
-    tauri = workspace / 'src-tauri'
-    tauri.mkdir(parents=True, exist_ok=True)
-    # The workspace's manifest and its one lock file (#1353).
-    for name in ('Cargo.toml', 'Cargo.lock'):
-        shutil.copyfile(ROOT / name, workspace / name)
-    for name in ('Cargo.toml', 'build.rs', 'tauri.conf.json'):
-        shutil.copyfile(ROOT / 'src-tauri' / name, tauri / name)
-    for name in ('src', 'capabilities'):
-        if (tauri / name).exists():
-            shutil.rmtree(tauri / name)
-        shutil.copytree(ROOT / 'src-tauri' / name, tauri / name)
-    # The app links the backend core and the crates it uses by path (src-tauri/Cargo.toml); the
-    # other members come along so that Cargo can load the workspace.
-    for name in WORKSPACE_CRATES:
-        crate = workspace / name
-        if crate.exists():
-            shutil.rmtree(crate)
-        shutil.copytree(ROOT / name, crate, ignore=shutil.ignore_patterns('target'))
-    shutil.copytree(ROOT / 'distribution/icons', workspace / 'distribution/icons', dirs_exist_ok=True)
-    for name in CRATE_INPUTS:
-        (workspace / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / name, workspace / name)
-    shutil.copyfile(ROOT / 'LICENSE', workspace / 'LICENSE')
-    (workspace / 'tools').mkdir(exist_ok=True)
-    for name in ('check_voice_distribution.py', 'distribution_policy.py', 'linux_package.py'):
-        shutil.copyfile(ROOT / 'tools' / name, workspace / 'tools' / name)
-    if (workspace / 'dist').exists():
-        shutil.rmtree(workspace / 'dist')
-    shutil.copytree(ROOT / 'dist', workspace / 'dist')
-    binary = tauri / 'bin'
-    if binary.exists():
-        shutil.rmtree(binary)
-    binary.mkdir()
-    # tauri.conf.json maps bin/_internal to the app's _internal folder.
-    shutil.copytree(internal, binary / '_internal', symlinks=True)
-    config = json.loads((tauri / 'tauri.conf.json').read_text(encoding='utf-8'))
-    config['bundle']['targets'] = []
-    # Nothing runs beside the app any more; a stale entry would name a missing binary.
-    config['bundle'].pop('externalBin', None)
-    config['bundle'].pop('windows', None)
-    (tauri / 'tauri.conf.json').write_text(json.dumps(config, indent=2), encoding='utf-8')
-    return workspace
-
-
 
 
 # Shipped in _internal/docs for users of the tar.gz, who have no installer to explain the setup.
@@ -182,15 +116,14 @@ def stage_internal(work, archives, *, app='cpui', offline=False, download=False,
     return internal
 
 
-# The apps a package can carry: (the default first) the CPUI app and the Tauri app.
-APPS = ('cpui', 'tauri')
+APPS = ('cpui',)
 
 
 def build_cpui(work, profile, *, offline=False):
     """Builds the CPUI app (native/app) for a Linux package and returns its executable.
 
     ASTAROT_LINUX_BUNDLE makes it find `_internal` beside itself and keep the settings in the XDG
-    folders, as the Tauri app of a package does (native/app/src/folders.rs). It links the host's
+    folders, as in a package (native/app/src/folders.rs). It links the host's
     libpipewire for the audio devices (the `pipewire` feature), and nothing of GTK or WebKit."""
     env = dict(os.environ, ASTAROT_LINUX_BUNDLE='1', CARGO_TARGET_DIR=str(work / 'cargo'))
     env.setdefault('CARGO_BUILD_JOBS', '4')
@@ -199,23 +132,6 @@ def build_cpui(work, profile, *, offline=False):
     run(['cargo', 'build', '--locked', '--profile', 'release' if profile == 'release' else 'dev',
          '-p', 'astarot-app', '--bin', 'astarot-app', '--features', 'pipewire'], env=env)
     return work / 'cargo' / profile / 'astarot-app'
-
-
-def build_tauri(work, internal, profile, *, offline=False):
-    """Builds the Tauri app (src-tauri) with its screens in a copy of the workspace and returns
-    its executable."""
-    run(['npm', 'ci', '--ignore-scripts', *(['--offline'] if offline else [])])
-    run(['npm', 'run', 'vite-build'])
-    workspace = tauri_workspace(work, internal)
-    env = dict(os.environ, ASTAROT_LINUX_BUNDLE='1', CARGO_TARGET_DIR=str(work / 'cargo'))
-    env.setdefault('CARGO_BUILD_JOBS', '4')
-    if offline:
-        env['CARGO_NET_OFFLINE'] = 'true'
-    # A debug candidate still embeds the production frontend, not a Vite URL.
-    env['CARGO_PROFILE_DEV_DEBUG_ASSERTIONS'] = 'false'
-    run([ROOT / 'node_modules/.bin/tauri', 'build', '--no-bundle',
-         *(['--debug'] if profile == 'debug' else []), '--', '--locked'], cwd=workspace, env=env)
-    return work / 'cargo' / profile / 'astarot'
 
 
 def main():
@@ -229,10 +145,10 @@ def main():
     source.add_argument('--download-speech', action='store_true', help='fetch only the pinned engine binaries, runtime libraries and readings dictionary, never weights')
     parser.add_argument('--profile', choices=('debug', 'release'), default='release')
     parser.add_argument('--app', choices=APPS, default=APPS[0],
-                        help='the app the package carries: the CPUI app (native/app) or the Tauri app (src-tauri)')
+                        help='the app the package carries: the CPUI app (native/app)')
     parser.add_argument('--resources-only', action='store_true',
                         help='stage and inspect _internal only; no distributable is produced')
-    parser.add_argument('--offline', action='store_true', help='use cached Cargo (and, for --app tauri, npm) dependencies')
+    parser.add_argument('--offline', action='store_true', help='use cached Cargo dependencies')
     parser.add_argument('--appimage', action='store_true', help='also package/inspect an AppImage candidate')
     parser.add_argument('--download-appimage-tools', action='store_true', help='fetch pinned build tools for --appimage')
     parser.add_argument('--include-cpui-fonts', action=argparse.BooleanOptionalAction, default=None,
@@ -252,10 +168,7 @@ def main():
     if args.resources_only:
         print(f'Staged _internal ready: {internal}')
         return
-    if args.app == 'cpui':
-        binary = build_cpui(work, args.profile, offline=args.offline)
-    else:
-        binary = build_tauri(work, internal, args.profile, offline=args.offline)
+    binary = build_cpui(work, args.profile, offline=args.offline)
     # The tar.gz unpacks to this folder (VRCT-VOX up to 0.6.x).
     candidate = work / 'candidate/ASTAROT'
     if candidate.exists():

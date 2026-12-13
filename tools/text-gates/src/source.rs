@@ -21,25 +21,19 @@ pub fn visit(n: Node, cb: &mut impl FnMut(Node) -> bool) {
         visit(child, cb)
     }
 }
-fn files(dir: &Path, ex: &Exceptions, rust: bool, out: &mut Vec<String>) -> Result<()> {
+fn files(dir: &Path, ex: &Exceptions, out: &mut Vec<String>) -> Result<()> {
     for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
         let entry = entry?;
         let p = entry.path();
         let ty = entry.file_type()?;
         if ty.is_dir() && entry.file_name() != "node_modules" {
-            files(&p, ex, rust, out)?
+            files(&p, ex, out)?
         }
         if !ty.is_file() {
             continue;
         }
         let name = p.to_string_lossy().replace('\\', "/");
-        let take = if rust {
-            name.ends_with(".rs")
-        } else {
-            re!(r"\.[jt]sx?$").is_match(&name)
-                && !re!(r"\.(test|spec)\.[jt]sx?$|\.d\.ts$").is_match(&name)
-        };
-        if take && !ex.skip(&name) {
+        if name.ends_with(".rs") && !ex.skip(&name) {
             out.push(name)
         }
     }
@@ -54,21 +48,17 @@ pub fn check(ex: &Exceptions, scan: &mut Scan) -> Result<usize> {
         scan,
     )?;
     let mut files_to_scan = vec![];
-    for root in ["src-ui", "packages/segal/src"] {
-        files(Path::new(root), ex, false, &mut files_to_scan)?
-    }
     for dir in ["app", "i18n", "overlay", "platform", "ui", "ui-vr"] {
         files(
             Path::new(&format!("native/{dir}/src")),
             ex,
-            true,
             &mut files_to_scan,
         )?
     }
     if env::var("ASTAROT_CHECK_SEGAL").as_deref() == Ok("1") {
-        files(Path::new("target/segal/src"), ex, true, &mut files_to_scan)?
+        files(Path::new("target/segal/src"), ex, &mut files_to_scan)?
     }
-    files_to_scan.sort_by_key(|p| (p.ends_with(".rs"), p.clone()));
+    files_to_scan.sort();
     let terms = Terms::new(ex.terms.clone());
     for file in &files_to_scan {
         scan_file(file, &fs::read_to_string(file)?, &index, &terms, scan)?
@@ -237,20 +227,24 @@ pub fn scan_file(
     scan: &mut Scan,
 ) -> Result<()> {
     let mut parser = Parser::new();
+    #[cfg(test)]
     let rust = file.ends_with(".rs");
+    #[cfg(not(test))]
+    let lang = tree_sitter_rust::LANGUAGE.into();
+    #[cfg(test)]
     let lang = if rust {
         tree_sitter_rust::LANGUAGE.into()
     } else {
         legacy::language(file)
     };
     parser.set_language(&lang)?;
-    let mut tree = parser.parse(code, None).ok_or("source parse interrupted")?;
-    if !rust
-        && tree.root_node().has_error()
-        && let Some(recovered) = legacy::parse_jsx_references(&mut parser, code)
-    {
-        tree = recovered;
-    }
+    let tree = parser.parse(code, None).ok_or("source parse interrupted")?;
+    #[cfg(test)]
+    let tree = if !rust && tree.root_node().has_error() {
+        legacy::parse_jsx_references(&mut parser, code).unwrap_or(tree)
+    } else {
+        tree
+    };
     let root = tree.root_node();
     let mut ctx = Context {
         file,
@@ -261,10 +255,11 @@ pub fn scan_file(
         exempt: HashSet::new(),
     };
     ctx.exemptions(root);
-    if rust {
-        rust::scan(root, &mut ctx)
-    } else {
-        legacy::scan(root, &mut ctx)
+    #[cfg(test)]
+    if !rust {
+        legacy::scan(root, &mut ctx);
+        return Ok(());
     }
+    rust::scan(root, &mut ctx);
     Ok(())
 }

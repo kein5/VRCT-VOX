@@ -63,7 +63,7 @@ Internal crates whose boundaries of responsibility are clear get code names take
 | Humots | `native/ocr-runtime` | Reading the chat box and capturing the VRChat screen |
 | Nebiros | `native/ops` | Supervising the running state. Watching the backend (watchdog) and usage reporting. Model downloads also live here |
 | Nuberus | `native/vr-overlay` | SteamVR overlays (the caption log, the VR panel and the launcher) |
-| Segal | `packages/segal` | The UI design system (kit): the shared components the screens are built from. It is the npm package `astarot-segal`, a workspace of the repository's `package.json`, not a crate (in `src-ui/views/kit` until 2026-11-29). It moves to the SEGAL repository when a second project uses it |
+| Segal | [kein5/segal](https://github.com/kein5/segal) | The native UI kit. Cargo.toml pins the revision of `segal-cpui`. |
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | **External repository**, not an ASTAROT crate. A set of tools that runs and checks apps using SteamVR overlays on a real headset (Steam Frame first). It is not part of the app or the release files. Its recursive acronym is Sergulath's Emulation, Recording, Gauging & Unattended-Launch Automation Testing Harness |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | **External repository**, not an ASTAROT crate. A general-purpose skill that reads new posts in chosen channels of a Discord server, sorts the requests and problems, and drafts GitHub Issues, which are filed only after the maintainer approves them. What differs between projects (the server and channels, the repository and the filing rules) is in a configuration file, and the setup for the ASTAROT Discord server and this repository comes with it as the first example. It is not part of the app or the release files |
 | SEGAL | [kein5/segal](https://github.com/kein5/segal) | **External repository**, created on 2026-11-28 as the planned home of the Segal kit. The kit still lives in ASTAROT, and the repository holds nothing yet |
@@ -73,11 +73,11 @@ Code names are also written in the `description` of each crate's `Cargo.toml` an
 
 The following names have not been assigned yet.
 
-- **Candidates waiting for a condition**: Scirlin (IPC and event delivery, once general delivery and the part specific to VRChat OSC can be separated) and Morail (masking sensitive data in logs, telemetry and diagnostic information, once masking becomes a separate responsibility). For now, general delivery (passing requests to and from the UI in `native/core`, the WebSocket server in `native/adapters`) and VRChat OSC (`native/adapters`) are not gathered within one boundary, and masking is inside `log.rs` in `native/core`. What Scirlin would handle is delivery inside the app, which does not overlap with the integration tests' host (`browser-core-bridge`).
+- **Candidates waiting for a condition**: Scirlin (IPC and event delivery, once general delivery and the part specific to VRChat OSC can be separated) and Morail (masking sensitive data in logs, telemetry and diagnostic information, once masking becomes a separate responsibility). For now, general delivery (passing requests to and from the UI in `native/core`, the WebSocket server in `native/adapters`) and VRChat OSC (`native/adapters`) are not gathered within one boundary, and masking is inside `log.rs` in `native/core`.
 - **Reserved**: Surgat (brokering permissions) and Frucissiere (restoring state and recovering from failures).
 - **Spare**: Valefar and Glasyabolas. No role has been decided for them.
 - **Crates without a name**: `app-identity`, `audio-routing`, `adapters`, `openvr-client`, `onnx-runtime`, `translate-onnx`, `voice-conversion`, `rvc-runtime` and the C helper programs. Not every crate gets a name.
-- **Crates waiting for a naming decision**: `browser-core-bridge` (the integration tests' host, called Aglasis before #689 gave that name to the external repository AGLASIS on 2026-11-24), `talk-ai`, the app's crate in `src-tauri`, and these crates, which have no name yet: `llama-server` (llama.cpp's server for the translation LLM), `voicevox` (in-app VOICEVOX CORE), `model-catalog` (the models offered for download), `error-codes` (the error codes and their metadata), `net-transport` (the socket, TLS and HTTP transport), `server-runner` (what the server processes share) and `test-fakes` (the stand-ins the tests share). Whether they get a name is decided in #689.
+- **Crates waiting for a naming decision**: `talk-ai`, the app's crate in `native/app`, and these crates, which have no name yet: `llama-server` (llama.cpp's server for the translation LLM), `voicevox` (in-app VOICEVOX CORE), `model-catalog` (the models offered for download), `error-codes` (the error codes and their metadata), `net-transport` (the socket, TLS and HTTP transport), `server-runner` (what the server processes share) and `test-fakes` (the stand-ins the tests share). Whether they get a name is decided in #689.
 
 ## Publishing
 
@@ -148,7 +148,7 @@ WindowsのNSISテンプレートは上記のレジストリキーから前回の
 | Humots | `native/ocr-runtime` | チャット欄の読み取りと、VRChatの画面の取得 |
 | Nebiros | `native/ops` | 実行状態の監督。バックエンドの見張り（watchdog）と利用状況の通知。モデルの取得もここにある |
 | Nuberus | `native/vr-overlay` | SteamVRのオーバーレイ（字幕のログ、VRパネル、ランチャー） |
-| Segal | `packages/segal` | UIのデザインシステム（kit）。画面を組み立てる共通の部品。リポジトリの`package.json`のワークスペースのnpmのパッケージ`astarot-segal`で、クレートではない（2026-11-29までは`src-ui/views/kit`）。2つ目のプロジェクトが使うようになったら、SEGALのリポジトリへ移す |
+| Segal | [kein5/segal](https://github.com/kein5/segal) | ネイティブ画面の部品です。Cargo.toml で `segal-cpui` のコミットを固定しています。 |
 | SERGULATH | [kein5/sergulath](https://github.com/kein5/sergulath) | **外部リポジトリ**で、ASTAROTのクレートではない。SteamVRのオーバーレイを使うアプリを、実機のヘッドセット（まずSteam Frame）で動かして確かめる道具一式。アプリと配布物には入らない。再帰的頭字語はSergulath's Emulation, Recording, Gauging & Unattended-Launch Automation Testing Harness |
 | AGLASIS | [kein5/aglasis](https://github.com/kein5/aglasis) | **外部リポジトリ**で、ASTAROTのクレートではない。Discordのサーバーの決めたチャンネルの新しい投稿を読み、要望と不具合を仕分けて、GitHubのIssueの下書きを作る汎用のスキル。下書きは保守担当者が承認してから起票する。プロジェクトごとに違うもの（読むサーバーとチャンネル、対象のリポジトリ、起票の決まり）は設定ファイルに分けてあり、ASTAROTのDiscordのサーバーとこのリポジトリの設定を最初の見本として同梱する。アプリと配布物には入らない |
 | SEGAL | [kein5/segal](https://github.com/kein5/segal) | **外部リポジトリ**。Segalのkitを移す予定の先として、2026-11-28に作った。kitはまだASTAROTの中にあり、リポジトリにはまだ何も入っていない |
@@ -158,11 +158,11 @@ WindowsのNSISテンプレートは上記のレジストリキーから前回の
 
 次の名前は、まだ付けていません。
 
-- **条件を待つ候補**: Scirlin（IPCとイベントの配送。汎用の配送とVRChatのOSCに固有の部分を分けられたら）、Morail（ログ、テレメトリ、診断の情報の秘匿化。秘匿化が独立した責務になったら）。いまは、汎用の配送（UIとの要求の受け渡しは`native/core`、WebSocketのサーバーは`native/adapters`）とVRChatのOSC（`native/adapters`）が1つの境界にまとまっておらず、秘匿化は`native/core`の`log.rs`の中にある。Scirlinが受け持つのはアプリの中の配送で、結合テストのホスト（`browser-core-bridge`）とは重ならない。
+- **条件を待つ候補**: Scirlin（IPCとイベントの配送。汎用の配送とVRChatのOSCに固有の部分を分けられたら）、Morail（ログ、テレメトリ、診断の情報の秘匿化。秘匿化が独立した責務になったら）。いまは、汎用の配送（UIとの要求の受け渡しは`native/core`、WebSocketのサーバーは`native/adapters`）とVRChatのOSC（`native/adapters`）が1つの境界にまとまっておらず、秘匿化は`native/core`の`log.rs`の中にある。
 - **予約**: Surgat（権限の仲介）、Frucissiere（状態の復元と障害からの回復）。
 - **予備**: Valefar、Glasyabolas。担当は決めていない。
 - **名前のないクレート**: `app-identity`、`audio-routing`、`adapters`、`openvr-client`、`onnx-runtime`、`translate-onnx`、`voice-conversion`、`rvc-runtime`と、Cの補助プログラム。すべてのクレートに名前を付けるわけではない。
-- **名前の判断を待つクレート**: `browser-core-bridge`（結合テストのホスト。#689が2026-11-24にその名前を外部リポジトリのAGLASISに充てる前は、Aglasisと呼んでいた）、`talk-ai`、`src-tauri`のアプリのクレートと、まだ名前のない次のクレート。`llama-server`（翻訳のLLMのllama.cppのサーバー）、`voicevox`（アプリ内のVOICEVOX CORE）、`model-catalog`（ダウンロードできるモデル）、`error-codes`（エラーコードとその情報）、`net-transport`（ソケット、TLS、HTTPの通信）、`server-runner`（サーバーのプロセスが共有するもの）、`test-fakes`（試験が共有する代役）。名前を付けるかどうかは#689で決める。
+- **名前の判断を待つクレート**: `talk-ai`、`native/app`のアプリのクレートと、まだ名前のない次のクレート。`llama-server`（翻訳のLLMのllama.cppのサーバー）、`voicevox`（アプリ内のVOICEVOX CORE）、`model-catalog`（ダウンロードできるモデル）、`error-codes`（エラーコードとその情報）、`net-transport`（ソケット、TLS、HTTPの通信）、`server-runner`（サーバーのプロセスが共有するもの）、`test-fakes`（試験が共有する代役）。名前を付けるかどうかは#689で決める。
 
 ## 公開
 

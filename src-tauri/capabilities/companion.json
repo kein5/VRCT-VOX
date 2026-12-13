@@ -1,6 +1,0 @@
-{
-    "identifier": "companion",
-    "description": "The tray companion's panel, the handle beside the captions and the Talk AI sending pill only listen for the notice that the state changed; native commands that check their labels hand it over and take their requests.",
-    "windows": ["companion_panel", "companion_handle", "talk_ai_pill"],
-    "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
-}

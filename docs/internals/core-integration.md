@@ -8,7 +8,7 @@ This is the record of moving the core of the Python sidecar (`mainloop.py`, `con
 
 ```mermaid
 flowchart LR
-  ui["UI (main window)"] -- "request lines (one line of JSON each)" --> host["src-tauri: backend_host.rs"]
+  ui["UI (main window)"] -- "request lines (one line of JSON each)" --> host["0.8.x Tauri: backend_host.rs"]
   host -- "response and notification lines (Channel)" --> ui
   host --> core["native/core (astarot-core)"]
   core --> d["dispatch: queue, locks, waiting before initialization"]
@@ -864,7 +864,7 @@ Python のサイドカーの中核（`mainloop.py`、`controller.py`、`config.p
 
 ```mermaid
 flowchart LR
-  ui["UI（main ウィンドウ）"] -- "要求の行（1行の JSON）" --> host["src-tauri: backend_host.rs"]
+  ui["UI（main ウィンドウ）"] -- "要求の行（1行の JSON）" --> host["0.8.x Tauri: backend_host.rs"]
   host -- "応答と通知の行（Channel）" --> ui
   host --> core["native/core（astarot-core）"]
   core --> d["dispatch: キュー・ロック・初期化前の待機"]

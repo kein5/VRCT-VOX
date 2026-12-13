@@ -2,6 +2,8 @@
 
 [日本語版](#横断的な振る舞い日本語版)
 
+> The CPUI implementation is in `native/app`, `native/ui` and `native/ui-vr`. References to React and Tauri describe 0.8.x and point to the [archived source](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9).
+
 This file collects the rules that span several features (what arc42 calls "Crosscutting Concepts"). The documents for individual features refer to the rules here instead of repeating them.
 
 ## Error handling
@@ -163,7 +165,7 @@ Every setting saves by itself; there is no save button (#1111). The top bar of e
 Showing and searching language names and country or region names:
 
 - Display names and accessible names on the main screen, in Settings and in the VR UI come from `Intl.DisplayNames` with the current i18next UI language. Language tags are split into language, script and region with `Intl.Locale`. The script is kept so that Simplified and Traditional Chinese are told apart. Switching the UI language also updates the display.
-- The source of truth for the tags is the `Google` column of `native/core/data/transcription_languages.json`. `python tools/language_codes.py --write` generates `src-ui/logics/common/languageCodes.ts` for the UI, and the tooling check detects differences. This table is also used for saved languages that dropped out of the choices because of the model selection, and for old OCR settings. The real-time ASR and UI language choices use the language tags they already have.
+- The Google column of `native/core/data/transcription_languages.json` defines the language tags.
 - If there is no tag, the tag is invalid or the platform cannot return a display name, the original English name is used. The fallbacks for language and region are independent.
 - The language lists on the main screen and in VR are sorted by display name with `Intl.Collator`. Search covers language and region names in the UI language and in English, and ignores case and full-width versus half-width. Enter picks the first candidate shown, but not while the IME is committing a conversion. In VR, nothing changes if the first candidate is already selected or unavailable.
 - The VR language list keeps 2 columns, and when there are 50 or more candidates before a search, it draws only the rows near the visible area. The selected candidate is shown when the list opens, and a search goes back to the top. Candidates off screen can still be reached with the initial-letter buttons or Tab, and candidates that are busy or unavailable still cannot be chosen, as before. Sorting happens only when the candidates or the UI language change, and a search filters that sorted result.
@@ -335,6 +337,8 @@ Appearance, interaction, keyboard operation, focus indicators, contrast, narrow 
 
 # 横断的な振る舞い（日本語版）
 
+> CPUI の実装は `native/app`、`native/ui`、`native/ui-vr` にあります。React と Tauri の記述とパスは 0.8.x 当時のものです。[削除前のソース](https://github.com/kein5/astarot/tree/24c0f2a1a577655115b1660f3467e58bf420b2f9)を参照してください。
+
 複数の機能にまたがる決まりをここに集める（arc42の「Crosscutting Concepts」にあたる）。機能ごとの文書は、ここに書いた決まりを繰り返さず参照する。
 
 ## エラーの扱い
@@ -496,7 +500,7 @@ VAD の取得開始を再試行するのは、ほかの取得が終わったこ�
 言語名と国・地域名の表示・検索:
 
 - メイン画面、設定、VRパネルの表示名とアクセシブル名は、現在のi18nextのUI言語を指定した`Intl.DisplayNames`で求める。言語のタグは`Intl.Locale`で言語・文字体系・地域に分ける。文字体系を残して中国語の簡体字・繁体字を区別する。UI言語を切り替えたら表示も更新する。
-- タグの正本は`native/core/data/transcription_languages.json`の`Google`列。`python tools/language_codes.py --write`がUI用の`src-ui/logics/common/languageCodes.ts`を生成し、toolingチェックが差分を検出する。モデルの選択で候補から外れた保存済みの言語やOCRの旧設定にも、この表を使う。リアルタイムASRとUI言語の選択肢は、もともと持っている言語タグを使う。
+- 言語タグの正本は `native/core/data/transcription_languages.json` の Google 列です。
 - タグがない、タグが不正、またはプラットフォームが表示名を返せない場合は元の英語名に戻す。言語と地域のフォールバックは独立している。
 - メインとVRの言語一覧は`Intl.Collator`で表示名順に並べる。検索はUI言語と英語の言語名・地域名を対象にし、大文字小文字と全角・半角を区別しない。Enterで表示中の先頭候補を選ぶが、IMEの変換確定中は選ばない。VRでは先頭候補が選択済み・利用不可なら変更しない。
 - VRの言語一覧は2列を保ち、検索前の候補が50件以上なら画面周辺の行だけを描画する。選択済みの候補は一覧を開いたときに表示し、検索すると先頭へ戻す。画面外の候補にも頭文字のボタンやTabで移動でき、処理中や利用不可の候補は従来どおり選べない。並べ替えは候補かUI言語が変わったときだけ行い、検索ではその結果を絞り込む。

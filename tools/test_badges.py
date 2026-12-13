@@ -1,8 +1,8 @@
 """Generate and publish shields.io endpoint JSON files for README badges.
 
-CI auto-updated badges (UI line coverage, Rust line coverage, unit tests, integration tests) are
+CI auto-updated badges (Rust line coverage, unit tests, integration tests) are
 written to the dedicated `badges` branch through the GitHub Git Data API, keeping `main` free of
-automated commits. Milestone badges (Rust and TypeScript mutation scores, future real-machine E2E
+automated commits. Milestone badges (Rust mutation scores, future real-machine E2E
 status) live in `docs/testing/badges/` on `main` so changes are reviewed in pull requests.
 """
 from __future__ import annotations
@@ -14,7 +14,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import urllib.parse
 import xml.etree.ElementTree as ET
 
 from tools.release_candidate import REPOSITORY
@@ -54,61 +53,6 @@ def status_badge(label: str, passed: bool) -> dict:
 
 def coverage_badge(label: str, pct: float) -> dict:
     return endpoint_badge(label, f"{pct:.1f}%", coverage_color(pct))
-
-
-def _normalize_path(path: str) -> str:
-    return path.replace("\\", "/")
-
-
-def parse_ui_metrics(coverage_summary: dict, vitest_results: dict) -> tuple[dict, dict]:
-    """Return (coverage_badge_dict, split_status_dict) from Vitest coverage and JSON results."""
-    lines = coverage_summary.get("total", {}).get("lines")
-    if not isinstance(lines, dict) or "pct" not in lines:
-        raise TestBadgesError("coverage-summary.json is missing total.lines.pct")
-    pct = float(lines["pct"])
-    cov_badge = coverage_badge("typescript coverage", pct)
-
-    unit = {"passed": True, "files": 0, "tests": 0, "failed": 0}
-    integration = {"passed": True, "files": 0, "tests": 0, "failed": 0}
-    other = {"passed": True, "files": 0, "tests": 0, "failed": 0}
-
-    view_tests = 0
-    for suite in vitest_results.get("testResults", []):
-        name = _normalize_path(str(suite.get("name", "")))
-        assertions = suite.get("assertionResults", [])
-        failed = sum(1 for item in assertions if item.get("status") == "failed")
-        suite_failed = suite.get("status") == "failed" or failed > 0
-        if "/src-ui/logics/" in name or name.startswith("src-ui/logics/"):
-            bucket = unit
-        # Segal's tests (packages/segal) are the kit's components', counted with the views'.
-        elif any(f"/{root}" in name or name.startswith(root) for root in ("src-ui/views/", "packages/segal/")):
-            bucket = integration
-        else:
-            bucket = other
-        bucket["files"] += 1
-        executed = sum(item.get("status") in ("passed", "failed") for item in assertions)
-        if "/src-ui/views/" in "/" + name:
-            view_tests += executed
-        bucket["tests"] += executed
-        bucket["skipped"] = bucket.get("skipped", 0) + len(assertions) - executed
-        bucket["failed"] += failed
-        if suite_failed:
-            bucket["passed"] = False
-
-    if not unit["tests"] or not view_tests:
-        raise TestBadgesError("vitest-results.json needs executed tests in both src-ui/logics and src-ui/views")
-
-    split = {
-        "lines": {
-            "covered": int(lines.get("covered", 0)),
-            "total": int(lines.get("total", 0)),
-            "pct": round(pct, 2),
-        },
-        "unit": unit,
-        "integration": integration,
-        "other": other,
-    }
-    return cov_badge, split
 
 
 def parse_rust_coverage(raw: dict) -> tuple[dict, dict]:
@@ -162,34 +106,27 @@ def parse_nextest_junit(xml_text: str) -> dict[str, dict[str, int | bool]]:
 
 
 def combine_status(
-    ui_split: dict | None,
     job_conclusions: dict[str, str],
     junit_splits: list[dict] | None = None,
-    src_tauri_passed: bool | None = None,
 ) -> tuple[dict, dict, dict]:
     """Compute (tests_unit_badge, tests_integration_badge, detail_dict)."""
     missing = []
-    if not ui_split:
-        missing.append("UI metrics")
     if len(junit_splits or []) != 2:
         missing.append("core JUnit")
-    for group in ("headless", "core-integration", "crates", "integration"):
+    for group in ("headless", "core-integration", "crates"):
         for os in ("ubuntu-latest", "windows-latest"):
             job = f"{group} ({os})"
             if job_conclusions.get(job) != "success":
                 missing.append(f"{job}: {job_conclusions.get(job, 'missing')}")
     # A mixed job cannot identify which kind of test failed. Only a concrete
-    # assertion failure (or the separate Tauri unit suite) can do so.
-    detail = {"jobs": job_conclusions, "src_tauri_passed": src_tauri_passed, "reasons": missing.copy()}
+    # assertion failure can do so.
+    detail = {"jobs": job_conclusions, "reasons": missing.copy()}
 
     def result(kind: str) -> dict:
         label = f"{kind} tests"
-        reports = ([ui_split] if ui_split else []) + (junit_splits or [])
+        reports = (junit_splits or [])
         failed = any(not report[kind]["passed"] for report in reports)
         incomplete = bool(missing) or any(not report[kind]["tests"] for report in reports)
-        if kind == "unit":
-            failed |= src_tauri_passed is False
-            incomplete |= src_tauri_passed is None
         detail[f"{kind}_passed"] = False if failed else None if incomplete else True
         if failed:
             detail["reasons"].append(f"{label} failed")
@@ -282,16 +219,6 @@ def _write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _cmd_ui(args: argparse.Namespace) -> int:
-    cov = json.loads(Path(args.coverage).read_text(encoding="utf-8"))
-    vitest = json.loads(Path(args.vitest).read_text(encoding="utf-8"))
-    badge, split = parse_ui_metrics(cov, vitest)
-    out = Path(args.out)
-    _write_json(out / "coverage-ui.json", badge)
-    _write_json(out / "ui-split.json", split)
-    return 0
-
-
 def _cmd_rust_coverage(args: argparse.Namespace) -> int:
     raw = json.loads(Path(args.input).read_text(encoding="utf-8"))
     badge, summary = parse_rust_coverage(raw)
@@ -299,28 +226,6 @@ def _cmd_rust_coverage(args: argparse.Namespace) -> int:
     _write_json(out / "coverage-rust.json", badge)
     _write_json(out / "rust-coverage-summary.json", summary)
     return 0
-
-
-def _default_branch(github: GitHub, repository: str) -> str:
-    repo = github.api(f"repos/{repository}", missing_ok=True)
-    branch = repo.get("default_branch") if isinstance(repo, dict) else None
-    return branch if isinstance(branch, str) and branch else "main"
-
-
-def _latest_src_tauri_passed(github: GitHub, repository: str, commit: str) -> tuple[bool | None, str | None]:
-    target = _default_branch(github, repository)
-    query = urllib.parse.urlencode({"branch": target, "status": "completed", "per_page": 1})
-    runs = github.api(
-        f"repos/{repository}/actions/workflows/app-tests-windows.yml/runs?{query}",
-        missing_ok=True,
-    )
-    if not runs or not runs.get("workflow_runs"):
-        return None, None
-    run = runs["workflow_runs"][0]
-    sha = run.get("head_sha")
-    if not sha or sha != commit:
-        return None, sha
-    return {"success": True, "failure": False, "timed_out": False}.get(run.get("conclusion")), sha
 
 
 def _cmd_publish(args: argparse.Namespace) -> int:
@@ -337,48 +242,33 @@ def _cmd_publish(args: argparse.Namespace) -> int:
         for job in jobs_resp.get("jobs", [])
     }
 
-    ui_badge_path = artifacts_dir / "badge-ui" / "coverage-ui.json"
-    ui_split_path = artifacts_dir / "badge-ui" / "ui-split.json"
     rust_cov_badge_path = artifacts_dir / "badge-rust-coverage" / "coverage-rust.json"
     rust_cov_summary_path = artifacts_dir / "badge-rust-coverage" / "rust-coverage-summary.json"
 
-    ui_split = json.loads(ui_split_path.read_text(encoding="utf-8")) if ui_split_path.is_file() else None
     junit_splits = []
     for platform in ("ubuntu-latest", "windows-latest"):
         junit_file = artifacts_dir / f"core-tests-junit-{platform}" / "junit.xml"
         if junit_file.is_file():
             junit_splits.append(parse_nextest_junit(junit_file.read_text(encoding="utf-8")))
 
-    src_tauri_passed, tauri_sha = _latest_src_tauri_passed(github, repo, commit)
     unit_badge, integration_badge, status_detail = combine_status(
-        ui_split, job_conclusions, junit_splits=junit_splits, src_tauri_passed=src_tauri_passed
+        job_conclusions, junit_splits=junit_splits
     )
 
-    status_detail["tauri_sha"] = tauri_sha
-    status_detail["tauri_same_sha"] = tauri_sha == commit if tauri_sha else None
-    source = "unavailable"
-    if tauri_sha:
-        source = "same SHA" if tauri_sha == commit else "different SHA"
-        if tauri_sha == commit and src_tauri_passed is None:
-            source += ", unavailable"
-    unit_badge["message"] += f" (Tauri: {source})"
     files: dict[str, str] = {
         "tests-unit.json": json.dumps(unit_badge, indent=2, ensure_ascii=False) + "\n",
         "tests-integration.json": json.dumps(integration_badge, indent=2, ensure_ascii=False) + "\n",
     }
-    for path, label, summary in [(ui_badge_path, "typescript coverage", ui_split_path),
-                                 (rust_cov_badge_path, "rust coverage", rust_cov_summary_path)]:
-        if path.is_file() and summary.is_file():
-            files[path.name] = path.read_text(encoding="utf-8")
-        else:
-            files[path.name] = json.dumps(endpoint_badge(label, "unavailable", "lightgrey")) + "\n"
+    if rust_cov_badge_path.is_file() and rust_cov_summary_path.is_file():
+        files[rust_cov_badge_path.name] = rust_cov_badge_path.read_text(encoding="utf-8")
+    else:
+        files[rust_cov_badge_path.name] = json.dumps(endpoint_badge("rust coverage", "unavailable", "lightgrey")) + "\n"
 
     metadata = {
         "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "commit": commit,
         "workflow_run_id": int(run_id),
         "workflow_run_url": f"https://github.com/{repo}/actions/runs/{run_id}",
-        "ui": ui_split,
         "rust_coverage": (
             json.loads(rust_cov_summary_path.read_text(encoding="utf-8"))
             if rust_cov_summary_path.is_file()
@@ -398,11 +288,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_ui = sub.add_parser("ui", help="build UI line coverage badge and unit/integration split from Vitest output")
-    p_ui.add_argument("--coverage", required=True)
-    p_ui.add_argument("--vitest", required=True)
-    p_ui.add_argument("--out", required=True)
-
     p_rc = sub.add_parser("rust-coverage", help="build Rust line coverage badge from tools/rust_coverage.py --json")
     p_rc.add_argument("--input", required=True)
     p_rc.add_argument("--out", required=True)
@@ -416,8 +301,6 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
-        if args.command == "ui":
-            return _cmd_ui(args)
         if args.command == "rust-coverage":
             return _cmd_rust_coverage(args)
         if args.command == "publish":

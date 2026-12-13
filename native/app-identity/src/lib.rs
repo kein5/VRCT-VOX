@@ -66,7 +66,7 @@ impl Renamed {
     }
 }
 
-/// The app ID (`identifier` in `src-tauri/tauri.conf.json`). The Wayland portals know the app by
+/// The app ID (`identifier` in `distribution/product.json`). The Wayland portals know the app by
 /// it, and the desktop file the app writes for them is named after it (ADR-014, 2.6).
 pub const APP_ID: Renamed = Renamed::moved("io.github.kein5.vrct-vox", "io.github.kein5.astarot");
 
@@ -93,7 +93,7 @@ pub const WINDOWS_INSTALL: Renamed = Renamed::moved("VRCT-VOX", "ASTAROT");
 /// (`astarot_core::storage::installer`), as it takes `installer_language.txt`.
 pub const INSTALLER_MOVED_FROM: &str = "installer_moved_from.txt";
 
-/// The app's executable without `.exe` (`mainBinaryName` in `src-tauri/tauri.conf.json`), and the
+/// The app's executable without `.exe` (`mainBinaryName` in `distribution/product.json`), and the
 /// Linux window class, which follows it (`StartupWMClass`; ADR-014, 2.5 and 2.6). The Windows
 /// installer (`distribution/nsis/template.nsi`) stops the executable under either name, installs the
 /// one its package has, points the shortcuts it made at it and removes the other one. The Linux

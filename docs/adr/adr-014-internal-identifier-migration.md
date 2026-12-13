@@ -9,16 +9,16 @@ implementation_note: 0.6.0 で Linux の保存先、環境変数、モデル取�
 evidence:
   - docs/adr/adr-014-internal-identifier-migration.md
   - docs/internals/project-rename.md
-  - src-tauri/tauri.conf.json
-  - src-tauri/Cargo.toml
   - distribution/nsis/template.nsi
   - tools/linux_packages.py
-  - src-tauri/src/backend_host.rs
   - native/core/src/config/secrets/credential_manager.rs
   - native/core/src/config/secrets/secret_service.rs
   - native/audio-routing/src/pipewire/managed.rs
   - native/app-identity/src/lib.rs
   - native/core/src/storage/linux.rs
+  - distribution/product.json
+  - native/app/Cargo.toml
+  - native/app/src/folders.rs
 ---
 # ADR-014: Align internal identifiers with ASTAROT and carry over settings and models
 

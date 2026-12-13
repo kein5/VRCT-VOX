@@ -46,3 +46,34 @@ fn file_exit_status_and_annotations() {
     }
     check("clean.md", "本文です。\n", 0);
 }
+
+#[test]
+fn i18n_scans_native_sources_without_a_browser_checkout() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |file: &str, content: &str| {
+        let path = root.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    for name in ["app", "i18n", "overlay", "platform", "ui", "ui-vr"] {
+        write(&format!("native/{name}/src/lib.rs"), "");
+    }
+    write("locales/en.yml", "title: Settings\n");
+    write("locales/ja.yml", "title: 設定\n");
+    write("tools/i18n_gate/exceptions.yml", "terms: []\npaths: []\n");
+    write("tools/i18n_gate/baseline.json", "{}");
+    let check = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_text-gates"))
+            .current_dir(root.path())
+            .env_remove("ASTAROT_CHECK_SEGAL")
+            .arg("i18n")
+            .output()
+            .unwrap()
+    };
+    let clean = check();
+    assert!(clean.status.success(), "{clean:?}");
+    write("native/ui/src/label.rs", r#"const TITLE: &str = "設定";"#);
+    let missing = check();
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stdout).contains("設定"));
+}

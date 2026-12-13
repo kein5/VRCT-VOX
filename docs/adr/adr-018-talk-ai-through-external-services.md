@@ -14,8 +14,7 @@ evidence:
   - docs/internals/licensing.md
   - native/talk-ai
   - native/core/src/controller/talk_ai.rs
-  - src-ui/views/app/config_page/setting_section/setting_box/talk_ai/TalkAi.tsx
-  - src-ui/views/app/others/talk_ai_indicator/TalkAiIndicator.tsx
+  - native/app/tests/talk_ai_settings.rs
 ---
 # ADR-018: Talk AI connects to external conversation services, and the app does not run conversation models
 

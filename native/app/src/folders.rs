@@ -1,7 +1,6 @@
 //! Where the settings, the logs and the models live, settled once at the start.
 //!
-//! The same folders and the same moves as the Tauri shell (`src-tauri/src/backend_host.rs`,
-//! `settle_folders`), so that either shell finds what the other saved:
+//! Keep the storage layout and migrations of 0.8.x so existing profiles remain usable.
 //!
 //! - A folder named by `ASTAROT_CONFIG_DIR` or `ASTAROT_DATA_DIR` (or the `VRCT_` names 0.5.x
 //!   documented) is used as it is. A relative one is taken from the folder the app was started

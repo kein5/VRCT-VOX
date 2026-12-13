@@ -10,11 +10,11 @@ evidence:
   - docs/design/site-redesign/README.md
   - docs/design/site-redesign/inventory.md
   - site/package.json
-  - src-ui/logics/ui_configs.ts
   - site/rspress.config.ts
   - tools/check_site_anchors.mjs
   - tools/check_site_search.mjs
   - .github/workflows/pages.yml
+  - native/ui
 ---
 # ADR-016: Build the user-facing site on Rspress (React) instead of VitePress
 

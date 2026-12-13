@@ -18,12 +18,10 @@ evidence:
   - native/model-catalog/src/voicevox.rs
   - native/voice-conversion/src/runtime.rs
   - native/core/src/controller/voice/voicevox.rs
-  - src-ui/views/app/config_page/setting_section/setting_box/tts/InAppVoicevox.tsx
-  - src-ui/logics/voice/modelRestrictions.ts
-  - tests/integration/inAppVoicevox.spec.ts
   - tools/distribution_policy.py
   - NOTICE.md
   - docs/internals/licensing.md
+  - native/app/tests/model_downloads.rs
 ---
 # ADR-019: Build VOICEVOX CORE into TTS with a dedicated worker that loads its C API dynamically (an exception to ADR-012)
 

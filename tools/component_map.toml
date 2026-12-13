@@ -100,14 +100,6 @@ role_ja = "運用（ops）"
 path = "native/ops"
 
 [[component]]
-id = "segal_kit"
-name = "Segal"
-kind = "internal"
-role = "React UI kit"
-role_ja = "React版のUI部品"
-path = "packages/segal"
-
-[[component]]
 id = "sergulath"
 name = "SERGULATH"
 kind = "external"
@@ -167,12 +159,10 @@ line = "solid"
 [unnamed]
 paths = [
     "tools/text-gates",
-    "src-tauri",
     "native/adapters",
     "native/app",
     "native/app-identity",
     "native/audio-routing",
-    "native/browser-core-bridge",
     "native/error-codes",
     "native/i18n",
     "native/llama-server",

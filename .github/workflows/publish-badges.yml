@@ -1,4 +1,4 @@
-# Publishes CI auto-updated shields.io endpoint JSON files (UI/Rust line coverage, unit and
+# Publishes CI auto-updated shields.io endpoint JSON files (Rust line coverage, unit and
 # integration test status, and metadata.json) to the dedicated `badges` branch after voice-tests.yml
 # completes on the default branch. Milestone badges (Rust and TypeScript mutation, future
 # real-machine E2E) live in docs/testing/badges/ on the default branch. See docs/testing/overview.md
@@ -55,14 +55,6 @@ jobs:
             echo "run_id=$WORKFLOW_RUN_ID" >> "$GITHUB_OUTPUT"
             echo "commit=$WORKFLOW_HEAD_SHA" >> "$GITHUB_OUTPUT"
           fi
-      - name: Download UI badge artifact
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: badge-ui
-          path: badge-artifacts/badge-ui
-          run-id: ${{ steps.target.outputs.run_id }}
-          github-token: ${{ github.token }}
       - name: Download Rust coverage badge artifact
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
