@@ -272,6 +272,28 @@ fn eventually(what: &str, mut condition: impl FnMut() -> bool, explain: impl FnO
 
 // ------------------------------------------------------------------------- the state
 
+#[test]
+fn talk_ai_shares_the_cores_refusal_without_requesting_media() {
+    use astarot_ui::core_link::talk_ai::{Consent, Phase, Snapshot};
+
+    let run = Run::start(json!({}));
+    run.ready();
+    let other = Arc::clone(&run.link);
+    assert_eq!(other.talk_ai(), Snapshot::default());
+    assert!(run.link.start_talk_ai(Consent::Audio {
+        provider: "openai",
+        destination: "https://different.invalid",
+    }));
+    assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+    let view = other.talk_ai();
+    assert_eq!(view.phase, Phase::Failed);
+    assert_eq!(view.error.as_deref(), Some(UiErrorCode::TalkConsentRequired.as_str()));
+    let requests: Vec<_> = run.received().into_iter().filter(|name| name.contains("talk_ai")).collect();
+    assert_eq!(requests, ["/set/enable/talk_ai"]);
+    assert!(run.link.shutdown(TIMEOUT));
+    assert_eq!(other.talk_ai(), Snapshot::default());
+}
+
 // CT-13 (docs/spec/contracts.md): migrate only when the saved hotkeys can be read and updated.
 #[test]
 fn cpui_defers_quick_chat_while_preserving_newer_hotkeys() {
