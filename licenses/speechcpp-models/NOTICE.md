@@ -46,13 +46,13 @@ v2 keeps its earlier revision because none of its five files changed.
 ## What was checked
 
 - The license of every GGUF repository at its pinned revision (model card
-  metadata and text) and of its upstream model. They agree for all ten. None
+  metadata and text) and of its upstream model. They agree for all eleven offers. None
   is gated, needs a login or accepting terms on Hugging Face, or limits
   commercial use.
-- Apache-2.0 (Qwen3-ASR, ReazonSpeech, Haas-ja, Cohere Transcribe 2.0 and its
+- Apache-2.0 (Qwen3-ASR, ReazonSpeech, Kanaria, Haas-ja, Cohere Transcribe 2.0 and its
   Nano). Redistribution would need the license and notices to go with the
   files. VRCT-VOX does not redistribute, and the review dialog links the model
-  card and the license (Haas-ja and Cohere: the `LICENSE` file in the
+  card and the license (Kanaria, Haas-ja and Cohere: the `LICENSE` file in the
   repository). Cohere's cards add no use policy to the license.
 - CC BY 4.0 (the three Parakeet models). Sharing the model needs credit to
   NVIDIA, a link to the license and a note of changes. Parakeet ja dialogue is
@@ -77,7 +77,12 @@ v2 keeps its earlier revision because none of its five files changed.
 
 ## Left out
 
-None of the ten names was left out for its license. speech.cpp 0.11.4 also
+The snapshot includes `klab-asr-v1.0`, but the app does not offer it.
+The [upstream model card](https://huggingface.co/TUT-SLP-lab/KLab-ASR-v1.0/blob/6091f0c81019a09062e80c9940a5fc718e31b4df/README.md)
+specifies non-commercial research. It is unclear whether that covers
+ordinary conversation (reviewed on 2026-12-14).
+
+speech.cpp 0.11.4 also
 lists `haas-ja-v1.0-dialogue`, `nemotron-3.5-asr-streaming-0.6b-ja-dialogue`
 and `nemotron-3.5-asr-streaming-0.6b`. They are not offered: the decision of
 2026-12-04 (PR #1800) chose Parakeet ja dialogue alone, from accuracy, not
@@ -94,7 +99,7 @@ The same terms apply: VRCT-VOX does not ship, redistribute, modify or host
 these files. They are pinned by hand in the model download catalog
 (`native/model-catalog/src/entries.rs`), to the file speech.cpp
 0.10.0, 0.11.0, 0.11.2, 0.11.4, 0.15.0, 0.16.0 and 0.18.0 fetch for each name (the revisions, sizes and SHA-256
-are the same in all six). The review was made on 2026-11-16 against the pinned revisions;
+are unchanged since each model was added). The review was made on 2026-11-16 against the pinned revisions;
 the details are in `docs/internals/licensing.md`
 ("Additional speech.cpp TTS models"). `irodori-tts-v5`, which speech.cpp 0.15.0
 added, was reviewed on 2026-12-09 at the revision 0.15.0 names ("Cohere
