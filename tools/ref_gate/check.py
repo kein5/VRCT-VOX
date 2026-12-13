@@ -148,7 +148,9 @@ def app_ui(name):
     )
 
 
-def missing_path(name, path, tree, roots, base):
+def missing_path(name, path, tree, roots, base, explicit_crate=None):
+    if explicit_crate:
+        return f"{explicit_crate}/{path}" not in tree
     parent = posixpath.dirname(name)
     relative = posixpath.normpath(posixpath.join(parent, path))
     if path.startswith("../"):
@@ -204,12 +206,21 @@ def scan(name, lines, tree, roots, ignored=(), base=None):
                 continue
             if any(start < match.end() and end > match.start() for start, end in retired):
                 continue
-            # A table row may give the crate first and then list paths under its src/.
+            # An explicit crate takes precedence over the document's default.
+            crate = None
             if path.startswith("src/"):
-                crates = re.findall(r"`(native/[\w-]+)(?=/|`)", prose)
-                if any(f"{crate}/{path}" in tree for crate in crates):
-                    continue
-            if missing_path(name, path, tree, roots, base):
+                # A crate in a closed aside does not qualify the next source path.
+                prefix = prose[:match.start()]
+                context = re.split(r"[)）]", prefix)[-1]
+                crates = re.findall(r"`(native/[\w-]+)(?=/|`)", context)
+                if crates:
+                    crate = crates[-1]
+                else:
+                    # A fully qualified example may be repeated in short form.
+                    example = re.search(r"`(native/[\w-]+)/" + re.escape(path) + r"`", prefix)
+                    if example:
+                        crate = example[1]
+            if missing_path(name, path, tree, roots, base, crate):
                 yield Finding(name, number, "missing path", path, "check the spelling and location with git ls-files")
 
 
@@ -235,6 +246,9 @@ def inventory():
     roots = {d for d in dirs if "/" not in d and d != "."}
     tree = files | dirs
     exceptions, references, bases = exclusions(regular_file(HERE / "exceptions.yml").read_text(encoding="utf-8"))
+    for document, base in bases.items():
+        if base not in dirs:
+            raise ValueError(f"exceptions.yml: {document}: relative_to must be a tracked directory: {base}")
     for name in documents(files, exceptions):
         lines = regular_file(dev.ROOT / name).read_text(encoding="utf-8").splitlines()
         yield from scan(name, lines, tree, roots, references.get(name, ()), bases.get(name))

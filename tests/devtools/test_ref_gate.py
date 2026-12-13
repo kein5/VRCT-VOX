@@ -84,6 +84,7 @@ class ReferenceTests(unittest.TestCase):
     def test_inventory_keeps_the_root_tree_free_of_crate_aliases(self):
         names = b"README.md\0native/vr-overlay/tests/interaction.rs\0"
         with patch.object(check.subprocess, "check_output", return_value=names), \
+                patch.object(check, "exclusions", return_value=([], {}, {})), \
                 patch.object(check, "scan", return_value=[]) as scanner:
             list(check.inventory())
         tree = scanner.call_args.args[2]
@@ -132,3 +133,23 @@ class ReferenceTests(unittest.TestCase):
         lines = ["| `native/core` | `src/real.rs` |", "src/real.rs", "[`src/old.rs`](https://example.org/old)"]
         found = list(check.scan("docs/dev.md", lines, tree, {"native"}, base="native/test-fakes"))
         self.assertEqual([(item.line, item.value) for item in found], [(2, "src/real.rs")])
+
+    def test_invalid_relative_to_is_a_configuration_error(self):
+        for base in ("native/core/typo", "tools/dev.py"):
+            with self.subTest(base=base), patch.object(check, "exclusions", return_value=(
+                    [], {}, {"docs/spec/overview.md": base})):
+                with self.assertRaisesRegex(ValueError, f"relative_to.*{base}"):
+                    list(check.inventory())
+
+    def test_explicit_crate_missing_source_cannot_fall_back(self):
+        tree = {"native/vr-overlay", "native/vr-overlay/src/fonts.rs", "native/test-fakes/src/missing.rs"}
+        lines = ["（`native/vr-overlay`。主に`src/fonts.rs` と `src/missing.rs`）"]
+        for base in (None, "native/test-fakes"):
+            with self.subTest(base=base):
+                found = check.scan("docs/spec/example.md", lines, tree, {"native"}, base=base)
+                self.assertEqual([item.value for item in found], ["src/missing.rs"])
+
+    def test_crate_in_an_aside_does_not_qualify_a_later_path(self):
+        tree = {"native/other", "native/ops/src", "native/ops/src/catalog.rs"}
+        lines = ["モデル（`native/other` のフォルダ）です。`src/catalog.rs` が読みます。"]
+        self.assertFalse(list(check.scan("native/ops/data/README.md", lines, tree, {"native"})))
