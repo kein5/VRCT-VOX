@@ -24,9 +24,9 @@ const reading: ResourceUsage = { state: "ready", age_ms: 100, level: "within", c
 async function controller(context: TestContext) {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     const runtime = hooks(), sent: string[] = [], invoked: [string, unknown][] = [];
-    const state: { ready: boolean; stopped: boolean; hidden: boolean; vr: boolean; hexagram: boolean | undefined;
+    const state: { reserve: number; ready: boolean; stopped: boolean; hidden: boolean; vr: boolean; hexagram: boolean | undefined;
         usage: ResourceUsage | null; refuse: boolean; slow: boolean; window: boolean | "later"; shell: boolean;
-        canComeOut: boolean | "later" } = { ready: true, stopped: false, hidden: false, vr: false, hexagram: false, usage: null,
+        canComeOut: boolean | "later" } = { reserve: 4, ready: true, stopped: false, hidden: false, vr: false, hexagram: false, usage: null,
         refuse: false, slow: false, window: true, shell: true, canComeOut: true };
     // The sends the shell has not answered yet, while it is slow, oldest first.
     const unanswered: { take: () => void; refuse: () => void }[] = [];
@@ -71,6 +71,7 @@ async function controller(context: TestContext) {
         "@tauri-apps/api/event": { listen },
         "@logics_common": { useIsBackendReady: () => ({ currentIsBackendReady: { state: "ok", data: state.ready } }) },
         "@logics_configs": {
+            useAdvancedSettings: () => ({ currentResourceBudgetDeductionGib: { state: "ok", data: state.reserve } }),
             useVr: () => ({ currentIsEnabledOverlayVrPanel: { state: "ok", data: state.vr } }),
             useTrayCompanion: () => ({ currentTrayCompanionHexagram: state.hexagram === undefined ? undefined : { state: "ok", data: state.hexagram } }),
         },
@@ -98,6 +99,20 @@ async function controller(context: TestContext) {
     return { state, after, asked, render, turn, sight, sightAnswers, canComeOutAnswers, invoked, sent, unanswered,
         unmount: () => runtime.unmount() };
 }
+
+test("changing the memory reserve refreshes both lines without waiting for the next poll", async context => {
+    const s = await controller(context);
+    await s.render();
+    s.sent.length = 0;
+    s.state.reserve = 2;
+    await s.render();
+    assert.deepEqual(s.sent, [ROUTE, FORECAST]);
+    s.turn(false);
+    s.state.reserve = 8;
+    s.sent.length = 0;
+    await s.render();
+    assert.deepEqual(s.sent, []);
+});
 
 test("in sight, the main window reads what the app uses every two seconds, and nothing once it is out of sight", async context => {
     const s = await controller(context);

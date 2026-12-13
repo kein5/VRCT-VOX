@@ -180,4 +180,13 @@ fn the_forecast_says_what_each_switch_would_add_whether_safe_mode_is_on_or_not()
     let mark = ui.send("/set/disable/safe_mode", None);
     readiness_after(&ui, mark, "safe mode off", |result| result["transcription_send"]["ready"] == true);
     assert_eq!(ui.ok("/get/data/resource_forecast", None), forecast);
+
+    // Both ends of the settings menu apply with safe mode off, without restarting.
+    for (reserve, gpu, ram) in [(0, 5, 16), (8, 0, 8)] {
+        ui.ok("/set/data/resource_budget_deduction_gib", Some(json!(reserve)));
+        let updated = ui.ok("/get/data/resource_forecast", None);
+        assert_eq!(updated["vram"]["line"], gpu * GIB);
+        assert_eq!(updated["ram"]["line"], ram * GIB);
+        assert_eq!(updated["features"], forecast["features"]);
+    }
 }
