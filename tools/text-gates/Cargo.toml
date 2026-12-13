@@ -9,10 +9,10 @@ license.workspace = true
 serde_json.workspace = true
 indexmap = { version = "=2.14.2", features = ["serde"] }
 yaml-rust2.workspace = true
-regex = "=1.13.1"
+regex = "=1.13.2"
 fancy-regex = "=0.17.0"
 tree-sitter = "=0.25.10"
-tree-sitter-rust = "=0.24.0"
+tree-sitter-rust = "=0.24.2"
 
 [dev-dependencies]
 tree-sitter-typescript = "=0.23.2"

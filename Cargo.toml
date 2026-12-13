@@ -66,7 +66,7 @@ flate2 = "=1.1.11"
 httparse = "=1.10.1"
 # WAV files: the RVC worker's samples and the saved phrases' audio (#1746).
 hound = "=3.5.1"
-jiff = "=1.0.2"
+jiff = "=1.0.3"
 libc = "=0.2.191"
 # The version `ort` loads ONNX Runtime with.
 libloading = "=0.9.1"
@@ -89,7 +89,7 @@ tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 # Already locked through tauri-build (cargo_toml). The tests of the state machines read their
 # definitions (tools/state_machines/) with it.
-toml = "=1.2.2"
+toml = "=1.2.3"
 tungstenite = { version = "=0.30.0", default-features = false }
 uuid = "=1.29.3"
 windows = "=0.62.2"
