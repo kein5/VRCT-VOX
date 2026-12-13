@@ -333,6 +333,7 @@ pub struct SettingsApp {
     /// The Hotkeys page: it pauses the hotkeys while it is shown.
     hotkeys_page: HotkeysPage,
     /// The Chat reading (OCR) page: its status, its models and where it reads.
+    talk_ai: crate::talk_ai_page::TalkAiPage,
     ocr: OcrPage,
     translation_page: TranslationPage,
     transcription_page: TranscriptionPage,
@@ -657,6 +658,7 @@ impl SettingsApp {
             advanced: AdvancedPage::new(),
             device: DevicePage::new(),
             hotkeys_page: HotkeysPage::new(),
+            talk_ai: Default::default(),
             ocr: OcrPage::new(),
             translation_page: TranslationPage::new(),
             transcription_page: TranscriptionPage::new(),
@@ -973,6 +975,7 @@ impl SettingsApp {
             let link = self.core_link.clone();
             self.device.left(&self.config, link.as_deref());
             self.appearance.left(&self.config, link.as_deref());
+            self.talk_ai.left(link.as_deref());
             self.ocr.left(&self.config, link.as_deref());
             self.translation_page.left(&self.config, link.as_deref());
             self.transcription_page.left(&self.config, link.as_deref());
@@ -988,7 +991,7 @@ impl SettingsApp {
                     if !folder_done {
                         folder_done = !self.advanced.poll_folder_at_exit(&self.config, link, until);
                     }
-                    let others = self.device.waits(link) || self.appearance.waits(link) || self.hotkeys_page.waits(link) || self.ocr.waits(link) || self.translation_page.waits(link) || self.transcription_page.waits(link) || self.tts_page.waits(link) || self.saved_phrases.waits(link) || self.experimental.waits(link) || self.rvc.waits(&self.config, link);
+                    let others = self.device.waits(link) || self.appearance.waits(link) || self.hotkeys_page.waits(link) || self.ocr.waits(link) || self.talk_ai.waits(link) || self.translation_page.waits(link) || self.transcription_page.waits(link) || self.tts_page.waits(link) || self.saved_phrases.waits(link) || self.experimental.waits(link) || self.rvc.waits(&self.config, link);
                     if folder_done && (!others || Instant::now() >= until) {
                         break;
                     }
@@ -2235,6 +2238,7 @@ impl App for SettingsApp {
         self.save_llm_instructions_on_leaving();
         self.downloads.set_catalog_visible(false);
         self.advanced.left(&self.config, self.core_link.as_deref());
+        self.talk_ai.left(self.core_link.as_deref());
         self.ocr.left(&self.config, self.core_link.as_deref());
         self.translation_page.left(&self.config, self.core_link.as_deref());
         self.transcription_page.left(&self.config, self.core_link.as_deref());
@@ -3809,6 +3813,13 @@ impl SettingsApp {
         if page.id() != PageId::SavedPhrases {
             // Another page is shown: a phrase typed and not saved yet is saved, as on leaving it.
             self.saved_phrases.left(&self.config, self.core_link.as_deref());
+        }
+
+        // Talk AI stays out of navigation until its consent and stop controls ship.
+        if page.id() == PageId::TalkAi && !self.hidden_in_tray && !self.window_minimized() {
+            self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref());
+        } else {
+            self.talk_ai.left(self.core_link.as_deref());
         }
 
         // The Chat reading (OCR) page: what chat reading does and what keeps it from running,

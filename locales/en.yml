@@ -4425,6 +4425,16 @@ cpui:
     # The settings screen (native/ui/src/settings.rs).
     settings:
         heading: "Settings"
+        talk_ai:
+            provider: "AI service"
+            vision: "Allow screen sharing with this server"
+            unsaved: "Press Enter to save the address or Esc to restore the saved address."
+            hardware: "We recommend {{model}} with {{memory}} of GPU memory."
+            voice: "AI voice name"
+            instructions: "Instructions for the AI (up to 1,000 characters)"
+            interval: "Time between screenshots"
+            size: "Screenshot size"
+            detail: "Image detail for OpenAI Realtime"
         # A choice that is saved but is not among the ones offered.
         current_value: "{{value}} (current setting)"
         # The Updater page (native/ui/src/updater_page.rs). It downloads an update and checks its

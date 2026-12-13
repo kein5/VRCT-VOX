@@ -349,7 +349,7 @@ fn every_page_is_reached_from_the_menu_in_both_languages() {
         let all: Vec<String> = visible.iter().copied().map(label).collect();
         assert_eq!(stage.labels(Role::Link), all, "{language}");
         assert_eq!(all.len(), 15);
-        assert!(stage.find(Role::Link, &label(PageId::TalkAi)).is_none(), "{language}: Talk AI stub stays hidden");
+        assert!(stage.find(Role::Link, &label(PageId::TalkAi)).is_none(), "{language}: Talk AI stays hidden");
         // Its groups carry their names, in their order.
         for group in PageGroup::ALL {
             let name = group.label().to_string();

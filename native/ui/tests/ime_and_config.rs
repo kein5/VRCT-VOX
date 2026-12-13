@@ -1724,7 +1724,7 @@ fn settings_top_bar_shows_stop_mute_and_applies_now_and_hides_diagnostic_footer_
     let nodes = ctx.accessibility().nodes;
     assert!(!nodes.iter().any(|(_, n)| n.value() == Some("このページの変更はすぐに反映されます")));
 
-    // Attempting to open the hidden Talk AI stub page falls back to the default page.
+    // Attempting to open the hidden Talk AI page falls back to the default page.
     app.settings_frame_mut().open_page(PageId::TalkAi);
     let _ = ctx.frame(&mut target, &mut app);
     let _ = ctx.frame(&mut target, &mut app);
