@@ -517,7 +517,8 @@ class EndToEndTest(unittest.TestCase):
             self.git("commit", "-q", "-m", message)
 
     def set_version(self, version):
-        (self.repo / "package.json").write_text(json.dumps({"version": version}))
+        (self.repo / "native/app").mkdir(parents=True, exist_ok=True)
+        (self.repo / "native/app/Cargo.toml").write_text(f'[package]\nversion = "{version}"\n', encoding="utf-8")
 
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp())
@@ -671,7 +672,8 @@ class ReleaseBranchTest(unittest.TestCase):
         return shas
 
     def set_version(self, version):
-        (self.repo / "package.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+        (self.repo / "native/app").mkdir(parents=True, exist_ok=True)
+        (self.repo / "native/app/Cargo.toml").write_text(f'[package]\nversion = "{version}"\n', encoding="utf-8")
 
     def run_tool(self, *args):
         return subprocess.run([sys.executable, str(ROOT / "tools" / "changelog.py"), *args, "--root", str(self.repo)],
@@ -716,7 +718,7 @@ class ReleaseBranchTest(unittest.TestCase):
             "shared.txt", "base\nrelease-0.9-adapted\n",
             f"fix(ocr): conflict-edited cherry-pick\n\n(cherry picked from commit {self.conflict_sha})")
         self.set_version("0.9.0")
-        self.git("add", "package.json")
+        self.git("add", "native/app/Cargo.toml")
         self.git("commit", "-q", "-m", "chore(release): version 0.9.0")
         self.git("tag", "v0.9.0")
 
@@ -732,7 +734,7 @@ class ReleaseBranchTest(unittest.TestCase):
         self.assertNotIn("Clean cherry-pick with -x", beta_notes.stdout)
         self.assertNotIn("Clean cherry-pick without -x", beta_notes.stdout)
         self.assertNotIn("Conflict-edited cherry-pick", beta_notes.stdout)
-        self.git("add", "package.json")
+        self.git("add", "native/app/Cargo.toml")
         self.git("commit", "-q", "-m", "chore(release): version 0.10.0-beta.1")
         self.git("tag", "v0.10.0-beta.1")
 
@@ -767,7 +769,7 @@ class ReleaseBranchTest(unittest.TestCase):
         # Cut release/0.10 and ship 0.10.0-beta.1 first.
         self.git("checkout", "-q", "-b", "release/0.10", "main")
         self.set_version("0.10.0-beta.1")
-        self.git("add", "package.json")
+        self.git("add", "native/app/Cargo.toml")
         self.git("commit", "-q", "-m", "chore(release): version 0.10.0-beta.1")
         self.git("tag", "v0.10.0-beta.1")
 
@@ -782,7 +784,7 @@ class ReleaseBranchTest(unittest.TestCase):
             "urgent.txt", "0.10-adapted-fix\n",
             f"fix(core): prevent crash on exit\n\n(cherry picked from commit {urgent_sha})")
         self.set_version("0.10.0-beta.2")
-        self.git("add", "package.json")
+        self.git("add", "native/app/Cargo.toml")
         self.git("commit", "-q", "-m", "chore(release): version 0.10.0-beta.2")
         self.git("tag", "v0.10.0-beta.2")
 
@@ -796,7 +798,7 @@ class ReleaseBranchTest(unittest.TestCase):
         self.assertEqual(patch_out.returncode, 0, patch_out.stderr)
         self.assertIn("compare/v0.9.0...v0.9.1", patch_out.stdout)
         self.assertIn("Prevent crash on exit", patch_out.stdout)
-        self.git("add", "package.json")
+        self.git("add", "native/app/Cargo.toml")
         self.git("commit", "-q", "-m", "chore(release): version 0.9.1")
         self.git("tag", "v0.9.1")
 

@@ -4,8 +4,8 @@ ignore_merge_commits = true
 ignore_fixup_commits = false
 tag_prefix = "v"
 
-# The version and the tags stay with the existing release flow: package.json holds the version
-# (npm run update-version copies it), and publishing the GitHub release draft creates the
+# The version and the tags stay with the existing release flow: native/app/Cargo.toml holds the version
+# (python tools/update_version.py copies it), and publishing the GitHub release draft creates the
 # v<version> tag. So there is no `cog bump`, no bump hooks and no publish commands here.
 # CHANGELOG.md is written once, when a release is prepared, by tools/changelog.py, which reads
 # the commits through `cog changelog` (see CONTRIBUTING.md, "Changelog and releases").

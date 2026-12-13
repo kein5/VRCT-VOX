@@ -44,11 +44,11 @@ git worktree add ../<repository-name>-release-<X.Y> -b <work-branch> origin/rele
 
 When creating a new `release/X.Y`, push it to `origin` first; after that, bring changes onto `release/X.Y` through pull requests into `release/X.Y` (passing the required checks, including the candidate checks).
 
-- **Beta (`X.Y.Z-beta.N`):** On a PR branch targeting `release/X.Y`, set `package.json` to `X.Y.Z-beta.N`, run `npm run update-version`, commit `chore(release): version X.Y.Z-beta.N` and merge into `release/X.Y` with a merge commit. Do not write a beta in `CHANGELOG.md` or in `docs/release-notes/`; its changes go in the pre-release notes.
+- **Beta (`X.Y.Z-beta.N`):** On a PR branch targeting `release/X.Y`, set `native/app/Cargo.toml` to `X.Y.Z-beta.N`, run `python tools/update_version.py`, commit `chore(release): version X.Y.Z-beta.N` and merge into `release/X.Y` with a merge commit. Do not write a beta in `CHANGELOG.md` or in `docs/release-notes/`; its changes go in the pre-release notes.
 - **Fixes during the beta period and patches (`X.Y.Z`):** Land the fix on `main` first through an ordinary PR, then cherry-pick its commits onto a PR branch targeting `release/X.Y` with `git cherry-pick -x <commit>` (leaving out merge commits). Confirm with `git diff` that the cherry-picked files match `main`.
 - **Stable release (`X.Y.0`) and patches (`X.Y.Z`):**
-  1. Set `version` in `package.json` to `X.Y.Z`, and apply it to each file with `npm run update-version`.
-  2. Write this version's section in `CHANGELOG.md` with `npm run changelog`. Read the section, and fix lines that are hard to understand in the file. The section is in English only (decision of 2026-11-29); do not add a Japanese section.
+  1. Set `version` in `native/app/Cargo.toml` to `X.Y.Z`, and apply it to each file with `python tools/update_version.py`.
+  2. Write this version's section in `CHANGELOG.md` with `python tools/changelog.py write`. Read the section, and fix lines that are hard to understand in the file. The section is in English only (decision of 2026-11-29); do not add a Japanese section.
   3. Make 1 and 2 one commit, `chore(release): version X.Y.Z`.
   4. Create the scaffold of `docs/release-notes/X.Y.Z.md` with `python tools/changelog.py scaffold-notes` (`mise run changelog:notes`), and rewrite it with the steps of the release-notes skill (see 9). Commit it as `docs(release): add the X.Y.Z release notes`.
   5. Open a pull request into `release/X.Y` (`gh pr create --base release/X.Y`). In its description, write the changes it includes, what you checked and what needs a decision.

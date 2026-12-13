@@ -1,14 +1,12 @@
-"""Carry the app's version from package.json to the files that repeat it.
+"""Carry the app's version from native/app/Cargo.toml to the files that repeat it.
 
-package.json's `version` is the one to change. This updates native/app/Cargo.toml, Cargo.lock,
-package-lock.json, pyproject.toml and uv.lock. The command regenerates
+Edit native/app/Cargo.toml first. This updates Cargo.lock,
+pyproject.toml and uv.lock. The command regenerates
 docs/spec/reference/config-keys.md, which lists it.
 Every file is read and checked before any is written, so a file it cannot read or update stops
 the run with none of them changed. A file that already holds the version is left as it is.
-`npm run dev`, `npm run build` and `npm run release` run it first (docs/readme_build.md).
 """
 import os
-import json
 import re
 import subprocess
 import sys
@@ -17,7 +15,7 @@ import tomllib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The first `version = "…"` line: [package]'s in Cargo.toml, [project]'s in pyproject.toml.
 FIRST_VERSION_LINE = re.compile(r'(?m)^(version = ")[^"]+(")')
-# A pre-release as package.json spells it (0.8.0-beta.1), and PEP 440's normal spelling of its
+# A pre-release as native/app/Cargo.toml spells it (0.8.0-beta.1), and PEP 440's normal spelling of its
 # kind, which uv.lock records (0.8.0b1).
 PRE_RELEASE = re.compile(r'(?i)^([0-9]+(?:\.[0-9]+)*)[-._]?(alpha|a|beta|b|rc|c)[-._]?([0-9]+)$')
 PRE_RELEASE_KINDS = {"alpha": "a", "a": "a", "beta": "b", "b": "b", "rc": "rc", "c": "rc"}
@@ -50,13 +48,6 @@ def set_locked_version(text, name, version):
     return updated
 
 
-def json_file(path, change, indent):
-    """(path, text, updated) for a JSON file, laid out as its tool writes it."""
-    text = read(path)
-    data = json.loads(text)
-    change(data)
-    return path, text, json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
-
 
 def cargo_files(root, version, manifests):
     """Update each app manifest and its matching entry in Cargo.lock."""
@@ -77,14 +68,6 @@ def cargo_files(root, version, manifests):
     return files
 
 
-def package_lock_file(root, version):
-    """package-lock.json repeats the root package's version at its top and under packages[""]."""
-    def change(lock):
-        lock["version"] = version
-        lock["packages"][""]["version"] = version
-    # npm's own layout: two spaces, and a newline at the end.
-    return json_file(os.path.join(root, "package-lock.json"), change, 2)
-
 
 def pyproject_file(root, version):
     path = os.path.join(root, "pyproject.toml")
@@ -95,7 +78,7 @@ def pyproject_file(root, version):
 def version_files(root, version):
     """(path, text as read, text to write) for every file that repeats the version."""
     manifests = [("native", "app", "Cargo.toml")]
-    return [*cargo_files(root, version, manifests), package_lock_file(root, version),
+    return [*cargo_files(root, version, manifests),
             pyproject_file(root, version)]
 
 
@@ -134,8 +117,8 @@ def uv_lock_is_behind(root, version):
 
 
 def update_versions(root=ROOT):
-    with open(os.path.join(root, "package.json"), "r", encoding="utf-8") as f:
-        version = json.load(f)["version"]
+    with open(os.path.join(root, "native", "app", "Cargo.toml"), "rb") as f:
+        version = tomllib.load(f)["package"]["version"]
 
     write_files(version_files(root, version))
 

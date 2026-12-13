@@ -1,7 +1,6 @@
 """Where the developer shortcuts live (2026-11-21): the shortcuts to tools/dev.py are mise tasks
-(mise.toml). The root npm scripts are limited to packaging and maintenance."""
+(mise.toml)."""
 import importlib.util
-import json
 from pathlib import Path
 import re
 import sys
@@ -19,11 +18,9 @@ class DevShortcutsTests(unittest.TestCase):
         sys.modules[spec.name] = self.dev
         spec.loader.exec_module(self.dev)
         self.tasks = tomllib.loads((ROOT / "mise.toml").read_text(encoding="utf-8"))["tasks"]
-        self.scripts = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["scripts"]
 
     def test_the_development_cli_is_reached_through_mise_only(self):
-        through_npm = {name: script for name, script in self.scripts.items() if "tools/dev.py" in script}
-        self.assertEqual(through_npm, {}, "tools/dev.py's shortcuts are mise tasks (docs/development.md)")
+        self.assertFalse((ROOT / "package.json").exists())
 
     def test_a_scope_task_is_named_after_its_scope(self):
         for name, task in self.tasks.items():

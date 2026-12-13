@@ -1,6 +1,6 @@
 """Writes CHANGELOG.md when a stable release is prepared, and the GitHub release notes.
 
-    python tools/changelog.py write           # add the section of package.json's (stable) version
+    python tools/changelog.py write           # add the section of native/app/Cargo.toml's (stable) version
     python tools/changelog.py print           # show the version's changes, write nothing
     python tools/changelog.py check           # a stable version needs its CHANGELOG.md section
     python tools/changelog.py release-notes --output notes.md
@@ -687,7 +687,7 @@ def commit_files(root, since):
 def build_section(root, version, text, date=None, ruled=None):
     require_version(version)
     if git(root, "rev-parse", "-q", "--verify", f"refs/tags/v{version}"):
-        raise ChangelogError(f"the tag v{version} already exists; set the next version in package.json first")
+        raise ChangelogError(f"the tag v{version} already exists; set the next version in native/app/Cargo.toml first")
     since = previous_tag(root, version)
     if not since:
         raise ChangelogError("no earlier release tag (v*) was found")
@@ -729,7 +729,7 @@ def build_notes_scaffold(root, version, text, date=None):
         raise ChangelogError(f"{version} is a pre-release; {NOTES_DIR.as_posix()} holds the notes of stable releases "
                              "(a beta's notes come from release-notes)")
     if git(root, "rev-parse", "-q", "--verify", f"refs/tags/v{version}"):
-        raise ChangelogError(f"the tag v{version} already exists; set the next version in package.json first")
+        raise ChangelogError(f"the tag v{version} already exists; set the next version in native/app/Cargo.toml first")
     since = previous_tag(root, version)
     if not since:
         raise ChangelogError("no earlier release tag (v*) was found")
@@ -766,7 +766,7 @@ def main(argv=None):
     utf8_output()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("write", "print", "check", "release-notes", "scaffold-notes"))
-    parser.add_argument("--version", help="defaults to package.json's version")
+    parser.add_argument("--version", help="defaults to native/app/Cargo.toml's version")
     parser.add_argument("--date", help="the date of a new section (YYYY-MM-DD); defaults to today")
     parser.add_argument("--force", action="store_true", help="replace a section that would come out differently")
     parser.add_argument("--output", help="release-notes: the file to write; scaffold-notes: the file to start "
@@ -774,7 +774,7 @@ def main(argv=None):
     parser.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     root = Path(args.root)
-    version = args.version or json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
+    version = args.version or tomllib.loads((root / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     path = root / "CHANGELOG.md"
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     try:

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import tomllib
 import os
 from pathlib import Path
 import re
@@ -219,7 +220,7 @@ def main(argv=None):
     parser.add_argument("--branch", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    version = tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     payload = prepare(
         args.output,
         {"linux": args.linux_run, "windows": args.windows_run},

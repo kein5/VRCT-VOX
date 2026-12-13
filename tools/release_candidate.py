@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import tomllib
 import os
 from pathlib import Path
 import re
@@ -233,7 +234,7 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--asset", type=Path, action="append", default=[])
     args = parser.parse_args()
-    version = args.version or json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    version = args.version or tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
     if args.command == "stage":
         result = stage(args.directory, args.asset, args.platform, args.commit, version)
     else:

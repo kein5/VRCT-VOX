@@ -59,7 +59,7 @@ The rules for the specification in `docs/spec/` are in "Update rules" in `docs/s
 
 ## Entry points for development and verification
 
-The entry point is `python tools/dev.py`. The versions of Node, Rust, Python, uv and Cocogitto are pinned in `mise.toml`, and `mise install` installs them. Frequent steps are set up as mise tasks (`mise run doctor`, `mise run check`, `mise run check:voice` and others; `mise tasks` lists them), and they run the same `tools/dev.py`. The npm scripts do not carry these shortcuts. They call Python directly (`stage-resources`, `clean`, `clean-soft`, `update-version` and `changelog`). Check the list of scopes, the setup steps and the exit codes in `docs/development.md` and with `--help`.
+The entry point is `python tools/dev.py`. The versions of Node, Rust, Python, uv and Cocogitto are pinned in `mise.toml`, and `mise install` installs them. Frequent steps are set up as mise tasks (`mise run doctor`, `mise run check`, `mise run check:voice` and others; `mise tasks` lists them), and they run the same `tools/dev.py`. Run `python tools/app_resources.py stage --allow-missing`, `python tools/clean.py` (or add `--soft`), `python tools/update_version.py` and `python tools/changelog.py write` directly. Check the list of scopes, the setup steps and the exit codes in `docs/development.md` and with `--help`.
 
 ```sh
 python tools/dev.py doctor                  # show missing tools and dependencies
@@ -108,7 +108,7 @@ The rules are the same as for human developers. The table of types, examples, th
 - Some environments do not have the commit-msg hook installed. Before you commit, check the message with `cog verify "<message>"`, and also pass `python tools/dev.py check --scope commits --base origin/main`.
 - `CHANGELOG.md` is written by `tools/changelog.py` and lists stable releases only. Do not edit it unless you were asked to prepare a stable release. To fix a section that has been written, first compare it with the output of `python tools/changelog.py print`. Changes in betas go in the notes of the GitHub prerelease, not in the CHANGELOG.
 - Do not use `cog bump`. Do not create tags or push them. A tag is created when a maintainer publishes the GitHub Releases draft.
-- When asked to prepare a release, set the version in `package.json`, then run `npm run update-version`. For a stable release only, then run `npm run changelog`. Make all of it one commit, `chore(release): version X.Y.Z`.
+- When asked to prepare a release, set the version in `native/app/Cargo.toml`, then run `python tools/update_version.py`. For a stable release only, then run `python tools/changelog.py write`. Make all of it one commit, `chore(release): version X.Y.Z`.
 
 ## Design decision records (ADRs)
 

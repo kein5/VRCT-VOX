@@ -13,7 +13,7 @@ concurrency:
 jobs:
   draft:
     # Only a manual run on a release/X.Y branch of this repository (tools/prepare_release.py checks
-    # the exact release/X.Y format and matches it against package.json's version).
+    # the exact release/X.Y format and matches it against native/app/Cargo.toml's version).
     if: github.repository == 'kein5/astarot' && startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-24.04
     # The Windows candidate jobs allow up to 105 minutes (75 + 30 in release.yml) and the Linux

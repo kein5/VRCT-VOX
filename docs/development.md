@@ -43,7 +43,7 @@ The [component map](spec/reference/component-map.md) shows the components inside
 
 The [crate dependencies](spec/reference/crate-dependencies.md) and the [state machines](spec/reference/state-machines.md) are diagram pages that `tools/spec_diagrams.py` generates into `docs/spec/reference/` ([design](design/reference-diagrams/README.md)). The crate dependencies are read from the Cargo manifests, with the C helper programs and the UI outside Cargo in `tools/crate_dependencies.toml`. They list every Cargo package, while the component map gives the code names. The state machines are drawn from the definitions in `tools/state_machines/`, and a test next to each state machine checks its definition against the code ([fields and tests](../tools/state_machines/README.md)): change a definition in the same pull request as the state machine and the test's driver. After changing a manifest, the data file or a definition, rebuild the pages with `mise run diagrams` (`mise run spec` runs it too). Through `tests/devtools/test_spec_diagrams.py`, `check` checks the sources and whether the pages are out of date, and where Cargo is installed it also compares the dependencies the tool reads with `cargo metadata`. The Git hook `spec-diagrams` runs the same check on a commit that changes a source, without writing a page.
 
-Use mise tasks for development. The root npm project provides the release signer and version scripts.
+Use mise tasks for development. Build the standalone signer from `tools/updater-sign` and sync the version with `python tools/update_version.py`.
 
 npm used to have the same shortcuts, and they disagreed with mise (npm's `check:commits` did not pass `--base`, and the scope checks were named `test:*`). The npm shortcuts were replaced by these mise tasks.
 
@@ -55,7 +55,7 @@ npm used to have the same shortcuts, and they disagreed with mise (npm's `check:
 | `npm run test:voice`, `npm run test:ui`, `npm run test:integration` | `mise run check:voice`, `mise run check:ui`, `mise run check:integration` |
 | `npm run setup:headless`, `npm run setup:browser` | `mise run setup:headless`, `mise run setup:browser` |
 
-`check:commits` compares against `origin/HEAD` (which points to `origin/main` in a fresh clone; after a default-branch switch, run `git remote set-head origin -a`). When your remote has another name, add `--base` after the task, as in `mise run check:commits --base <remote>/main`, and that one is used. `tests/devtools/test_dev_shortcuts.py` checks that no npm script calls `tools/dev.py`, that the names of the scope tasks match the scope names (`check:<scope>`, `setup:<scope>`) and that the tasks handing over to npm point at scripts that still exist.
+`check:commits` compares against `origin/HEAD` (which points to `origin/main` in a fresh clone; after a default-branch switch, run `git remote set-head origin -a`). When your remote has another name, add `--base` after the task, as in `mise run check:commits --base <remote>/main`, and that one is used. `tests/devtools/test_dev_shortcuts.py` checks that the task names match the scopes and that the repository has no root npm manifest.
 
 ## Tools to install
 
@@ -203,7 +203,7 @@ Apart from the tests of the product code, some scopes check the repository itsel
 | `links` | lychee | Links between Markdown files outside `site/`, and links to headings (`#...`). Does not query external sites | `lychee.toml` |
 | `hooks` | hk | How the Git hook settings (`hk.pkl`) are written. That the version of the hk settings package that `hk.pkl` reads matches the hk version in `mise.toml` (`tests/devtools/test_toolchain_pins.py`) | None |
 | `secrets` | gitleaks | Keys and tokens in the new commits from `--base` to HEAD. Found values are not printed (`--redact`) | `.gitleaks.toml` (rules), `.gitleaksignore` (fingerprints of past commits) |
-| `vulns` | osv-scanner | Known vulnerabilities (osv.dev) in the dependencies in `uv.lock`, `package-lock.json` (the root, `site/` and `site/motion/`) and the root `Cargo.lock` | `osv-scanner.toml` (exceptions, each with a reason and a review date) |
+| `vulns` | osv-scanner | Known vulnerabilities (osv.dev) in the dependencies in `uv.lock`, `package-lock.json` (`site/` and `site/motion/`) and the root and signer `Cargo.lock` files | `osv-scanner.toml` (exceptions, each with a reason and a review date) |
 | `crates` | cargo-deny | For the Cargo workspace, every member at once: the licenses of the dependencies, their sources (crates.io and the allowed git repositories) and dependencies given without a version. Only the dependencies built for the two systems the app ships for (Windows and Linux on x64) are checked. A license, exception or source in `deny.toml` that no member uses fails the check too | `deny.toml` |
 
 - actionlint checks `run:` scripts with the shellcheck pinned in `mise.toml` (0.11.0) (decided on 2026-11-21 in decision 3 of #833). What shellcheck finds differs between versions, so `doctor` accepts only the pinned version of shellcheck. The pyflakes check is turned off (there are no `shell: python` steps for pyflakes to read).
@@ -390,7 +390,7 @@ There is no need to go back through the existing history to fix its format. `cog
 
 `tools/changelog.py` writes `CHANGELOG.md` when a stable release is being prepared. It lists stable releases only, and summarizes the changes since the previous stable release. Notes for a beta are made from the commits since the previous tag. Cocogitto's `cog changelog` parses the commits, and this script decides the split into user-facing and internal changes and the format. The heading for each type is in `[commit_types]` in `cog.toml`. The tests are in `tests/devtools/test_changelog.py`.
 
-The development CLI does not install hooks on its own. To install them, a developer runs `setup --scope hooks` ([hk](#git-hooks)). Without hk, `cog install-hook commit-msg` installs the same check from `cog.toml` (on 2026-11-21, decision 2 of #837 moved this to hk). The development CLI also leaves out `cog edit`, which rewrites history, `cog bump`, which creates versions and tags, commit/push and publishing hooks. As before, the version is decided in `package.json` and applied with `npm run update-version`, and the tag is created when the GitHub Releases draft is published.
+The development CLI does not install hooks on its own. To install them, a developer runs `setup --scope hooks` ([hk](#git-hooks)). Without hk, `cog install-hook commit-msg` installs the same check from `cog.toml` (on 2026-11-21, decision 2 of #837 moved this to hk). The development CLI also leaves out `cog edit`, which rewrites history, `cog bump`, which creates versions and tags, commit/push and publishing hooks. As before, the version is decided in `native/app/Cargo.toml` and applied with `python tools/update_version.py`, and the tag is created when the GitHub Releases draft is published.
 
 ## Git hooks
 
@@ -557,7 +557,7 @@ mise run check               # 軽量チェック
 
 [クレートの依存](spec/reference/crate-dependencies.md#クレートの依存日本語版)と[状態機械](spec/reference/state-machines.md#状態機械日本語版)は、`tools/spec_diagrams.py` が `docs/spec/reference/` に生成する図のページです（[設計](design/reference-diagrams/README.md#仕様参照ページへの図の自動生成設計提案日本語版)）。クレートの依存は Cargo のマニフェストから読み、Cargo の外の C の補助プログラムと画面は `tools/crate_dependencies.toml` にあります。このページは Cargo のパッケージをすべて載せ、構成図はコードネームを載せます。状態機械は `tools/state_machines/` の定義から描き、各状態機械の隣の試験が定義をコードと照らし合わせます（[項目と試験](../tools/state_machines/README.md)）。定義は、状態機械と試験の駆動の関数と同じプルリクエストで直します。マニフェスト、データファイル、定義のどれかを変えたら、`mise run diagrams` でページを作り直します（`mise run spec` もこれを実行します）。`check` は `tests/devtools/test_spec_diagrams.py` で元の資料とページの古さを確かめ、Cargo が入っている環境では、道具が読む依存を `cargo metadata` とも比べます。Git のフック `spec-diagrams` は、元の資料を変えたコミットで、ページを書かずに同じ検査をします。
 
-開発用のコマンドは mise タスクで実行します。npm は配布用の署名ツールと版の更新に使います。
+開発にはmiseタスクを使います。署名ツールは`tools/updater-sign`からビルドし、版は`python tools/update_version.py`で同期します。
 
 以前はnpmにも同じ近道があり、miseと食い違っていました（npmの `check:commits` は `--base` を渡さず、範囲の検査の名前は `test:*` でした）。npmの近道は、次のmiseのタスクに替わりました。
 
@@ -569,7 +569,7 @@ mise run check               # 軽量チェック
 | `npm run test:voice`、`npm run test:ui`、`npm run test:integration` | `mise run check:voice`、`mise run check:ui`、`mise run check:integration` |
 | `npm run setup:headless`、`npm run setup:browser` | `mise run setup:headless`、`mise run setup:browser` |
 
-`check:commits` は、既定の `origin/HEAD`（新しくcloneした環境では `origin/main` を指します。既定ブランチを切り替えた後は `git remote set-head origin -a` を実行します）と比べます。リモートの名前が違うときは、`mise run check:commits --base <リモート>/main` のように後ろに `--base` を書くと、そちらが使われます。`tests/devtools/test_dev_shortcuts.py` が、npmのスクリプトから `tools/dev.py` を呼んでいないこと、範囲のタスクの名前が範囲の名前（`check:<範囲>`、`setup:<範囲>`）とそろっていること、npmへ渡すタスクが残っているスクリプトを指していることを確かめます。
+`check:commits` は、既定の `origin/HEAD`（新しくcloneした環境では `origin/main` を指します。既定ブランチを切り替えた後は `git remote set-head origin -a` を実行します）と比べます。リモートの名前が違うときは、`mise run check:commits --base <リモート>/main` のように後ろに `--base` を書くと、そちらが使われます。`tests/devtools/test_dev_shortcuts.py` が、タスク名と範囲の対応と、ルートにnpmのマニフェストがないことを確かめます。
 
 ## 用意するツール
 
@@ -717,7 +717,7 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 | `links` | lychee | `site/` 以外のMarkdownのファイル同士のリンクと、見出しへのリンク（`#...`）。外部のサイトには問い合わせない | `lychee.toml` |
 | `hooks` | hk | Gitのフックの設定（`hk.pkl`）の書き方。`hk.pkl` が読むhkの設定のパッケージの版と、`mise.toml` のhkの版がそろっていること（`tests/devtools/test_toolchain_pins.py`） | なし |
 | `secrets` | gitleaks | `--base` からHEADまでの新規コミットの鍵やトークン。見つけた値は出力に出さない（`--redact`） | `.gitleaks.toml`（規則）、`.gitleaksignore`（過去のコミットの指紋） |
-| `vulns` | osv-scanner | `uv.lock`、`package-lock.json`（ルートと `site/` と `site/motion/`）、ルートの `Cargo.lock` の依存の既知の脆弱性（osv.dev） | `osv-scanner.toml`（例外。理由と見直す日を書く） |
+| `vulns` | osv-scanner | `uv.lock`、`package-lock.json`（`site/` と `site/motion/`）、ルートと署名ツールの `Cargo.lock` の依存の既知の脆弱性（osv.dev） | `osv-scanner.toml`（例外。理由と見直す日を書く） |
 | `crates` | cargo-deny | Cargoのワークスペースのすべてのメンバーをまとめて、依存のライセンス、取得元（crates.ioと、許可したgitのリポジトリ）、版を書かない依存を見る。配布する2つのシステム（WindowsとLinuxのx64）で組む依存だけを見る。どのメンバーも使わないライセンス、例外、取得元が `deny.toml` にあっても失敗する | `deny.toml` |
 
 - actionlintは、`mise.toml` で固定したshellcheck（0.11.0）で `run:` のスクリプトを確かめます（2026-11-21に #833 の判断3で決定）。版によって見つけるものが変わるので、`doctor` は固定した版のshellcheckだけを通します。pyflakesの検査は切っています（pyflakesが見る `shell: python` のステップがないため）。
@@ -904,7 +904,7 @@ CLIは指定refとHEADの共通祖先を求め、その後のコミットだけ�
 
 `CHANGELOG.md` は正式版のリリースを準備するときに `tools/changelog.py` が書きます。載せるのは正式版だけで、前の正式版からの変更をまとめます。ベータ版のノートは、前のタグからのコミットで作ります。コミットの解析はCocogittoの `cog changelog` に任せ、利用者向けと内部向けの分類と書式をこのスクリプトが決めます。種別ごとの見出しは `cog.toml` の `[commit_types]` にあります。試験は `tests/devtools/test_changelog.py` です。
 
-開発CLIはフックを自動では入れません。入れるときは、開発者が `setup --scope hooks`（[hk](#gitのフック)）を実行します。hkを使わないときは、`cog install-hook commit-msg` で `cog.toml` の同じ検査を入れられます（2026-11-21、#837の判断2でhkに寄せました）。履歴を書き換える `cog edit`、版とタグを作る `cog bump`、commit/push、公開hookも開発CLIに含めません。版は今までどおり `package.json` で決めて `npm run update-version` で反映し、タグはGitHub Releasesの下書きを公開したときにできます。
+開発CLIはフックを自動では入れません。入れるときは、開発者が `setup --scope hooks`（[hk](#gitのフック)）を実行します。hkを使わないときは、`cog install-hook commit-msg` で `cog.toml` の同じ検査を入れられます（2026-11-21、#837の判断2でhkに寄せました）。履歴を書き換える `cog edit`、版とタグを作る `cog bump`、commit/push、公開hookも開発CLIに含めません。版は今までどおり `native/app/Cargo.toml` で決めて `python tools/update_version.py` で反映し、タグはGitHub Releasesの下書きを公開したときにできます。
 
 ## Gitのフック
 

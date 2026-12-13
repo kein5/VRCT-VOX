@@ -7,7 +7,6 @@ one workspace: every crate that tools/dev.py knows is a member, no member brings
 or a [workspace] table, and a dependency that two members ask for comes from
 [workspace.dependencies] in both.
 """
-import json
 from pathlib import Path
 import re
 import sys
@@ -74,11 +73,9 @@ class MembersTest(unittest.TestCase):
                 self.assertFalse((ROOT / member / "Cargo.lock").exists())
 
     def test_every_member_states_the_license_of_the_repository_from_the_workspace(self):
-        # One license for the repository's code (LICENSE): the members take it from the workspace,
-        # and the npm package states the same one.
+        # All workspace members inherit the repository license.
         self.assertTrue((ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License\n"))
         self.assertEqual(workspace()["package"]["license"], "MIT")
-        self.assertEqual(json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["license"], "MIT")
         for member in dev.CARGO_MEMBERS:
             with self.subTest(member=member):
                 self.assertEqual(load(ROOT / member / "Cargo.toml")["package"]["license"], {"workspace": True})

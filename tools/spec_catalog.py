@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import tomllib
 import re
 import sys
 from pathlib import Path
@@ -310,7 +311,7 @@ def render_errors() -> str:
 # --- config keys -----------------------------------------------------------------
 
 def app_version() -> str:
-    return json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    return tomllib.loads((ROOT / "native/app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 
 
 def schema_checks() -> dict[str, str]:

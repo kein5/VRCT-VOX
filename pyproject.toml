@@ -4,7 +4,7 @@
 #   uv sync --only-group voice-test     # model-free contract tests (tools/dev.py setup --scope headless)
 #   uv sync --only-group voice-ui-test  # browser tests (tools/dev.py setup --scope browser)
 #
-# The version follows package.json; tools/update_version.py updates it and
+# The version follows native/app/Cargo.toml; tools/update_version.py updates it and
 # uv.lock together.
 [project]
 name = "astarot"

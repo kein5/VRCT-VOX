@@ -1,12 +1,9 @@
-# The version of the candidate a release build makes: package.json's version, which must be one
-# version string (1.2.3 or 1.2.3-beta.1) and the same as
-# native/app/Cargo.toml's. It goes to the job's next steps as VERSION, through GITHUB_ENV; the
-# pattern keeps that one bounded line.
+# The candidate version must match the app and fit one GITHUB_ENV line.
 $ErrorActionPreference = 'Stop'
 
-$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$version = (Select-String -Path pyproject.toml -Pattern '^version = "([^"]+)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
 if ($version -isnot [string] -or $version -notmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z') {
-  throw 'package.json must contain a single version string such as 1.2.3 or 1.2.3-beta.1'
+  throw 'Invalid pyproject.toml version'
 }
 # The CPUI app's executable carries its own version (native/app/build.rs), which the packages
 # install from 0.9.0.
