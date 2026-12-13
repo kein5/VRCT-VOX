@@ -4,16 +4,25 @@ The load figures on this page were measured by running ASTAROT 0.8.0. They show 
 
 ## Operating systems
 
-The table covers 0.8.x. Version 0.9.0-beta.1 draws its own interface without WebView2 or WebKitGTK. The release team verified startup only on Linux.
+Version 0.9.0 uses CPUI. Only the older 0.8.x interface requires WebView2 on Windows or GTK 3 and WebKitGTK 4.1 on Linux.
 
 | OS | Requirements |
 |---|---|
-| Windows | Tested on 64-bit Windows 11. Not tested on Windows 10. Needs the WebView2 Runtime; the installer fetches it if it is missing. |
-| Linux | An x86-64 PC with <Term tip="The GNU C Library, the basic library most Linux apps use. ldd --version shows its version.">glibc</Term> 2.39 or later, GTK 3 and WebKitGTK 4.1. The deb and rpm are tested to install on Ubuntu 24.04, Debian 13 and Fedora 44. Real models were tested on CachyOS (KDE Plasma, Wayland) with versions before 0.5. |
+| Windows | 64-bit Windows 11. Windows 10 is unverified. |
+| Linux | An x86-64 PC with <Term tip="The GNU C Library, the basic library most Linux apps use. ldd --version shows its version.">glibc</Term> 2.39 or later, the PipeWire library and the display libraries listed below. |
 
 There is no macOS version. [Platform support](support) shows how far each package and feature has been checked.
 
 On Linux, the audio route the app manages needs Linux 6.9 or later, PipeWire and WirePlumber 0.5 ([Linux audio](linux-audio)). The desktop caption overlay runs under X11 or XWayland.
+
+### Linux libraries for the tar.gz package
+
+For the tar.gz package, install the packages for your distribution before starting ASTAROT. The deb and rpm declare these dependencies for your package manager. CPUI loads the Wayland and X11 libraries and fontconfig at runtime.
+
+| Distribution | PipeWire library | Display, keyboard and fonts |
+|---|---|---|
+| Debian / Ubuntu | `libpipewire-0.3-0t64` or `libpipewire-0.3-0` | `libwayland-client0`, `libxkbcommon0`, `libx11-6`, `libx11-xcb1`, `libxcb1`, `libxkbcommon-x11-0`, `libxcursor1`, `libxi6`, `libfontconfig1` |
+| Fedora | `pipewire-libs` | `libwayland-client`, `libxkbcommon`, `libX11`, `libX11-xcb`, `libxcb`, `libxkbcommon-x11`, `libXcursor`, `libXi`, `fontconfig` |
 
 ## GPU
 

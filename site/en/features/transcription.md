@@ -4,7 +4,9 @@ route: transcription
 
 # Speech recognition (ASR) and realtime captions
 
-> **0.9.0** In Settings → Speech recognition (ASR) → On your PC (speech.cpp), choose a recognition model and Silero VAD. For each missing model, review the license and size and agree to download it. Select the installed recognition model for the input you want to use.
+> **0.9.0** Open Settings → Speech recognition (ASR). On Windows, first choose “Local (speech.cpp)” as the recognition engine. Applying a model only selects the local engine if no engine is selected. If you already use a cloud engine, it stays selected.
+>
+> Select the bundled speech recognition server. Under “On your PC (speech.cpp)”, choose a recognition model and Silero VAD. For each missing model, review the license and size and agree to download it. Select the installed recognition model for the input you want to use.
 >
 > Open the ASTAROT control panel from the system tray. Turn on “Mic input” for your voice or “Listening” for the other person's speech. The detailed realtime caption controls below, transfer to a draft and speaker naming in the log are unavailable.
 
