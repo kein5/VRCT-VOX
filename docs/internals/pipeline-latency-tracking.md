@@ -74,7 +74,11 @@ Thresholds are set on `latency-p50` only. `latency-p95` has no threshold; its va
 - History compared: up to the latest 64 results. No alert until 10 results have accumulated (`--threshold-min-sample-size 10`), because with few results the boundary is narrow and the runner's noise alone raises alerts.
 - Upper boundary: 0.99. No alert on the lower side (when the values get faster).
 
-The default-branch step no longer sets a start point or resets history. If the measurement changes enough to need a new baseline, review a separate change to `pipeline-latency.yml` and `tests/devtools/test_bencher_thresholds.py` together. On 2026-11-21, the fake servers of the test got `TCP_NODELAY` (#738, #556) and the Linux values dropped by about 20 ms, so the history was restarted with `develop-2026-11-21-fake-servers-tcp-nodelay`. The move to main reused the existing history (ADR-020 D7).
+The default branch keeps its history. In Bencher v0.6.17, `--thresholds-reset` resets thresholds only. An idempotency key alone has no effect on history.
+
+To start an empty history after a measurement change, add `--start-point-reset --start-point-idempotency-key <new-key>` to the default-branch `bencher run` in `pipeline-latency.yml` for the reset. Replace `<new-key>` with a unique value for this change and reuse it on retries. Omit `--start-point` for an empty history. To seed the new head from another branch, include `--start-point <branch>`. Update `tests/devtools/test_bencher_thresholds.py` for the temporary change. Once the report reaches the new head, remove the reset options and restore the test. Leave the pull request step alone. See [Bencher v0.6.17](https://github.com/bencherdev/bencher/releases/tag/v0.6.17) and `bencher run --help`.
+
+On 2026-11-21, the fake servers of the test got `TCP_NODELAY` (#738, #556) and the Linux values dropped by about 20 ms, so the history was restarted with `develop-2026-11-21-fake-servers-tcp-nodelay`. The move to main reused the existing history (ADR-020 D7).
 
 An alert does not make `bencher run` fail (`--error-on-alert` is not set). The send step has `continue-on-error`, so the workflow does not fail when Bencher cannot be reached either. Because the send uses `--github-actions`, however, Bencher creates a check called "Bencher Report", and that check fails when there is an alert. This check is not one of the required checks in the `main` ruleset, so it does not block merging.
 
@@ -285,7 +289,11 @@ ASTAROT_PIPELINE_BMF=pipeline-latency.json cargo test --locked --manifest-path n
 - 比べる履歴: 直近の64件まで。10件たまるまではアラートを出しません（`--threshold-min-sample-size 10`）。件数が少ないうちは境界が狭く、ランナーのぶれだけでアラートが出るためです。
 - 上側の境界: 0.99。下側（速くなったとき）はアラートを出しません。
 
-既定ブランチへの送信では、基点の指定も履歴の初期化もしません。測り方が変わって基準を作り直す必要が生じたら、`pipeline-latency.yml`と`tests/devtools/test_bencher_thresholds.py`の変更を一緒に検討します。2026-11-21に、試験の偽のサーバーに`TCP_NODELAY`を付けて（#738、#556）、Linuxの値が約20 ms下がったので、`develop-2026-11-21-fake-servers-tcp-nodelay`でやり直しました。既定ブランチをmainに移したときは履歴を引き継ぎました（ADR-020のD7）。
+既定ブランチの履歴は維持します。Bencher v0.6.17の`--thresholds-reset`が初期化するのはしきい値だけです。冪等性キーを変えるだけでは履歴は変わりません。
+
+測定方法が変わり、履歴を空から始める場合は、`pipeline-latency.yml`で既定ブランチの`bencher run`に一時的に`--start-point-reset --start-point-idempotency-key <new-key>`を付けます。`<new-key>`は今回専用の値に置き換え、再試行でも同じ値を使います。空から始める場合は`--start-point`を省きます。別のブランチを基点にする場合は`--start-point <branch>`を加えます。`tests/devtools/test_bencher_thresholds.py`も一時的に合わせます。新しい履歴に測定結果が入ったら、初期化用のオプションを外して試験を元に戻します。プルリクエストの送信手順は変えません。[Bencher v0.6.17](https://github.com/bencherdev/bencher/releases/tag/v0.6.17)と`bencher run --help`を参照してください。
+
+2026-11-21に、試験の偽のサーバーに`TCP_NODELAY`を付けて（#738、#556）、Linuxの値が約20 ms下がったので、`develop-2026-11-21-fake-servers-tcp-nodelay`でやり直しました。既定ブランチをmainに移したときは履歴を引き継ぎました（ADR-020のD7）。
 
 アラートが出ても、`bencher run`は失敗しません（`--error-on-alert`を付けていません）。送る手順は`continue-on-error`なので、Bencherに届かないときもワークフローは失敗しません。ただし`--github-actions`を付けて送ると、Bencherが「Bencher Report」というチェックを作り、アラートがあるとそのチェックが失敗になります。このチェックは`main`のルールセットの必須のチェックに入っていないので、マージは止まりません。
 
