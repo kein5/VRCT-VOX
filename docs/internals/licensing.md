@@ -924,7 +924,7 @@ From 0.9.0-beta.1 the release packages carry the CPUI app (`native/app`, the Car
 
 ## 2026-12-13 Segal for CPUI
 
-The native app takes [segal-cpui](https://github.com/kein5/segal/tree/main) from the Git revision in `Cargo.toml` and `Cargo.lock`. Its MIT license retains the original notices. The crate uses the same CPUI 0.2.0 as the app. The font stays in ASTAROT.
+The native app takes [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f) from the Git revision in `Cargo.toml` and `Cargo.lock`. Its MIT license retains the original notices. The crate uses the same CPUI 0.2.0 as the app. The font stays in ASTAROT.
 
 ## TRIMASEL conversion client (2026-12-13)
 
@@ -1855,7 +1855,7 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 
 ## 2026-12-13 CPUI版Segal
 
-ネイティブ版は`Cargo.toml`と`Cargo.lock`に記したGitのコミットから[segal-cpui](https://github.com/kein5/segal/tree/main)を取得します。MITライセンスには元の著作権表示を残しています。アプリと同じCPUI 0.2.0を使います。フォントはASTAROTに残ります。
+ネイティブ版は`Cargo.toml`と`Cargo.lock`に記したGitのコミットから[segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)を取得します。MITライセンスには元の著作権表示を残しています。アプリと同じCPUI 0.2.0を使います。フォントはASTAROTに残ります。
 
 ## TRIMASELの変換クライアント（2026-12-13）
 

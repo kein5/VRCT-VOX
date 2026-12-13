@@ -9,6 +9,8 @@
 # whole workspace (`--workspace`) unifies the features of every member: `ort`'s, for one, gets
 # both the static ONNX Runtime of the crates' own tests and the run-time loading of the app.
 [workspace]
+# The optional checkout for the Segal text and theme checks has its own lock file.
+exclude = ["target/segal"]
 resolver = "3"
 # tests/devtools/test_cargo_workspace.py keeps this list equal to tools/dev.py's crates.
 members = [

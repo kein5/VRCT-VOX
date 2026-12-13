@@ -107,9 +107,9 @@ as in the Tauri packages up to 0.8.x, the font is not bundled.
 
 ## Segal for CPUI
 
-The native app uses [segal-cpui](https://github.com/kein5/segal/tree/main)
+The native app uses [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)
 under the MIT License. The crate retains the original ASTAROT copyright
-notices in its [license](https://github.com/kein5/segal/blob/main/LICENSE).
+notices in its [license](https://github.com/kein5/segal/blob/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f/LICENSE).
 
 ## shadcn/ui (component design)
 
@@ -343,7 +343,7 @@ Tauri app uses. Where a crate offers a choice that includes a copyleft license,
 such as `self_cell` (Apache-2.0 OR GPL-2.0-only) in the CPUI app, ASTAROT uses
 it under the permissive one. VRCT-VOX does not modify them. The source code of every listed crate, these included, is on
 crates.io at the version listed (`https://crates.io/crates/<crate>/<version>`),
-except for [Segal for CPUI](#segal-for-cpui) and `sudachi`. ASTAROT takes
+except for [Segal for CPUI](#segal-for-cpui), the TRIMASEL crates and `sudachi`. ASTAROT takes
 `sudachi` (sudachi.rs, Apache-2.0, Works Applications)
 from its GitHub repository at the commit of the tag v0.6.11
 (`https://github.com/WorksApplications/sudachi.rs`). It embeds the
