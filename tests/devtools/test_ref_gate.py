@@ -188,3 +188,14 @@ class ReferenceTests(unittest.TestCase):
             with patch.object(check, "exclusions", return_value=([], {}, {"retired.md": "native/retired"})):
                 with self.assertRaisesRegex(ValueError, "relative_to.*native/retired"):
                     list(check.inventory())
+
+    def test_multiline_comments_preserve_surrounding_references_and_line_numbers(self):
+        found = scan("README.md", "tools/first.py<!-- src-ui", "tools/hidden.py", "-->tools/second.py",
+                     "tools/third.py<!-- x --><!-- y -->tools/fourth.py", "<!-- src-tauri", "tools/hidden.py")
+        self.assertEqual([(item.line, item.value) for item in found], [
+            (1, "tools/first.py"), (3, "tools/second.py"), (4, "tools/third.py"), (4, "tools/fourth.py")])
+
+    def test_comments_crossing_adr_body_lines_do_not_hide_later_notes(self):
+        found = scan("docs/adr/adr-123-test.md", "> **Status note** <!--", "hidden -->",
+                     "> **Status note** tools/missing.py")
+        self.assertEqual([(item.line, item.value) for item in found], [(3, "tools/missing.py")])

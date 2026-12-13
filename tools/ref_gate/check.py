@@ -95,13 +95,33 @@ def documents(files, exceptions):
             yield name
 
 
+def uncommented(lines):
+    """Keep one output line per input line, even across Markdown comment boundaries."""
+    inside = False
+    for line in lines:
+        parts = []
+        start = 0
+        while True:
+            marker = "-->" if inside else "<!--"
+            end = line.find(marker, start)
+            if end == -1:
+                if not inside:
+                    parts.append(line[start:])
+                break
+            if not inside:
+                parts.append(line[start:end])
+            inside = not inside
+            start = end + len(marker)
+        # A comment between two paths must not join them into one path.
+        yield " ".join(parts)
+
+
 def visible_lines(name, lines):
     # An ADR's front matter and status notes describe its current state. Its body is historical.
     adr = name.startswith("docs/adr/adr-")
     metadata = adr and bool(lines) and lines[0] == "---"
     note = False
-    comment = False
-    for number, line in enumerate(lines, 1):
+    for number, line in enumerate(uncommented(lines), 1):
         if metadata and number > 1 and line == "---":
             metadata = False
         if not line.startswith(">"):
@@ -110,15 +130,6 @@ def visible_lines(name, lines):
             note = True
         if adr and not (metadata or note):
             continue
-        if comment:
-            if "-->" not in line:
-                continue
-            line = line.partition("-->")[2]
-            comment = False
-        line = re.sub(r"<!--.*?-->", "", line)
-        if "<!--" in line:
-            line = line.partition("<!--")[0]
-            comment = True
         yield number, line
 
 
