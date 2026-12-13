@@ -19,6 +19,7 @@ pub enum TrayAction {
     /// Open the control panel, or bring it to the front.
     OpenControlPanel,
     StopSpeech,
+    StopTalk(crate::TalkTarget),
     ToggleMute,
     /// Turn Mic input on, or off while it is on, as the control panel's switch does.
     ToggleMicInput,
@@ -41,6 +42,8 @@ pub enum TrayOutcome {
 /// with [`TrayService::set_voice`]: an item that could do nothing is not offered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TrayVoice {
+    /// Conversation generation and whether the proxy label applies.
+    pub talk: Option<(crate::TalkTarget, bool)>,
     /// Whether there is a voice to silence.
     pub can_stop_speech: bool,
     /// Whether the route can be muted or unmuted.
@@ -58,6 +61,8 @@ pub struct TrayLabels {
     pub open_main: String,
     pub open_settings: String,
     pub open_panel: String,
+    pub stop_talk: String,
+    pub stop_proxy: String,
     pub stop_speech: String,
     pub mute: String,
     /// The Mic input item's words while Mic input is off, and while it is on.
@@ -86,6 +91,10 @@ pub fn tray_menu(labels: &TrayLabels, voice: Option<TrayVoice>) -> Vec<TrayMenuE
     };
     let mut menu = Vec::new();
     if let Some(voice) = voice {
+        if let Some((generation, proxy)) = voice.talk.filter(|(id, _)| *id != crate::TalkTarget::default()) {
+            let label = if proxy { &labels.stop_proxy } else { &labels.stop_talk };
+            menu.push(item(TrayAction::StopTalk(generation), label, true, false));
+        }
         menu.push(item(TrayAction::StopSpeech, &labels.stop_speech, voice.can_stop_speech, false));
         menu.push(item(TrayAction::ToggleMute, &labels.mute, voice.can_toggle_mute, voice.muted));
         menu.push(TrayMenuEntry::Separator);
@@ -129,6 +138,8 @@ mod tests {
             open_main: "Open ASTAROT".into(),
             open_settings: "Open settings".into(),
             open_panel: "Open the ASTAROT control panel".into(),
+            stop_talk: "End Talk AI".into(),
+            stop_proxy: "End proxy conversation".into(),
             stop_speech: "Stop speech".into(),
             mute: "Mute".into(),
             mic_on: "Turn on mic input".into(),
@@ -185,7 +196,7 @@ mod tests {
 
     #[test]
     fn the_voice_items_come_first_and_show_what_they_can_do() {
-        let voice = TrayVoice { can_stop_speech: false, can_toggle_mute: true, muted: true, mic_input: None };
+        let voice = TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: true, muted: true, mic_input: None };
         let menu = tray_menu(&labels(), Some(voice));
         assert_eq!(
             actions(&menu),

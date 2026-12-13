@@ -134,8 +134,11 @@ fn the_visibility_hotkey_minimizes_in_the_next_frame_and_other_actions_are_left_
     assert_eq!(app.apply_command(hotkey("toggle_tts")), CommandEffect::None);
     assert_eq!(app.apply_command(hotkey("toggle_transcription_send")), CommandEffect::None);
     assert_eq!(app.apply_command(hotkey("toggle_rvc")), CommandEffect::None);
-    // Actions this screen does not serve are never bound; one that arrives anyway does nothing.
-    assert_eq!(app.apply_command(hotkey("talk_ai_stop")), CommandEffect::None);
+    // All four actions are served, but none starts a session without a core.
+    for name in astarot_core::config::schema::TALK_AI_HOTKEYS {
+        assert!(SettingsApp::SERVED_HOTKEYS.contains(&name));
+        assert_eq!(app.apply_command(hotkey(name)), CommandEffect::None);
+    }
     assert_eq!(app.snapshot(), before);
 
     assert!(SettingsApp::SERVED_HOTKEYS.contains(&"toggle_vrct_visibility"));

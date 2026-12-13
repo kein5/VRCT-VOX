@@ -58,6 +58,8 @@ pub fn menu_properties(entry: &TrayMenuEntry) -> HashMap<&'static str, MenuPrope
 /// never the one that took its place. 0 is the menu itself.
 pub fn menu_id(action: TrayAction) -> i32 {
     match action {
+        // A desktop may keep the previous conversation's menu open.
+        TrayAction::StopTalk(generation) => generation.menu_id(),
         TrayAction::StopSpeech => 1,
         TrayAction::ToggleMute => 2,
         TrayAction::OpenMainWindow => 3,
@@ -587,6 +589,8 @@ mod tests {
             open_main: "Open ASTAROT".into(),
             open_settings: "Open settings".into(),
             open_panel: "Open the ASTAROT control panel".into(),
+            stop_talk: "End Talk AI".into(),
+            stop_proxy: "End proxy conversation".into(),
             stop_speech: "Stop speech".into(),
             mute: "Mute".into(),
             mic_on: "Turn on mic input".into(),
@@ -597,7 +601,7 @@ mod tests {
 
     #[test]
     fn a_menu_line_has_the_properties_a_desktop_draws_it_from() {
-        let voice = TrayVoice { can_stop_speech: false, can_toggle_mute: true, muted: true, mic_input: None };
+        let voice = TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: true, muted: true, mic_input: None };
         let menu = tray_menu(&labels(), Some(voice));
 
         let stop = menu_properties(&menu[0]);
@@ -616,8 +620,23 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_conversation_menu_cannot_end_its_replacement() {
+        let menu = |id, proxy| tray_menu(&labels(), Some(TrayVoice { talk: Some((id, proxy)), ..Default::default() }));
+        let target = crate::TalkTarget::allocate().unwrap();
+        let first = menu(target, false);
+        let old = menu_ids(&first)[0];
+        assert_eq!(action_for_menu_id(&first, old), Some(TrayAction::StopTalk(target)));
+        for proxy in [false, true] {
+            let next = menu(crate::TalkTarget::allocate().unwrap(), proxy);
+            assert_eq!(action_for_menu_id(&next, old), None);
+            let expected = if proxy { "End proxy conversation" } else { "End Talk AI" };
+            assert!(matches!(&next[0], TrayMenuEntry::Item { label, .. } if label == expected));
+        }
+    }
+
+    #[test]
     fn a_menu_id_picks_its_own_action_and_never_the_menu_a_separator_or_a_greyed_line() {
-        let voice = TrayVoice { can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None };
+        let voice = TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None };
         let menu = tray_menu(&labels(), Some(voice));
         assert_eq!(menu_ids(&menu), [1, 2, 100, 3, 4, 7, 101, 6, 102, 5]);
         assert_eq!(action_for_menu_id(&menu, 7), None, "mic input is greyed out until the core says whether it is on");
@@ -634,7 +653,7 @@ mod tests {
 
     #[test]
     fn an_id_keeps_its_action_when_the_menu_changes_under_a_desktop_that_shows_the_old_one() {
-        let with_voice = tray_menu(&labels(), Some(TrayVoice { can_stop_speech: true, can_toggle_mute: true, muted: false, mic_input: None }));
+        let with_voice = tray_menu(&labels(), Some(TrayVoice { talk: None, can_stop_speech: true, can_toggle_mute: true, muted: false, mic_input: None }));
         let plain = tray_menu(&labels(), None);
         assert_eq!(menu_ids(&plain), [3, 4, 7, 100, 6, 101, 5]);
         // The line the user saw as "Open ASTAROT" is the same id in both menus, and never Quit.

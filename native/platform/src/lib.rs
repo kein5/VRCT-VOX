@@ -24,7 +24,7 @@ pub mod window_chrome;
 use std::sync::Arc;
 
 pub use accessibility::{AccessibilityService, OsAccessibility};
-pub use app_commands::{AppCommand, AppCommands, AppWaker};
+pub use app_commands::{AppCommand, AppCommands, AppWaker, TalkAction, TalkTarget};
 pub use dialog::{
     DialogKey, DialogOutcome, DialogRequestError, DialogService, FileFilter, MAIN_WINDOW_SCOPE,
     PickKind, PickRequest, QueuedDialogs,

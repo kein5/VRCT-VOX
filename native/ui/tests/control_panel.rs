@@ -30,6 +30,7 @@ struct Host {
     ended: bool,
     startup_step: Option<u8>,
     voice: VoiceState,
+    talk: Option<astarot_ui::core_link::talk_ai::Snapshot>,
     switches: Vec<SwitchView>,
     explained: Option<Feature>,
     switch_refusal: Option<String>,
@@ -54,6 +55,7 @@ impl App for Host {
                 ended: self.ended,
                 startup_step: self.startup_step,
                 voice: &self.voice,
+                talk: self.talk.clone(),
                 switches: &self.switches,
                 explained: self.explained,
                 switch_refusal: self.switch_refusal.as_deref(),
@@ -93,6 +95,7 @@ impl Stage {
             ended: false,
             startup_step: None,
             voice,
+            talk: None,
             switches: Vec::new(),
             explained: None,
             switch_refusal: None,
@@ -1173,6 +1176,7 @@ fn default_panel_size_shows_all_six_switches_without_clipping() {
             ended: false,
             startup_step: None,
             voice: VoiceState::default(),
+            talk: None,
             switches: six(),
             explained: None,
             switch_refusal: None,
@@ -1266,4 +1270,39 @@ fn toast_stays_below_stop_and_mute_controls() {
         toast.y >= stop.y + stop.h,
         "toast {toast:?} should appear below stop button {stop:?}"
     );
+}
+
+#[test]
+fn talk_ai_controls_are_keyboard_accessible_and_separate_from_speech() {
+    use astarot_platform::TalkAction;
+    use astarot_ui::core_link::talk_ai::{Mode, Phase, Snapshot};
+    use astarot_i18n::keys::{talk_ai, config_page::hotkeys};
+    for language in ["en", "ja"] {
+        let _language = astarot_i18n::testing::use_language(language);
+        let mut stage = Stage::sized(speaking(1), 300., 500., 100);
+        let generation = astarot_platform::TalkTarget::allocate().unwrap();
+        stage.app.talk = Some(Snapshot {
+            generation, mode: Some(Mode::Direct), phase: Phase::Ready, session_id: Some(4),
+            sending_audio: true, manual_turns: true, ..Default::default()
+        });
+        stage.frames(3);
+        for (label, action) in [
+            (talk_ai::STOP, TalkAction::Stop),
+            (talk_ai::INTERRUPT, TalkAction::Interrupt),
+            (talk_ai::END_TURN, TalkAction::EndTurn),
+        ] {
+            stage.tab_to(Role::Button, &label.to_string());
+            stage.key(Key::Enter);
+            assert_eq!(stage.take_asked(), [PanelAction::Talk(action, generation)]);
+        }
+        let view = stage.app.talk.as_mut().unwrap();
+        view.mode = Some(Mode::Proxy);
+        view.proxy_state = Some("yielded".into());
+        stage.frames(3);
+        assert!(stage.find(Role::Button, &talk_ai::END_TURN.to_string()).is_none());
+        assert!(stage.find(Role::Button, &talk_ai::proxy::STOP.to_string()).is_some());
+        stage.tab_to(Role::Button, &hotkeys::talk_ai_resume::LABEL.to_string());
+        stage.key(Key::Enter);
+        assert_eq!(stage.take_asked(), [PanelAction::Talk(TalkAction::Resume, generation)]);
+    }
 }

@@ -1,8 +1,7 @@
 //! The Hotkeys page of the settings: the keys that work while another program, such as VRChat,
 //! has the keyboard.
 //!
-//! The rules are the shipping app's (`Hotkeys.tsx`, `HotkeysEntry.tsx`, `useHotkeys.ts`), for
-//! the actions this app carries out ([`SERVED`]):
+//! The actions this app carries out ([`SERVED`]) follow these rules:
 //!
 //! - Every action has one row: the keys it has, a button that waits for new keys, and a button
 //!   that clears them. The keys are saved in `HOTKEYS` through the core, one action at a time.
@@ -15,7 +14,7 @@
 //!
 //! The page changes no key by being shown.
 
-use astarot_core::config::Config;
+use astarot_core::config::{Config, keys, schema::TALK_AI_HOTKEYS};
 use astarot_i18n::keys::config_page::hotkeys as text;
 use astarot_i18n::keys::cpui::settings::hotkeys as own_text;
 use astarot_i18n::keys::config_page::saved_phrases as phrase_text;
@@ -32,7 +31,7 @@ use crate::settings_frame::{PageUi, sections};
 
 /// The hotkey actions (the names in `HOTKEYS`) this app carries out. Only these are bound and
 /// shown: a key bound for nothing would be taken from every other program for no effect.
-pub const SERVED: [&str; 9] = [
+pub const SERVED: [&str; 13] = [
     "stop_voice",
     "toggle_voice_mute",
     "open_quick_chat",
@@ -42,12 +41,22 @@ pub const SERVED: [&str; 9] = [
     "toggle_transcription_receive",
     "toggle_tts",
     "toggle_rvc",
+    "talk_ai_stop",
+    "talk_ai_interrupt",
+    "talk_ai_end_turn",
+    "talk_ai_resume",
 ];
 
-/// The actions bound now: the [`SERVED`] ones, and each saved phrase's while the Saved phrases
-/// feature is on.
+pub(crate) fn proxy_enabled(config: &Config) -> bool {
+    config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"] == true
+}
+
+/// Resume and the saved phrases are bound only while their features are on.
 pub fn served_actions(config: &Config) -> Vec<&'static str> {
     let mut served = SERVED.to_vec();
+    if !proxy_enabled(config) {
+        served.retain(|&action| action != "talk_ai_resume");
+    }
     if crate::saved_phrases_page::is_on(config) {
         served.extend(crate::saved_phrases_page::SLOTS);
     }
@@ -103,6 +112,10 @@ pub fn row_id(action: &str) -> &'static str {
         "saved_phrase_6" => "hotkeys.saved_phrase_6",
         "saved_phrase_7" => "hotkeys.saved_phrase_7",
         "saved_phrase_8" => "hotkeys.saved_phrase_8",
+        "talk_ai_stop" => "hotkeys.talk_ai_stop",
+        "talk_ai_interrupt" => "hotkeys.talk_ai_interrupt",
+        "talk_ai_end_turn" => "hotkeys.talk_ai_end_turn",
+        "talk_ai_resume" => "hotkeys.talk_ai_resume",
         _ => "hotkeys.other",
     }
 }
@@ -429,6 +442,22 @@ impl HotkeysPage {
                     }
                 });
             });
+            page.section(ui, sections::HOTKEYS_TALK, |ui, page| {
+                let title = astarot_i18n::keys::config_page::side_menu_labels::TALK_AI.to_string();
+                setting_group(ui, theme, &title, |ui| {
+                    for action in TALK_AI_HOTKEYS {
+                        if action == "talk_ai_resume" {
+                            if proxy_enabled(config) {
+                                page.section(ui, sections::HOTKEYS_PROXY, |ui, page| {
+                                    self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
+                                });
+                            }
+                        } else {
+                            self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
+                        }
+                    }
+                });
+            });
             page.section(ui, sections::HOTKEYS_TOGGLES, |ui, page| {
                 setting_group(ui, theme, &text::SECTION_LABEL_TOGGLES.to_string(), |ui| {
                     for action in TOGGLES {
@@ -616,7 +645,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), SERVED.len());
         assert!(!ids.contains(&"hotkeys.other"));
-        assert_eq!(STOP.len() + 1 + TOGGLES.len(), SERVED.len());
+        assert_eq!(STOP.len() + 1 + TOGGLES.len() + TALK_AI_HOTKEYS.len(), SERVED.len());
         assert!(SERVED.contains(&QUICK_CHAT));
         assert_eq!(action_label(QUICK_CHAT), "Open quick chat");
         assert_eq!(action_label("toggle_translation"), "Toggle Translation");

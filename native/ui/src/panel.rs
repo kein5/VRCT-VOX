@@ -1,8 +1,7 @@
 //! The control panel: the small everyday screen beside the tray icon.
 //!
-//! It is the shipping app's control panel (`src-ui/views/companion_panel/CompanionPanel.tsx`),
-//! under the same names. At its top are Stop speech and Mute, so that the voice can be silenced
-//! at once and apart from every switch ([`crate::voice_controls`]). Under them are the six
+//! Stop speech and Mute stay at the top ([`crate::voice_controls`]). An open Talk AI
+//! conversation has its own controls below them. Then come the six
 //! feature switches ([`crate::feature_switches`]): each shows the state the core reports, says
 //! what it is doing, and, pressed while something it needs is missing, says why it cannot turn
 //! on and where to set it up. At its foot, a row that opens the settings, closes the panel or
@@ -18,6 +17,8 @@ use astarot_i18n::keys::io_flow as flow_text;
 use astarot_i18n::keys::vr_panel::language as preset_text;
 use astarot_i18n::keys::{companion, main_page, studio, voice_ui};
 use astarot_i18n::tr;
+use astarot_platform::TalkAction;
+use crate::core_link::talk_ai::{Mode, Snapshot};
 use cpui::{FontWeight, Key, Rect, Style, Ui};
 use segal_cpui::{ReadoutTone, SegalTheme, SwitchOptions, ToastPlacement, ToastTone, danger_theme, group, idle_danger_theme, place_toasts, progress, scaled_switch, status_readout, toast};
 
@@ -45,6 +46,7 @@ const NARROW_MESSAGE_WIDTH: f32 = 300.0;
 pub enum PanelAction {
     /// Stop speech. Sent only while a press would do something.
     StopSpeech,
+    Talk(TalkAction, astarot_platform::TalkTarget),
     /// Mute, or unmute while muted.
     ToggleMute,
     /// A feature switch was pressed: on, off, or, while it is blocked, to say why.
@@ -96,6 +98,7 @@ pub struct PanelContext<'a> {
     /// The start-up's step, 1 to 4, while the core starts; none before its first report.
     pub startup_step: Option<u8>,
     pub voice: &'a VoiceState,
+    pub talk: Option<Snapshot>,
     /// The feature switches, in order. Empty where the host has none.
     pub switches: &'a [SwitchView],
     /// The blocked switch whose reason is shown.
@@ -359,9 +362,36 @@ impl ControlPanel {
 
     /// The feature switches, one row each: the name and what it is doing on the left, the
     /// switch on the right.
+    fn talk_controls(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, view: &Snapshot, actions: &mut Vec<PanelAction>) {
+        use astarot_i18n::keys::talk_ai as words;
+        let proxy = view.mode == Some(Mode::Proxy);
+        for line in crate::settings::talk_ai::lines(view) {
+            ui.text(line).text_size(theme.typography.description);
+        }
+        ui.row().w_fill().flex_wrap().gap(theme.spacing.xsmall).children(|ui| {
+            for (action, label) in [
+                (TalkAction::Stop, if proxy { words::proxy::STOP } else { words::STOP }),
+                (TalkAction::Interrupt, if proxy { words::proxy::STOP_ANSWER } else { words::INTERRUPT }),
+                (TalkAction::EndTurn, words::END_TURN),
+                (TalkAction::Resume, astarot_i18n::keys::config_page::hotkeys::talk_ai_resume::LABEL),
+            ] {
+                if view.allows(action) {
+                    let button = ui.key(action, |ui| ui.button(label.to_string()).small().outline().response());
+                    self.stops.add(&button);
+                    if button.clicked() {
+                        actions.push(PanelAction::Talk(action, view.generation));
+                    }
+                }
+            }
+        });
+    }
+
     fn switches(&mut self, ui: &mut Ui<'_>, cx: &PanelContext<'_>, actions: &mut Vec<PanelAction>) {
         let theme = cx.theme;
         ui.column().w_fill().gap(theme.spacing.xsmall).children(|ui| {
+            if let Some(view) = cx.talk.as_ref().filter(|v| cx.ready && v.allows(TalkAction::Stop)) {
+                ui.key(("talk", view.generation), |ui| self.talk_controls(ui, cx.theme, view, actions));
+            }
             for switch in cx.switches {
                 // Each row by its feature: a reason that opens or closes under one switch leaves
                 // the identity of the others, and the keyboard on the switch it was on.

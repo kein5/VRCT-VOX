@@ -162,7 +162,12 @@ fn main() -> Result<(), cpui::Error> {
     // Global hotkeys: a press leaves its action in the inbox for the UI thread. Only the
     // actions the screen can carry out are bound, from the keys the settings hold.
     let pressed = Arc::clone(&platform.commands);
-    platform.hotkeys = install_hotkeys(Arc::new(move |id| pressed.send(AppCommand::Hotkey(id.clone()))));
+    let link = Arc::downgrade(realtime.link());
+    platform.hotkeys = install_hotkeys(Arc::new(move |id| {
+        if let Some(link) = link.upgrade() {
+            pressed.send(astarot_app::hotkeys::command_for(id, &link));
+        }
+    }));
     #[cfg(target_os = "linux")]
     if astarot_platform::hotkey_x11::this_hotkey_session() == astarot_platform::hotkey_x11::HotkeySession::WaylandPortal {
         // Said once, so that keys that do nothing here are not taken for a fault.

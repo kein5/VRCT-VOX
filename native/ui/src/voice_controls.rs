@@ -359,6 +359,7 @@ impl VoiceState {
     /// What the tray menu's two voice items can do now.
     pub fn tray_voice(&self, ready: bool) -> TrayVoice {
         TrayVoice {
+            talk: None,
             can_stop_speech: ready && self.can_stop(),
             can_toggle_mute: ready && !self.resume_blocked(),
             muted: self.muted(),
@@ -694,12 +695,12 @@ mod tests {
         let state = VoiceState::default();
         assert_eq!(
             state.tray_voice(false),
-            TrayVoice { can_stop_speech: false, can_toggle_mute: false, muted: false, mic_input: None },
+            TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: false, muted: false, mic_input: None },
             "nothing is offered before the core is ready"
         );
         assert_eq!(
             state.tray_voice(true),
-            TrayVoice { can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None }
+            TrayVoice { talk: None, can_stop_speech: false, can_toggle_mute: true, muted: false, mic_input: None }
         );
         assert!(speaking().tray_voice(true).can_stop_speech);
     }
