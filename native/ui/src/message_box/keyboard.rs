@@ -224,6 +224,10 @@ impl<'a> Keyboard<'a> {
                         *self.field = candidate;
                         true
                     } else {
+                        // A v1 ack carries only a caret. TRIMASEL clears the
+                        // selection even on refusal, so keep the same caret here.
+                        self.field.cursor = self.field.range().0;
+                        self.field.selection_end = None;
                         false
                     };
                     wire.send(json!({"v":1,"type":"commit_ack","session_id":self.session,

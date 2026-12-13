@@ -241,3 +241,32 @@ fn incompatible_welcome_never_receives_field_context() {
     assert_eq!(peer.read()["type"], "hello");
     assert_eq!(peer.0.read_line(&mut String::new()).unwrap(), 0);
 }
+
+#[test]
+fn refused_replacement_collapses_selection_before_the_next_insert() {
+    for (cursor, end) in [(1, 3), (3, 1)] {
+        let mut field = Field {
+            text: "abcd".into(),
+            cursor,
+            selection_end: Some(end),
+        };
+        let (mut keyboard, mut peer, request) = open(&mut field, Kind::Chat);
+        peer.send(commit(&request, 1, "X", "replace_selection"));
+        assert_eq!(keyboard.step(|_, _| false).unwrap(), Event::Refused);
+        let ack = peer.read();
+        assert_eq!(ack["accepted"], false);
+        assert_eq!(ack["updated_text"], "abcd");
+        assert_eq!(ack["updated_cursor_pos"], 1);
+        let refused = keyboard.field().clone();
+
+        peer.send(commit(&request, 2, "Y", "insert_at_cursor"));
+        assert_eq!(keyboard.step(|_, _| true).unwrap(), Event::Accepted);
+        assert_eq!(keyboard.field().text, "aYbcd");
+        let ack = peer.read();
+        assert_eq!(ack["updated_text"], "aYbcd");
+        assert_eq!(ack["updated_cursor_pos"], 2);
+        assert_eq!(refused.text, "abcd");
+        assert_eq!(refused.cursor, 1);
+        assert_eq!(refused.selection_end, None);
+    }
+}
