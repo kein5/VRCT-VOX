@@ -52,7 +52,7 @@ Windows records that give the OS version come from Windows 11 Insider Preview bu
 | GNOME and other desktops | Not verified | Where the tray cannot be shown, closing the main window quits the app |
 | X11 session | Not verified | CI runs on a virtual X11 display with no window manager |
 
-The desktop caption overlay runs under X11 or XWayland.
+The desktop caption overlay runs under X11, XWayland or Wayland with layer shell.
 
 ## What you need
 
@@ -67,7 +67,7 @@ The Windows and Linux columns show what has been checked on a real PC. Both buil
 
 | Feature | Windows | Linux | Checked in CI |
 |---|---|---|---|
-| Start, main screen, settings | 0.8.0: first-run setup, "Update channel" on "Updater", tray menu stop/mute and hexagram focus. Package and OS version not recorded on 0.8.0 (0.5.1 checked with installer and ZIP) | 0.5.2: start, main screen and settings of the AppImage. 0.9.0 not verified on a Linux PC | Linux tar.gz and AppImage startup and drawing. Both systems run CPUI unit tests and browser tests of the web UI. Windows CI does not open the CPUI window |
+| Start, main screen, settings | 0.8.0: first-run setup, "Update channel" on "Updater", tray menu stop/mute and hexagram focus. Package and OS version not recorded on 0.8.0 (0.5.1 checked with installer and ZIP) | 0.5.2: start, main screen and settings of the AppImage. 0.9.0 not verified on a Linux PC | Linux tar.gz and AppImage startup and drawing, CPUI unit tests |
 | Microphone input, speaker output | 0.7.0: Mic input with a Steam Frame headset's microphone. Mic input's level meter with a cloud ASR engine is not verified | Not verified | Tests without devices only |
 | Virtual microphone | Not verified on 0.5–0.9. The app cannot create one, so install a virtual cable | Not verified on 0.5–0.9. Before 0.5, the voice reached VRChat's microphone. The app creates the virtual microphone with PipeWire | Linux: the audio helpers on a test PipeWire. Windows: none |
 | Translation | Not verified. From 0.6.0, local translation models (M2M100, NLLB-200) can be downloaded in the app | Not verified. Same as Windows | Tests without devices or network only |
@@ -75,12 +75,12 @@ The Windows and Linux columns show what has been checked on a real PC. Both buil
 | Text to speech (TTS) | 0.8.0: setting up in-app VOICEVOX and reading aloud on CPU and DirectML GPU, and bundled speech servers stopping on GPU. Reading aloud with speech.cpp in the app not verified since 0.5 (checked before 0.5) | Not verified since 0.5 (checked before 0.5). In-app VOICEVOX on Linux (CPU) not verified | Tests without models only |
 | Voice changer (RVC) | Not verified since 0.5 (checked before 0.5) | Not verified since 0.5 (checked before 0.5) | Tests without models only |
 | Talk AI and proxy conversation | Unavailable in 0.9.0. 0.8.0: the Talk AI's pill during a conversation. Real Gemini Live, vLLM-Omni screen sharing, the VRM avatar window and proxy conversation in VRChat are not verified | Unavailable in 0.9.0 | Tests with stand-in Realtime, Live and OpenAI-compatible servers |
-| Saved phrases and avatar parameter link | Not verified on a real PC (avatar link in VRChat not verified) | Not verified | Core, OSC adapter and UI integration tests with stand-ins |
+| Saved phrases and avatar parameter link | Not verified on a real PC (avatar link in VRChat not verified) | Not verified | Core and OSC adapter tests |
 | Chat reading (OCR) | 0.5.1: reading a fixed area of a test window. Detecting chat bubbles in real VRChat is not verified | Not verified since 0.5. The VRChat window is read through XWayland; a native Wayland window is read after you share it | Tests without models only |
 | Sending messages to VRChat (OSC) | 0.6.0-beta.1: used with real VRChat without a Windows Firewall prompt | Not verified | Tests without devices, and an integration test with a stand-in OSC receiver (both systems) |
 | VR caption overlay and VR UI | 0.9.0 has no VR route switching. 0.7.0 and 0.8.0: captions, wrist launcher, and "Inputs and outputs", "VR settings" and "Routes" (including "Switch all routes" and "Volume") windows in a Steam Frame headset | Not verified. Before 0.5, checked only with a stand-in for SteamVR | Tests with a fake SteamVR |
-| Desktop caption overlay | Not verified since 0.5. Before 0.5, shown on top of VRChat | Not verified | Settings screen component tests, and an X11 window test on Linux |
-| Hotkeys | Not verified since 0.5. Checked before 0.5 with keys sent by a program | Not verified | Settings screen component tests only |
+| Desktop caption overlay | Not verified since 0.5. Before 0.5, shown on top of VRChat | Not verified | Linux X11 window test |
+| Hotkeys | Not verified since 0.5. Checked before 0.5 with keys sent by a program | Not verified | CPUI hotkey tests |
 | In-app update | 0.5.1: updating the installer version from 0.5.0 | AppImage not verified. deb and rpm update through the package manager | Windows installer update and rollback with a small stand-in payload |
 
 How you update depends on the package. You can update the installer version, a writable AppImage and a replaceable tar.gz folder from inside the app. The ZIP and a read-only AppImage only tell you a new version is out. The deb and rpm do not check for updates ([Install](install#updates)).
@@ -99,4 +99,4 @@ Reports on whether speech and speech recognition run on GPUs the developers do n
 
 The result holds only the app and OS versions, the CPU and GPU names, the amount of memory, the GPU driver versions, the model names, and the times and differences measured. It holds no user name, no file location, and no text spoken or heard. The app sends nothing: you see all of it before you choose whether to send it.
 
-The records behind this page are listed in the developer page [platform verification records](https://github.com/kein5/astarot/blob/main/docs/internals/platform-verification.md) (Japanese).
+The records behind this page are listed in the developer page [platform verification records](https://github.com/kein5/astarot/blob/main/docs/internals/platform-verification.md).

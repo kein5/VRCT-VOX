@@ -33,4 +33,4 @@ ASTAROTはお使いのPCの上で動きます。ご自身で求めたとき以�
 
 ### ほかのプロジェクトの部品
 
-Windowsの0.8.xは、Microsoftの部品（WebView2）で画面を表示します。この部品は、安全性の確認と部品の更新のためにMicrosoftのサーバーへ接続します。アプリの設定では止められません。0.9.0-beta.1からの、ASTAROTが自分で描く新しい画面は、WebView2を使いません。「ONNX Runtime · DirectML」を取得した場合、DirectMLのライセンスには、利用者と使い方の情報を集めてMicrosoftへ送ることがあると書かれています。詳しくは[外部へ送られるもの](./privacy#外部へ送られるもの)にあります。
+Windowsの0.8.xは、Microsoftの部品（WebView2）で画面を表示します。この部品は、安全性の確認と部品の更新のためにMicrosoftのサーバーへ接続します。アプリの設定では止められません。0.9.0からの、ASTAROTが自分で描く新しい画面は、WebView2を使いません。「ONNX Runtime · DirectML」を取得した場合、DirectMLのライセンスには、利用者と使い方の情報を集めてMicrosoftへ送ることがあると書かれています。詳しくは[外部へ送られるもの](./privacy#外部へ送られるもの)にあります。

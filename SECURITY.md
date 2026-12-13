@@ -6,7 +6,7 @@
 
 | Version | Supported |
 |---|---|
-| Latest stable release (published from `release/X.Y`; `v0.8.0` was published from `main` under the previous flow) | Yes |
+| Latest stable release (0.9.0 from `release/0.9`) | Yes |
 | Latest beta release (from `release/X.Y`) | Yes, until the next beta or stable release |
 | Older releases and unreleased builds | No |
 
@@ -32,7 +32,7 @@ This project is maintained by one person on a best-effort basis. We aim to ackno
 
 | 版 | サポート |
 |---|---|
-| 最新の正式版（`release/X.Y` から公開。旧手順で `main` から公開した `v0.8.0` を含む） | あり |
+| 最新の正式版（`release/0.9`から公開した0.9.0） | あり |
 | 最新のベータ版（`release/X.Y` から公開） | あり（次のベータ版か正式版を公開するまで） |
 | それより前の版と、公開していないビルド | なし |
 

@@ -1,8 +1,12 @@
 # Captions and VR
 
+> **0.9.0** Open Settings → Captions and VR. The wrist launcher can toggle or recall the log. Desktop captions work on Windows, X11 and Wayland with layer shell (including KDE Plasma 6). No GDK setting is needed. Ctrl shortcuts, dragging, route displays, other VR windows and the desktop log are unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 You can read translations and captions inside VR or on top of your desktop. The settings are under Settings → "Captions and VR".
 
-These instructions show 0.8.0. In 0.9.0-beta.1 you can read captions in VR, but you cannot use the SteamVR controls or move and resize desktop captions with Ctrl.
+
 
 | Feature | Use it to | Needs |
 |---|---|---|

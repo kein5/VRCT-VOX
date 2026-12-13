@@ -1,5 +1,9 @@
 # Avatar parameters
 
+> **0.9.0** Check switches on the control panel in the system tray. Proxy conversation is unavailable.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
 ASTAROT can send your own avatar in VRChat whether speech is being read aloud, whether translation and the voice changer are on, and whether a Talk AI proxy conversation is on. The toggles of your avatar's menu can turn translation, text to speech and the single-line captions on and off, and choose the languages. This is an experimental feature: it is under Settings → "Experimental" → "Link with your avatar's parameters", and off at first.
 
 ## What you need

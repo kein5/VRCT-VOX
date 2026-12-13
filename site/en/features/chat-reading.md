@@ -4,7 +4,11 @@ route: chat-reading
 
 # Chat reading (OCR)
 
-These steps use the main window and conversation log in 0.8.0. In 0.9.0-beta.1, you can start chat reading from the ASTAROT Control Panel. Use 0.8.0 if you need to check the results in the conversation log.
+> **0.9.0** Switch chat reading on or off on the control panel in the system tray. In Settings, see “Chat bubble text”. There is no conversation log or Wayland window picker.
+
+The steps and screenshots below are for 0.8.0 unless marked otherwise.
+
+
 
 Reads the text of chatboxes shown on the VRChat screen, so it can be logged or translated. The settings are under Settings → "Chat reading (OCR)".
 
@@ -17,7 +21,7 @@ A new installation starts with "Translation" under "Used for", which hides the s
 
 ### Supported environments
 
-- Window sharing on Wayland requires 0.8.0. It is unavailable in 0.9.0-beta.1.
+- Window sharing on Wayland requires 0.8.0. It is unavailable in 0.9.0.
 - On Linux it captures the VRChat window through X11/XWayland. With Proton's defaults VRChat runs under XWayland, so this works as is. A native Wayland window is read after you share it (see below). While SteamVR runs, what the headset shows is read as well. This has only been checked against a simulated SteamVR, not with a real headset.
 - On Windows it captures the VRChat window and reads it. While SteamVR runs, it switches by itself to what the headset shows as well. The headset's reading area is set under "SteamVR headset reading area" and kept apart from the window's.
 

@@ -2,11 +2,13 @@
 
 [日本語版](#アクセシビリティ日本語)
 
-ASTAROT puts captions, text to speech and chat reading into one app, so that people who find hearing, speaking or reading hard can still hold a conversation in VRChat. This page lists the help the app gives, how the app itself tries to be easy to use, and what it cannot do yet. It describes version 0.8.0. Anything planned for a later version is marked as planned.
+ASTAROT puts captions, text to speech and chat reading into one app, so that people who find hearing, speaking or reading hard can still hold a conversation in VRChat. This page lists the help the app gives, how the app itself tries to be easy to use, and what it cannot do yet.
 
-The sections below describe the Tauri version. In the 0.9.0 CPUI beta, type in the control panel or Quick Chat. The panel keeps all six switches when you filter Settings by use. Stop speech and mute are available on the panel. Its bottom buttons open Settings, close the panel or quit ASTAROT.
+In 0.9.0 (CPUI with AccessKit), type in the control panel or Quick Chat. The panel keeps all six switches when you filter Settings by use. Stop speech and mute are available on the panel. Its bottom buttons open Settings, close the panel or quit ASTAROT.
 
-The focus ring follows the theme. Use arrow keys, Home and End on sliders. Page Up and Page Down do not change the value. On a closed selection field, Up and Down change the setting immediately. Press Enter or Space to inspect the choices and Escape to close them. The 0.8.0 descriptions of first-run language changes and Talk AI do not establish support in the beta.
+The focus ring follows the theme. Use arrow keys, Home and End on sliders. Page Up and Page Down do not change the value. On a closed selection field, Up and Down change the setting immediately. Press Enter or Space to inspect the choices and Escape to close them. Global shortcuts require Windows or X11. Talk AI, the desktop conversation log, Ctrl and drag controls for captions and VR text size buttons are unavailable.
+
+> The remaining sections describe 0.8.0 only.
 
 ## Help the app gives
 
@@ -73,11 +75,13 @@ From version 0.8.0:
 
 ## アクセシビリティ（日本語）
 
-ASTAROT は字幕と読み上げとチャットの読み取りを1つにまとめたアプリです。聞くことや話すこと、文字を読むことに困りごとがある人も VRChat で会話できるようにします。この文書には、アプリが提供する支援と、アプリ自体の使いやすさへの配慮と、まだできないことを書きます。対象は 0.8.0 です。後の版で予定しているものは、予定と書きます。
+ASTAROT は字幕と読み上げとチャットの読み取りを1つにまとめたアプリです。聞くことや話すこと、文字を読むことに困りごとがある人も VRChat で会話できるようにします。この文書には、アプリが提供する支援と、アプリ自体の使いやすさへの配慮と、まだできないことを書きます。
 
-以下の各節はTauri版の説明です。0.9.0のCPUIベータ版では、パネルかチャット入力の小窓で入力します。用途で設定項目を絞っても、パネルには6個のスイッチが残ります。読み上げの停止とミュートもパネルで操作できます。下部のボタンで設定を開く、パネルを閉じる、アプリを終了する操作ができます。
+0.9.0（CPUIとAccessKit）では、パネルかチャット入力の小窓で入力します。用途で設定項目を絞っても、パネルには6個のスイッチが残ります。読み上げの停止とミュートもパネルで操作できます。下部のボタンで設定を開く、パネルを閉じる、アプリを終了する操作ができます。
 
-フォーカス枠の色はテーマに従います。スライダーは矢印キーとHome、Endで調整します。Page UpとPage Downでは値は変わりません。閉じた選択欄で上下の矢印キーを押すと、すぐに設定が変わります。候補を見るにはEnterかスペースで開き、Escで閉じます。初回設定の言語変更とおしゃべりAIについては、0.8.0の説明どおりにベータ版で操作できるとは限りません。
+フォーカス枠の色はテーマに従います。スライダーは矢印キーとHome、Endで調整します。Page UpとPage Downでは値は変わりません。閉じた選択欄で上下の矢印キーを押すと、すぐに設定が変わります。候補を見るにはEnterかスペースで開き、Escで閉じます。グローバルショートカットはWindowsかX11で使えます。おしゃべりAI、デスクトップの会話ログ、字幕のCtrl操作とドラッグ、VRの文字サイズボタンは使えません。
+
+> 以下は0.8.0だけの説明です。
 
 ### アプリが提供する支援
 

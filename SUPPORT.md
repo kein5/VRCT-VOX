@@ -2,7 +2,7 @@
 
 [日本語版](#困ったときは日本語)
 
-ASTAROT is maintained by one person on a best-effort basis. Replies may take some time, and there is no support channel outside GitHub.
+ASTAROT is maintained by one person on a best-effort basis. Replies may take some time. You can also join [Discord](https://discord.gg/2kd3MSTnbE).
 
 | You want to… | Go to |
 |---|---|
@@ -24,7 +24,7 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues and pull reque
 
 ## 困ったときは（日本語）
 
-ASTAROT は1人で、できる範囲で保守しています。返事に時間がかかることがあります。GitHub のほかに問い合わせ先はありません。
+ASTAROT は1人で、できる範囲で保守しています。返事に時間がかかることがあります。[Discord](https://discord.gg/2kd3MSTnbE)にも参加できます。
 
 | したいこと | 行き先 |
 |---|---|

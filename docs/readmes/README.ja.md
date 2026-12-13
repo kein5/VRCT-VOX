@@ -28,7 +28,7 @@
 <p align="center">
   <img src="images/translation-ja.webp" width="54%" alt="デスクトップの翻訳設定">
   <img src="images/vr-io-flow-ja.webp" width="43%" alt="VRの「入力と出力」">
-  <br><sub>デスクトップの翻訳設定 · VRの「入力と出力」</sub>
+  <br><sub>デスクトップの翻訳設定 · VRの「入力と出力」（VR画面は0.8.0のみ）</sub>
 </p>
 
 ASTAROT（旧名VRCT-VOX）はVRChat向けのデスクトップアプリです。音声認識（ASR）、読み上げ（TTS）、ボイスチェンジ（RVC）、チャット読み取り（OCR）、翻訳をまとめて使えます。
@@ -45,7 +45,7 @@ ASTAROT（旧名VRCT-VOX）はVRChat向けのデスクトップアプリです�
 
   Seed-VCは0.5.0で廃止しました。保存してあったSeed-VCの設定はRVCに切り替わります。
 - **TranslateGemmaでの翻訳**: llama.cppのサーバー（Vulkan版）を使い、お使いのPCで翻訳します。同意するとアプリがサーバーを取得します。TranslateGemmaのGGUFファイルは自分で用意します。ファイルを追加する前に、チェック欄でGemmaの利用規約を確認します。
-- **おしゃべりAI**: 画面を見せながら、AIと声で話します（「設定」→「おしゃべりAI」）。対話にはASTAROTの外で動くサービスを使います。OpenAI Realtime、Gemini Live、自分で動かすvLLM-Omniのサーバーから選びます。声や画面を送るのは、「対話を始める」を押して同意したときだけです。
+- **0.8.0のみ。** **おしゃべりAI**: 画面を見せながら、AIと声で話します（「設定」→「おしゃべりAI」）。対話にはASTAROTの外で動くサービスを使います。OpenAI Realtime、Gemini Live、自分で動かすvLLM-Omniのサーバーから選びます。声や画面を送るのは、「対話を始める」を押して同意したときだけです。
 
 <details>
 <summary>音声エンジン、モデルの取得、Linux対応</summary>
@@ -54,7 +54,7 @@ ASTAROT（旧名VRCT-VOX）はVRChat向けのデスクトップアプリです�
 
   「外部のサーバーとエンジン」からは、お使いのPCで動かしているVOICEVOX、AivisSpeech、SHAREVOX、COEIROINKに接続できます。声のクレジットはそれぞれの規約に従って表記してください。
 - **モニター出力**: 同じ読み上げ音声を自分のスピーカーやヘッドホンでも聞けます（任意）。
-- **同梱サーバー**: メイン画面で対応する機能をオンにするか、設定で「試聴する」を押すと、同梱のspeech.cppサーバーが自動で起動します。
+- **同梱サーバー**: トレイのコントロールパネルで対応する機能をオンにするか、設定で「試聴する」を押すと、同梱のspeech.cppサーバーが自動で起動します。
 - **モデルの取得**: Hugging FaceからIrodori-TTS、Qwen3-TTS、RVCの既定モデルと翻訳モデル（M2M100、NLLB-200）を取得できます。音声認識ではQwen3-ASR、ReazonSpeech、Haas-jaなど、speech.cppが扱うすべてのモデルを取得できます。
 
   GPUとそのメモリ容量に応じて、標準モデルと軽量モデルのどちらが適しているかをアプリが示します。これは目安で、動作を保証するものではありません。取得のたびに、アプリがライセンスと容量を示して同意を求めます。
@@ -67,9 +67,9 @@ ASTAROT（旧名VRCT-VOX）はVRChat向けのデスクトップアプリです�
   - 音声認識モデルの場合は、マイク入力のモデルが未設定です。
 
   モデルの適用を見送った場合、アプリは自動で再試行しません。モデルのカードで「モデルパスを適用」か「このモデルを使う」を押してください。マイク入力に音声認識モデルを設定済みの場合は「このモデルを使う」で入力を選びます。
-- **Linux対応**: WaylandではXDG portalを通じてグローバルショートカットを使えます。PipeWireでは仮想マイクを使ったり、マイクを選んだりできます。AppImageは日本語入力（fcitx/Mozc、ibus）に対応しています。
+- **Linux対応**: 0.9.0のグローバルショートカットにはX11が必要です。Waylandのポータルを使えるのは0.8.0です。PipeWireでは仮想マイクを使ったり、マイクを選んだりできます。AppImageは日本語入力（fcitx/Mozc、ibus）に対応しています。
 
-  VR UIのほか、Waylandネイティブのウィンドウを共有してチャットを読み取る機能も使えます。音声タイピングモードではX11/XWaylandのウィンドウに貼り付けられます。
+  VR UIも使えます。音声タイピングモードではX11/XWaylandのウィンドウに貼り付けられます。
 
 RVCには音声モデルのほかに実行環境、HuBERT、RMVPEが必要です。[モデル取得の仕様](/docs/internals/model-downloads.md)を参照してください。OS別の手順は[Windowsで音声機能を使う](/docs/internals/local-setup-windows.md)と[Linuxの手順](/docs/internals/local-setup-linux.md)にあります。
 
@@ -85,7 +85,7 @@ RVCには音声モデルのほかに実行環境、HuBERT、RMVPEが必要です
 
 最新の版は **[GitHub Releases](https://github.com/kein5/astarot/releases/latest)** にあります。上のreleaseバッジでバージョン番号を確認できます。ASTAROTの版は本家VRCT（3.x）とは別に0.1.0から数えます。`main`から`release/X.Y`ブランチを作り、そこからベータ版、正式版、パッチ版を公開します。
 
-- **Linux**: AppImage、tar.gz、deb、rpm（x64、Vulkan）。0.5より前の版はCachyOS（KDE Plasma Wayland）で実際のモデルを使ってテストしました。
+- **Linux**: AppImage、tar.gz、deb、rpm（x64、CPUとVulkan）。0.5より前の版はCachyOS（KDE Plasma Wayland）で実際のモデルを使ってテストしました。
 - **Windows**: どのPC向けにも同じインストーラーとzipを配布しています。0.5系には同じ内容のCUDA版のzipもあります。0.5より前の版はWindows 11の実機で実際のモデルを使ってテストしました（[検証記録](/docs/records/windows-voice-report.md)）。電子署名がないため、初回起動時にSmartScreenの警告が出ます。
 
 **[対応環境と検証の範囲](https://kein5.github.io/astarot/ja/guide/support)** には、現在の版で確認した内容を配布形式と機能ごとにまとめています。各項目をCIと実機のどちらで確かめたかも分かります。
@@ -95,7 +95,7 @@ RVCには音声モデルのほかに実行環境、HuBERT、RMVPEが必要です
 更新方法は配布形式によって異なります。
 
 - インストーラー版とAppImage版では、アプリが更新ファイルの署名を確かめてから更新します。
-- ZIP版とtar.gz版では、新しい版が出ると通知だけが届きます。
+- ZIP版は更新を通知します。Linuxのtar.gz版は更新をインストールできます。
 - debとrpmはパッケージマネージャーで更新します。
 
 AURでの配布は予定していますが、まだ登録していません。
@@ -106,7 +106,7 @@ AURでの配布は予定していますが、まだ登録していません。
 
 - チャット読み取り（OCR）に必要なモデルは同梱していません。「設定」→「チャット読み取り（OCR）」→「認識モデル」で利用条件に同意して取得してください。
 
-  LinuxではVRChatのウィンドウをXWayland経由で読み取ります。Waylandネイティブのウィンドウ（gamescope内のVRChatなど）は、共有すると読み取れます。「設定」→「チャット読み取り（OCR）」で「ウィンドウを共有…」を押すと、デスクトップのウィンドウ選択画面が開きます。
+  LinuxではVRChatのウィンドウをXWayland経由で読み取ります。0.8.0に限り、Waylandネイティブのウィンドウ（gamescope内のVRChatなど）は、共有すると読み取れます。「設定」→「チャット読み取り（OCR）」で「ウィンドウを共有…」を押すと、デスクトップのウィンドウ選択画面が開きます。
 - Linux版の動作を確認したのはKDE Plasma（Wayland）だけです。VR UIとヘッドセットの画面からのチャット読み取りは、SteamVRを模した試験環境で確認しました。実際のヘッドセットでは確認していません。
 - Google・Bing・PapagoのWeb翻訳は使えません（ライセンスの項を参照）。
 
@@ -133,7 +133,7 @@ AURでの配布は予定していますが、まだ登録していません。
 
 ### Linuxでの画面の試作
 
-ASTAROTの画面に使うライブラリを選ぶため、CPUIとTauriで[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。ASTAROTのネイティブ版はCPUIを使っています。
+ASTAROTの画面に使うライブラリを選ぶため、CPUIとTauriで[同じ設定画面を試作して比べました](../records/ui-base-prototypes-2026-12-05.md)。ASTAROTの0.9.0はCPUIを使っています。
 
 2026年12月13日に、同じLinux PC（Wayland）で8種類の試作を測定しました。CPUIとTauriはほかの6種類とは別の時間帯に測定し、PCの負荷も異なりました。そのため、CPUIとTauriの結果はほかの6種類の結果と直接比較できません。
 
@@ -196,7 +196,7 @@ Linuxでは0.6.0から設定とデータを`astarot`ディレクトリ（`~/.con
 3. `mise run setup:rust`で、文章と翻訳のオフライン検査に使うRustの依存関係を取得します。
 4. `mise run check`で開発ツールのテスト、翻訳と文章の検査、lintを実行します。
 
-[開発ガイド](/docs/development.md)では音声・バックエンド・Rustの検査、ブラウザーでのテスト、Cocogittoを説明しています。ブランチ、コミットメッセージ、PRの決まりは[CONTRIBUTING.md](/CONTRIBUTING.md)を参照してください。
+[開発ガイド](/docs/development.md)では音声・バックエンド・Rustの検査、Cocogittoを説明しています。ブランチ、コミットメッセージ、PRの決まりは[CONTRIBUTING.md](/CONTRIBUTING.md)を参照してください。
 
 [CHANGELOG.md](/CHANGELOG.md)には0.2.0以降の正式版ごとの変更をまとめています。ベータ版やそれ以前のリリースについては[GitHub Releases](https://github.com/kein5/astarot/releases)を参照してください。
 
@@ -243,7 +243,7 @@ Development<br>
 
 ASTAROTは[MIT License](/LICENSE)で、本家VRCTの著作権表示を残しています。外部エンジンとモデルの重みにはそれぞれのライセンスが適用されます。
 
-[NOTICE](/NOTICE.md)にはSeed-VC連携など、0.4.xまで同梱していたLGPL・GPLの部品をまとめています。ソースの入手先と差し替え方法も記載しています。
+[NOTICE](/NOTICE.md#lgpl-and-gpl-components-in-vrct-vox-builds)にはSeed-VC連携など、0.4.xまで同梱していたLGPL・GPLの部品をまとめています。ソースの入手先と差し替え方法も記載しています。
 
 GPLのx264/x265を含むPyAVは配布しません。`translator_engines`も公式VRCT専用のライセンスのため配布しません。このため、Google・Bing・PapagoのWeb翻訳は使えません。
 
