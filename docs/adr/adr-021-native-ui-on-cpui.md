@@ -5,14 +5,14 @@ era: rust-core
 validity: current
 implementation_status: partial
 implementation_checked: 2026-12-11
-implementation_note: "CPUI のクレート（native/segal-cpui、native/platform、native/ui、native/ui-vr、native/overlay、native/i18n、native/app）は main にあり、cpui は 0.2.0 に固定している。PR #2155 で候補とリリースのビルドが CPUI のアプリ（astarot-app）に切り替わり、0.9.0 のベータの配布物は CPUI のアプリだけを入れる（本文の冒頭の決定の注記）。Tauri のアプリ（src-tauri）はリポジトリに残り、正式版は Tauri のアプリの 0.8.x のままである。2026-12-11 に確かめた範囲では、CPUI のアプリはヘッドセットの中に VR の UI を描かない。astarot-app は native/ui-vr を使わず、中核に VR パネルの描画先を渡していない（native/core/src/controller/services.rs の既定は描画先なし）。Wayland のセッションでは、グローバルのホットキーがない（native/app/src/hotkeys.rs）。ほかの画面がどこまで移ったかは確かめていない。"
+implementation_note: "CPUI のクレート（native/platform、native/ui、native/ui-vr、native/overlay、native/i18n、native/app）は main にあり、cpui は 0.2.0 に固定している。segal-cpui は Cargo.toml で kein5/segal のコミットを指定する。PR #2155 で候補とリリースのビルドが CPUI のアプリ（astarot-app）に切り替わり、0.9.0 のベータの配布物は CPUI のアプリだけを入れる（本文の冒頭の決定の注記）。Tauri のアプリ（src-tauri）はリポジトリに残り、正式版は Tauri のアプリの 0.8.x のままである。2026-12-11 に確かめた範囲では、CPUI のアプリはヘッドセットの中に VR の UI を描かない。astarot-app は native/ui-vr を使わず、中核に VR パネルの描画先を渡していない（native/core/src/controller/services.rs の既定は描画先なし）。Wayland のセッションでは、グローバルのホットキーがない（native/app/src/hotkeys.rs）。ほかの画面がどこまで移ったかは確かめていない。"
 evidence:
   - docs/adr/adr-021-native-ui-on-cpui.md
   - docs/adr/adr-010-frontend-stack.md
   - docs/adr/adr-020-trunk-based-development.md
   - docs/records/ui-base-prototypes-2026-12-05.md
   - Cargo.toml
-  - native/segal-cpui
+  - Cargo.lock
   - native/platform
   - native/ui
   - native/ui-vr

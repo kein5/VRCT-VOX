@@ -21,7 +21,7 @@ import { PLURAL_SUFFIX } from "./locales.mjs";
 import { EXEMPT_COMMENT, EXEMPT_END, EXEMPT_MARK, EXEMPT_START, resolveKey } from "./source.mjs";
 
 // Calls whose text arguments reach the screen or a screen reader: cpui's widgets and builders,
-// and Segal's components (native/segal-cpui/src/components.rs).
+// and Segal's components (kein5/segal, src/components.rs).
 export const UI_CALLS = new Set([
     "text",
     "label",

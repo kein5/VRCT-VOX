@@ -119,9 +119,8 @@ test("a theme's tokens are set on the page, and taken away for the default theme
     assert.equal(properties.size, 0);
 });
 
-// The native UI derives the same themes in Rust (native/segal-cpui/src/themes.rs), and its tests
-// compare against this file. So a change here fails this test until the file is written again,
-// and the file then fails the Rust tests until the port follows:
+// The native UI derives the same themes in Rust (kein5/segal, src/themes.rs), and its tests
+// compare against a copy of this file. CI compares both copies. Regenerate with
 //     UPDATE_THEME_TOKENS=1 npx vitest run src-ui/logics/theme/themes.test.ts
 test("the tokens the native UI's tests expect are the ones derived here", () => {
     // The user's own colours compared token by token: greys, corners of the sRGB cube, colours
@@ -145,7 +144,7 @@ test("the tokens the native UI's tests expect are the ones derived here", () => 
     }
     lines.push(...seeds.map(seed => `seed ${seed}`), `sweep ${hash.toString(16).padStart(8, "0")}`);
     const text = `${lines.join("\n")}\n`;
-    const file = new URL("../../../native/segal-cpui/tests/data/theme_tokens.txt", import.meta.url);
+    const file = new URL("./theme_tokens.txt", import.meta.url);
     if (env.UPDATE_THEME_TOKENS) writeFileSync(file, text);
-    assert.equal(readFileSync(file, "utf8").replaceAll("\r\n", "\n"), text, "run this test with UPDATE_THEME_TOKENS=1, then bring themes.rs in line");
+    assert.equal(readFileSync(file, "utf8").replaceAll("\r\n", "\n"), text, "run this test with UPDATE_THEME_TOKENS=1, then update tests/data/theme_tokens.txt and themes.rs in kein5/segal");
 });

@@ -2,13 +2,14 @@
 
 [日本語版](#segal-の部品の棚卸し日本語版)
 
-This document keeps the state of each component of Segal for CPUI (`native/segal-cpui`), compared with the usual components of shadcn/ui. It is stage 1 of the plan to grow Segal into a shadcn/ui for CPUI. Segal is grown for the components ASTAROT's screens need; covering every shadcn/ui component is not a goal.
+This document keeps the state of each component of Segal for CPUI ([`segal-cpui`](https://github.com/kein5/segal/tree/main)), compared with the usual components of shadcn/ui. It is stage 1 of the plan to grow Segal into a shadcn/ui for CPUI. Segal is grown for the components ASTAROT's screens need; covering every shadcn/ui component is not a goal.
 
+- Segal source: [0ad916d](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f), extracted from ASTAROT `4f154d70b` without changing the components.
 - Checked against: `main` at `afbad585c` (2026-12-10), with `cpui` pinned to `=0.1.4`. The tooltip row and the gaps in CPUI were brought up to `cpui` `=0.2.0` on `main` at `2299144f4` (2026-12-10). The gaps in CPUI were checked again against `cpui` 0.2.0 on `main` at `ddf553fa4` (2026-12-10). The rows of the tokens, the theme projection, Button, Switch, Alert Dialog, Progress and Separator were brought up to stage 2 ([theme document](segal-theme.md)) on `main` at `f3522f1c8` (2026-12-11). The Field, Label row and the row of cpui#336 were brought up to the descriptions on the settings rows' controls, from `main` at `f51ff2ec1` (2026-12-11). The rows of the theme projection, Switch, Slider and Combobox were brought up to the switch's target that grows with UI scaling, from `main` at `e7cefbdac` (2026-12-11). The tooltip row and the row of cpui#336 were brought up to the row's info mark that assistive technology does not read, from `main` at `e7cefbdac` (2026-12-11). The tooltip row, the Field, Label row and the row of cpui#336 were brought up to the row whose name is followed by a sentence that stays on screen (`setting_row_with_lead`), from `main` at `b063db876` (2026-12-11). The same rows were brought up to the Experimental page's three features and the updater's check at start moving to that row, from `main` at `e542246fb` (2026-12-11)
-- What was checked: the code of `native/segal-cpui`, and the calls in the CPUI screens (`native/ui`, `native/app`, `native/ui-vr`)
+- What was checked: the code of [`segal-cpui`](https://github.com/kein5/segal/tree/main), and the calls in the CPUI screens (`native/ui`, `native/app`, `native/ui-vr`)
 - Related documents: [ADR-021](../../adr/adr-021-native-ui-on-cpui.md) (the native UI on CPUI), [comparison of the Tauri app's components with shadcn/ui](shadcn-alignment.md) (Segal in `packages/segal/`, 2026-11-19), `DESIGN.md`
 
-**Keeping this table current.** When a later UI wave adds a component to Segal, starts using a Segal function on a screen, changes a state below, or moves `cpui` to another version, the same PR updates this table and the line "Checked against".
+**Keeping this table current.** Update this table and "Checked against" in the ASTAROT PR that adopts a new Segal revision, starts using a Segal function on a screen, changes a state below or changes the version of `cpui`.
 
 ## How Segal is split
 
@@ -114,13 +115,14 @@ All three closed on 2026-12-08, and CPUI 0.2.0 was published after that. ASTAROT
 
 # Segal の部品の棚卸し（日本語版）
 
-この文書は、CPUI 版 Segal（`native/segal-cpui`）の部品の状態を、shadcn/ui の定番の部品と並べて記録する。Segal を CPUI 版の shadcn/ui として育てる計画の、段1にあたる。Segal は ASTAROT の画面が必要とする部品に限って育てる。shadcn/ui の部品を網羅することは目指さない。
+この文書は、CPUI 版 Segal（[`segal-cpui`](https://github.com/kein5/segal/tree/main)）の部品の状態を、shadcn/ui の定番の部品と並べて記録する。Segal を CPUI 版の shadcn/ui として育てる計画の、段1にあたる。Segal は ASTAROT の画面が必要とする部品に限って育てる。shadcn/ui の部品を網羅することは目指さない。
 
 - 確かめた版: `main` の `afbad585c`（2026-12-10）。`cpui` は `=0.1.4` に固定。ツールチップの行と CPUI 側の不足の節は、`main` の `2299144f4`（2026-12-10）で `cpui` を `=0.2.0` に上げたときに直した。CPUI 側の不足の節は、`main` の `ddf553fa4`（2026-12-10）で `cpui` 0.2.0 と照らして見直した。トークン、テーマ投影、Button、Switch、Alert Dialog、Progress、Separator の行は、`main` の `f3522f1c8`（2026-12-11）で段2（[テーマの文書](segal-theme.md#cpui-版-segal-のテーマ日本語版)）に合わせて直した。Field、Label の行と cpui#336 の行は、`main` の `f51ff2ec1`（2026-12-11）から、設定の行のコントロールに説明を付けたことに合わせて直した。テーマ投影、Switch、Slider、Combobox の行は、`main` の `e7cefbdac`（2026-12-11）から、UI の拡大率に合わせて広がるスイッチの押せる範囲に合わせて直した。ツールチップの行と cpui#336 の行は、`main` の `e7cefbdac`（2026-12-11）から、行の i の印を支援技術に出さないことに合わせて直した。ツールチップの行、Field、Label の行と cpui#336 の行は、`main` の `b063db876`（2026-12-11）から、名前の下に画面に残る1文を置く行（`setting_row_with_lead`）に合わせて直した。同じ行を、`main` の `e542246fb`（2026-12-11）から、試せる機能のページの3つの機能と更新の「起動時に確認する」をその行に移したことに合わせて直した
-- 確かめたもの: `native/segal-cpui` のコードと、CPUI の画面（`native/ui`、`native/app`、`native/ui-vr`）からの呼び出し
+- Segal のソース: [0ad916d](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)。ASTAROT の `4f154d70b` から部品を変えずに移した。
+- 確かめたもの: [`segal-cpui`](https://github.com/kein5/segal/tree/main) のコードと、CPUI の画面（`native/ui`、`native/app`、`native/ui-vr`）からの呼び出し
 - 関連する文書: [ADR-021](../../adr/adr-021-native-ui-on-cpui.md)（CPUI によるネイティブ UI）、[Tauri のアプリの部品と shadcn/ui の照合](shadcn-alignment.md#部品の棚卸し-shadcnui-との照合日本語版)（`packages/segal/` の Segal、2026-11-19）、`DESIGN.md`
 
-**表の更新。** 以後の UI の波で Segal に部品を足したとき、Segal の関数を画面で使い始めたとき、下の状態が変わったとき、`cpui` の版を変えたときは、同じ PR でこの表と「確かめた版」の行を更新する。
+**表の更新。** Segal の参照先や `cpui` の版を変えるときは、ASTAROT 側の PR でこの表と「確かめた版」を更新する。画面で Segal の関数を使い始めたときや、下の状態が変わったときも同じ。
 
 ## Segal の分け方
 

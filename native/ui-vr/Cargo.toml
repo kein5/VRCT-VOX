@@ -13,4 +13,4 @@ name = "astarot_ui_vr"
 astarot-i18n = { path = "../i18n" }
 astarot-vr-overlay = { path = "../vr-overlay" }
 cpui = { workspace = true }
-segal-cpui = { path = "../segal-cpui" }
+segal-cpui = { workspace = true }

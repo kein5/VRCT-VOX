@@ -5903,6 +5903,7 @@ dependencies = [
 [[package]]
 name = "segal-cpui"
 version = "0.0.0"
+source = "git+https://github.com/kein5/segal?rev=0ad916d69937f0c2c7a8d56dc9629dc8cf12629f#0ad916d69937f0c2c7a8d56dc9629dc8cf12629f"
 dependencies = [
  "cpui",
 ]
