@@ -6,7 +6,7 @@ import type { AtomPayload, AtomState, UpdateOptions } from "@store";
 import type { CTranslate2WeightStatus, ui_configs } from "@ui_configs";
 import type { Answer, WriteOptions } from "../../common/ipcClient.ts";
 import type { DeviceOption } from "@utils";
-import type vr_layout from "../../../views/vr/vr_layout.json";
+import type vr_layout from "../../../../tests/contracts/vr_layout.json";
 import type { SettingLogicsTemplateId } from "../../common/initializationFields.ts";
 import type { TelemetryPreview } from "../../common/telemetryRows.ts";
 import type { ExperimentalFeatureValues } from "../experimentalFeatures.ts";

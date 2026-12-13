@@ -29,7 +29,7 @@ mod windows {
     const RT_MANIFEST: u16 = 24;
     const MANIFEST_ID: u16 = 1;
     /// What the Tauri app's executable says (`productName`, `bundle.publisher` and
-    /// `bundle.copyright` in `src-tauri/tauri.conf.json`); `tests/windows_executable.rs` keeps
+    /// `bundle.copyright` in `distribution/product.json`); `tests/windows_executable.rs` keeps
     /// them equal.
     const STRINGS: [(&str, &str); 4] = [
         ("ProductName", "ASTAROT"),

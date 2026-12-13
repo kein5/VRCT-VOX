@@ -57,7 +57,7 @@ test("the settings are not made when a route names a function the setting's temp
         const format = { message: { prefix: "", suffix: "" }, separator: "\n" };
         return loadModule<typeof import("./ui_config_setter.ts")>(new URL("./ui_config_setter.ts", import.meta.url), subject.runtime, {
             jotai: subject.jotai, "@store": subject.stores, "../../common/pendingRequestRecovery.ts": recovery,
-            "../../../views/vr/vr_layout.json": {},
+            "../../../../tests/contracts/vr_layout.json": {},
             "@ui_configs": { ui_configs: { send_message_format_parts: format, received_message_format_parts: format }, ctranslate2_weight_type_status: [] },
             "./useSettingsLogics": settingsLogics,
             "./settingAnswers.ts": templates,

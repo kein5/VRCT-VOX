@@ -81,10 +81,10 @@ export const loadSettingsList = async () => {
             requestCommand: async (...request: SentRequest) => { sent.push(request); return { ok: false, reason: "unconfirmed" }; },
         },
     });
-    const vrLayout: unknown = JSON.parse(read("../../views/vr/vr_layout.json"));
+    const vrLayout: unknown = JSON.parse(read("../../../tests/contracts/vr_layout.json"));
     const list = await loadModule<typeof import("../configs/config_page_setter/ui_config_setter.ts")>(new URL("../configs/config_page_setter/ui_config_setter.ts", import.meta.url), runtime, {
         jotai, "@store": stores, "../../common/pendingRequestRecovery.ts": recoveryModule,
-        "../../../views/vr/vr_layout.json": vrLayout, "@ui_configs": uiConfigs,
+        "../../../../tests/contracts/vr_layout.json": vrLayout, "@ui_configs": uiConfigs,
         "./useSettingsLogics": logics,
     });
     return { runtime, stores, recovery, sent, logics, list, vrLayout,

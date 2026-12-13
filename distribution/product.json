@@ -1,0 +1,20 @@
+{
+    "productName": "ASTAROT",
+    "identifier": "io.github.kein5.astarot",
+    "mainBinaryName": "astarot",
+    "bundle": {
+        "publisher": "kein5",
+        "copyright": "Copyright (c) 2023 misyaguziya, Copyright (c) 2026 kein5 (VRCT-VOX changes)",
+        "shortDescription": "ASTAROT — speech, voice conversion and translated chat",
+        "windows": {
+            "nsis": {
+                "installMode": "currentUser",
+                "displayLanguageSelector": true,
+                "languages": [
+                    "English",
+                    "Japanese"
+                ]
+            }
+        }
+    }
+}

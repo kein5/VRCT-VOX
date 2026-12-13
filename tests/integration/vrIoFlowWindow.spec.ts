@@ -1,5 +1,5 @@
 // The VR panel's "Inputs and outputs" window shows its whole graph (#1404). The page draws the
-// window at the size of the VR page's popup region (src-ui/views/vr/vr_layout.json) from the
+// window at the size of the VR page's popup region (tests/contracts/vr_layout.json) from the
 // sample of tests/voice/fixtures/io_flow_sample.json, as the main window mirrors it to VR
 // (app/vrFlow.tsx). Nothing comes from the core, so these tests start none.
 import { readFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const LAYOUT = JSON.parse(readFileSync(path.join(ROOT, "src-ui/views/vr/vr_layout.json"), "utf8"));
+const LAYOUT = JSON.parse(readFileSync(path.join(ROOT, "tests/contracts/vr_layout.json"), "utf8"));
 const [, , WIDTH, HEIGHT] = LAYOUT.regions.popup as number[];
 const GRAPH = { ja: "入力から出力への図", en: "Inputs to outputs" };
 

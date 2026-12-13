@@ -2,7 +2,7 @@
 //! photographs it once and each SteamVR overlay shows one region of the picture.
 //!
 //! This is the one place the arrangement is computed. The React page reads the same
-//! numbers (`src-ui/views/vr/vr_layout.json` holds the default) and the Linux offscreen
+//! numbers (`tests/contracts/vr_layout.json` holds the default) and the Linux offscreen
 //! surface starts at the default atlas size; tests check both agree with this module.
 use super::math::{self, Mat34, Mat4, Vec3};
 
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn default_layout_matches_the_vr_page() {
         let page: serde_json::Value =
-            serde_json::from_str(include_str!("../../../src-ui/views/vr/vr_layout.json")).unwrap();
+            serde_json::from_str(include_str!("../../../tests/contracts/vr_layout.json")).unwrap();
         let layout = VrLayout::default_layout();
         assert_eq!(page["atlas"], serde_json::json!([layout.atlas.0, layout.atlas.1]));
         let regions = page["regions"].as_object().unwrap();

@@ -3,7 +3,7 @@ import type { Atom } from "jotai";
 import { createAtomWithHook } from "@store";
 import type { AtomPayload, AtomState, UpdateOptions } from "@store";
 import { settingPendingControl } from "../../common/pendingRequestRecovery.ts";
-import vr_layout from "../../../views/vr/vr_layout.json";
+import vr_layout from "../../../../tests/contracts/vr_layout.json";
 import { DEFAULT_AVATAR_PARAMETERS } from "../../avatarParameters/avatarParameters.ts";
 import { EMPTY_SAVED_PHRASES } from "../../savedPhrases/savedPhrases.ts";
 import { DEFAULT_CORE_ROUTES } from "../../routes/routeSwitches.ts";

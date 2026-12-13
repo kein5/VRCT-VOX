@@ -619,14 +619,6 @@ mod tests {
         assert!(options.icon.is_some(), "the taskbar icon is built in");
         assert_eq!(options.size, (870.0, 654.0));
         assert_eq!(options.min_size, Some((400.0, 200.0)));
-        // The same sizes as the Tauri app's main window, and as the saved default.
-        // Read when the test runs, not built in: the crate itself takes nothing from src-tauri.
-        let conf = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/tauri.conf.json")).expect("read tauri.conf.json");
-        let conf: Value = serde_json::from_str(&conf).expect("tauri.conf.json is JSON");
-        let window = &conf["app"]["windows"][0];
-        let size = |width: &str, height: &str| (window[width].as_f64().unwrap() as f32, window[height].as_f64().unwrap() as f32);
-        assert_eq!(options.size, size("width", "height"));
-        assert_eq!(options.min_size, Some(size("minWidth", "minHeight")));
         let saved = config.read(keys::MAIN_WINDOW_GEOMETRY);
         assert_eq!((saved["width"].as_f64(), saved["height"].as_f64()), (Some(870.0), Some(654.0)));
         config.close();

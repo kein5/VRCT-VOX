@@ -9,6 +9,7 @@ on:
     paths:
       - 'mise.toml'
       - 'mise.lock'
+      - 'distribution/**'
       - 'tools/build.bat'
       - 'tools/app_resources.py'
       - 'tools/check_voice_distribution.py'
@@ -45,7 +46,7 @@ jobs:
       - name: Inspect the shipped files
         shell: pwsh
         run: |
-          python tools/check_voice_distribution.py src-tauri/bin/_internal
+          python tools/check_voice_distribution.py build/windows/_internal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/app_resources.py --platform windows check src-tauri/bin/_internal
+          python tools/app_resources.py --platform windows check build/windows/_internal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

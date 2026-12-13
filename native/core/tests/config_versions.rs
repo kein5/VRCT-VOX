@@ -351,7 +351,7 @@ fn the_installer_s_language_is_taken_once_and_its_marker_goes() {
 }
 
 /// The installer preselects the UI language of the settings it installs over (#1261). It does not
-/// parse `config.json` (src-tauri/nsis/template.nsi, ReadSavedUiLanguage): it finds the line of
+/// parse `config.json` (distribution/nsis/template.nsi, ReadSavedUiLanguage): it finds the line of
 /// `"UI_LANGUAGE"` as text and reads `"ja"` or `"en"` on it. So the saved file keeps the key on a
 /// line of its own, with nothing else on that line that could read as a language.
 #[test]

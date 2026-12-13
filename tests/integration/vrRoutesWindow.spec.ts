@@ -1,4 +1,4 @@
-// The VR panel's route window (#1077) fits the VR page's popup region (src-ui/views/vr/vr_layout.json)
+// The VR panel's route window (#1077) fits the VR page's popup region (tests/contracts/vr_layout.json)
 // without scrolling, also in its tallest state: every route says a state under its name, the
 // settings page's line is shown, and the output volumes (#1837) are under what the user receives.
 // The page draws it from sample state (app/vrRoutes.tsx); nothing comes from the core.
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const LAYOUT = JSON.parse(readFileSync(path.join(ROOT, "src-ui/views/vr/vr_layout.json"), "utf8"));
+const LAYOUT = JSON.parse(readFileSync(path.join(ROOT, "tests/contracts/vr_layout.json"), "utf8"));
 const [, , WIDTH, HEIGHT] = LAYOUT.regions.popup as number[];
 const VOLUME = { ja: "音量", en: "Volume" };
 

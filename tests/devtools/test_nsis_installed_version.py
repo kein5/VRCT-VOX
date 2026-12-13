@@ -6,7 +6,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+SOURCE = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
 
 
 def block(kind, name):

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class NsisRequestTimeoutTests(unittest.TestCase):
     def test_every_curl_command_has_connect_and_total_limits(self):
-        source = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+        source = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
         commands = [line for line in source.splitlines()
                     if not line.lstrip().startswith(";") and "curl.exe" in line]
         self.assertTrue(commands, "The package metadata probe must be covered")

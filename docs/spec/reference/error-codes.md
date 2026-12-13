@@ -7,7 +7,7 @@
 The codes that the core answers with a full error body, listed from the code table (`native/error-codes/src/codes.rs`) through `tools/spec_core_catalog.json`. The shape of the answer and how the UI shows it are in [Cross-cutting behavior](../cross-cutting.md#error-handling).
 
 - Default message: the English `message` that the core returns. In most cases the UI shows the text from `locales/` instead.
-- UI handling: `errors/backendErrorRoutes.ts` has a route of its own for the code (how it is said, the value it rolls back, what it reads again, the fix it leads to). A code with this cell empty is handled on another path, such as audio or model downloads, or becomes a generic notice.
+- UI handling: the browser (`errors/backendErrorRoutes.ts`) has a route of its own for the code (how it is said, the value it rolls back, what it reads again, the fix it leads to). A code with this cell empty is handled on another path, such as audio or model downloads, or becomes a generic notice.
 
 ## Codes (115)
 
@@ -136,7 +136,7 @@ The codes that the core answers with a full error body, listed from the code tab
 コードの表（`native/error-codes/src/codes.rs`）から、エラーの本体で答えるコードを`tools/spec_core_catalog.json`を通して一覧にした。応答の形とUIでの見せ方は[横断的な振る舞い](../cross-cutting.md#エラーの扱い)にある。
 
 - 既定メッセージ: 中核が返す英語の`message`。UIは多くの場合`locales/`の文言に置き換えて表示する。
-- UIの個別処理: `errors/backendErrorRoutes.ts`に専用の経路（言い方、値の巻き戻し、読み直し、直しへの案内）がある。空欄のコードは、音声やモデル取得など別の経路で処理されるか、汎用の通知になる。
+- UIの個別処理: ブラウザー版の`errors/backendErrorRoutes.ts`に専用の経路（言い方、値の巻き戻し、読み直し、直しへの案内）がある。空欄のコードは、音声やモデル取得など別の経路で処理されるか、汎用の通知になる。
 
 ## コード（115件）
 

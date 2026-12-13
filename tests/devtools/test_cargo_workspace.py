@@ -114,13 +114,13 @@ class TauriOutputTest(unittest.TestCase):
         # folder (#1353), and makensis reads the template's relative paths from there.
         import re
         script = ROOT / "target" / "release" / "nsis" / "x64"
-        template = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+        template = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
         paths = re.findall(r'^\s*(?:!include(?: /NONFATAL)?|File|!addplugindir) "(\.\.\\[^"]+)"', template, re.MULTILINE)
         self.assertEqual(len(paths), 4)
         for path in paths:
             with self.subTest(path=path):
                 target = Path(script, *path.split("\\")).resolve()
-                self.assertTrue(target.is_relative_to((ROOT / "src-tauri/nsis").resolve()), target)
+                self.assertTrue(target.is_relative_to((ROOT / "distribution/nsis").resolve()), target)
                 # package-hashes.nsh is written at release time; its folder is what must exist.
                 folder = target if path.endswith("x86-unicode") else target.parent
                 self.assertTrue(folder.is_dir(), folder)

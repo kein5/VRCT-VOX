@@ -2645,37 +2645,19 @@ mod tests {
         }
     }
 
-    /// The rows of `ctranslate2_weight_type_status` in `src-ui/logics/ui_configs.ts`.
-    fn ui_weight_rows() -> Vec<(String, String)> {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-ui/logics/ui_configs.ts");
-        let source = std::fs::read_to_string(path).expect("the UI settings");
-        let start = source.find("export const ctranslate2_weight_type_status").expect("the weight list");
-        let block = &source[start..];
-        let block = &block[..block.find("].map(").expect("the end of the list")];
-        block
-            .lines()
-            .filter_map(|line| {
-                let rest = line.trim().strip_prefix("{ id: \"")?;
-                let (id, rest) = rest.split_once('"')?;
-                Some((id.to_string(), rest.to_string()))
-            })
-            .collect()
+    fn ui_weight_rows() -> Vec<serde_json::Value> {
+        let contract: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/contracts/ui.json")).unwrap();
+        contract["weights"].as_array().unwrap().clone()
     }
 
     #[test]
     fn the_ui_names_each_weight_as_the_download_catalog_names_its_model() {
-        // #565: Settings → Translation and the translation catalog show a built-in model by the
-        // download catalog's name of its int8 entry ("NLLB-200 distilled 600M · int8"), which the
-        // UI keeps in ui_configs.ts. A model not in the catalog yet keeps the same form of name.
-        let names: std::collections::HashMap<String, String> = ui_weight_rows()
-            .into_iter()
-            .map(|(id, rest)| {
-                let name = rest.split_once("name: \"").and_then(|(_, r)| r.split_once('"')).map(|(n, _)| n.to_string());
-                let name = name.unwrap_or_else(|| panic!("{id} has no name"));
-                assert!(name.ends_with(" · int8"), "{id}: {name}");
-                (id, name)
-            })
-            .collect();
+        let rows = ui_weight_rows();
+        let names: std::collections::HashMap<_, _> = rows.iter().map(|row| {
+            let name = row["name"].as_str().unwrap();
+            assert!(name.ends_with(" · int8"), "{name}");
+            (row["id"].as_str().unwrap(), name)
+        }).collect();
         let mut checked = 0;
         for entry in astarot_ops::downloads::catalog::translation_models() {
             let Some((weight, variant)) = super::super::translation_onnx::weight_of_catalog_id(&entry.id) else { continue };
@@ -2693,12 +2675,12 @@ mod tests {
     fn the_ui_lists_the_weights_with_their_licenses_and_default() {
         // `test_ui_weight_list_matches_backend_licenses` of the Python tests.
         let rows = ui_weight_rows();
-        let ids: Vec<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();
+        let ids: Vec<_> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
         assert_eq!(ids, TRANSLATION_WEIGHTS);
-        for (id, rest) in &rows {
-            let license = if super::super::lifecycle::non_commercial(id) { "...CC_BY_NC_4_0" } else { "...MIT" };
-            assert!(rest.contains(license), "{id}: {rest}");
-            assert_eq!(rest.contains("is_default: true"), id == DEFAULT_TRANSLATION_WEIGHT, "{id}");
+        for (id, row) in ids.iter().zip(&rows) {
+            let license = if super::super::lifecycle::non_commercial(id) { "CC-BY-NC-4.0" } else { "MIT" };
+            assert_eq!(row["license"], license, "{id}");
+            assert_eq!(row["is_default"], *id == DEFAULT_TRANSLATION_WEIGHT, "{id}");
         }
         assert!(!super::super::lifecycle::non_commercial(DEFAULT_TRANSLATION_WEIGHT), "the default allows commercial use");
     }

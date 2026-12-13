@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # The version, checked against src-tauri/tauri.conf.json and native/app/Cargo.toml, as
+    # The version, checked against native/app/Cargo.toml, as
     # VERSION for the next steps (release.yml's candidate job runs the same script).
     - name: Read and check candidate version
       shell: pwsh
@@ -62,7 +62,7 @@ runs:
       env:
         PACKAGE: ${{ inputs.package }}
       run: |
-        python tools/check_voice_distribution.py $env:PACKAGE src-tauri/bin/_internal
+        python tools/check_voice_distribution.py $env:PACKAGE build/windows/_internal
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        python tools/app_resources.py --platform windows check --include-cpui-fonts src-tauri/bin/_internal
+        python tools/app_resources.py --platform windows check --include-cpui-fonts build/windows/_internal
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

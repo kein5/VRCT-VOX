@@ -6,8 +6,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PLUGINS = ROOT / "src-tauri/nsis/plugins/x86-unicode"
-SOURCE = (ROOT / "src-tauri/nsis/template.nsi").read_text(encoding="utf-8")
+PLUGINS = ROOT / "distribution/nsis/plugins/x86-unicode"
+SOURCE = (ROOT / "distribution/nsis/template.nsi").read_text(encoding="utf-8")
 
 
 class NsisPluginTests(unittest.TestCase):

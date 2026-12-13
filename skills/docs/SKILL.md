@@ -35,7 +35,7 @@ Tools write the documents below. Do not edit them by hand. Regenerate them with 
 
 | Document | Command that regenerates it | Check that fails when it is out of date |
 |---|---|---|
-| The three lists in `docs/spec/reference/` | `mise run spec` (the tests that write the core's JSON, the answers the UI decodes and the UI's routes, then `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) | `native/core/tests/spec_catalog.rs`, `native/core/tests/ui_payloads.rs`, `src-ui/logics/ipc/routeManifest.test.ts`, `tests/devtools/test_spec_catalog.py` |
+| The three lists in `docs/spec/reference/` | `mise run spec` (the tests that write the core's catalog and answers, with the browser contracts in `tests/contracts/` as inputs, then `python tools/spec_catalog.py --write` and `python tools/spec_diagrams.py --write`) | `native/core/tests/spec_catalog.rs`, `native/core/tests/ui_payloads.rs`, `src-ui/logics/ipc/routeManifest.test.ts`, `tests/devtools/test_spec_catalog.py` |
 | The index table in `docs/adr/README.md` | `python tools/adr_catalog.py --write` | `tooling` in `check` (`--check`) |
 | `docs/spec/reference/component-map.md` (edit `tools/component_map.toml`, not the page) | `mise run component-map` (`python tools/component_map.py --write`) | `tooling` in `check` (`tests/devtools/test_component_map.py`) |
 | `docs/spec/reference/crate-dependencies.md` and `state-machines.md` (edit the Cargo manifests, `tools/crate_dependencies.toml` or `tools/state_machines/`, not the pages) | `mise run diagrams` (`python tools/spec_diagrams.py --write`; `mise run spec` runs it too) | `tooling` in `check` (`tests/devtools/test_spec_diagrams.py`), and the test next to each state machine for its definition |

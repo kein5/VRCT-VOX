@@ -71,12 +71,12 @@ fn subsystem() -> u16 {
 }
 
 #[test]
-fn the_executable_names_itself_as_the_tauri_app_does() {
+fn the_executable_names_itself_as_the_installer_does() {
     let conf: Value = serde_json::from_str(
-        &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/tauri.conf.json"))
-            .expect("read tauri.conf.json"),
+        &std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../distribution/product.json"))
+            .expect("read product.json"),
     )
-    .expect("tauri.conf.json is JSON");
+    .expect("product.json is JSON");
     let product = conf["productName"].as_str().expect("productName");
     let block = version_block();
 

@@ -283,7 +283,7 @@ def main():
     shutil.copy2(candidate / 'astarot', gui)
     icon = appdir / 'usr/share/icons/hicolor/256x256/apps/astarot.png'
     icon.parent.mkdir(parents=True)
-    shutil.copyfile(ROOT / 'src-tauri/icons/128x128@2x.png', icon)
+    shutil.copyfile(ROOT / 'distribution/icons/128x128@2x.png', icon)
     desktop = ROOT / 'tools/appimage/astarot.desktop'
     run(['desktop-file-validate', desktop])
     source = json.loads((candidate / 'build-manifest.json').read_text(encoding='utf-8'))

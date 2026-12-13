@@ -309,7 +309,7 @@ def test_nsis_clean_listing_and_inspector_failure(tmp_path, monkeypatch):
 def test_nsis_requires_each_retained_nscurl_notice(tmp_path, monkeypatch, missing):
     installer = tmp_path / "setup.exe"
     installer.write_bytes(b"fake")
-    notices = Path(__file__).resolve().parents[2] / "src-tauri/nsis/licenses/nscurl"
+    notices = Path(__file__).resolve().parents[2] / "distribution/nsis/licenses/nscurl"
     listing = "Type = Nsis\n\n----------\n" + "".join(
         f"Path = $PLUGINSDIR/licenses/nscurl/{path.name}\nSize = 100\n\n"
         for path in notices.iterdir() if path.name != missing)
@@ -350,8 +350,8 @@ def test_the_package_puts_the_steamvr_manifest_beside_the_app(tmp_path):
     # SteamVR starts the binary the manifest names, relative to the manifest's folder (#1384).
     root = Path(__file__).resolve().parents[2]
     files = _zip_module().PACKAGE_FILES
-    manifest = root / "src-tauri/steamvr/astarot.vrmanifest"
-    assert "src-tauri/steamvr/astarot.vrmanifest" in files
+    manifest = root / "distribution/steamvr/astarot.vrmanifest"
+    assert "distribution/steamvr/astarot.vrmanifest" in files
     app = tmp_path / "astarot.exe"
     app.write_bytes(b"fake executable")
     output = tmp_path / "fork.zip"

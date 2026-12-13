@@ -26,7 +26,7 @@ class AstarotAppAssetsTests(unittest.TestCase):
 
     def test_tauri_bundles_only_icons_this_tool_writes(self):
         conf = (ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8")
-        bundled = re.findall(r'"icons/([^"]+)"', conf)
+        bundled = re.findall(r'"\.\./distribution/icons/([^"]+)"', conf)
         written = set(assets.COPIED) | set(assets.SCALED) | {"icon.icns"}
         self.assertTrue(bundled)
         self.assertLessEqual(set(bundled), written)

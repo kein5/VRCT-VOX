@@ -1,4 +1,4 @@
-//! `src-tauri/tauri.conf.json` names the app ID and the executable for the Tauri build, which
+//! `distribution/product.json` names the app ID and the executable for the installer, which
 //! cannot read them from this crate. The two must stay the same: the desktop file the app
 //! writes for the portals carries the app ID and the executable's window class.
 
@@ -7,29 +7,29 @@ use std::path::Path;
 /// The string value of the first `"key": "..."` in `text`.
 fn string_value<'a>(text: &'a str, key: &str) -> &'a str {
     let quoted = format!("\"{key}\"");
-    let after = &text[text.find(&quoted).unwrap_or_else(|| panic!("{key} in tauri.conf.json")) + quoted.len()..];
+    let after = &text[text.find(&quoted).unwrap_or_else(|| panic!("{key} in product.json")) + quoted.len()..];
     let value = after.trim_start().strip_prefix(':').expect("a colon after the key").trim_start();
     let value = value.strip_prefix('"').expect("a string value");
     &value[..value.find('"').expect("the end of the string")]
 }
 
-fn tauri_config() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/tauri.conf.json");
+fn product_config() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../distribution/product.json");
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 #[test]
-fn the_tauri_build_uses_the_app_id_written_here() {
-    assert_eq!(string_value(&tauri_config(), "identifier"), astarot_app_identity::APP_ID.current());
+fn the_installer_uses_the_app_id_written_here() {
+    assert_eq!(string_value(&product_config(), "identifier"), astarot_app_identity::APP_ID.current());
 }
 
 #[test]
-fn the_tauri_build_names_the_executable_written_here() {
-    assert_eq!(string_value(&tauri_config(), "mainBinaryName"), astarot_app_identity::EXECUTABLE.current());
+fn the_installer_names_the_executable_written_here() {
+    assert_eq!(string_value(&product_config(), "mainBinaryName"), astarot_app_identity::EXECUTABLE.current());
 }
 
 fn installer_template() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/nsis/template.nsi");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../distribution/nsis/template.nsi");
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -72,5 +72,5 @@ fn the_installer_moves_the_install_between_the_names_written_here() {
     }
     // A new install goes to $LOCALAPPDATA\<productName>, which is where the old default moves.
     assert!(template.contains("StrCpy $MoveTo \"$LOCALAPPDATA\\${PRODUCTNAME}\""));
-    assert_eq!(string_value(&tauri_config(), "productName"), WINDOWS_INSTALL.astarot);
+    assert_eq!(string_value(&product_config(), "productName"), WINDOWS_INSTALL.astarot);
 }

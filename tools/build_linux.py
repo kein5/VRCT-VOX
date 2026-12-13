@@ -72,7 +72,7 @@ WORKSPACE_CRATES = tuple(member.removeprefix('native/') for member in
 # registration against the manifest the Windows package ships (#1384); native/app builds the
 # window's icon in (include_bytes!).
 # tests/devtools/test_build_linux.py keeps this list equal to what the crates include.
-CRATE_INPUTS = ('src-ui/views/vr/vr_layout.json', 'src-tauri/steamvr/astarot.vrmanifest',
+CRATE_INPUTS = ('tests/contracts/ui.json', 'tests/contracts/vr_layout.json', 'distribution/steamvr/astarot.vrmanifest',
                 'docs/brand/astarot/icon-32.png')
 
 
@@ -85,7 +85,7 @@ def tauri_workspace(work, internal):
         shutil.copyfile(ROOT / name, workspace / name)
     for name in ('Cargo.toml', 'build.rs', 'tauri.conf.json'):
         shutil.copyfile(ROOT / 'src-tauri' / name, tauri / name)
-    for name in ('src', 'icons', 'capabilities'):
+    for name in ('src', 'capabilities'):
         if (tauri / name).exists():
             shutil.rmtree(tauri / name)
         shutil.copytree(ROOT / 'src-tauri' / name, tauri / name)
@@ -96,6 +96,7 @@ def tauri_workspace(work, internal):
         if crate.exists():
             shutil.rmtree(crate)
         shutil.copytree(ROOT / 'native' / name, crate, ignore=shutil.ignore_patterns('target'))
+    shutil.copytree(ROOT / 'distribution/icons', workspace / 'distribution/icons', dirs_exist_ok=True)
     for name in CRATE_INPUTS:
         (workspace / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, workspace / name)

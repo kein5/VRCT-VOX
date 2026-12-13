@@ -22,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "docs" / "brand" / "astarot"
-UI = ROOT / "src-ui" / "views" / "assets" / "brand"
-ICONS = ROOT / "src-tauri" / "icons"
+UI = ROOT / "distribution" / "brand"
+ICONS = ROOT / "distribution" / "icons"
 
 # The symbol path is drawn in a 294 x 300 box (its outer ring), the wordmark in 889 x 131.
 SYMBOL_W, SYMBOL_H = 294, 300

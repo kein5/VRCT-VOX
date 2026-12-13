@@ -3,7 +3,7 @@
 //!
 //! The UI checks the shape of these answers by hand-written decoders (decided as ★7 (a)). This
 //! test writes the core's own answers, on a fresh configuration, to
-//! `src-ui/logics/ipc/codecs/core_payloads.json`, and fails when the committed file differs, so a
+//! `tests/contracts/core_payloads.json`, and fails when the committed file differs, so a
 //! change to one of these answers shows up in the UI's contract test as well:
 //!
 //! ```sh
@@ -29,7 +29,7 @@ use common::fake_capture::FakeCapture;
 use common::{Setup, Ui};
 use serde_json::{Map, Value, json};
 
-const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-ui/logics/ipc/codecs/core_payloads.json");
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contracts/core_payloads.json");
 
 /// The reads, and the writes whose answers have the same shape, that the UI decodes.
 pub const ENDPOINTS: &[&str] = &[
@@ -277,7 +277,7 @@ fn the_committed_answers_are_the_core_s() {
     let committed = std::fs::read_to_string(path).unwrap_or_default().replace("\r\n", "\n");
     assert!(
         committed == text,
-        "src-ui/logics/ipc/codecs/core_payloads.json is not the core's; run \
+        "tests/contracts/core_payloads.json is not the core's; run \
          `VRCT_UI_PAYLOADS_WRITE=1 cargo test --test ui_payloads` in native/core"
     );
 }

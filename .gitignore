@@ -87,7 +87,7 @@ CLAUDE.md
 /VRCT-VOX*.zip*
 
 # Written for one release build by tools/installer_package_hashes.py
-src-tauri/nsis/package-hashes.nsh
+distribution/nsis/package-hashes.nsh
 
 # Mutation testing (mutator): cache and reports
 .mutator/

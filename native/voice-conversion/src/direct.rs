@@ -749,7 +749,7 @@ mod tests {
 
     #[test]
     fn the_health_is_sent_with_the_fields_the_screen_reads() {
-        // `/get/data/direct_voice_state` (src-ui/logics/ipc/codecs/core_payloads.json), before the
+        // `/get/data/direct_voice_state` (tests/contracts/core_payloads.json), before the
         // core adds its own fields.
         let health = DirectHealth {
             requested: true,
