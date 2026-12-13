@@ -1200,7 +1200,11 @@ fn the_folder_of_the_message_logs_is_typed_chosen_and_put_back() {
 #[test]
 fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press() {
     let _language = astarot_i18n::testing::use_language("en");
-    let run = Run::start();
+    let run = Run::start_with(|_, services| {
+        services.machine_memory = Arc::new(|| astarot_core::controller::resource_budget::Machine {
+            gpu: Some(8 << 30), ram: Some(16 << 30),
+        });
+    });
     run.ready();
     let mut stage = stage_on(&run, PageId::AdvancedSettings);
     let item = |stage: &Stage<Host>, name: &str| {
@@ -1241,6 +1245,7 @@ fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press(
     let budget_label = "Memory to leave for VRChat and the rest of the PC";
     stage.frames_until("the budget select takes a press", |stage| !stage.node(Role::ComboBox, budget_label).is_disabled());
     assert_eq!(stage.node(Role::ComboBox, budget_label).value(), Some("4 GB"));
+    stage.frames_until("the default memory limits", |stage| stage.says("VRAM 4.0 GB") && stage.says("RAM 12.0 GB"));
     stage.click(Role::ComboBox, budget_label);
     assert!(has_item(&stage, "2 GB"), "select popup should list 2 GB");
     stage.key(Key::Escape);
@@ -1254,6 +1259,8 @@ fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press(
     stage.frames_until("the budget select says it", |stage| {
         stage.find(Role::ComboBox, budget_label).is_some_and(|combo| combo.value() == Some("2 GB") && !combo.is_disabled())
     });
+
+    stage.frames_until("both limits rise after saving", |stage| stage.says("VRAM 6.0 GB") && stage.says("RAM 14.0 GB"));
 
     // Nothing asked for the state of the GPU check but once, and no check runs before a press.
     assert!(stage.says("Run the check"));

@@ -734,6 +734,12 @@ impl Core {
         let _ = self.machine();
     }
 
+    /// The sizes already read for safe mode. The settings page can show the limits without
+    /// starting a measurement or computing the loads of all the features.
+    pub fn cached_memory_sizes(&self) -> Option<Machine> {
+        self.capacity.machine.get().copied()
+    }
+
     /// The memories' sizes, read on a thread of its own the first time they are asked for; the
     /// switches' answer is sent again once they are there. `None` until then.
     fn machine(&self) -> Option<Machine> {

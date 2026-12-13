@@ -1711,7 +1711,7 @@ config_page:
             desc: "Keeps a feature off on the main screen when turning it on may leave too little memory. Its use is estimated from measurements of each feature and model. Features already on stay on. On by default."
         resource_budget_deduction:
             label: "Memory to leave for VRChat and the rest of the PC"
-            desc: "Safe mode's limit is the size of the GPU memory (VRAM) and of the main memory (RAM), each less this amount. The default is 4 GB."
+            desc: "ASTAROT subtracts this amount from both VRAM and RAM. Leave less to raise the limits or more to lower them. The default is 4 GB."
             option: "{{gib}} GB"
 
     notifications:
@@ -4496,6 +4496,7 @@ cpui:
             saved_phrases_desc: "Send phrases you use often with a hotkey or from the control panel. They are translated, sent to the chatbox and read aloud like typed messages, or can play a WAV file instead. This feature is experimental."
         # The Advanced settings page (native/ui/src/advanced_page.rs).
         advanced:
+            memory_limits: "Memory limits  ·  VRAM {{vram}}  ·  RAM {{ram}}"
             rvc_block_remeasure: "Time GPU again"
         # The languages the core checks the caption fonts for, by the names it gives them.
         caption_languages:
