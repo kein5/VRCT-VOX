@@ -34,14 +34,14 @@ NATIVE_CRATES = ("native/app-identity", "native/net-transport", "native/server-r
                  "native/translate-onnx", "native/tts", "native/core", "native/ocr-runtime", "native/rvc-runtime",
                  "native/talk-ai", "native/error-codes", "native/model-catalog",
                  "native/llama-server", "native/voicevox",
-                 "native/segal-cpui", "native/platform", "native/i18n", "native/ui", "native/ui-vr",
+                 "native/platform", "native/i18n", "native/ui", "native/ui-vr",
                  "native/overlay", "native/app")
 # The members of the root Cargo workspace (Cargo.toml, #1353), which share one Cargo.lock: the
-# Tauri app, the crates above, the integration tests' host (check --scope integration builds it)
+# Tauri app, the text gates, the crates above, the integration tests' host (scope integration)
 # and the stand-ins the crates' tests share (native/test-fakes: no tests of its own; the tests of
 # the crates above build it).
 # tests/devtools/test_cargo_workspace.py keeps the root manifest's list equal to this one.
-CARGO_MEMBERS = ("src-tauri", *NATIVE_CRATES, "native/browser-core-bridge", "native/test-fakes")
+CARGO_MEMBERS = ("src-tauri", "tools/text-gates", *NATIVE_CRATES, "native/browser-core-bridge", "native/test-fakes")
 # The ADR catalog, and the exit code of its --stale when an implementation check is old.
 ADR_CATALOG = "tools/adr_catalog.py"
 ADR_STALE = 3
@@ -257,9 +257,7 @@ def checks_plan(args, root):
             if scope == "ui" and "node" in selected:
                 pass
             else:
-                # vitest.config.js lists the same patterns (plus the i18n and writing gates' own
-                # tests in tools/i18n_gate and tools/writing_gate); this guard keeps a moved or
-                # renamed tree from passing as an empty run.
+                # Refuse an empty run if the UI test tree moves.
                 if not any(p for pattern in ("*.test.js", "*.test.mjs", "*.test.ts")
                            for p in (root / "src-ui").rglob(pattern)):
                     raise DevError("No UI tests found under src-ui; refusing an empty check.")
@@ -268,16 +266,12 @@ def checks_plan(args, root):
                 if not args.dry_run and not vitest.is_file():
                     raise DevError("Vitest is not installed. Run: python tools/dev.py setup --scope ui")
                 steps.append(Step("UI tests (Vitest)", ["node", vitest.relative_to(root).as_posix(), "run"]))
-                # Issue #515: en/ja keys and {{variables}} agree, every key the UI names exists,
-                # and no new text is written straight into the UI.
-                steps.append(Step("i18n gate", ["node", "--disable-warning=ExperimentalWarning",
-                    "tools/i18n_gate/check.mjs"]))
-                # The rules of docs/writing/ that a pattern can check, in every document git
-                # tracks; the findings already there are in tools/writing_gate/baseline.json.
-                # Only an error stops here (the form of an exemption, the release notes' line
-                # breaks); the other rules print warnings and pass (decision of 2026-12-02).
-                steps.append(Step("writing gate", ["node", "--disable-warning=ExperimentalWarning",
-                    "tools/writing_gate/check.mjs"]))
+                # The gates and their tests use Cargo even while the UI suite uses Vitest.
+                steps.append(Step("text gate tests", ["cargo", "test", "--locked", "--manifest-path",
+                                                      "tools/text-gates/Cargo.toml"]))
+                for gate in ("i18n", "writing"):
+                    steps.append(Step(f"{gate} gate", ["cargo", "run", "--locked", "--quiet",
+                                                       "-p", "text-gates", "--", gate]))
             if scope == "ui":
                 # Biome (biome.json, pinned in mise.toml): its lint rules, then the format of the
                 # files its formatter covers. Both only read; `biome format --write` formats.
@@ -505,7 +499,7 @@ def doctor(args, root, *, preflight=False):
     selected = scopes(args)
     needed_tools = set()
     if any(s in selected for s in ("node", "ui")):
-        needed_tools.add("node")
+        needed_tools.update(("node", "cargo"))
         if not (root / "node_modules").is_dir():
             row("UI packages", "missing", "node_modules is absent", "python tools/dev.py setup --scope ui")
     if "ui" in selected:

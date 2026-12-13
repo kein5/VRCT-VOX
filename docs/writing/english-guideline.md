@@ -291,7 +291,7 @@ Layout follows `DESIGN.md`, "The user guide (site/)". The text follows this sect
 
 ## Checklist
 
-When you finish, revise with humanizer, then check these points. The writing gate (`tools/writing_gate/check.mjs`, see [the development guide](../development.md#checking-prose-docswriting)) checks the rules a pattern can catch: some of the habits, spelling, quotes, dashes and terms. The rest, such as putting the point first, the argument and keeping the meaning when you revise, stays with you.
+When you finish, revise with humanizer, then check these points. The writing gate (`tools/text-gates/src/writing.rs`, see [the development guide](../development.md#checking-prose-docswriting)) checks the rules a pattern can catch: some of the habits, spelling, quotes, dashes and terms. The rest, such as putting the point first, the argument and keeping the meaning when you revise, stays with you.
 
 1. The point comes first, and each sentence carries one idea.
 2. Each paragraph opens with its topic. Different things are not called the same, causes come with how they work, and claims stay within the examples.
@@ -600,7 +600,7 @@ ASTAROTや変更を説明するときに、情報を伝えず褒めるだけの�
 
 ## 書いたあとの確認
 
-書き終えたらhumanizerで推敲し、次の点を確かめます。形で確かめられる決まり（取り除く書き癖の一部、綴り、引用符、ダッシュ、用語）は、文章の検査（`tools/writing_gate/check.mjs`。[開発の手順](../development.md#文章の検査docswriting)を参照）が確かめます。残りの点は書き手が確かめます。結論を先に書くこと、論証、推敲で意味を保つことなどです。
+書き終えたらhumanizerで推敲し、次の点を確かめます。形で確かめられる決まり（取り除く書き癖の一部、綴り、引用符、ダッシュ、用語）は、文章の検査（`tools/text-gates/src/writing.rs`。[開発の手順](../development.md#文章の検査docswriting)を参照）が確かめます。残りの点は書き手が確かめます。結論を先に書くこと、論証、推敲で意味を保つことなどです。
 
 1. 結論が先にあり、1つの文に考えが1つだけ入っているか
 2. 段落の最初の文で話題が分かるか。違うものを同じとまとめず、因果に仕組みを添え、主張が例の範囲に収まっているか

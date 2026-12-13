@@ -1200,7 +1200,11 @@ fn the_folder_of_the_message_logs_is_typed_chosen_and_put_back() {
 #[test]
 fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press() {
     let _language = astarot_i18n::testing::use_language("en");
-    let run = Run::start();
+    let run = Run::start_with(|_, services| {
+        services.machine_memory = Arc::new(|| astarot_core::controller::resource_budget::Machine {
+            gpu: Some(8 << 30), ram: Some(16 << 30),
+        });
+    });
     run.ready();
     let mut stage = stage_on(&run, PageId::AdvancedSettings);
     let item = |stage: &Stage<Host>, name: &str| {
@@ -1241,6 +1245,7 @@ fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press(
     let budget_label = "Memory to leave for VRChat and the rest of the PC";
     stage.frames_until("the budget select takes a press", |stage| !stage.node(Role::ComboBox, budget_label).is_disabled());
     assert_eq!(stage.node(Role::ComboBox, budget_label).value(), Some("4 GB"));
+    stage.frames_until("the default memory limits", |stage| stage.says("VRAM 4.0 GB") && stage.says("RAM 12.0 GB"));
     stage.click(Role::ComboBox, budget_label);
     assert!(has_item(&stage, "2 GB"), "select popup should list 2 GB");
     stage.key(Key::Escape);
@@ -1254,6 +1259,8 @@ fn the_block_length_is_chosen_from_its_list_and_the_gpu_check_starts_on_a_press(
     stage.frames_until("the budget select says it", |stage| {
         stage.find(Role::ComboBox, budget_label).is_some_and(|combo| combo.value() == Some("2 GB") && !combo.is_disabled())
     });
+
+    stage.frames_until("both limits rise after saving", |stage| stage.says("VRAM 6.0 GB") && stage.says("RAM 14.0 GB"));
 
     // Nothing asked for the state of the GPU check but once, and no check runs before a press.
     assert!(stage.says("Run the check"));
@@ -2513,4 +2520,104 @@ fn listening_shows_why_it_cannot_share_an_unset_mic_model() {
     assert!(stage.node(Role::ComboBox, "Listening's model").is_disabled());
     assert!(stage.says("Choose a model for Mic input before sharing it with Listening."));
     assert!(run.link.shutdown(TIMEOUT));
+}
+
+// CT-42: two panels write the same endpoint. Each must take its own answer, and the
+// refused panel must read the other panel's change even before the next periodic poll.
+#[test]
+fn a_refused_language_change_reads_back_the_other_panels_saved_target() {
+    use astarot_ui::language_settings::LanguageSettings;
+
+    let run = Run::start();
+    run.ready();
+    let link = &run.link;
+    let now = Instant::now();
+    let mut desktop = LanguageSettings::new();
+    let mut other = LanguageSettings::new();
+    let settle = |panel: &mut LanguageSettings| {
+        eventually("the panel has fresh language choices", || {
+            panel.poll(link, now);
+            panel.is_fresh()
+        });
+        panel.view().expect("loaded")
+    };
+    let before = settle(&mut desktop);
+    assert_eq!(settle(&mut other).targets, before.targets);
+    assert!(!before.targets[1].1);
+
+    // An unknown language keeps the old value, so exercise the core's refusal with
+    // an incomplete slot instead. Only the second panel's cached snapshot is damaged.
+    let mut targets = run.read("selected_target_languages");
+    targets["1"]["1"].as_object_mut().unwrap().remove("enable");
+    other.set_for_test("1", run.read("selected_your_languages"), targets, run.read("selected_translation_engines"), &[], &[]);
+
+    // Leave the successful answer unread while the other panel handles its refusal.
+    assert!(desktop.set_target_count(link, true));
+    assert!(link.backend().dispatcher().wait_idle(TIMEOUT));
+    assert!(other.set_target(link, 0, &before.yours));
+    assert!(!other.set_preset(link, 1));
+    let recovered = settle(&mut other);
+    assert!(other.refusal().is_some());
+    assert_eq!(recovered.targets[0], before.targets[0]);
+    assert!(recovered.targets[1].1, "the second target was enabled on the other panel");
+    assert_eq!(settle(&mut desktop).targets, recovered.targets);
+    assert_eq!(desktop.refusal(), None);
+
+    assert!(other.set_target_count(link, false));
+    assert_eq!(settle(&mut other).targets, before.targets);
+    assert_eq!(other.refusal(), None);
+    let reopened = run.restart();
+    assert_eq!(reopened.read("selected_target_languages")["1"]["2"]["enable"], false);
+}
+
+// CT-43: the same focus changes as the browser's autoSave test, through the native
+// field and the running core. A rejected edit must not come back after a restart.
+#[test]
+fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    run.ready();
+    let name = "Window name";
+    // Opening the row by its setting id avoids clicking a moving disclosure
+    // while the core fills in model readiness above it.
+    let reveal = |stage: &mut Stage<Host>| {
+        assert!(stage.app.frame.open_setting(astarot_ui::ocr_page::rows::WINDOW_TITLE));
+        stage.frames_until("the field takes typing", |stage| {
+            stage.find(Role::TextInput, name).is_some_and(|field| !field.is_disabled())
+        });
+    };
+    let open = |run: &Run| {
+        let mut stage = stage_on(run, PageId::Ocr);
+        stage.frames_until("chat reading is ready", |stage| stage.app.ocr.readiness().is_some());
+        reveal(&mut stage);
+        stage
+    };
+    let mut stage = open(&run);
+    stage.tab_to(Role::TextInput, name);
+    clear_field(&mut stage, name);
+    stage.type_text("VRChat Beta");
+    stage.key(Key::Tab);
+    // The core changes the saved value before its reply enables the field again.
+    stage.frames_until("focus loss saves the name and the field accepts another edit", |stage| {
+        stage.app.config().read(keys::OCR_WINDOW_TITLE) == "VRChat Beta" && !stage.node(Role::TextInput, name).is_disabled()
+    });
+
+    stage.tab_to(Role::TextInput, name);
+    clear_field(&mut stage, name);
+    stage.key(Key::Tab);
+    stage.frames_until("the empty name is refused", |stage| stage.says("The window name is empty."));
+    stage.app.frame.open_page(PageId::Translation);
+    stage.frames(3);
+    assert_eq!(stage.app.config().read(keys::OCR_WINDOW_TITLE), "VRChat Beta");
+    assert!(stage.find(Role::TextInput, name).is_none());
+    reveal(&mut stage);
+    stage.frames_until("returning drops the rejected edit", |stage| {
+        stage.node(Role::TextInput, name).value() == Some("VRChat Beta") && !stage.says("The window name is empty.")
+    });
+    drop(stage);
+
+    let reopened = run.restart();
+    let mut stage = open(&reopened);
+    stage.frames_until("the saved value is on screen", |stage| stage.node(Role::TextInput, name).value() == Some("VRChat Beta"));
+    assert!(!stage.says("The window name is empty."));
 }

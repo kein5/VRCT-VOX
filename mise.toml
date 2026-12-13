@@ -141,7 +141,7 @@ run = "python tools/dev.py setup --scope browser"
 env = { UV_PYTHON_PREFERENCE = "only-system" }
 
 [tasks."setup:rust"]
-description = "cargo fetch --locked for the Cargo workspace (the Tauri app and the native crates)"
+description = "cargo fetch --locked for the Cargo workspace (Tauri, native crates and text checks)"
 run = "python tools/dev.py setup --scope rust"
 
 [tasks."setup:integration"]

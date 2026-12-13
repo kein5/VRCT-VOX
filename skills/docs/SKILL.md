@@ -85,7 +85,7 @@ Tools write the documents below. Do not edit them by hand. Regenerate them with 
 
 ## 6. Checks and pull requests
 
-1. With `python tools/dev.py check`, pass the prose check (`tools/writing_gate`), the UI text check (`tools/i18n_gate`), the bilingual document check (`tools/bilingual_docs.py`) and the checks of the ADR and spec lists.
+1. With `python tools/dev.py check`, pass the prose and UI text checks (`tools/text-gates`), the bilingual document check (`tools/bilingual_docs.py`) and the checks of the ADR and spec lists.
 2. With `python tools/dev.py check --scope links`, check the links between Markdown files and the links to headings. The links between the user guide's pages are checked by `check_site_anchors.mjs` after the site build.
 3. When you changed only documents, the verification may be scaled to match (AGENTS.md). Write the verification you did not run in the pull request description, with the reason.
 4. Put moves of files and metadata-only changes in a separate pull request from changes to content.

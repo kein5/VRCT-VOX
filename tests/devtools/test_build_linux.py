@@ -130,21 +130,21 @@ class LinuxWorkspaceTests(unittest.TestCase):
                 if crate.parent.name == 'native' and crate.name not in needed:
                     needed.add(crate.name)
                     pending.append(crate / 'Cargo.toml')
-        self.assertLessEqual(needed, set(build_linux.WORKSPACE_CRATES))
+        self.assertLessEqual({f"native/{name}" for name in needed}, set(build_linux.WORKSPACE_CRATES))
 
     def test_the_workspace_copies_every_member_of_the_root_workspace(self):
         # Cargo loads every member to read the workspace, and --locked checks the lock file
         # against all of them (#1353).
         import tomllib
         members = tomllib.loads((Path(build_linux.ROOT) / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
-        self.assertEqual({f'native/{name}' for name in build_linux.WORKSPACE_CRATES} | {'src-tauri'}, set(members))
+        self.assertEqual(set(build_linux.WORKSPACE_CRATES) | {'src-tauri'}, set(members))
 
     def test_the_workspace_copies_every_file_a_crate_includes_from_outside_itself(self):
         import re
         root = Path(build_linux.ROOT)
         outside = set()
         for name in build_linux.WORKSPACE_CRATES:
-            crate = root / 'native' / name
+            crate = root / name
             for source in (crate / 'src').rglob('*.rs'):
                 for path in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', source.read_text(encoding='utf-8')):
                     target = (source.parent / path).resolve()

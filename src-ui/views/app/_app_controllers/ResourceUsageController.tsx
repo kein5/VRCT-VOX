@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useI18n } from "@useI18n";
 import { sessionRegistry } from "@store";
 import { useIsBackendReady } from "@logics_common";
-import { useTrayCompanion, useVr } from "@logics_configs";
+import { useAdvancedSettings, useTrayCompanion, useVr } from "@logics_configs";
 import { sendCommand } from "../../../logics/common/ipcClient.ts";
 import { useTauriListener } from "../../../logics/common/useTauriListener.ts";
 import { useResourceUsage } from "../../../logics/resources/useResourceUsage.ts";
@@ -43,6 +43,9 @@ export const ResourceUsageController = () => {
     const { currentIsBackendReady } = useIsBackendReady();
     const { currentIsEnabledOverlayVrPanel } = useVr();
     const { currentTrayCompanionHexagram } = useTrayCompanion();
+    // Read both lines again as soon as the saved reserve changes, even between polls.
+    const { currentResourceBudgetDeductionGib } = useAdvancedSettings();
+    const reserve = currentResourceBudgetDeductionGib.data;
     const { currentResourceUsage } = useResourceUsage();
     const [pageShown, setPageShown] = useState(pageInSight);
     useEffect(() => {
@@ -86,7 +89,7 @@ export const ResourceUsageController = () => {
         read();
         const timer = setInterval(read, every);
         return () => clearInterval(timer);
-    }, [ready, every]);
+    }, [ready, every, reserve]);
 
     useEffect(() => {
         if (!ready || !shown) return undefined;
@@ -94,7 +97,7 @@ export const ResourceUsageController = () => {
         read();
         const timer = setInterval(read, RESOURCE_POLL_MS);
         return () => clearInterval(timer);
-    }, [ready, shown]);
+    }, [ready, shown, reserve]);
 
     // The hexagram's figure and level while it counts, and none once it is off: nothing is sent while
     // it has never counted (a browser has no shell to send to, native Wayland no hexagram to show it). The shell keeps the last figure it

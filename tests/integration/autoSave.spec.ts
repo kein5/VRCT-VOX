@@ -209,3 +209,17 @@ test("the text to speech settings save by themselves", async ({ app }) => {
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
     await expect(page.getByText("Changes on this page apply at once")).toBeVisible();
 });
+
+test("the memory reserve saves in whole GB and survives a restart", async ({ app }) => {
+    const reserve = app.page.getByLabel("Memory to leave for VRChat and the rest of the PC", { exact: true });
+    await app.openSettings("Advanced");
+    await app.unfold(reserve);
+    await expect(reserve).toHaveValue("4");
+    await expect(reserve.locator("option")).toHaveText(Array.from({ length: 9 }, (_, gib) => `${gib} GB`));
+    await reserve.selectOption("2");
+    await expect.poll(() => app.settings().RESOURCE_BUDGET_DEDUCTION_GIB).toBe(2);
+    await app.restart();
+    await app.openSettings("Advanced");
+    await app.unfold(reserve);
+    await expect(reserve).toHaveValue("2");
+});

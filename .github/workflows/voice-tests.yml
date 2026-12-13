@@ -42,12 +42,12 @@ jobs:
         with:
           persist-credentials: false
       # Cocogitto too: the tooling scope runs tools/changelog.py against real commits. Biome: the
-      # ui scope lints and checks the format of the UI's TypeScript. Rust on Linux: the voice gate
-      # helper's test on a private PipeWire graph (below).
+      # ui scope lints and checks the format of the UI's TypeScript. Rust runs both text gates and,
+      # on Linux, the voice gate helper's test on a private PipeWire graph (below).
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.14
-          install_args: ${{ runner.os == 'Linux' && 'node python uv cocogitto biome rust' || 'node python uv cocogitto biome' }}
+          install_args: node python uv cocogitto biome rust
           cache_save: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
       # The test tools only (pyproject.toml's voice-test group) in .venv, as uv.lock pins them and
       # checked against its hashes. --locked stops when uv.lock no longer matches pyproject.toml,
@@ -103,6 +103,29 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --locked --manifest-path native/core/Cargo.toml --features pipewire --test spoken_route_live --test voice_managed_live -- --ignored
       - run: npm ci --ignore-scripts
+      # Check the same Segal revision Cargo builds, including its copy of the TypeScript fixture.
+      - name: Read the Segal revision
+        if: runner.os == 'Linux'
+        id: segal
+        run: |
+          python -c 'import tomllib; print("rev=" + tomllib.load(open("Cargo.toml", "rb"))["workspace"]["dependencies"]["segal-cpui"]["rev"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: runner.os == 'Linux'
+        with:
+          repository: kein5/segal
+          ref: ${{ steps.segal.outputs.rev }}
+          path: target/segal
+          persist-credentials: false
+      - name: Check Segal translations and theme data
+        if: runner.os == 'Linux'
+        run: |
+          cmp src-ui/logics/theme/theme_tokens.txt target/segal/tests/data/theme_tokens.txt
+          ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n
+      # dev.py runs Cargo offline. Linux has already built text-gates for Segal.
+      # On Windows, prepare the locked test dependencies before the offline check.
+      - name: Prepare the text gate tests
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p text-gates --no-run
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope ui
       # Measure UI line coverage and split Vitest results into logics (unit) vs views (integration)
       # for the README badges (published by publish-badges.yml on pushes to the default branch).
@@ -262,7 +285,6 @@ jobs:
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml
       - run: cargo test --locked --manifest-path native/voicevox/Cargo.toml --features worker --bin astarot-voicevox-worker
       # CPUI crates for the 0.9 beta. Stable 0.8 packages use Tauri.
-      - run: cargo test --locked --manifest-path native/segal-cpui/Cargo.toml
       - run: cargo test --locked --manifest-path native/platform/Cargo.toml
       # The CPUI text: every text of locales/*.yml converted to Fluent and shown as i18next shows it.
       - run: cargo test --locked --manifest-path native/i18n/Cargo.toml

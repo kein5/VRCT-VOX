@@ -1709,7 +1709,7 @@ config_page:
             desc: "オンにするとメモリが足りなくなりそうな機能を、メイン画面でオンにできなくします。使う量は機能とモデルごとの実測から見積もります。すでにオンの機能は切りません。既定はオンです。"
         resource_budget_deduction:
             label: "VRChatなどに残しておくメモリ"
-            desc: "GPUのメモリ（VRAM）とメインメモリ（RAM）のそれぞれからこの量を引いた残りを、安全モードの上限にします。既定は4 GBです。"
+            desc: "VRAMとRAMのそれぞれからこの量を引いた値が、ASTAROTの上限です。上限を上げるには、残す量を減らします（既定は4 GB）。"
             option: "{{gib}} GB"
 
     notifications:
@@ -4482,6 +4482,7 @@ cpui:
             saved_phrases_desc: "よく使う文を、ホットキーかコントロールパネルから送ります。入力した文と同じように翻訳し、チャットボックスへ送り、読み上げます。読み上げの代わりに選んだWAVファイルを流すこともできます。試験中の機能です。"
         # 高度な設定ページ（native/ui/src/advanced_page.rs）。
         advanced:
+            memory_limits: "メモリの上限　VRAM {{vram}}　RAM {{ram}}"
             rvc_block_remeasure: "GPUの速さを測り直す"
         # The languages the core checks the caption fonts for, by the names it gives them.
         caption_languages:

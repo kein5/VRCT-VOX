@@ -26,6 +26,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 use astarot_core::config::{Config, keys};
+use astarot_core::controller::resource_budget::Budget;
 use astarot_i18n::errors::{self, ErrorContext};
 use astarot_i18n::keys::backend_errors;
 use astarot_i18n::keys::config_page::advanced_settings as text;
@@ -41,6 +42,7 @@ use serde_json::{Value, json};
 
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
 use crate::gpu_report::GpuReport;
+use crate::io_flow::format_bytes;
 use crate::setting_rows::{ChoiceRow, SwitchRow, TextRow, TextSpec, Texts, Writes, choice_row, land, path_text_field, said_under, switch_row, text_row};
 use crate::settings_frame::{PageUi, sections};
 use crate::stream_servers::StreamServers;
@@ -812,6 +814,18 @@ impl AdvancedPage {
                     },
                 ) {
                     deduction_chosen = chosen.parse::<i64>().ok();
+                }
+                if let Some(link) = link.filter(|link| link.is_ready()) {
+                    if let Some(machine) = link.backend().core().cached_memory_sizes() {
+                        let (vram, ram) = Budget::limits(machine, saved_deduction);
+                        if vram.is_some() || ram.is_some() {
+                            let limits = tr!(own_text::MEMORY_LIMITS, vram = format_bytes(vram), ram = format_bytes(ram));
+                            status_readout(ui, theme, ReadoutTone::Info, &limits.to_string());
+                        }
+                    } else {
+                        // The capacity reading can finish without changing any switch's readiness.
+                        ui.request_repaint_after(Duration::from_millis(250));
+                    }
                 }
             });
         });

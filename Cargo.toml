@@ -1,5 +1,5 @@
 # The one Cargo workspace of the repository (#1353): the Tauri app (src-tauri), the native crates
-# it is built from, the RVC worker's crate, the integration tests' host and the stand-ins the
+# it is built from, the text gates, the RVC worker, the integration tests' host and the stand-ins the
 # crates' tests share (native/test-fakes). They share one Cargo.lock and target/ at the
 # repository's root.
 #
@@ -9,9 +9,12 @@
 # whole workspace (`--workspace`) unifies the features of every member: `ort`'s, for one, gets
 # both the static ONNX Runtime of the crates' own tests and the run-time loading of the app.
 [workspace]
+# The optional checkout for the Segal text and theme checks has its own lock file.
+exclude = ["target/segal"]
 resolver = "3"
 # tests/devtools/test_cargo_workspace.py keeps this list equal to tools/dev.py's crates.
 members = [
+    "tools/text-gates",
     "src-tauri",
     "native/adapters",
     "native/app",
@@ -31,7 +34,6 @@ members = [
     "native/overlay",
     "native/platform",
     "native/rvc-runtime",
-    "native/segal-cpui",
     "native/server-runner",
     "native/speech-server",
     "native/talk-ai",
@@ -63,6 +65,7 @@ base64 = "=0.23.1"
 # CPU-rendered immediate-mode UI framework for the next-generation ASTAROT UI (Phase 1 foundation;
 # bumped to 0.1.4 under the 2026-12-06 approved 14-day cooldown exception for overlay Options).
 cpui = "=0.2.0"
+segal-cpui = { git = "https://github.com/kein5/segal", rev = "0ad916d69937f0c2c7a8d56dc9629dc8cf12629f", version = "=0.0.0" }
 # Gzip: the RVC runtime's archives, and the tar.gz an update of the tar.gz copy unpacks.
 flate2 = "=1.1.11"
 # Matches the URL scope as tauri-plugin-opener does, which locks this version.
@@ -100,6 +103,7 @@ uuid = "=1.29.3"
 windows = "=0.62.2"
 windows-sys = "=0.61.2"
 x11rb = { version = "=0.14.0", default-features = false }
+yaml-rust2 = { version = "=0.13.2", default-features = false }
 zbus = "=6.5.0"
 
 # Trim debug info in dev and test builds (#1849): test binaries inherit `dev`, and full debug info

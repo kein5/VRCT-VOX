@@ -103,8 +103,8 @@ path = "native/ops"
 id = "segal_kit"
 name = "Segal"
 kind = "internal"
-role = "UI design system (kit)"
-role_ja = "UIのデザインシステム（kit）"
+role = "React UI kit"
+role_ja = "React版のUI部品"
 path = "packages/segal"
 
 [[component]]
@@ -127,8 +127,8 @@ repository = "kein5/aglasis"
 id = "segal_repository"
 name = "SEGAL"
 kind = "external"
-role = "future home of the UI kit"
-role_ja = "UIのkitの移り先"
+role = "CPUI design system"
+role_ja = "CPUI版のデザインシステム"
 repository = "kein5/segal"
 
 [[component]]
@@ -157,17 +157,16 @@ to = "trimasel"
 line = "solid"
 
 [[relation]]
-from = "segal_kit"
+from = "astarot"
 to = "segal_repository"
-line = "dashed"
-label = "planned move"
-label_ja = "移す予定"
+line = "solid"
 
 # Workspace Cargo packages that intentionally carry functional names rather than code names
 # (#1391 decision 4). Every package still appears on docs/spec/reference/crate-dependencies.md;
 # listing them here keeps component-map warnings focused on newly added crates not yet reviewed.
 [unnamed]
 paths = [
+    "tools/text-gates",
     "src-tauri",
     "native/adapters",
     "native/app",
@@ -184,7 +183,6 @@ paths = [
     "native/overlay",
     "native/platform",
     "native/rvc-runtime",
-    "native/segal-cpui",
     "native/server-runner",
     "native/talk-ai",
     "native/test-fakes",

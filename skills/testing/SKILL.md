@@ -14,7 +14,8 @@ Write the test in the smallest layer that fits what you want to check.
 | What you want to check | Layer and location | Scope to run |
 |---|---|---|
 | UI logic (computing values, state, choosing text) | Vitest. `*.test.ts` in `src-ui`. The environment is Node, with no DOM | `node`, `ui` |
-| Rust CPUI screens, platform boundary and desktop overlays (in transition) | `cpui::Offscreen` layout, rendering, IME and accessibility-tree (`ctx.accessibility()`) tests with `Platform::noop` (`native/segal-cpui`, `native/platform`, `native/ui`, `native/ui-vr`, `native/app`); mock Wayland/X11 socket tests on Linux (`native/overlay`) and Win32 window tests on Windows (`native/overlay`, `native/app`) | `rust` |
+| Rust CPUI screens, platform boundary and desktop overlays (in transition) | `cpui::Offscreen` layout, rendering, IME and accessibility-tree (`ctx.accessibility()`) tests with `Platform::noop` (`native/platform`, `native/ui`, `native/ui-vr`, `native/app`); mock Wayland/X11 socket tests on Linux (`native/overlay`) and Win32 window tests on Windows (`native/overlay`, `native/app`) | `rust` |
+| Translation and prose checks | `tools/text-gates/src/tests.rs` and `tools/text-gates/tests/cli.rs` | `cargo test --locked -p text-gates` |
 | Pure logic in a Rust crate | The crate's unit tests. Check boundaries with proptest too | `rust` |
 | Behavior of the core (settings, audio routes, stop and mute) | The integration tests in `native/core/tests`. Use the fake `Services` (`native/core/tests/common`) | `rust` |
 | From the UI through the core and out of the app | The Playwright integration tests (`tests/integration/`, [ADR-017](../../docs/adr/adr-017-integration-tests-through-the-core.md)). Both Chromium and WebKit | `integration` |

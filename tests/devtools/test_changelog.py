@@ -188,6 +188,17 @@ class AreaTest(unittest.TestCase):
                          "deps")
         self.assertEqual(self.label("docs", "say how the mutation run is read", "docs/spec/queue.md"), "dev")
 
+    def test_component_map_prose_keeps_its_area_but_generation_is_tooling(self):
+        path = "docs/spec/reference/component-map.md"
+        self.assertEqual(self.label("docs", "write the component map in plain language", path), "spec")
+        self.assertEqual(self.label("docs", "generate a component map", path), "dev")
+        self.assertEqual(self.label("docs", "describe how to regenerate the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain regenerating the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain regeneration of the component map", path), "dev")
+        self.assertEqual(self.label("docs", "explain the component map", path), "spec")
+        self.assertEqual(self.label("docs", "describe the generated component map", path), "spec")
+        self.assertEqual(self.label("docs", "describe the regenerated component map", path), "spec")
+
     def test_a_kind_can_be_kept_to_some_types(self):
         # A test that pins mutants keeps the area it tests.
         self.assertEqual(self.label("test", "pin the edges mutants found in onset", "native/tts/src/onset.rs"), "tts")

@@ -353,7 +353,7 @@ The layout follows `DESIGN.md`, "The user guide (site/)". The text follows the r
 
 ## Checks after writing
 
-When you finish writing, revise with yomiyasu, then check the points below. The writing gate (`tools/writing_gate/check.mjs`) checks the rules a pattern can catch: some of the expressions to avoid, orthography, punctuation and terms ([the development guide](../development.md#checking-prose-docswriting)). Of the points below, a person checks the document's role, the conclusion, the argument and the revision.
+When you finish writing, revise with yomiyasu, then check the points below. The writing gate (`tools/text-gates/src/writing.rs`) checks the rules a pattern can catch: some of the expressions to avoid, orthography, punctuation and terms ([the development guide](../development.md#checking-prose-docswriting)). Of the points below, a person checks the document's role, the conclusion, the argument and the revision.
 
 1. The document's role is decided, and its sentence endings are consistent.
 2. The conclusion comes first, and the first sentence of each paragraph shows its topic.
@@ -727,7 +727,7 @@ PRの本文は開発者向け文書と報告文の両方に当たります。両
 
 ## 書いたあとの確認
 
-書き終えたらyomiyasuで推敲し、次の点を確かめます。形で確かめられる決まり（避ける表現の一部、表記、符号、用語）は、文章の検査（`tools/writing_gate/check.mjs`）が確かめます（[開発の手順](../development.md#文章の検査docswriting)）。次の点のうち、文書の立場、結論、論証、推敲の確かめは人が行います。
+書き終えたらyomiyasuで推敲し、次の点を確かめます。形で確かめられる決まり（避ける表現の一部、表記、符号、用語）は、文章の検査（`tools/text-gates/src/writing.rs`）が確かめます（[開発の手順](../development.md#文章の検査docswriting)）。次の点のうち、文書の立場、結論、論証、推敲の確かめは人が行います。
 
 1. 文書の立場が決まっていて、文末がそろっているか
 2. 結論が先にあり、段落の最初の文で話題が分かるか

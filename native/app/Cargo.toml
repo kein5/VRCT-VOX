@@ -34,7 +34,7 @@ cpui = { workspace = true }
 flate2 = { workspace = true }
 # The same verifier, at the same version, as the shipping updater uses.
 minisign-verify = "=0.3.0"
-segal-cpui = { path = "../segal-cpui" }
+segal-cpui = { workspace = true }
 semver = { workspace = true }
 serde_json = { workspace = true }
 tar = { workspace = true }
