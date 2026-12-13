@@ -57,6 +57,8 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
+    # TRIMASEL conversion API and Windows Mozc client, pinned in native/ui.
+    "https://github.com/kein5/trimasel",
     # Sudachi's tokenizer, pinned to one revision in the lock files (native/translation).
     "https://github.com/WorksApplications/sudachi.rs",
 ]

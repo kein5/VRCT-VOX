@@ -922,6 +922,10 @@ From 0.9.0-beta.1 the release packages carry the CPUI app (`native/app`, the Car
 - `tools/nsis_installer.py` builds the Windows installer with NSIS 3.13 and `nsis_tauri_utils` 0.5.3, the versions that the Tauri CLI 2.12.6 in `package.json` downloads, pinned by size and SHA-256 in `tools/nsis/nsis-tools.json`. NSIS is under the zlib/libpng license. Its LZMA module, whose decompressor is in the setup executable and in the uninstaller, is under the Common Public License 1.0 with its authors' exception for linked code. `nsis_tauri_utils` is under MIT OR Apache-2.0. The installers that the Tauri CLI built up to 0.8.x held the same parts, and NOTICE named none of them until this change. NOTICE now offers the NSIS source on request, as the Common Public License asks of object code.
 - The CPUI AppImage is built without linuxdeploy's GTK plugin and carries no GTK, WebKitGTK or GLib library. Besides the app's own `_internal`, the only library in it is the libpipewire fallback of the 2026-11-25 section (checked in the AppImage built locally on 2026-12-11). `licenses/appimage/NOTICE.md` says so.
 
+## TRIMASEL conversion client (2026-12-13)
+
+The CPUI app uses `trimasel-conversion` on both platforms. On Windows it also uses `trimasel-mozc` and `trimasel-platform`. All three crates come from [TRIMASEL at 6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a) (MIT). The Rust license list takes the MIT text from the workspace root and the BSD-3-Clause notice for the generated Mozc bindings from `crates/trimasel-mozc/proto/LICENSE`. The copies and their sources are in `licenses/rust/`. The client includes no Mozkey server, dictionary or Zenz model.
+
 ---
 
 # 配布境界と原典（日本語版）
@@ -1844,3 +1848,7 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 - 2026-12-06の節のNoto Sans JPを同梱するようになった。Windowsのビルド（`tools/build_windows.py`）とLinuxの候補のビルド（`build-linux.yml`）が`--include-cpui-fonts`を渡すので、`ASTAROT.zip`、Linuxの`tar.gz`、AppImage、deb、rpmに`_internal/fonts/NotoSansJP[wght].ttf`と`_internal/licenses/noto-sans-jp/`が入る。NSISのインストーラーは`ASTAROT.zip`を取得するもので、フォントそのものは持たない。
 - Windowsのインストーラーは、`tools/nsis_installer.py`がNSIS 3.13と`nsis_tauri_utils` 0.5.3で組む。`package.json`のTauri CLI 2.12.6が取得するものと同じ版で、`tools/nsis/nsis-tools.json`にサイズとSHA-256を固定した。NSISはzlib/libpngライセンス。セットアップの実行ファイルとアンインストーラーに入るLZMAの展開部は、NSISのLZMAモジュールのもので、Common Public License 1.0（リンクするコードについての作者の例外付き）。`nsis_tauri_utils`はMIT OR Apache-2.0。0.8.xまでTauri CLIが組んだインストーラーにも同じ部品が入っていたが、この変更までNOTICEはどれも挙げていなかった。Common Public Licenseがオブジェクトコードの配布に求めるとおり、NOTICEに、求めに応じてNSISのソースを渡すことを書いた。
 - CPUIのAppImageは、linuxdeployのGTKのプラグインを使わずに組み、GTK、WebKitGTK、GLibのライブラリを入れない。アプリ自身の`_internal`のほかに入るライブラリは、2026-11-25の節のlibpipewireの予備だけ（2026-12-11に手元で組んだAppImageで確かめた）。`licenses/appimage/NOTICE.md`にもそう書いた。
+
+## TRIMASELの変換クライアント（2026-12-13）
+
+CPUIのアプリは両OSで`trimasel-conversion`を使う。Windowsでは`trimasel-mozc`と`trimasel-platform`も使う。3つのクレートはすべて[TRIMASELの6facd54](https://github.com/kein5/trimasel/tree/6facd5477b05f764b8d10118eb5ecf495f8d366a)（MIT）から取った。Rustのライセンス一覧には、ワークスペース直下のMITの本文を載せる。Mozcのプロトコル定義から生成したコードには、`crates/trimasel-mozc/proto/LICENSE`のBSD-3-Clauseの表示も付ける。本文の写しと出典は`licenses/rust/`にある。クライアントにはMozkeyのサーバー、辞書、Zenzのモデルを含めない。
