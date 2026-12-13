@@ -271,7 +271,13 @@ The release list and installation of a version chosen by the caller are retired 
 
 The startup check remains available. The Updater page can download and install a signed update for the selected channel on Windows installer builds and writable AppImages. Windows Portable and read-only AppImages can check for updates but require a manual update.
 
-For Linux tar.gz builds, the Updater page downloads the signed update only if the app can write to the parent of its folder and the file system can exchange two folders in one step. The app folder must also contain no settings or data that the update must preserve. No path to those settings or data may pass through the app folder, even via a symbolic link. If any of these checks fails, the page skips the download and the user must update manually.
+For Linux tar.gz builds, the Updater page checks the following conditions before downloading a signed update for the selected channel.
+
+- The app must be able to write to the parent of the app folder. If it cannot, the download does not start. After restoring write access, the user can retry on the Updater page. Each attempt checks the conditions again.
+- If the file system cannot exchange two folders in one step, the page skips the download and the user must update manually.
+- The check for user files covers only the settings and data folders (`state_dir` and `data_dir`). Neither folder may lie inside the app folder, and neither path may pass through it, even via a symbolic link. If either path fails this check, the page skips the download and the user must update manually.
+
+At installation, the updater compares only the names directly inside the app folder with those in the new version. A name missing from the new version stops the replacement. The updater does not compare the contents of subfolders that both versions share. Other files in the app folder, including files the user added under `_internal/fonts/`, can be replaced and lost when the app removes the old version at the next start.
 
 On CPUI, `/run/software_update_info` reports `is_update_available` and `new_version`. The response also includes `channel` and `installable` when an update is available. A newer release can be available even when this copy cannot install it. The Updater page takes its download from the matching CPUI entry in `latest.json`: `windows-x86_64-cpui` for the Windows installer, `linux-x86_64-cpui` for AppImage and `linux-x86_64-cpui-archive` for Linux tar.gz. If only a Tauri entry exists, the page directs the user to the release page. Downloading and checking the signature is a separate action from installing and restarting.
 
@@ -796,7 +802,13 @@ Tauri のホストの廃止に伴い、版の一覧を取得する機能と、�
 
 起動時の更新確認は引き続き使える。Windows インストーラー版と書き込み可能な AppImage では、更新画面で選択したチャンネルの署名付きファイルを取得して更新できる。Windows ポータブル版と読み取り専用の AppImage では更新の有無を確認できるが、更新は手動で行う。
 
-Linux tar.gz 版で更新画面から署名付きファイルを取得するには、アプリのフォルダーの親に書き込めて、ファイルシステムが2つのフォルダーを一度に交換できる必要がある。さらに、更新時に残す設定やデータがアプリのフォルダー内にあってはならない。その設定やデータへのパスがアプリのフォルダーを通る場合も対象外となる。シンボリックリンクを経由するパスも同じ扱いとする。いずれかの条件を満たさなければ、更新画面はファイルを取得せず、手動での更新が必要になる。
+Linux tar.gz 版では、更新画面で選んだチャンネルの署名付きファイルを取得する前に、次の条件を確認する。
+
+- アプリのフォルダーの親に書き込めない場合、取得は始まらない。書き込み権限を直した後、更新画面から再試行できる。取得を試みるたびに条件を確認し直す。
+- ファイルシステムが2つのフォルダーを一度に交換できなければ、取得は始まらず、手動での更新が必要になる。
+- 取得前に保護対象として確認するのは、設定フォルダー（`state_dir`）とデータフォルダー（`data_dir`）だけである。どちらもアプリのフォルダー内に置けない。シンボリックリンクを経由する場合も含め、どちらのパスもアプリのフォルダーを通ってはならない。どちらかのパスが条件を満たさない場合は、ファイルを取得せず、手動での更新が必要になる。
+
+インストール時に新しい版と照合するのは、アプリのフォルダー直下の名前だけである。新しい版にない名前があれば置き換えを中止する。両方の版にあるサブフォルダーの中身は照合しない。`_internal/fonts/` に利用者が追加したファイルなど、アプリのフォルダー内のほかのファイルは更新で置き換えられ、次の起動時に古い版を削除すると失われることがある。
 
 CPUI の `/run/software_update_info` は `is_update_available` と `new_version` を返す。新版がある場合は `channel` と `installable` も返す。新版があっても、その配布形式ではアプリ内から入れられない場合がある。更新画面は `latest.json` の CPUI 専用キーからファイルを取得する。Windows インストーラー版は `windows-x86_64-cpui`、AppImage は `linux-x86_64-cpui`、Linux tar.gz は `linux-x86_64-cpui-archive` を使う。Tauri の項目しかない場合はリリースページを案内する。ダウンロードと署名の確認を終えた利用者は、別のボタンでインストールと再起動を選べる。
 
