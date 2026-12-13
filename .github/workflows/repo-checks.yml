@@ -50,6 +50,7 @@ jobs:
             while IFS= read -r -d '' path; do
               case "$path" in
                 tools/writing_gate/baseline.json|tools/writing_gate/exceptions.yml|\
+                tools/ref_gate/baseline.json|tools/ref_gate/exceptions.yml|\
                 tools/i18n_gate/baseline.json|tools/i18n_gate/exceptions.yml|\
                 tools/rust_coverage_exclusions.toml|tools/flaky_tests.toml|\
                 .gitleaks.toml|.gitleaksignore|.github/zizmor.yml|osv-scanner.toml|deny.toml|\
@@ -79,6 +80,9 @@ jobs:
       - name: Links in the documents (lychee)
         if: ${{ !cancelled() }}
         run: python3 tools/dev.py check --scope links
+      - name: References in the documents
+        if: ${{ !cancelled() }}
+        run: python3 tools/dev.py check --scope refs
       # hk.pkl, the settings of the Git hooks contributors install with `hk install`.
       - name: Git hook settings (hk)
         if: ${{ !cancelled() }}

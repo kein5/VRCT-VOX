@@ -1,0 +1,221 @@
+{
+  "DESIGN.md": {
+    "removed UI tree|packages/segal": 6,
+    "removed UI tree|src-ui": 14,
+    "removed UI tree|tests/integration": 2,
+    "retired app UI|React": 8
+  },
+  "NOTICE.md": {
+    "missing path|licenses/silero-vad": 1,
+    "removed UI tree|src-tauri": 1
+  },
+  "PRODUCT.md": {
+    "retired app UI|React": 4
+  },
+  "docs/adr/README.md": {
+    "removed UI tree|tests/integration": 2
+  },
+  "docs/adr/adr-016-user-guide-site-on-rspress.md": {
+    "removed UI tree|packages/segal": 2,
+    "removed UI tree|src-ui": 2,
+    "retired branch|develop": 1
+  },
+  "docs/adr/adr-018-talk-ai-through-external-services.md": {
+    "removed UI tree|src-ui": 1
+  },
+  "docs/design/components/README.md": {
+    "removed UI tree|packages/segal": 2,
+    "removed UI tree|src-ui": 10,
+    "removed npm command|npm run dev:catalog": 4
+  },
+  "docs/design/components/hand-built-inventory.md": {
+    "removed UI tree|packages/segal": 4,
+    "removed UI tree|src-ui": 6
+  },
+  "docs/design/components/segal-inventory.md": {
+    "missing path|tests/data/theme_tokens.txt": 2,
+    "removed UI tree|packages/segal": 4
+  },
+  "docs/design/components/segal-theme.md": {
+    "missing path|tests/data/theme_tokens.txt": 2,
+    "removed UI tree|src-ui": 2
+  },
+  "docs/design/components/shadcn-alignment.md": {
+    "removed UI tree|packages/segal": 4,
+    "removed UI tree|src-ui": 2,
+    "retired app UI|React": 4
+  },
+  "docs/design/information-architecture/README.md": {
+    "removed UI tree|src-ui": 4
+  },
+  "docs/design/information-architecture/usage-presets-review-2026-11-30.md": {
+    "removed UI tree|src-tauri": 6,
+    "removed UI tree|src-ui": 14
+  },
+  "docs/design/main-layout-revision/README.md": {
+    "missing path|tests/voice/studio-entry": 2,
+    "missing path|tests/voice/test_docs_screenshots.py": 2,
+    "missing path|tests/voice/test_studio_ui.py": 2,
+    "removed UI tree|src-ui": 2
+  },
+  "docs/design/quick-chat-design.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 2
+  },
+  "docs/design/reference-diagrams/README.md": {
+    "missing path|docs/spec/reference/data-models.md": 4,
+    "missing path|tools/spec_diagrams": 2,
+    "missing path|tools/spec_diagrams.json": 2,
+    "missing path|tools/state_machines.toml": 6,
+    "removed UI tree|src-tauri": 8,
+    "removed UI tree|src-ui": 24
+  },
+  "docs/design/site-redesign/README.md": {
+    "missing path|docs/brand/astarot/mascot": 4,
+    "missing path|site/.vitepress/theme/ui": 2,
+    "missing path|site/theme/ui": 2,
+    "missing path|tools/docs_screenshots.py": 2,
+    "removed UI tree|packages/segal": 2,
+    "removed UI tree|src-ui": 2,
+    "retired branch|develop": 1
+  },
+  "docs/design/site-redesign/inventory.md": {
+    "missing path|site/.vitepress": 4,
+    "missing path|site/.vitepress/config.mts": 2,
+    "missing path|site/.vitepress/theme/manual/content.mjs": 2,
+    "removed UI tree|src-tauri": 1,
+    "removed UI tree|src-ui": 4,
+    "retired branch|develop": 3
+  },
+  "docs/design/talk-ai-and-hexagram-polish-2026-11-29.md": {
+    "removed UI tree|src-tauri": 6,
+    "removed UI tree|src-ui": 4
+  },
+  "docs/design/talk-ai-proxy-conversation-2026-11-30.md": {
+    "removed UI tree|src-ui": 4
+  },
+  "docs/development.md": {
+    "missing path|tools/fake_vr_site": 2,
+    "missing path|tools/run_with_fake_vr.py": 2,
+    "removed UI tree|tests/integration": 2,
+    "retired branch|develop": 8
+  },
+  "docs/internals/appimage.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 2
+  },
+  "docs/internals/licensing.md": {
+    "missing path|licenses/VRCT/NOTICE.md": 2,
+    "missing path|licenses/silero-vad": 6,
+    "missing path|native/core/Cargo.lock": 2,
+    "missing path|tests/voice/test_vc_runtime_setup.py": 4,
+    "missing path|tools/windows_voice_resources.py": 2,
+    "removed UI tree|native/browser-core-bridge": 2,
+    "removed UI tree|packages/segal": 2,
+    "removed UI tree|src-tauri": 8,
+    "removed UI tree|src-ui": 4
+  },
+  "docs/internals/local-setup-linux.md": {
+    "missing path|tests/platform/test_native_backend.py": 2,
+    "missing path|tools/voice_cli.py": 2,
+    "missing path|tools/voice_route.py": 2
+  },
+  "docs/internals/model-downloads.md": {
+    "removed UI tree|src-ui": 8
+  },
+  "docs/internals/platform-verification.md": {
+    "removed UI tree|tests/integration": 2
+  },
+  "docs/internals/release-candidates.md": {
+    "removed UI tree|src-tauri": 3
+  },
+  "docs/ocr_model_license.md": {
+    "missing path|docs/ocr_yolo_training.md": 2,
+    "missing path|docs/ocr_yolox_migration_2026-09-22.md": 2,
+    "missing path|spec/backend.spec": 2,
+    "missing path|spec/backend_cuda.spec": 2,
+    "missing path|tools/fetch_ocr_models.py": 2,
+    "missing path|tools/ocr_dataset_collector.py": 2
+  },
+  "docs/readme_build.md": {
+    "missing path|licenses/VRCT": 2,
+    "retired branch|develop": 2
+  },
+  "docs/spec/README.md": {
+    "retired app UI|React": 2
+  },
+  "docs/spec/cross-cutting.md": {
+    "removed UI tree|src-tauri": 12,
+    "removed UI tree|src-ui": 40
+  },
+  "docs/spec/data-and-persistence.md": {
+    "removed UI tree|src-tauri": 4,
+    "removed UI tree|src-ui": 6
+  },
+  "docs/spec/external-interfaces.md": {
+    "removed UI tree|src-tauri": 22,
+    "removed UI tree|src-ui": 30,
+    "retired app UI|React": 4
+  },
+  "docs/spec/glossary.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 2
+  },
+  "docs/spec/ipc-protocol.md": {
+    "removed UI tree|src-tauri": 10,
+    "removed UI tree|src-ui": 48,
+    "retired app UI|React": 6
+  },
+  "docs/spec/open-issues.md": {
+    "missing path|tests/devtools/test_vr_panel_title.py": 2,
+    "removed UI tree|src-ui": 10
+  },
+  "docs/spec/overview.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 2,
+    "retired app UI|React": 6
+  },
+  "docs/spec/use-cases.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 44
+  },
+  "docs/testing/overview.md": {
+    "removed UI tree|src-tauri": 2,
+    "removed UI tree|src-ui": 8,
+    "removed UI tree|tests/integration": 2,
+    "removed npm command|npm run test:coverage": 2,
+    "removed npm command|npm run test:mutation": 2,
+    "removed workflow|app-tests-windows.yml": 4
+  },
+  "docs/typescript-migration.md": {
+    "missing path|tests/devtools/test_typescript_strictness.py": 4,
+    "removed UI tree|src-ui": 34,
+    "removed npm command|npm run typecheck": 2,
+    "retired app UI|React": 22
+  },
+  "native/core/README.md": {
+    "missing path|native/core/reference/dump_reference.py": 1,
+    "missing path|tests/platform/test_native_voice.py": 1
+  },
+  "native/ocr-runtime/README.md": {
+    "missing path|native/ocr-runtime/reference/dump_cv_cases.py": 1,
+    "missing path|native/ocr-runtime/reference/dump_pipeline_cases.py": 1,
+    "missing path|native/ocr-runtime/reference/dump_reference.py": 1,
+    "missing path|native/ocr-runtime/reference/setup_reference.py": 1
+  },
+  "native/rvc-runtime/README.md": {
+    "missing path|tests/platform/test_native_rvc_worker.py": 1
+  },
+  "native/tts/README.md": {
+    "missing path|tests/voice/test_tts.py": 1
+  },
+  "native/vr-overlay/README.md": {
+    "removed UI tree|src-tauri": 1
+  },
+  "skills/e2e/SKILL.md": {
+    "missing path|docs/README.ja.md": 1,
+    "missing path|docs/checks/e2e-suite.md": 3,
+    "missing path|docs/checks/soak-and-upgrade.md": 1,
+    "missing path|docs/testing/badges/tests-e2e.json": 1
+  }
+}

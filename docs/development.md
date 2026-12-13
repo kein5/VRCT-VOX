@@ -160,6 +160,7 @@ python tools/dev.py check --scope integration
 | `workflows` | Checks the workflows and our own actions with actionlint (including shellcheck) and zizmor ([repository checks](#repository-checks)) |
 | `crates` | Checks the licenses, the banned settings and the sources of the dependencies of the Cargo workspace with cargo-deny ([repository checks](#repository-checks)). Needs `setup --scope rust` first |
 | `links` | Checks the links between the repository's Markdown files and the links to headings with lychee. Does not query external sites ([repository checks](#repository-checks)) |
+| `refs` | Checks retired names, paths outside links, check scopes and settings keys. In `site/` it checks only retired names and paths |
 | `hooks` | Checks the Git hook settings (`hk.pkl`) with `hk validate` ([Git hooks](#git-hooks)) |
 | `quick` | `tooling`, `text`, `lint`. The default |
 | `all` | The targets above other than `quick` (`GROUPS["all"]` in `tools/dev.py`). It takes a long time, so run it explicitly when integrating |
@@ -201,6 +202,7 @@ Apart from the tests of the product code, some scopes check the repository itsel
 | --- | --- | --- | --- |
 | `workflows` | actionlint, shellcheck, zizmor | How workflows are written, their expressions and types (actionlint). The shell scripts in `run:` (shellcheck, called by actionlint). Security problems in the workflows, our own actions and `dependabot.yml` (zizmor) | `.github/zizmor.yml`, or `# zizmor: ignore[<audit>] <reason>` on the line |
 | `links` | lychee | Links between Markdown files outside `site/`, and links to headings (`#...`). Does not query external sites | `lychee.toml` |
+| `refs` | `python -m tools.ref_gate.check` | Fails when the count for a reference and rule in one document exceeds the count in `tools/ref_gate/baseline.json`. After fixing references, run the tool with `--update-baseline` and review the diff for additions | `tools/ref_gate/exceptions.yml` (give a reason for each entry) |
 | `hooks` | hk | How the Git hook settings (`hk.pkl`) are written. That the version of the hk settings package that `hk.pkl` reads matches the hk version in `mise.toml` (`tests/devtools/test_toolchain_pins.py`) | None |
 | `secrets` | gitleaks | Keys and tokens in the new commits from `--base` to HEAD. Found values are not printed (`--redact`) | `.gitleaks.toml` (rules), `.gitleaksignore` (fingerprints of past commits) |
 | `vulns` | osv-scanner | Known vulnerabilities (osv.dev) in the dependencies in `uv.lock`, `package-lock.json` (the root, `site/` and `site/motion/`) and the root `Cargo.lock` | `osv-scanner.toml` (exceptions, each with a reason and a review date) |
@@ -674,6 +676,7 @@ python tools/dev.py check --scope integration
 | `workflows` | ワークフローと自前のアクションを、actionlint（shellcheckを含む）とzizmorで検査（[リポジトリの検査](#リポジトリの検査)） |
 | `crates` | Cargoのワークスペースの依存のライセンス、禁止の設定、取得元を、cargo-denyで検査（[リポジトリの検査](#リポジトリの検査)）。先に `setup --scope rust` が要る |
 | `links` | リポジトリのMarkdownのファイル同士のリンクと見出しへのリンクを、lycheeで検査。外部のサイトには問い合わせない（[リポジトリの検査](#リポジトリの検査)） |
+| `refs` | 削除済みの名前、リンク以外のパス、検査範囲、設定キーを検査します。`site/` では削除済みの名前とパスだけを調べます |
 | `hooks` | Gitのフックの設定（`hk.pkl`）を `hk validate` で検査（[Gitのフック](#gitのフック)） |
 | `quick` | `tooling`、`text`、`lint`。既定値 |
 | `all` | 上記のうち `quick` 以外の対象（`tools/dev.py` の `GROUPS["all"]`）。時間がかかるため統合時に明示実行 |
@@ -715,6 +718,7 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 | --- | --- | --- | --- |
 | `workflows` | actionlint、shellcheck、zizmor | ワークフローの書き方、式、型（actionlint）。`run:` のシェルのスクリプト（actionlintが呼ぶshellcheck）。ワークフロー、自前のアクション、`dependabot.yml` の安全の問題（zizmor） | `.github/zizmor.yml`、または該当行の `# zizmor: ignore[<監査>] <理由>` |
 | `links` | lychee | `site/` 以外のMarkdownのファイル同士のリンクと、見出しへのリンク（`#...`）。外部のサイトには問い合わせない | `lychee.toml` |
+| `refs` | `python -m tools.ref_gate.check` | 文書ごとに同じ種類の同じ参照を数え、`tools/ref_gate/baseline.json` の件数を超えた場合だけ失敗します。参照を直したら `--update-baseline` を付けて実行し、差分に新たな指摘が混じっていないか確認します | `tools/ref_gate/exceptions.yml`（項目ごとに理由を書く） |
 | `hooks` | hk | Gitのフックの設定（`hk.pkl`）の書き方。`hk.pkl` が読むhkの設定のパッケージの版と、`mise.toml` のhkの版がそろっていること（`tests/devtools/test_toolchain_pins.py`） | なし |
 | `secrets` | gitleaks | `--base` からHEADまでの新規コミットの鍵やトークン。見つけた値は出力に出さない（`--redact`） | `.gitleaks.toml`（規則）、`.gitleaksignore`（過去のコミットの指紋） |
 | `vulns` | osv-scanner | `uv.lock`、`package-lock.json`（ルートと `site/` と `site/motion/`）、ルートの `Cargo.lock` の依存の既知の脆弱性（osv.dev） | `osv-scanner.toml`（例外。理由と見直す日を書く） |

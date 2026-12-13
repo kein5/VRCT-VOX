@@ -1,0 +1,31 @@
+# One path and an unquoted, single-line reason per entry. End a directory with /.
+paths:
+  - path: CHANGELOG.md
+    reason: Generated history of releases.
+  - path: docs/release-notes/
+    reason: Each release describes the files and commands of that version.
+  - path: docs/records/
+    reason: Dated observations preserve the checkout used for verification.
+  - path: docs/ci/workflow-audit-2026-11-29.md
+    reason: Inventory of the workflows that existed on the audit date.
+  - path: distribution/nsis/licenses/
+    reason: Third-party license texts refer to other repositories.
+  - path: docs/internals/core-integration.md
+    reason: The opening paragraph dates this porting record to 2026-11-16.
+  - path: docs/design/main-layout-audit/
+    reason: The audit scripts explicitly target the v0.5.2 checkout.
+  - path: docs/adr/README.md
+    reference: docs/voice-stack/
+    reason: The relocation table maps historical paths to their replacements.
+  - path: docs/internals/release-candidates.md
+    reference: distribution/nsis/package-hashes.nsh
+    reason: The installer build generates this include outside version control.
+  - path: skills/docs/SKILL.md
+    reference: site/dist/
+    reason: The site build writes this output directory.
+  - path: skills/pull-request/SKILL.md
+    reference: docs/hotfix-release-path
+    reason: Example branch name.
+  - path: docs/internals/appimage.md
+    reference: native/frontend/Rust
+    reason: A list of build stages separated by slashes.
