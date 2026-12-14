@@ -383,6 +383,12 @@ pub type Hook<T> = Arc<dyn Fn(&T) -> Result<(), ()> + Send + Sync>;
 /// gives true when what it sent went out ([`astarot_transcription::realtime::delivery::Output`]).
 pub(crate) type RunOutput<'a> = &'a dyn Fn(&mut dyn FnMut() -> bool) -> bool;
 
+/// Only delivery has a deadline. A queued log picture still belongs to the session.
+pub(crate) struct RealtimeOutput<'a> {
+    pub send: RunOutput<'a>,
+    pub valid: Guard,
+}
+
 /// The outbound hooks; unset ones do nothing.
 #[derive(Clone, Default)]
 pub struct MessageHooks {
@@ -786,7 +792,7 @@ impl Core {
         mic_voice: Option<MicVoice>,
         received_ns: i64,
         voices: Voices,
-        output: RunOutput<'_>,
+        output: RealtimeOutput<'_>,
     ) -> Option<Value> {
         self.process_message_stamped(
             spec,
@@ -821,10 +827,13 @@ impl Core {
         mic_voice: Option<&MicVoice>,
         received_ns: Option<i64>,
         voices: Option<&Voices>,
-        output: Option<RunOutput<'_>>,
+        output: Option<RealtimeOutput<'_>>,
         recorded: Option<(Instant, Instant)>,
     ) -> Option<Value> {
         let mic = spec.kind == "mic";
+        if output.as_ref().is_some_and(|delivery| !(delivery.valid)()) {
+            return None;
+        }
         // Proxy conversation hears the people around on the listening device, and yields when the
         // user speaks (#1563). Nothing of either goes anywhere from there but to the proxy.
         if spec.kind == "speaker" && guard.as_ref().is_none_or(|g| g()) {
@@ -851,7 +860,15 @@ impl Core {
         let voice_generation = voice_generation.or_else(|| self.voice_generation());
         let owner = Arc::clone(self);
         let epoch = snapshot.delivery_epoch;
-        let current = move || current() && owner.delivery.current(epoch);
+        let session_current = move || current() && owner.delivery.current(epoch);
+        let (output, valid) = match output {
+            Some(output) => (Some(output.send), Some(output.valid)),
+            None => (None, None),
+        };
+        let current = {
+            let session_current = session_current.clone();
+            move || session_current() && valid.as_ref().is_none_or(|check| check())
+        };
         if !current() {
             return None;
         }
@@ -1164,7 +1181,7 @@ impl Core {
                     speakers: voices.map(|v| v.speakers.clone()).unwrap_or_default(),
                     session: voices.map(|v| v.session.clone()),
                 };
-                let current = current.clone();
+                let current = session_current.clone();
                 let output_current = move |core: &Core, live| {
                     current() && core.config().read(switch) && core.output_route(route) == live
                 };
@@ -1734,10 +1751,13 @@ mod tests {
         let result = core.process_realtime(
             &REALTIME_MIC, "hello", "id".into(), Arc::new(|| true), admitted, None, 0,
             Voices { session: "session".into(), speakers: vec![], voiced_ms: None, hint: String::new() },
-            &|send| {
-                switched.set(true);
-                core.config().write(keys::SEND_MESSAGE_TO_VRC, false).unwrap();
-                send()
+            RealtimeOutput {
+                valid: Arc::new(|| true),
+                send: &|send| {
+                    switched.set(true);
+                    core.config().write(keys::SEND_MESSAGE_TO_VRC, false).unwrap();
+                    send()
+                },
             },
         ).unwrap();
         assert!(switched.get());

@@ -1784,14 +1784,15 @@ impl Core {
                         let (current, admitted) = (current.clone(), admitted.clone());
                         let ticket = ticket.clone();
                         let guard: super::messages::Guard = Arc::new(move || {
-                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && valid() && admitted()
+                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && admitted()
                         });
                         let id = format!("{}:{}", update.namespace, update.item_id);
                         let arrived = speech_update(update);
                         let received_ns = arrived.received_ns;
                         let mic_voice = voice_snapshot.lock().unwrap().take().map(|snapshot| super::messages::MicVoice { snapshot, update: arrived });
                         let voices = super::messages::Voices { session: update.namespace.clone(), speakers: update.speakers.clone(), voiced_ms, hint: hint.clone() };
-                        Ok(core.process_realtime(spec(source), &update.text, id, guard, arrival, mic_voice, received_ns, voices, &*output))
+                        let delivery = super::messages::RealtimeOutput { send: &*output, valid };
+                        Ok(core.process_realtime(spec(source), &update.text, id, guard, arrival, mic_voice, received_ns, voices, delivery))
                     })
                 };
                 Admission { publish, process, admitted, quiet, held }

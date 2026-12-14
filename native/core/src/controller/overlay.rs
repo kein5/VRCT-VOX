@@ -111,10 +111,18 @@ struct CaptionWorker {
 
 impl CaptionWorker {
     fn push(&self, job: CaptionJob) {
+        self.enqueue(job, None);
+    }
+
+    fn enqueue(&self, job: CaptionJob, clear_source: Option<&str>) {
         let (lock, wake) = &*self.queue;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
         if queue.closed {
             return;
+        }
+        if let Some(source) = clear_source {
+            // A new partial after reopening must never inherit a position before cleanup.
+            queue.jobs.retain(|(_, old)| old.partial_of.as_ref().is_none_or(|id| id.0 != source));
         }
         queue.last += 1;
         let number = queue.last;
@@ -746,24 +754,43 @@ impl Core {
         let id: CaptionId = (source.to_string(), namespace.to_string(), item.to_string());
         let direction = if source == "mic" { Direction::Send } else { Direction::Receive };
         let subtitle = message.subtitle();
-        let upload_failed = std::cell::Cell::new(false);
+        let mut upload_failed = false;
+        let mut restore = None;
         let result = vr.subtitles.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
             let token = vr.engine.publication_token(Surface::Large);
             let canvas = &picture.canvas;
             let sent = vr.engine.upload_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, current)
                 .map_err(|_| {
                     self.step("overlay: showing the large log failed");
-                    upload_failed.set(true);
+                    upload_failed = true;
                 })?;
             // The queued route cleanup needs the pending entry for any partial
             // that reached SteamVR, even if the route is already off.
+            if sent == Some(false) && state != CaptionState::Partial {
+                restore = Some(token);
+            }
             Ok(sent.is_some_and(|still_current| state == CaptionState::Partial || still_current))
         });
         if result.is_err() {
             self.step("overlay: a caption update was refused");
             return Err(());
         }
-        if upload_failed.get() { Err(()) } else { Ok(()) }
+        if let Some(token) = restore {
+            // Route cleanup only removes partials. A cancelled final can be the
+            // first row, so put the restored history back on screen explicitly.
+            vr.subtitles.redraw_large(&mut |picture| {
+                if !config.read(keys::OVERLAY_LARGE_LOG) {
+                    return false;
+                }
+                let canvas = &picture.canvas;
+                vr.engine.update_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token,
+                    &|| config.read(keys::OVERLAY_LARGE_LOG)).unwrap_or_else(|_| {
+                        upload_failed = true;
+                        false
+                    })
+            }).map_err(|_| ())?;
+        }
+        if upload_failed { Err(()) } else { Ok(()) }
     }
 
     /// The names the user gave the voices of a realtime session (#447): the large log draws
@@ -784,12 +811,14 @@ impl Core {
     /// route to the subtitles is off (#1077): a partial drawn before stays no longer. It runs on
     /// the caption thread, after the captions queued before it.
     pub(crate) fn discard_overlay_source_captions(self: &Arc<Self>, source: &'static str) {
+        let Some(vr) = self.vr() else { return };
         let core = Arc::downgrade(self);
-        self.draw_after_captions(Box::new(move || {
+        let draw = Box::new(move || {
             let Some(core) = core.upgrade() else { return };
             let Some(vr) = core.vr() else { return };
             vr.subtitles.discard_source_captions(source, &mut |picture| core.publish_large(vr, picture, &|| true));
-        }));
+        });
+        vr.captions.enqueue(CaptionJob { partial_of: None, draw }, Some(source));
     }
 
     /// What the overlay's thread reports (`_onOverlayFailure`, `_onVrPanelLayout`,
@@ -958,6 +987,58 @@ mod tests {
         assert_eq!(all.readings[0].hepburn, "konnichiha");
         let only = OverlayMessage { only_translated: true, ..message }.subtitle();
         assert_eq!((only.original, only.language), (None, None));
+    }
+
+    #[test]
+    fn a_cancelled_final_without_a_partial_restores_the_picture_after_upload() {
+        use astarot_vr_overlay::runtime::fake::FakeVr;
+        let fake = FakeVr::running();
+        let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), services);
+        let _ = super::super::routes(&core);
+        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !fake.built() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let large = fake.handle("ASTAROT1").unwrap();
+        // Invalidate the route at the first check after SteamVR received the final.
+        let current = || !fake.calls_on(large, "raw").iter().any(|call| !call.ends_with(" 1x1"));
+        let message = OverlayMessage { message: "final".into(), ..Default::default() };
+        core.show_overlay_caption("speaker", "n", "i", "final", 1, &message, &current).unwrap();
+        let calls = fake.calls_on(large, "raw");
+        core.stop_overlay();
+        assert!(calls.iter().any(|call| !call.ends_with(" 1x1")));
+        assert!(calls.last().unwrap().ends_with(" 1x1"), "{calls:?}");
+    }
+
+    #[test]
+    fn a_new_partial_stays_after_the_route_cleanup() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), super::super::Services::default());
+        let _ = super::super::routes(&core);
+        let (release, held) = channel();
+        core.draw_after_captions(Box::new(move || held.recv_timeout(Duration::from_secs(10)).unwrap()));
+        let (sent, drawn) = channel();
+        let partial = |name: &'static str| {
+            let sent = sent.clone();
+            core.queue_overlay_caption(super::CaptionJob {
+                partial_of: Some(("speaker".into(), "n".into(), "a".into())),
+                draw: Box::new(move || sent.send(name).unwrap()),
+            });
+        };
+        partial("old");
+        core.discard_overlay_source_captions("speaker");
+        let marker = sent.clone();
+        core.draw_after_captions(Box::new(move || marker.send("cleared").unwrap()));
+        partial("new");
+        release.send(()).unwrap();
+        assert_eq!(drawn.recv_timeout(Duration::from_secs(5)).unwrap(), "cleared");
+        assert_eq!(drawn.recv_timeout(Duration::from_secs(5)).unwrap(), "new");
     }
 
     #[test]

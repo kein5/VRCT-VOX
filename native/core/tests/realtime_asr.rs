@@ -374,6 +374,48 @@ fn a_queued_speaker_final_cannot_appear_after_stop_when_the_route_returns() {
     check_queued_speaker_final(true);
 }
 
+fn hold_caption_worker(run: &Run) -> Sender<()> {
+    let core = run.ui.backend.core();
+    // A small log update holds the same worker that draws the large captions.
+    let (entered, waiting) = channel();
+    let (resume, held) = channel();
+    let held = Mutex::new(Some(held));
+    core.set_message_hooks(Some(Arc::new(move |_| {
+        if let Some(wait) = held.lock().unwrap().take() {
+            entered.send(()).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+        }
+        Ok(())
+    })), None);
+    core.process_message(&astarot_core::controller::messages::REALTIME_SPEAKER, "block", None, None, None, None).unwrap();
+    waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+    resume
+}
+
+#[test]
+fn a_delivered_small_log_final_can_draw_after_its_delivery_deadline() {
+    let run = start(Platform::Linux, json!({"OVERLAY_SMALL_LOG": true}), true);
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    let core = run.ui.backend.core();
+    run.ui.ok("/set/enable/transcription_receive", None);
+    eventually("speaker open", || run.capture.running(Source::Speaker) == 1);
+    let resume = hold_caption_worker(&run);
+    let (draw, drawn) = channel();
+    core.set_message_hooks(Some(Arc::new(move |event| {
+        draw.send(event.message.clone()).unwrap();
+        Ok(())
+    })), None);
+    let mark = run.ui.lines().len();
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    run.capture.hear(Source::Speaker, &[speech(2000)]);
+    let expires = run.caption(mark, "final")["expires_ns"].as_u64().unwrap();
+    assert_eq!(run.caption(mark, "outcome")["outcome"], "delivered");
+    eventually("delivery deadline passed", || astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) >= expires);
+    resume.send(()).unwrap();
+    assert_eq!(drawn.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(), Some("こんにちは"));
+    run.ui.stop();
+}
+
 fn check_queued_speaker_final(stop: bool) {
     let fake = FakeVr::running();
     let providers = FakeProviders::start();
@@ -397,20 +439,7 @@ fn check_queued_speaker_final(stop: bool) {
     run.ui.ok("/set/enable/transcription_receive", None);
     eventually("speaker open", || run.capture.running(Source::Speaker) == 1);
 
-    // A small log update holds the same worker that draws the large captions.
-    let (entered, waiting) = channel();
-    let (resume, held) = channel();
-    let held = Mutex::new(Some(held));
-    core.set_message_hooks(Some(Arc::new(move |_| {
-        if let Some(wait) = held.lock().unwrap().take() {
-            entered.send(()).unwrap();
-            let _ = wait.recv_timeout(Duration::from_secs(10));
-        }
-        Ok(())
-    })), None);
-    core.process_message(&astarot_core::controller::messages::REALTIME_SPEAKER, "block", None, None, None, None).unwrap();
-    waiting.recv_timeout(Duration::from_secs(5)).unwrap();
-    core.set_message_hooks(None, None);
+    let resume = hold_caption_worker(&run);
 
     let release = hold(&providers, "こんにちは");
     if stop {

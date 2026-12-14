@@ -799,6 +799,14 @@ impl Subtitles {
         Ok(LargePicture { canvas, revision: *revision })
     }
 
+    /// Redraw the latest history when an upload reached SteamVR but was cancelled
+    /// before it could enter the history. Serialize with other large-log updates.
+    pub fn redraw_large(&self, publish: Publish) -> Result<bool, TooLarge> {
+        let mut guard = self.state.lock().unwrap();
+        let (log, counter) = &mut *guard;
+        Ok(publish(&self.render(log, counter)?))
+    }
+
     /// Whether a picture is still the newest version of the large log (`isCurrentLargeLog`).
     pub fn is_current(&self, picture: &LargePicture) -> bool {
         self.state.lock().unwrap().1 == picture.revision
