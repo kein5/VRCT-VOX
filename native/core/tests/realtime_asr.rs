@@ -1710,3 +1710,21 @@ fn a_failed_model_switch_leaves_both_routes_off_until_an_explicit_retry() {
         run.ui.stop();
     }
 }
+
+#[test]
+fn a_device_saved_during_caption_preflight_replaces_the_missing_input() {
+    let fake = FakeAudio::with(windows(&[("USB Mic", "{u}"), ("Desk Mic", "{d}")], Some("{u}"), &[], None));
+    let saved = json!({ "AUTO_MIC_SELECT": false, "SELECTED_MIC_HOST": "Windows WASAPI", "SELECTED_MIC_DEVICE": "Desk Mic",
+        "SELECTED_MIC_DEVICE_ID": "mic:Windows WASAPI:{d}" });
+    let run = start_changed(Platform::Linux, saved, true, None, None, RealtimeLimits::default(), |s| s.audio = fake.platform());
+    let (listing, release) = run.capture.hold_next_listing();
+    let mark = run.ui.send("/set/enable/transcription_send", None);
+    listing.recv_timeout(Duration::from_secs(5)).expect("checking the desk microphone");
+    run.ui.ok("/set/data/selected_mic_device", Some(json!("USB Mic")));
+    release.send(()).unwrap();
+    let answer = run.ui.wait_endpoint(mark, "/set/enable/transcription_send");
+    assert_eq!(answer["result"], true, "{answer}");
+    eventually("only the newly selected input opened", || run.capture.opened() == vec![(Source::Mic, "alsa.mic".into())]);
+    run.ui.ok("/set/disable/transcription_send", None);
+    run.ui.stop();
+}

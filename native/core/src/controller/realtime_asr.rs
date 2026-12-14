@@ -1166,7 +1166,23 @@ impl Core {
         }
         let platform = (self.services().transcription.capture)(self.config().environment());
         // Fail before loading a model for a missing device.
-        let endpoint = self.capture_endpoint(input(&settings, source), source, platform.as_ref())?;
+        // No owner exists yet for the device observer to restart. A stale lookup
+        // (even a missing endpoint) must not decide the start for a newer choice.
+        // Retry once under the same source lock used for final placement below.
+        let selected_input = input(&settings, source);
+        let devices = self.audio_devices();
+        let choice = selected_input.follow_devices.then(|| devices.saved(source));
+        let lookup = || self.capture_endpoint(selected_input, source, platform.as_ref());
+        let found = lookup();
+        let endpoint = if choice.is_some_and(|before| before != devices.saved(source)) {
+            let _guard = devices.lock_source(source);
+            if !self.realtime_start_current(source, expected) {
+                return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
+            }
+            lookup()?
+        } else {
+            found?
+        };
         if self.carries_own_voice(&endpoint.name) {
             return Err(UiErrorCode::RealtimeEndpointFeedback.as_str().into());
         }
