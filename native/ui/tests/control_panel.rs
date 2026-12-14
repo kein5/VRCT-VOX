@@ -1375,7 +1375,7 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.app.switches = six();
     let mut flow = IoFlow::new().view();
     flow.projects = Some(Projects { default: Project::from_config(&config), active: None, saved: vec![],
-        forecast: vec![], saving: None, file_updates: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, recording: false, busy: false, notice: None });
+        forecast: vec![], saving: None, file_updates: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, prepared: None, recording: false, busy: false, notice: None });
     stage.app.flow = Some(flow);
     stage.frames(3);
     stage.tab_to(Role::Button, &words::OPEN.to_string());
