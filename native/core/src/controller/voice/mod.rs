@@ -493,7 +493,7 @@ impl Voice {
         let owner = Arc::downgrade(core);
         options.audio_tap = Some(Arc::new(move |event, frame| {
             if let Some(core) = owner.upgrade() {
-                core.file_audio(event.source.as_str(), event.timestamp_ns, frame);
+                core.file_audio(event.source.as_str(), event.timestamp_ns, event.file_run, frame);
             }
         }));
         let voicevox_places = VoicevoxPlaces {
@@ -1948,6 +1948,7 @@ impl Voice {
         let id = event.id.clone().unwrap_or_else(|| format!("saved-phrase-{}", super::saved_phrases::random_hex()));
         let message = astarot_tts::SpeechMessageEvent {
             timestamp_ns: event.started_ns,
+            file_run: event.file_run,
             source_language: event.source_language.clone(),
             ..astarot_tts::SpeechMessageEvent::new(id, astarot_tts::Source::Chat, &event.message)
         };
@@ -1992,6 +1993,7 @@ impl Voice {
             &event.target_slots,
             &settings.target_slot,
         );
+        message.file_run = event.file_run;
         if let Some(core) = self.core.upgrade() {
             super::terms::read_terms(&mut message, &core.term_dictionary());
         }

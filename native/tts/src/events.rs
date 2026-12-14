@@ -43,6 +43,8 @@ pub struct SpeechMessageEvent {
     pub is_final: bool,
     /// When the message was received, on [`monotonic_ns`].
     pub timestamp_ns: i64,
+    /// Recording consent carried through synthesis, independent of live playback.
+    pub file_run: Option<u64>,
 }
 
 impl SpeechMessageEvent {
@@ -59,6 +61,7 @@ impl SpeechMessageEvent {
             revision: 0,
             is_final: true,
             timestamp_ns: monotonic_ns(),
+            file_run: None,
         }
     }
 }

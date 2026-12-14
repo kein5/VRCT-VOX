@@ -353,6 +353,7 @@ pub struct SpokenMessage {
     pub voice_generation: Option<u64>,
     /// When the pipeline took the message, on the speech clock.
     pub started_ns: i64,
+    pub file_run: Option<u64>,
     pub source_language: Option<String>,
 }
 
@@ -886,13 +887,15 @@ impl Core {
             }
         }
 
-        if feature_enabled && current() {
-            self.file_text(spec.kind, admitted_at, interval, Some(message), false);
-        }
+        let file_run = if feature_enabled && current() {
+            self.file_text(spec.kind, admitted_at, interval, Some(message), false)
+        } else {
+            None
+        };
         let started = Instant::now();
         let started_ns = astarot_tts::clock::monotonic_ns();
         let trace = self.io_trace_begin(spec.kind, message, id.as_deref(), started_ns, asr_ms, received_ns);
-        let voice = (voice_generation, started_ns);
+        let voice = (voice_generation, started_ns, file_run);
         let slots = snapshot.target_slots();
         let speaks = plan.map_or_else(|| matches!(spec.kind, "chat" | "mic"), |p| p.speech);
         let translate = plan.map_or(snapshot.translation_enabled, |p| p.translate);
@@ -1418,7 +1421,7 @@ impl Core {
         id: Option<&String>,
         message: &str,
         outcomes: &[super::translation::Translated],
-        (voice_generation, started_ns): (Option<u64>, i64),
+        (voice_generation, started_ns, file_run): (Option<u64>, i64, Option<u64>),
         current: &dyn Fn() -> bool,
         failures: &mut Vec<Value>,
     ) {
@@ -1439,6 +1442,7 @@ impl Core {
             translation_enabled: snapshot.translation_enabled,
             voice_generation,
             started_ns,
+            file_run,
             source_language: snapshot.source_language.clone(),
         };
         if hook(&event).is_err() {
@@ -1454,7 +1458,7 @@ impl Core {
         id: Option<&String>,
         message: &str,
         outcomes: &[super::translation::Translated],
-        voice: (Option<u64>, i64),
+        voice: (Option<u64>, i64, Option<u64>),
         current: &dyn Fn() -> bool,
         failures: &mut Vec<Value>,
     ) {

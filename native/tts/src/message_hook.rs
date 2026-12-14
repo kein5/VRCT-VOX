@@ -88,6 +88,7 @@ pub fn microphone_original_event(update: &TranscriptUpdate, source_language: Opt
         revision: update.revision,
         is_final: true,
         timestamp_ns: update.received_ns,
+        file_run: None,
     })
 }
 
