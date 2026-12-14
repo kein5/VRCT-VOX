@@ -16,6 +16,7 @@ use std::time::Duration;
 enum Destination {
     Headphones(String),
     Virtual(String),
+    Both(String),
 }
 
 #[derive(Default)]
@@ -36,6 +37,7 @@ pub(super) struct Audio {
     sending: AtomicBool,
     /// The answer is played into the virtual microphone, where others hear it.
     shares_output: bool,
+    epoch: Option<u64>,
     planned_return: bool,
     overrun: AtomicBool,
     playback: Mutex<Playback>,
@@ -125,12 +127,12 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     // the system's default may have to be read from the device.
     let capture = (core.services().transcription.capture)(core.config().environment());
     let microphone = microphone(core, capture.as_ref());
-    let (state, lease, destination) = {
+    let (state, lease, destination, epoch) = {
         let session = core.talk_ai.lock().unwrap();
         let (Some(state), Some(_)) = (&session.state, &session.talk) else {
             return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
         };
-        {
+        let answers = {
             let state = state.lock().unwrap();
             if state.phase != "ready" || data["session_id"].as_u64() != Some(state.id) {
                 return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
@@ -138,25 +140,38 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
             if state.audio.is_some() {
                 return Reply::conflict(UiErrorCode::TalkAudioAlreadyRunning.as_str());
             }
-        }
+            state.answers.clone()
+        };
         if data["indicator_visible"] != true {
             return invalid(UiErrorCode::TalkIndicatorRequired.as_str());
         }
-        let destination = match &data["output"] {
-            Value::Null => Destination::Headphones(String::new()),
-            Value::String(device) if device.len() <= 1024 && !device.chars().any(char::is_control) => {
-                if astarot_audio_routing::graph::is_virtual_name(device)
-                    || astarot_audio_routing::naming::is_virtual_cable(device)
-                {
-                    if data["share_output"] != true {
-                        return invalid(UiErrorCode::TalkOutputConsentRequired.as_str());
-                    }
-                    Destination::Virtual(device.clone())
-                } else {
-                    Destination::Headphones(device.clone())
-                }
+        let epoch = answers.as_ref().map(|plan| plan.epoch);
+        let destination = if let Some(plan) = answers {
+            if plan.epoch != core.delivery_epoch() || data.get("output").is_some() || data.get("share_output").is_some() {
+                return invalid(UiErrorCode::TalkOutputConsentRequired.as_str());
             }
-            _ => return invalid(UiErrorCode::TalkOutputInvalid.as_str()),
+            match plan.stream {
+                Some(id) if plan.game => Destination::Both(id),
+                Some(id) => Destination::Virtual(id),
+                None => Destination::Headphones(String::new()),
+            }
+        } else {
+            match &data["output"] {
+                Value::Null => Destination::Headphones(String::new()),
+                Value::String(device) if device.len() <= 1024 && !device.chars().any(char::is_control) => {
+                    if astarot_audio_routing::graph::is_virtual_name(device)
+                        || astarot_audio_routing::naming::is_virtual_cable(device)
+                    {
+                        if data["share_output"] != true {
+                            return invalid(UiErrorCode::TalkOutputConsentRequired.as_str());
+                        }
+                        Destination::Virtual(device.clone())
+                    } else {
+                        Destination::Headphones(device.clone())
+                    }
+                }
+                _ => return invalid(UiErrorCode::TalkOutputInvalid.as_str()),
+            }
         };
         // The microphone is checked against where the answer goes before anything is taken or
         // stopped (#1402).
@@ -170,7 +185,7 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
         let Ok(lease) = core.microphone.claim_for_talk() else {
             return Reply::conflict(UiErrorCode::TalkAudioAlreadyRunning.as_str());
         };
-        (Arc::clone(state), lease, destination)
+        (Arc::clone(state), lease, destination, epoch)
     };
     // The recognition gives the microphone up: the selected microphone's recorder and any
     // realtime session. A recognition start in flight sees the claim where it would place what it
@@ -195,7 +210,7 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let (Some(current), Some(talk)) = (&session.state, &session.talk) else {
         return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
     };
-    if core.shutdown_requested() || !Arc::ptr_eq(current, &state) {
+    if core.shutdown_requested() || !Arc::ptr_eq(current, &state) || epoch.is_some_and(|e| core.delivery_epoch() != e) {
         return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
     }
     let (output, chunks) = mpsc::sync_channel(64);
@@ -204,7 +219,8 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
         stopped: AtomicBool::new(false),
         sending: AtomicBool::new(false),
         planned_return: handover.is_some(),
-        shares_output: matches!(destination, Destination::Virtual(_)),
+        shares_output: !matches!(destination, Destination::Headphones(_)),
+        epoch,
         overrun: AtomicBool::new(false),
         playback: Mutex::default(),
         output,
@@ -282,27 +298,74 @@ pub(super) fn control(core: &Core, data: &Value, end_turn: bool) -> Reply {
     ok(true)
 }
 
-fn open_output(core: &Core, destination: &Destination) -> Result<Box<dyn Output>, &'static str> {
-    let voice = &core.services().voice;
-    let opened = match destination {
-        Destination::Headphones(device) => {
-            let exclude = if cfg!(windows) {
-                core.services()
-                    .audio
-                    .outputs(&[])
-                    .map_err(|_| UiErrorCode::TalkOutputFailed.as_str())?
-                    .into_iter()
-                    .map(|output| output.id)
-                    .filter(|id| astarot_audio_routing::naming::is_virtual_cable(id))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            (voice.monitor_output())(device, RATE, 1, &exclude)
+struct Outputs {
+    game: Option<Box<dyn Output>>,
+    stream: Option<Box<dyn Output>>,
+}
+
+impl Outputs {
+    fn write(&mut self, pcm: &[u8], token: &dyn PlaybackToken, muted: impl Fn() -> bool) -> astarot_audio_routing::Result<bool> {
+        if let Some(game) = &mut self.game {
+            token.check()?;
+            game.write(pcm, token)?;
         }
-        Destination::Virtual(device) => voice.speech_output(device, RATE, 1),
+        // The first write can block. Check cancellation and mute again at the public sink.
+        if let Some(stream) = &mut self.stream {
+            token.check()?;
+            if muted() {
+                return Ok(self.game.is_none());
+            }
+            stream.write(pcm, token)?;
+        }
+        Ok(false)
+    }
+}
+
+impl Drop for Outputs {
+    fn drop(&mut self) {
+        for output in [&mut self.game, &mut self.stream].into_iter().flatten() {
+            let _ = output.close(false, &CancelToken::default());
+        }
+    }
+}
+
+fn open_output(core: &Core, destination: &Destination) -> Result<Outputs, &'static str> {
+    let voice = &core.services().voice;
+    let mut opened = Outputs {
+        game: None,
+        stream: None,
     };
-    opened.map_err(|_| UiErrorCode::TalkOutputFailed.as_str())
+    if !matches!(destination, Destination::Virtual(_)) {
+        let device = match destination {
+            Destination::Headphones(id) => id.as_str(),
+            _ => "",
+        };
+        let mut exclude = if cfg!(windows) {
+            core.services()
+                .audio
+                .outputs(&[])
+                .map_err(|_| UiErrorCode::TalkOutputFailed.as_str())?
+                .into_iter()
+                .map(|output| output.id)
+                .filter(|id| astarot_audio_routing::naming::is_virtual_cable(id))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Destination::Both(id) = destination {
+            exclude.push(id.clone());
+        }
+        opened.game =
+            Some((voice.monitor_output())(device, RATE, 1, &exclude).map_err(|_| UiErrorCode::TalkOutputFailed.as_str())?);
+    }
+    if let Destination::Virtual(device) | Destination::Both(device) = destination {
+        opened.stream = Some(
+            voice
+                .speech_output(device, RATE, 1)
+                .map_err(|_| UiErrorCode::TalkOutputFailed.as_str())?,
+        );
+    }
+    Ok(opened)
 }
 
 /// The microphone the conversation records: the one of the Device page (the chosen one, or the
@@ -328,15 +391,14 @@ fn microphone(core: &Core, capture: &dyn CapturePlatform) -> Option<Target> {
 /// cable only when it is shared: a cable's name is a `Virtual` destination, and the system's
 /// output is refused when it is a cable (`open_monitor_output`).
 fn hears_the_answer(microphone: &Target, destination: &Destination) -> bool {
-    let Destination::Virtual(output) = destination else {
+    let (Destination::Virtual(output) | Destination::Both(output)) = destination else {
         return false;
     };
     let (name, node) = match microphone {
         Target::Device(device) => (device.name.as_str(), device.node_name.as_deref()),
         Target::Endpoint(endpoint) => (endpoint.name.as_str(), Some(endpoint.name.as_str())),
     };
-    node.is_some_and(astarot_audio_routing::graph::is_own_name)
-        || astarot_audio_routing::naming::carries_own_voice(name, output)
+    node.is_some_and(astarot_audio_routing::graph::is_own_name) || astarot_audio_routing::naming::carries_own_voice(name, output)
 }
 
 fn run(
@@ -355,9 +417,7 @@ fn run(
     let mut output = Some(open_output(&app, &destination)?);
     drop(app);
     if audio.stopped.load(Ordering::Acquire) {
-        if let Some(mut opened) = output.take() {
-            let _ = opened.close(false, &CancelToken::default());
-        }
+        drop(output.take());
         return audio.playback_result();
     }
     let mic_fault = Arc::new(AtomicBool::new(false));
@@ -375,7 +435,11 @@ fn run(
                     if audio.stopped.load(Ordering::Acquire) {
                         return false;
                     }
-                    if core.upgrade().is_none_or(|app| app.mic_held_back()) {
+                    let Some(app) = core.upgrade() else { return false };
+                    if audio.epoch.is_some_and(|epoch| app.delivery_epoch() != epoch) {
+                        return false;
+                    }
+                    if app.mic_held_back() {
                         resample = None;
                         pending.clear();
                         return true;
@@ -384,9 +448,10 @@ fn run(
                         return true;
                     }
                     audio.sending.store(true, Ordering::Release);
-                    if resample.as_ref().is_none_or(|(old_rate, old_channels, _)| {
-                        (*old_rate, *old_channels) != (rate, channels)
-                    }) {
+                    if resample
+                        .as_ref()
+                        .is_none_or(|(old_rate, old_channels, _)| (*old_rate, *old_channels) != (rate, channels))
+                    {
                         resample = Some((rate, channels, pcm::Resampler::new(rate, RATE)));
                         pending.clear();
                     }
@@ -398,7 +463,7 @@ fn run(
                     };
                     const FRAME: usize = RATE as usize / 50;
                     for block in pending.chunks_exact(FRAME) {
-                        if audio.stopped.load(Ordering::Acquire) {
+                        if audio.stopped.load(Ordering::Acquire) || audio.epoch.is_some_and(|e| app.delivery_epoch() != e) {
                             return false;
                         }
                         talk.send_audio(pcm::bytes(block));
@@ -413,34 +478,26 @@ fn run(
         .map_err(|error| {
             // A timed-out WASAPI open requests stop but does not join its
             // worker. No automatic restart without a confirmed release.
-            if audio.planned_return && error.code() == UiErrorCode::AsrCaptureStartTimeout.as_str()
+            if audio.planned_return
+                && error.code() == UiErrorCode::AsrCaptureStartTimeout.as_str()
                 && let Some(app) = core.upgrade()
             {
                 app.cancel_mic_return();
             }
-            if audio.planned_return && let Some(mut opened) = output.take() {
-                let _ = opened.close(false, &CancelToken::default());
-            }
+            drop(output.take());
             UiErrorCode::TalkMicrophoneFailed.as_str()
         })?;
 
-    let result = play(
-        core,
-        talk,
-        audio,
-        destination,
-        &chunks,
-        &mic_fault,
-        &mut output,
-    );
+    let result = play(core, talk, audio, destination, &chunks, &mic_fault, &mut output);
     audio.stop();
     microphone.request_stop();
-    if !microphone.stop() && audio.planned_return && let Some(app) = core.upgrade() {
+    if !microphone.stop()
+        && audio.planned_return
+        && let Some(app) = core.upgrade()
+    {
         app.cancel_mic_return();
     }
-    if let Some(mut output) = output {
-        let _ = output.close(false, &CancelToken::default());
-    }
+    drop(output);
     result
 }
 
@@ -474,13 +531,19 @@ fn play(
     destination: Destination,
     chunks: &mpsc::Receiver<Chunk>,
     mic_fault: &AtomicBool,
-    output: &mut Option<Box<dyn Output>>,
+    output: &mut Option<Outputs>,
 ) -> Result<(), &'static str> {
     let mut item = String::new();
     let mut bytes = 0_u64;
     let mut current_generation = 0;
     let mut told_sending = false;
     while !audio.stopped.load(Ordering::Acquire) {
+        if audio
+            .epoch
+            .is_some_and(|epoch| core.upgrade().is_none_or(|app| app.delivery_epoch() != epoch))
+        {
+            return Err(UiErrorCode::TalkNotReady.as_str());
+        }
         if mic_fault.load(Ordering::Acquire) {
             return Err(UiErrorCode::TalkMicrophoneFailed.as_str());
         }
@@ -496,9 +559,7 @@ fn play(
             (Arc::clone(&playback.token), playback.generation)
         };
         if current_generation != generation {
-            if let Some(mut opened) = output.take() {
-                let _ = opened.close(false, &CancelToken::default());
-            }
+            drop(output.take());
             current_generation = generation;
             item.clear();
             bytes = 0;
@@ -512,7 +573,7 @@ fn play(
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         };
 
-        if chunk.generation != generation {
+        if chunk.generation != generation || token.is_set() {
             continue;
         }
         if item != chunk.item {
@@ -521,29 +582,25 @@ fn play(
         }
         // Into the virtual microphone the answer follows the voice's Mute, as speech does (PR #1497
         // ★5): a muted chunk is not played, and counts as played so the conversation goes on.
-        let muted = matches!(destination, Destination::Virtual(_))
-            && core
-                .upgrade()
-                .and_then(|core| core.voice().map(|voice| voice.muted()))
-                .unwrap_or(false);
-        if !muted && output.is_none() {
-            let Some(core) = core.upgrade() else {
-                return Ok(());
-            };
+        if output.is_none() {
+            let Some(core) = core.upgrade() else { return Ok(()) };
             *output = Some(open_output(&core, &destination)?);
         }
-        if !muted
-            && output
-                .as_mut()
-                .unwrap()
-                .write(&chunk.bytes, token.as_ref())
-                .is_err()
+        if audio
+            .epoch
+            .is_some_and(|epoch| core.upgrade().is_none_or(|app| app.delivery_epoch() != epoch))
         {
-            if token.is_set() || audio.stopped.load(Ordering::Acquire) {
-                continue;
-            }
-            return Err(UiErrorCode::TalkOutputFailed.as_str());
+            return Err(UiErrorCode::TalkNotReady.as_str());
         }
+        let muted = match output.as_mut().unwrap().write(&chunk.bytes, token.as_ref(), || {
+            core.upgrade().is_none_or(|app| {
+                audio.epoch.is_some_and(|epoch| app.delivery_epoch() != epoch) || app.voice().is_some_and(|voice| voice.muted())
+            })
+        }) {
+            Ok(muted) if !token.is_set() => muted,
+            _ if token.is_set() || audio.stopped.load(Ordering::Acquire) => continue,
+            _ => return Err(UiErrorCode::TalkOutputFailed.as_str()),
+        };
         // A muted chunk counts as played for the avatar too, without a tone: it speaks with its
         // mouth shut and listens again once the answer is over, rather than thinking on.
         audio.cues.played(if muted { &[] } else { &chunk.bytes }, RATE);
@@ -565,6 +622,7 @@ mod tests {
             stopped: AtomicBool::new(false),
             sending: AtomicBool::new(false),
             shares_output: false,
+            epoch: None,
             planned_return: false,
             overrun: AtomicBool::new(false),
             playback: Mutex::default(),
@@ -600,5 +658,135 @@ mod tests {
         audio.push("second".into(), vec![2]);
         assert!(audio.stopped.load(Ordering::Acquire));
         assert_eq!(audio.playback_result(), Err(UiErrorCode::TalkPlaybackOverrun.as_str()));
+    }
+
+    // AC-10: force an interrupt between the two writes, without sleeps or hardware.
+    #[test]
+    fn interrupt_cancels_both_sinks_and_mute_never_replays_a_chunk() {
+        struct Recorder {
+            written: Arc<Mutex<Vec<u8>>>,
+            interrupt: Option<Arc<Audio>>,
+        }
+        impl Output for Recorder {
+            fn write(&mut self, pcm: &[u8], _: &dyn PlaybackToken) -> astarot_audio_routing::Result<()> {
+                self.written.lock().unwrap().extend(pcm);
+                if let Some(audio) = self.interrupt.take() {
+                    audio.interrupt();
+                }
+                Ok(())
+            }
+            fn close(&mut self, drain: bool, _: &dyn PlaybackToken) -> astarot_audio_routing::Result<()> {
+                assert!(!drain);
+                Ok(())
+            }
+        }
+        let (audio, _chunks) = waiting();
+        let game = Arc::new(Mutex::new(Vec::new()));
+        let stream = Arc::new(Mutex::new(Vec::new()));
+        let mut outputs = Outputs {
+            game: Some(Box::new(Recorder {
+                written: game.clone(),
+                interrupt: Some(audio.clone()),
+            })),
+            stream: Some(Box::new(Recorder {
+                written: stream.clone(),
+                interrupt: None,
+            })),
+        };
+        let token = || audio.playback.lock().unwrap().token.clone();
+        let old = token();
+        assert!(outputs.write(&[1], &*old, || false).is_err());
+        assert!(outputs.write(&[2], &*old, || false).is_err());
+        let next = token();
+        outputs.write(&[3], &*next, || true).unwrap();
+        outputs.write(&[4], &*next, || false).unwrap();
+        audio.stop();
+        assert!(outputs.write(&[5], &*next, || false).is_err());
+        assert_eq!(*game.lock().unwrap(), [1, 3, 4]);
+        assert_eq!(*stream.lock().unwrap(), [4]);
+    }
+
+    #[test]
+    fn revoking_the_plan_rejects_even_a_queued_answer() {
+        use crate::controller::{Services, test_support::core};
+        let dir = tempfile::tempdir().unwrap();
+        let app = core(dir.path(), Services::default());
+        let (mut audio, chunks) = waiting();
+        Arc::get_mut(&mut audio).unwrap().epoch = Some(app.delivery_epoch());
+        audio.push("old".into(), vec![1, 0]);
+        app.revoke_delivery();
+        let result = play(
+            &Arc::downgrade(&app), &Weak::new(), &audio, Destination::Both("astarot.managed.tts".into()),
+            &chunks, &AtomicBool::new(false), &mut None,
+        );
+        assert_eq!(result, Err(UiErrorCode::TalkNotReady.as_str()));
+        assert_eq!(chunks.try_recv().unwrap().bytes, [1, 0]);
+    }
+
+    // Measure one PCM frame through the real queue and playback loop. No device or network.
+    #[test]
+    #[ignore = "local latency measurement"]
+    fn answer_latency() {
+        use crate::controller::{Services, test_support::core};
+        use std::time::Instant;
+        struct Sink(Option<mpsc::Sender<Instant>>);
+        impl Output for Sink {
+            fn write(&mut self, pcm: &[u8], token: &dyn PlaybackToken) -> astarot_audio_routing::Result<()> {
+                token.check()?;
+                std::hint::black_box(pcm);
+                if let Some(sent) = &self.0 {
+                    sent.send(Instant::now()).unwrap();
+                }
+                Ok(())
+            }
+            fn close(&mut self, _: bool, _: &dyn PlaybackToken) -> astarot_audio_routing::Result<()> {
+                Ok(())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let app = core(dir.path(), Services::default());
+        for mode in ["game", "stream", "both"] {
+            let (mut audio, chunks) = waiting();
+            Arc::get_mut(&mut audio).unwrap().epoch = Some(app.delivery_epoch());
+            let (sent, received) = mpsc::channel();
+            let destination = match mode {
+                "game" => Destination::Headphones(String::new()),
+                "stream" => Destination::Virtual("astarot.managed.tts".into()),
+                _ => Destination::Both("astarot.managed.tts".into()),
+            };
+            let mut output = Some(Outputs {
+                game: (mode != "stream").then(|| Box::new(Sink((mode == "game").then(|| sent.clone()))) as Box<dyn Output>),
+                stream: (mode != "game").then(|| Box::new(Sink(Some(sent))) as Box<dyn Output>),
+            });
+            std::thread::scope(|scope| {
+                let worker = audio.clone();
+                let weak = Arc::downgrade(&app);
+                scope.spawn(move || {
+                    play(
+                        &weak,
+                        &Weak::new(),
+                        &worker,
+                        destination,
+                        &chunks,
+                        &AtomicBool::new(false),
+                        &mut output,
+                    )
+                    .unwrap()
+                });
+                let mut samples = Vec::new();
+                for i in 0..10100 {
+                    let frame = vec![0; 960];
+                    let start = Instant::now();
+                    audio.push("answer".into(), frame);
+                    let end = received.recv_timeout(Duration::from_secs(2)).unwrap();
+                    if i >= 100 {
+                        samples.push((end - start).as_nanos());
+                    }
+                }
+                audio.stop();
+                samples.sort_unstable();
+                println!("{mode} ns p50={} p95={} p99={}", samples[4999], samples[9499], samples[9899]);
+            });
+        }
     }
 }

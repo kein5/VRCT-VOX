@@ -1,4 +1,4 @@
-//! Mount the hidden page directly in the frame. The normal menu and deep-link
+//! Mount the preview page directly in the frame. The normal menu and deep-link
 //! exclusions are exercised in astarot-ui's settings_frame and ime_and_config.
 mod support;
 
@@ -83,7 +83,7 @@ fn changing_partner_clears_the_voice_and_never_starts_a_session() {
         stage.tab_to(Role::ComboBox, name);
         stage.key(Key::Down);
     }
-    assert!(stage.says("Virtual microphone (others hear it too)"));
+    assert!(stage.says("Stream (virtual mic)"));
     assert!(stage.says("Headset view"));
     stage.frames_until("image options", |_| {
         config.read(keys::TALK_AI_SCREEN_INTERVAL_MS) == 2000
@@ -201,4 +201,70 @@ fn instructions_count_unicode_characters_and_save_on_leaving_the_field() {
     stage.frames_until("1000 characters saved", |_| {
         run.link.backend().core().config().read(keys::TALK_AI_INSTRUCTIONS).chars().count() == 1000
     });
+}
+
+#[test]
+fn review_cancel_and_consent_wait_for_a_painted_band() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, _| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+    });
+    let mut stage = mount(&run, 720.);
+    stage.tab_to(Role::Button, "Start conversation");
+    stage.key(Key::Enter);
+    stage.frames_until("review", |s| s.find(Role::Button, "Agree and start").is_some());
+    assert!(stage.says("Game (headphones)"));
+    stage.click(Role::Button, "Cancel");
+    assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+    stage.click(Role::Button, "Start conversation");
+    stage.click(Role::Button, "Agree and start");
+    assert_eq!(run.link.talk_ai().phase, Phase::Starting);
+    assert!(!run.received().iter().any(|e| e.starts_with("/set/enable/talk_ai")));
+}
+
+#[test]
+fn a_stream_requires_a_device_and_fresh_acknowledgement() {
+    use astarot_audio_routing::{Result, graph::OutputOption, manager::DeviceBackend, platform::AudioPlatform,
+        report::Reporter, virtual_mic::CableDevices};
+    struct WithCable;
+    impl AudioPlatform for WithCable {
+        fn backend(&self, _: Arc<dyn Reporter>) -> Arc<dyn DeviceBackend> {
+            Arc::new(support::TwoOfEach)
+        }
+        fn outputs(&self, _: &[String]) -> Result<Vec<OutputOption>> {
+            Ok(["Speakers", "astarot.managed.tts"].map(|id| OutputOption {
+                id: id.into(), label: id.into(),
+            }).to_vec())
+        }
+        fn cables(&self) -> Option<Arc<dyn CableDevices>> { None }
+    }
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, services| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        services.audio = Arc::new(WithCable);
+    });
+    let mut stage = mount(&run, 720.);
+    for both in [false, true] {
+        stage.tab_to(Role::ComboBox, "Where the answer plays");
+        stage.key(Key::Down);
+        if both { stage.key(Key::Down); }
+        assert!(stage.node(Role::Button, "Start conversation").is_disabled());
+        let device = "Virtual mic for the stream";
+        stage.frames_until("virtual mic list", |s| !s.node(Role::ComboBox, device).is_disabled());
+        stage.tab_to(Role::ComboBox, device);
+        stage.key(Key::Down);
+        assert!(stage.says("astarot.managed.tts"));
+        stage.click(Role::Button, "Start conversation");
+        assert!(stage.find(Role::Button, "Agree and start").is_none());
+        stage.click(Role::Button, "Share answers with this virtual mic");
+        assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+        if both {
+            stage.click(Role::Button, "Agree and start");
+        } else {
+            stage.click(Role::Button, "Cancel");
+            assert!(stage.says("Game (headphones)"));
+        }
+    }
+    assert_eq!(run.link.talk_ai().phase, Phase::Starting);
+    assert!(!run.received().iter().any(|e| e.starts_with("/set/enable/talk_ai")));
 }

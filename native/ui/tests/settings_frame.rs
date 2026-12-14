@@ -331,6 +331,8 @@ fn label(page: PageId) -> String {
     page.label().to_string()
 }
 
+const VISIBLE_PAGES: usize = if cfg!(feature = "talk-preview") { 16 } else { 15 };
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("repository root").to_path_buf()
 }
@@ -348,8 +350,8 @@ fn every_page_is_reached_from_the_menu_in_both_languages() {
         let visible: Vec<PageId> = PageId::all().filter(|page| !page.spec().hidden).collect();
         let all: Vec<String> = visible.iter().copied().map(label).collect();
         assert_eq!(stage.labels(Role::Link), all, "{language}");
-        assert_eq!(all.len(), 15);
-        assert!(stage.find(Role::Link, &label(PageId::TalkAi)).is_none(), "{language}: Talk AI stays hidden");
+        assert_eq!(all.len(), VISIBLE_PAGES);
+        assert_eq!(stage.find(Role::Link, &label(PageId::TalkAi)).is_some(), cfg!(feature = "talk-preview"));
         // Its groups carry their names, in their order.
         for group in PageGroup::ALL {
             let name = group.label().to_string();
@@ -595,7 +597,7 @@ fn the_uses_choose_the_pages_of_the_menu_and_change_no_other_setting() {
     let mut stage = Stage::tall();
     let config = Arc::clone(&stage.app.config);
     let uses = "Used for: VR and desktop · Everything. Choose the features the main page and this menu show";
-    assert_eq!(stage.labels(Role::Link).len(), 15);
+    assert_eq!(stage.labels(Role::Link).len(), VISIBLE_PAGES);
     assert!(stage.find(Role::CheckBox, "Translation").is_none(), "the lists are closed at first");
     assert!(stage.find(Role::Button, uses).is_none(), "the name must not promise to filter the panel");
     let uses = "Used for: VR and desktop · Everything. Choose which settings to show";
@@ -620,7 +622,14 @@ fn the_uses_choose_the_pages_of_the_menu_and_change_no_other_setting() {
     stage.press_at(check.x + check.w + 18.0, check.y + check.h / 2.0);
     assert_eq!(config.read(keys::USAGE_PRESETS), ["voice_changer"]);
     let pages = |stage: &Stage| -> Vec<String> { stage.labels(Role::Link) };
-    let expected = |ids: &[PageId]| -> Vec<String> { ids.iter().copied().map(label).collect() };
+    let expected = |ids: &[PageId]| -> Vec<String> {
+        let mut pages = ids.to_vec();
+        if cfg!(feature = "talk-preview") {
+            let before = pages.iter().position(|page| *page == PageId::SavedPhrases).unwrap();
+            pages.insert(before, PageId::TalkAi);
+        }
+        pages.into_iter().map(label).collect()
+    };
     use PageId::{AboutVrct, AdvancedSettings, Appearance, Device, ExperimentalFeatures, Hotkeys, Rvc, SavedPhrases, Translation, Updater};
     // The page open now stays in the menu, though the use does not show it. So does
     // Experimental, which holds a feature the user turned on (the saved phrases).
@@ -659,7 +668,7 @@ fn the_uses_choose_the_pages_of_the_menu_and_change_no_other_setting() {
     // "Everything" clears the specific uses and shows every available page again.
     stage.click(Role::CheckBox, "Everything");
     assert_eq!(config.read(keys::USAGE_PRESETS), ["all"]);
-    assert_eq!(pages(&stage).len(), 15);
+    assert_eq!(pages(&stage).len(), VISIBLE_PAGES);
     assert!(stage.find(Role::Button, more).is_none(), "nothing waits behind it");
 
     // Picking a use changed what is shown and nothing else.
@@ -785,26 +794,29 @@ fn tab_goes_through_the_search_the_uses_the_menu_and_the_page_and_back() {
     }
     let names: Vec<&str> = round.iter().map(|(_, name)| name.as_str()).collect();
     let uses = "Used for: VR and desktop · Voice changer (RVC). Choose which settings to show";
+    let mut expected = vec![
+        "Search settings",
+        uses,
+        // The page open now, though the use picked does not show it.
+        "Translation",
+        "Saved phrases",
+        "Voice changer (RVC)",
+        "Device",
+        "Appearance",
+        "Hotkeys",
+        "Updater",
+        // An experimental feature is on, so its page stays in the menu.
+        "Experimental",
+        "About ASTAROT",
+        "More pages (1)",
+        FIELD,
+        "More settings",
+    ];
+    if cfg!(feature = "talk-preview") {
+        expected.insert(3, "Talk AI");
+    }
     assert_eq!(
-        names,
-        [
-            "Search settings",
-            uses,
-            // The page open now, though the use picked does not show it.
-            "Translation",
-            "Saved phrases",
-            "Voice changer (RVC)",
-            "Device",
-            "Appearance",
-            "Hotkeys",
-            "Updater",
-            // An experimental feature is on, so its page stays in the menu.
-            "Experimental",
-            "About ASTAROT",
-            "More pages (1)",
-            FIELD,
-            "More settings",
-        ],
+        names, expected,
         "the search, the uses, the menu (every page, though the menu scrolls), then the page and its fold"
     );
     assert_eq!(round[0].0, Role::TextInput);
@@ -896,7 +908,7 @@ fn the_menu_and_the_page_stay_inside_the_window_at_every_size_and_scale() {
                 assert!(layout.page.h >= 100.0, "{at}: the page keeps a usable height");
             }
             // Every available page is in the menu, each named in full, at any width.
-            assert_eq!(stage.labels(Role::Link).len(), 15, "{at}");
+            assert_eq!(stage.labels(Role::Link).len(), VISIBLE_PAGES, "{at}");
             for page in PageId::all().filter(|page| !page.spec().hidden) {
                 let row = stage.rect(Role::Link, &label(page));
                 assert!(row.x >= layout.menu.x && row.x + row.w <= layout.menu.x + layout.menu.w + 0.5, "{at}: {row:?}");

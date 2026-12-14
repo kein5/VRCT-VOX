@@ -1,7 +1,5 @@
-//! Talk AI setup only. Opening the page reads the catalog and key status.
-//! Only the connection button may contact a server. Output and source are
-//! choices for a future consent dialog, never instructions to start sending.
-
+//! Preview of direct Talk AI. Only explicit confirmation can start a conversation.
+//! The output choice and sharing acknowledgement expire with this visit or start.
 use astarot_core::config::{Config, keys};
 use astarot_i18n::{
     Key,
@@ -14,7 +12,8 @@ use serde_json::{Value, json};
 
 use crate::core_link::{CoreLink, RequestSlot, endpoint, talk_ai::Phase};
 use crate::setting_rows::{
-    ChoiceRow, SwitchRow, TextSpec, Texts, Writes, choice_row, multiline_field, refusal_words, said_under, switch_row, text_field_with,
+    ChoiceRow, SwitchRow, TextSpec, Texts, Writes, choice_row, multiline_field, refusal_words, said_under, switch_row,
+    text_field_with,
 };
 use crate::settings_frame::PageUi;
 
@@ -64,11 +63,208 @@ pub struct TalkAiPage {
     openai: Read,
     gemini: Read,
     check: Read,
-    virtual_mic: bool,
+    devices: Read,
+    route: Route,
+    device: String,
+    review: Option<Review>,
+    acknowledged: bool,
     source: Option<String>,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Route {
+    #[default]
+    Game,
+    Stream,
+    Both,
+}
+
+impl Route {
+    fn choice(self) -> (&'static str, Key) {
+        match self {
+            Self::Game => ("game", text::output::GAME),
+            Self::Stream => ("stream", text::output::STREAM),
+            Self::Both => ("both", text::output::BOTH),
+        }
+    }
+}
+
+#[derive(PartialEq)]
+struct Review {
+    provider: String,
+    destination: String,
+    route: Route,
+    device: String,
+    epoch: u64,
+    instructions: String,
+    voice: String,
+    model: String,
+}
+
 impl TalkAiPage {
+    fn reset_answers(&mut self) {
+        self.route = Route::Game;
+        self.device.clear();
+        self.devices = Read::default();
+        self.review = None;
+        self.acknowledged = false;
+    }
+
+    fn answers(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: &CoreLink) {
+        use crate::core_link::talk_ai::Consent;
+        use text::{consent, output};
+        let provider = config.read(keys::TALK_AI_PROVIDER);
+        let Some(entry) = self
+            .catalog
+            .value
+            .as_array()
+            .and_then(|entries| entries.iter().find(|e| e["id"] == provider))
+            .cloned()
+        else {
+            return;
+        };
+        let destination = if provider == "vllm_omni" {
+            config.read(keys::TALK_AI_LOCAL_URL)
+        } else {
+            entry["destination"].as_str().unwrap_or_default().to_owned()
+        };
+        let options = [Route::Game, Route::Stream, Route::Both].map(|r| {
+            let (id, label) = r.choice();
+            (id.to_owned(), label.to_string())
+        });
+        if let Some(next) = choice_row(
+            ui,
+            theme,
+            page,
+            ChoiceRow {
+                id: "talk_ai_output",
+                label: output::LABEL,
+                description: Some(output::ROUTES),
+                value: self.route.choice().0,
+                options: &options,
+                disabled: false,
+                refusal: None,
+            },
+        ) {
+            self.reset_answers();
+            self.route = match next.as_str() {
+                "both" => Route::Both,
+                "stream" => Route::Stream,
+                _ => Route::Game,
+            };
+            if self.route != Route::Game {
+                self.devices.request(link, "/get/data/voice_output_devices");
+            }
+        }
+        let public = self.route != Route::Game;
+        if public {
+            self.devices.poll(link);
+            let mut devices = vec![(String::new(), output::CHOOSE.to_string())];
+            for item in self.devices.value["devices"].as_array().into_iter().flatten() {
+                if let Some(id) = item["id"]
+                    .as_str()
+                    .filter(|id| astarot_core::controller::messages::plan::conversation::stream_device(id))
+                {
+                    devices.push((id.to_owned(), item["label"].as_str().unwrap_or(id).to_owned()));
+                }
+            }
+            if devices.len() == 1 && !self.devices.slot.is_pending() {
+                status_readout(ui, theme, ReadoutTone::Warning, &output::MISSING.to_string());
+            }
+            if let Some(next) = choice_row(
+                ui,
+                theme,
+                page,
+                ChoiceRow {
+                    id: "talk_ai_stream_device",
+                    label: output::DEVICE,
+                    description: None,
+                    value: &self.device,
+                    options: &devices,
+                    disabled: devices.len() == 1,
+                    refusal: self.devices.error.as_deref(),
+                },
+            ) {
+                self.device = next;
+            }
+            status_readout(ui, theme, ReadoutTone::Warning, &output::WARNING.to_string());
+        }
+        let review = Review {
+            provider,
+            destination,
+            route: self.route,
+            device: self.device.clone(),
+            epoch: link.backend().core().delivery_epoch(),
+            instructions: config.read(keys::TALK_AI_INSTRUCTIONS),
+            voice: config.read(keys::TALK_AI_VOICE),
+            model: config.read(keys::TALK_AI_GEMINI_MODEL),
+        };
+        let missing = match review.provider.as_str() {
+            "openai" if self.openai.value["configured"] != true => Some(text::START_NEEDS_KEY),
+            "gemini" if self.gemini.value["configured"] != true => Some(text::START_NEEDS_GEMINI_KEY),
+            "gemini" if review.model.is_empty() => Some(text::START_NEEDS_MODEL),
+            _ => None,
+        };
+        if let Some(reason) = missing {
+            status_readout(ui, theme, ReadoutTone::Info, &reason.to_string());
+        }
+        let blocked = missing.is_some() || self.writes.has_pending()
+            || (public && self.device.is_empty())
+            || review.destination.is_empty()
+            || (review.provider == "vllm_omni" && self.fields.text(URL) != Some(&review.destination))
+            || [INSTRUCTIONS, VOICE, MODEL, PROVIDER, OPENAI_KEY, GEMINI_KEY]
+                .iter()
+                .any(|id| self.fields.problem(id).is_some() || self.writes.refusal(id).is_some());
+        if blocked || self.review.as_ref() != Some(&review) {
+            self.review = None;
+            self.acknowledged = false;
+            if link.talk_ai().phase == Phase::Failed {
+                status_readout(ui, theme, ReadoutTone::Failed, &output::FAILED.to_string());
+            }
+            let start = ui.button(text::START.to_string()).disabled(blocked).response();
+            if !blocked {
+                page.tab_stop(&start);
+                if start.clicked() {
+                    self.review = Some(review);
+                }
+            }
+            return;
+        }
+        ui.text(consent::TITLE.to_string()).w_fill();
+        ui.text(output::SENDS.to_string()).w_fill();
+        let name = entry["name"].as_str().unwrap_or_default();
+        ui.text(format!("{name} · {}", review.destination)).w_fill();
+        if entry["cloud"] == true {
+            ui.text(consent::CLOUD.to_string()).w_fill();
+        }
+        ui.text(format!("{} {}", self.route.choice().1, self.device)).w_fill();
+        let cancel = ui.button(consent::CANCEL.to_string()).outline().response();
+        page.tab_stop(&cancel);
+        if cancel.clicked() {
+            self.reset_answers();
+            return;
+        }
+        if public && !self.acknowledged {
+            let ack = ui.button(output::ACKNOWLEDGE.to_string()).outline().response();
+            page.tab_stop(&ack);
+            self.acknowledged = ack.clicked();
+            return;
+        }
+        let agree = ui.button(consent::AGREE.to_string()).primary().response();
+        page.tab_stop(&agree);
+        if agree.clicked() {
+            link.start_talk_ai(Consent::Planned {
+                provider: &review.provider,
+                destination: &review.destination,
+                game: self.route != Route::Stream,
+                stream: public.then_some(self.device.as_str()),
+                share_output: self.acknowledged,
+                epoch: review.epoch,
+            });
+            self.reset_answers();
+        }
+    }
+
     pub fn waits(&mut self, link: &CoreLink) -> bool {
         self.writes.poll(link);
         self.writes.has_pending()
@@ -84,7 +280,7 @@ impl TalkAiPage {
         self.fields.forget(OPENAI_KEY);
         self.fields.forget(GEMINI_KEY);
         self.check = Read::default();
-        self.virtual_mic = false;
+        self.reset_answers();
         self.source = None;
     }
 
@@ -141,7 +337,7 @@ impl TalkAiPage {
         let busy = link.is_some_and(|link| locked(link.talk_ai().phase));
         let edit = link.filter(|_| !busy);
         if busy {
-            self.virtual_mic = false;
+            self.reset_answers();
             self.fields = Texts::default();
             self.check = Read::default();
         }
@@ -231,25 +427,6 @@ impl TalkAiPage {
                 );
             });
             setting_group(ui, theme, &text::behavior::TITLE.to_string(), |ui| {
-                if let Some(next) = choice_row(
-                    ui,
-                    theme,
-                    page,
-                    ChoiceRow {
-                        id: "talk_ai_output",
-                        label: text::output::LABEL,
-                        description: Some(text::output::DESC),
-                        value: if self.virtual_mic { "virtual_mic" } else { "headphones" },
-                        options: &[
-                            ("headphones".into(), text::output::HEADPHONES.to_string()),
-                            ("virtual_mic".into(), text::output::VIRTUAL_MIC.to_string()),
-                        ],
-                        disabled: edit.is_none(),
-                        refusal: None,
-                    },
-                ) {
-                    self.virtual_mic = next == "virtual_mic";
-                }
                 self.field(ui, theme, page, edit, VOICE, labels::VOICE, text::voice::DESC, &config.read(keys::TALK_AI_VOICE));
                 self.field(
                     ui,
@@ -262,6 +439,23 @@ impl TalkAiPage {
                     &config.read(keys::TALK_AI_INSTRUCTIONS),
                 );
             });
+            if let Some(link) = edit {
+                self.answers(ui, theme, page, config, link);
+            } else if let Some(link) = link {
+                use astarot_platform::TalkAction;
+                let live = link.talk_ai();
+                if live.mode == Some(crate::core_link::talk_ai::Mode::Direct) {
+                    for (action, label) in [(TalkAction::Interrupt, text::INTERRUPT), (TalkAction::EndTurn, text::END_TURN)] {
+                        if live.allows(action) {
+                            let button = ui.button(label.to_string()).outline().response();
+                            page.tab_stop(&button);
+                            if button.clicked() {
+                                link.control_talk_ai(action, live.generation);
+                            }
+                        }
+                    }
+                }
+            }
             if config.read(keys::TALK_AI_PROVIDER) == "vllm_omni" && !config.read(keys::TALK_AI_LOCAL_VISION) {
                 status_readout(ui, theme, ReadoutTone::Info, &text::badge::VOICE_ONLY.to_string());
             } else {

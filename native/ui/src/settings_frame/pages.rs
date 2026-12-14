@@ -96,7 +96,7 @@ pub const PAGES: [PageSpec; 16] = [
     page(PageId::Transcription, PageGroup::Conversation, false),
     page(PageId::Vrchat, PageGroup::Conversation, false),
     page(PageId::Vr, PageGroup::Conversation, false),
-    PageSpec { hidden: true, ..page(PageId::TalkAi, PageGroup::Conversation, true) },
+    PageSpec { hidden: !cfg!(feature = "talk-preview"), ..page(PageId::TalkAi, PageGroup::Conversation, true) },
     PageSpec { feature: Some("saved_phrases"), ..page(PageId::SavedPhrases, PageGroup::Conversation, true) },
     page(PageId::Tts, PageGroup::VoiceAndReading, false),
     page(PageId::Rvc, PageGroup::VoiceAndReading, false),

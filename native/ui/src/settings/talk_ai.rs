@@ -44,7 +44,13 @@ pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
     } else {
         band::AUDIO_OFF
     };
-    let output = if s.share_output {
+    let output = if s.stream_output && s.game_output {
+        text_ai::output::LIVE_BOTH
+    } else if s.stream_output {
+        text_ai::output::STREAM
+    } else if s.game_output {
+        text_ai::output::GAME
+    } else if s.share_output {
         band::OUTPUT_ON
     } else {
         band::OUTPUT_OFF
@@ -126,7 +132,7 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
                 });
             ui.text(sound)
                 .text_size(theme.typography.description)
-                .text_color(if s.share_output {
+                .text_color(if s.share_output || s.stream_output {
                     theme.palette.state_warning
                 } else {
                     theme.palette.secondary_text

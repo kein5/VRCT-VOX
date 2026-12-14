@@ -181,6 +181,8 @@ With VRChat mute sync on, realtime microphone capture sends silence during mute.
 
 ### Talk AI's audio
 
+The preview resolves a separate answer branch at admission. Only the AI's answer audio enters the playback queue. The game and stream outputs share one worker, cancellation token and generation. The worker writes each chunk to the local output first when selected. It checks cancellation and mute before writing to the virtual microphone. An interrupt closes both outputs without draining them. The worker reports progress once per chunk.
+
 The pure state of a conversation is in [Talk AI conversation](reference/state-machines.md#talk-ai-conversation). This diagram is the core's side: the session in `Core::talk_ai` (lock level `TalkSession`), its `phase`, and the audio that `/set/enable/talk_ai_audio` places. `AudioPlaced` and `Sending` both have the phase `ready`; they differ in `sending_audio`.
 
 ```mermaid
@@ -523,6 +525,8 @@ stateDiagram-v2
 VRChatのミュート同期がオンのとき、リアルタイム認識はミュート中のマイク音声を無音にして送る。ミュートの開始時と解除時に接続を切り替え、処理中の発話を破棄する。解除後に初めて結果が届いても使わない。新しい接続には前の音声を持ち越さない。解除直後に続いている発話の末尾を送らないよう、音量が無音判定のしきい値を下回る最初のブロックまで無音を送る。最初の接続より先にミュートを解除した場合も同じように無音を待つ。再接続時には、描画待ちの確定字幕のあとに、前の接続の途中字幕をオーバーレイから消す処理を並べる。新しい接続の識別子は最初の字幕より先に画面に知らせる。聞き取りの接続は維持する。
 
 ### おしゃべりAIの音声
+
+検証用のビルドでは対話の開始時に応答の経路を別に決める。再生待ちの列にはAIの応答音声だけが入る。ゲームと配信は再生スレッド、取り消しの通知、世代を共有する。手元の出力先を選んでいれば、まずそこへ音声の断片を書き込む。仮想マイクに書き込む前に取り消しとミュートを確認する。割り込みを受けると、残りを再生せずに両方の出力先を閉じる。再生位置は断片ごとに1回だけ報告する。
 
 会話そのものの純粋な状態は[おしゃべりAIの会話](reference/state-machines.md#おしゃべりaiの会話)にある。この図は中核の側である。`Core::talk_ai`（ロックの段は`TalkSession`）にあるセッション、その`phase`、`/set/enable/talk_ai_audio`が置く音声を表す。`AudioPlaced`と`Sending`はどちらもphaseが`ready`で、違いは`sending_audio`である。
 

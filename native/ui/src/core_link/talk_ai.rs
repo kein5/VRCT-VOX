@@ -39,6 +39,8 @@ pub struct Snapshot {
     pub sending_screen: bool,
     pub screen_source: Option<String>,
     pub share_output: bool,
+    pub game_output: bool,
+    pub stream_output: bool,
     pub manual_turns: bool,
     pub error: Option<String>,
     /// Refusal of the latest control, independent of session status and stop errors.
@@ -71,6 +73,8 @@ impl Snapshot {
             sending_audio: value["sending_audio"] == true,
             sending_screen: value["sending_screen"] == true,
             screen_source: string("screen_source"),
+            game_output: value["game_output"] == true,
+            stream_output: value["stream_output"] == true,
             share_output: value["share_output"] == true,
             manual_turns: value["manual_turns"] == true,
             error: string("error"),
@@ -103,6 +107,14 @@ impl Snapshot {
 /// Only the confirmation flow supplies a new consent. For proxy conversations the
 /// indicator must already be visible and virtual microphone output acknowledged.
 pub enum Consent<'a> {
+    Planned {
+        provider: &'a str,
+        destination: &'a str,
+        game: bool,
+        stream: Option<&'a str>,
+        share_output: bool,
+        epoch: u64,
+    },
     Audio {
         provider: &'a str,
         destination: &'a str,
@@ -290,6 +302,14 @@ impl State {
             return false;
         }
         let (mode, provider, endpoint, data) = match consent {
+            Consent::Planned { provider, destination, game, stream, share_output, epoch }
+                if (game || stream.is_some()) && stream.is_some() == share_output => (
+                Mode::Direct,
+                provider,
+                "/set/enable/talk_ai",
+                json!({"provider": provider, "destination": destination, "consent": {"audio": true,
+                    "answers": {"game": game, "stream": stream, "share_output": share_output, "epoch": epoch}}}),
+            ),
             Consent::Audio { provider, destination } => (
                 Mode::Direct,
                 provider,
