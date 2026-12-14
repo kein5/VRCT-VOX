@@ -775,6 +775,20 @@ fn hotkeys() -> Check {
                 new.insert(key.clone(), v.clone());
             }
         }
+        // Config holds the write lock across this merge and the store. The first
+        // writer keeps the chord. Check the final table so a move can clear its
+        // previous owner in the same request. Keep old files readable.
+        if !ctx.loading {
+            let mut taken = std::collections::HashSet::new();
+            for keys in new.values().filter_map(Value::as_array) {
+                let Some(names) = keys.iter().map(Value::as_str).collect::<Option<Vec<_>>>() else { continue };
+                if let Ok(chord) = astarot_platform::Chord::from_keys(&names)
+                    && !taken.insert(chord)
+                {
+                    return None;
+                }
+            }
+        }
         Some(Value::Object(new))
     })
 }

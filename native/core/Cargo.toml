@@ -20,6 +20,7 @@ pipewire = ["astarot-audio-routing/pipewire", "astarot-transcription/pipewire"]
 onnx-translation = ["dep:astarot-translate-onnx"]
 
 [dependencies]
+astarot-platform = { path = "../platform" }
 astarot-talk-ai = { path = "../talk-ai" }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg"] }
 # The names the app goes by outside its code (ADR-014): the saved keys, the package folder.
