@@ -60,6 +60,7 @@ Before publication, copy this block under the relevant series in [Records on rea
 | | | | | |
 
 - Changes since testing (or none), affected checks and retest results:
+- Candidate run IDs, ZIP hash built into the installer, checksum and updater signature results:
 - Final hash comparison (time, result and confirmation):
 - Decision (publish stable / continue beta / defer), scope and reason:
 - Maintainer confirmation and decision date:
@@ -188,6 +189,7 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 | | | | | |
 
 - 確認後の変更の有無と内容、影響する項目と再確認の結果
+- 候補の実行ID、インストーラーに組み込んだZIPのハッシュ、チェックサムと更新用署名の照合結果
 - 公開直前のハッシュ照合（日時、結果、確認のコメント）
 - 公開判断（正式版公開、ベータ継続、見送り）、対象範囲と理由
 - 判断者のコメントと判断日

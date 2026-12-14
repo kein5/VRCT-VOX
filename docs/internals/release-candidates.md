@@ -131,9 +131,9 @@ To go on by hand, run "Release: verified draft" by hand on the same commit of `r
 
 This workflow accepts only successful manual builds, and checks the source repository, workflow, branch and commit, and that the branch matches the version format. For the downloaded candidates it also compares the version, the set of files, the sizes and SHA-256, and exits on any difference. It then checks the provenance of every file with `gh attestation verify`: that the signer is that platform's candidate workflow, that the commit and branch are the draft's, and that the files were built on a GitHub runner. If any of these cannot be confirmed, it makes no draft. It does not run any downloaded code.
 
-It makes a draft for `v<version>`. If a tag with that name already exists, it stops, even when the target commit is the same; choose a new version. A failed tag lookup stops it too, and it never overwrites an existing release or publishes on its own. For a stable release, the draft's description is made from this version's section of `CHANGELOG.md` (without the section, no draft is made). For a beta, it is made from the commits since the previous tag. The automation goes as far as making the draft and does not publish. Before publishing, check that the draft's tag name is `v<version>` and that its target commit is the commit the candidates were built from (steps in [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing)). Publishing creates that tag, and a release tag cannot be moved afterwards. Next, replace the body with the notes in `docs/release-notes/<version>.md` (the format from 0.5.0 is in [release notes format](../release-notes/README.md)), and check installing on Windows, updating from an older version and uninstalling before you publish. A successful build alone does not confirm that TTS and RVC work on a real Windows PC. The steps for that check are in [Using the voice features on Windows](local-setup-windows.md).
+It makes a draft for `v<version>`. If a tag with that name already exists, it stops, even when the target commit is the same; choose a new version. A failed tag lookup stops it too, and it never overwrites an existing release or publishes on its own. For a stable release, the draft's description is made from this version's section of `CHANGELOG.md` (without the section, no draft is made). For a beta, it is made from the commits since the previous tag. The automation goes as far as making the draft and does not publish. Before publishing, check that the draft's tag name is `v<version>` and that its target commit is the commit the candidates were built from (steps in [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing)). Publishing creates that tag, and a release tag cannot be moved afterwards. For a beta, put the notes directly in the draft. For a stable release or patch, replace the body with the notes in `docs/release-notes/<version>.md` (the format from 0.5.0 is in [release notes format](../release-notes/README.md)). For both channels, check installing on Windows, updating from an older version and uninstalling before you publish. A successful build alone does not confirm that TTS and RVC work on a real Windows PC. The steps for that check are in [Using the voice features on Windows](local-setup-windows.md).
 
-The Windows setup is copied to `ASTAROT_setup.exe` when the candidate is built. Keep the name `ASTAROT.zip`, which the installer downloads, unchanged as well. In-app updates use `ASTAROT_setup.exe` and the AppImage (`ASTAROT-<version>-linux-x64-release.AppImage`; see the next section).
+The Windows setup is copied to `ASTAROT_setup.exe` when the candidate is built. Keep the name `ASTAROT.zip`, which the installer downloads, unchanged as well. In-app updates use [the installer, AppImage and tar.gz](#updater-signatures-and-latestjson).
 
 ### Copies under the old names
 
@@ -294,7 +294,17 @@ In what you read back, check that `tag_name` is `v<version>`, that `target_commi
 
 Immediately before publishing, the maintainer downloads the packages from the final draft and computes each SHA-256 (`Get-FileHash` or `sha256sum`). Compare the draft version, target commit, filenames and hashes with the corresponding manifest (`candidate-windows.json` or `candidate-linux.json`) and the [acceptance record](platform-verification.md#candidate-acceptance-record).
 
-Stop if any entry is missing or differs. After a rebuild or replacement, keep the old record, identify the affected checks and repeat them on the new packages, even for the same commit. Record the new hashes and results and repeat the comparison. Record the decision and its reason before publishing. Publish only the approved draft and channel.
+Check the files that depend on one another and record the run IDs and results.
+
+- **Windows installer and ZIP.** Match both draft files to the same `release.yml` run by SHA-256. Confirm that "Check the installer's built-in package hash" passed in that run. It compares the ZIP with `PACKAGE_SHA256` in the `package-hashes.nsh` used to compile the installer. Record the hash from the same run's `wrote package-hashes.nsh` log line and compare it with the final `ASTAROT.zip` and `ASTAROT.zip.sha256`. Generating a new include from the draft ZIP would only check the ZIP against itself.
+- **Candidate files.** Check every package against its entry in `SHA256SUMS-windows` or `SHA256SUMS-linux`. Keep the Linux formats from one candidate run. The deb and rpm package the same application files as the tar.gz.
+- **Updater.** Download the final [`latest.json`](#updater-signatures-and-latestjson). Check its version and each platform URL, including the CPUI entries. Verify each entry's signature against the corresponding downloaded installer, AppImage or tar.gz with `tools.updater_manifest.check_signature(path, signature, version, public_key(), require_verification=True)` from the candidate commit. Use the expected release version and the app's key.
+
+Stop if evidence is missing or any check fails. Keep the old record. Never replace a single file in the draft.
+
+1. Rebuild the affected platform's whole candidate. For a new ZIP, rerun `release.yml` to embed its hash in a new `ASTAROT_setup.exe`. If the commit changed, rebuild both platforms.
+2. [Make a new draft](#make-the-draft) with `prepare-release.yml` and the selected run IDs at the same commit. This refreshes the manifests and checksums from the candidates, signs the installer, AppImage and tar.gz again and regenerates `latest.json`. Automatic preparation can reuse an earlier success at the same commit.
+3. Restore the notes and check the new draft ID, tag and target. Repeat the affected tests. The production installer downloads the ZIP from the published tag URL. If the draft cannot be installed through that URL, mark that test unchecked and apply the [publication criteria](#decide-whether-to-publish). A hash match alone cannot establish installation success. Record the new hashes and results and repeat all final comparisons. Record the decision and its reason before publishing. Publish only the approved draft and channel.
 
 The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
 
@@ -585,9 +595,9 @@ Windowsの候補は、ビルドのジョブで`ASTAROT.zip`とインストーラ
 
 この処理は成功した手動ビルドだけを受け付け、元のリポジトリ、ワークフロー、ブランチ、コミット、ブランチと版の形式の対応を確認します。取得した候補についても版・ファイル集合・容量・SHA-256を照合し、差異があれば終了します。続けて全ファイルの来歴を`gh attestation verify`で確かめます。署名したのがそのプラットフォームの候補のワークフローであること、コミットとブランチが下書きのものと同じこと、GitHubのランナーで作ったことです。1つでも確かめられなければ下書きを作りません。ダウンロードしたコードは実行しません。
 
-作成するのは`v<version>`の下書きです。既存の同名タグがある場合は、対象コミットが同じでも停止します。新しい版を選んでください。タグ照会の失敗も続行せず、既存リリースの上書きや自動公開は行いません。下書きの説明は、正式版なら`CHANGELOG.md`のこの版の節から作ります（節がなければ下書きを作りません）。ベータ版なら前のタグからのコミットから作ります。自動の処理は下書きを作るところまでで、公開はしません。公開する前に、下書きのタグ名が`v<version>`であることと、対象のコミットが候補を作ったコミットであることを確かめます（手順は[公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)）。公開するとそのタグができ、リリースのタグはあとから動かせません。続けて本文を`docs/release-notes/<version>.md`のノート（0.5.0からの書式は[リリースノートの書式](../release-notes/README.md)）に差し替え、Windowsのインストール・旧版からの更新・アンインストールを確認してから公開してください。ビルド成功だけではWindowsのTTS/RVC実機動作まで確認したことになりません。確認の手順は[Windowsの音声機能](local-setup-windows.md)にあります。
+作成するのは`v<version>`の下書きです。既存の同名タグがある場合は、対象コミットが同じでも停止します。新しい版を選んでください。タグ照会の失敗も続行せず、既存リリースの上書きや自動公開は行いません。下書きの説明は、正式版なら`CHANGELOG.md`のこの版の節から作ります（節がなければ下書きを作りません）。ベータ版なら前のタグからのコミットから作ります。自動の処理は下書きを作るところまでで、公開はしません。公開する前に、下書きのタグ名が`v<version>`であることと、対象のコミットが候補を作ったコミットであることを確かめます（手順は[公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)）。公開するとそのタグができ、リリースのタグはあとから動かせません。ベータ版は下書きに直接ノートを書きます。正式版とパッチ版は本文を`docs/release-notes/<version>.md`のノート（0.5.0からの書式は[リリースノートの書式](../release-notes/README.md)）に差し替えます。どちらのチャンネルでもWindowsのインストール・旧版からの更新・アンインストールを確認してから公開してください。ビルド成功だけではWindowsのTTS/RVC実機動作まで確認したことになりません。確認の手順は[Windowsの音声機能](local-setup-windows.md)にあります。
 
-Windowsのsetupは、候補を作る際に`ASTAROT_setup.exe`へコピーします。インストーラーが取得する`ASTAROT.zip`の名前も維持してください。アプリ内の更新は`ASTAROT_setup.exe`とAppImage（`ASTAROT-<version>-linux-x64-release.AppImage`）を使います（次の節）。
+Windowsのsetupは、候補を作る際に`ASTAROT_setup.exe`へコピーします。インストーラーが取得する`ASTAROT.zip`の名前も維持してください。アプリ内の更新には[インストーラー、AppImage、tar.gz](#updaterの署名とlatestjson)を使います。
 
 ### 旧名の写し
 
@@ -748,7 +758,17 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 公開の直前に、保守担当者が最終の下書きから配布物をダウンロードし、`Get-FileHash`か`sha256sum`で各ファイルのSHA-256を計算します。版、ビルド元のコミット、ファイル名、ハッシュを、該当するOSのマニフェスト（`candidate-windows.json`か`candidate-linux.json`）と[確認記録](platform-verification.md#配布候補の確認記録)に照らし合わせます。
 
-記録に不足や不一致があれば公開を止めます。再ビルドや差し替えの際は前の記録を残し、同じコミットでも影響する項目を特定して新しい配布物で再確認します。新しいハッシュと結果を記録し、もう一度照合します。公開前に判断と理由を記録します。承認した下書きだけを承認したチャンネルで公開します。
+関連するファイルを組み合わせて確かめ、ワークフローの実行IDと結果を記録します。
+
+- **WindowsのインストーラーとZIP**　下書きの両ファイルのSHA-256が、同じ`release.yml`の実行で作った候補と一致することを確かめます。その実行の「Check the installer's built-in package hash」が成功したことも確かめます。この手順では、インストーラーのビルドに使った`package-hashes.nsh`の`PACKAGE_SHA256`とZIPを照合します。同じ実行のログの`wrote package-hashes.nsh`に続く値を記録し、最終の`ASTAROT.zip`の実測値と`ASTAROT.zip.sha256`の値に照らし合わせます。下書きのZIPから照合用のファイルを作り直すと、ZIPをそれ自身と比べるだけになります。
+- **配布候補**　すべての配布物を`SHA256SUMS-windows`か`SHA256SUMS-linux`の該当する行と照合します。Linuxの各形式は同じ実行で作った候補を使います。debとrpmにはtar.gzと同じアプリのファイルが入ります。
+- **アプリ内の更新**　最終の[`latest.json`](#updaterの署名とlatestjson)をダウンロードします。版と、CPUIを含む各環境のURLを確かめます。候補のコミットの`tools.updater_manifest.check_signature(path, signature, version, public_key(), require_verification=True)`で、各項目の署名をダウンロードしたインストーラー、AppImage、tar.gzの該当するファイルと照合します。公開する版とアプリの公開鍵を使います。
+
+根拠が足りない場合や照合に失敗した場合は公開を止め、前の記録を残します。下書きのファイルを単独で差し替えないでください。
+
+1. 影響を受けるOSの候補を一式作り直します。ZIPを差し替えるときは`release.yml`を再実行し、新しいZIPのハッシュを組み込んだ`ASTAROT_setup.exe`を作ります。コミットが変わったら両OSの候補を作り直します。
+2. 同じコミットで作った候補の実行IDを指定し、`prepare-release.yml`で[下書きを作り直します](#下書きを作る)。新しい候補のマニフェストとチェックサムを使い、インストーラー、AppImage、tar.gzに署名し直して`latest.json`を再生成します。自動作成では同じコミットで成功した過去の実行を再利用することがあります。
+3. リリースノートを反映し直し、新しい下書きのID、タグ名、対象コミットを確かめます。影響する試験をやり直します。配布用インストーラーは公開タグのURLからZIPを取得します。そのURLから下書きの版をインストールできなければ、その項目は未確認として[公開の条件](#公開の条件)に従います。ハッシュの一致だけでインストールを合格にできません。新しいハッシュと結果を記録し、公開直前の照合をすべてやり直します。公開前に判断と理由を記録します。承認した下書きだけを承認したチャンネルで公開します。
 
 公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
 
