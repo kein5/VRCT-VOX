@@ -172,15 +172,10 @@ fn tick(
         if count == 0 { astarot_i18n::tr!(words::IDLE_PLAN, name = name).to_string() }
         else { astarot_i18n::tr!(words::RUNNING_PLAN, name = name, count = count).to_string() }
     } else { astarot_i18n::tr!(words::ACTIVE_PROJECT, name = name).to_string() };
-    let project = match progress {
-        Some(message) if stops.stop_notice().is_none() => format!("{message} · {project}"),
-        _ => project,
-    };
     host.pump_then_update(|page| {
-        let redraw = page.update(layout, caption, language) || page.project != project || page.saving != files.active
-            || page.file_warning != warning;
-        page.file_warning = warning;
-        page.project = project;
+        let changed = page.update(layout, caption, language);
+        let notices_changed = page.update_notices(project, progress, warning);
+        let redraw = changed || notices_changed || page.saving != files.active;
         page.saving = files.active;
         redraw
     })?;

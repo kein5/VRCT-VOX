@@ -14,8 +14,9 @@ pub struct VrPage {
     stop_rect: Option<cpui::Rect>,
     pub stop_files: Option<u64>,
     pub stop_all: bool,
-    pub project: String,
-    pub file_warning: Option<String>,
+    project: String,
+    file_progress: Option<String>,
+    file_warning: Option<String>,
     pub active_count: Option<usize>,
     pub state_read: Option<std::time::Instant>,
     theme: SegalTheme,
@@ -40,6 +41,7 @@ impl VrPage {
             stop_files: None,
             stop_all: false,
             project: String::new(),
+            file_progress: None,
             file_warning: None,
             active_count: None,
             state_read: None,
@@ -47,6 +49,14 @@ impl VrPage {
             caption,
             language,
         }
+    }
+
+    pub fn update_notices(&mut self, project: String, progress: Option<String>, warning: Option<String>) -> bool {
+        let changed = self.project != project || self.file_progress != progress || self.file_warning != warning;
+        self.project = project;
+        self.file_progress = progress;
+        self.file_warning = warning;
+        changed
     }
 
     pub fn update(&mut self, layout: VrLayout, caption: String, language: &'static str) -> bool {
@@ -96,8 +106,8 @@ impl App for VrPage {
                             self.stop_all = true;
                         }
                     });
-                if let Some(warning) = &self.file_warning {
-                    ui.text(warning).w_fill().text_size(20.).text_color(palette.text);
+                for line in self.file_progress.iter().chain(&self.file_warning) {
+                    ui.text(line).w_fill().text_size(20.).text_color(palette.text);
                 }
                 ui.scroll().fill().p(24.).children(|ui| {
                     ui.text(&self.caption)
@@ -159,6 +169,25 @@ mod tests {
     use crate::VrPanelHost;
     use astarot_vr_overlay::surface::{PageHandoff, PanelSurface, PointerInput};
     use std::sync::Arc;
+
+    #[test]
+    fn save_progress_redraws_while_stop_all_failure_and_gap_stay_visible() {
+        use astarot_i18n::keys::io_flow as words;
+        let mut page = VrPage::new(VrLayout::for_panel(960, 560), SegalTheme::dark_studio(), String::new(), "en");
+        let stop = words::STOP_FAILED.to_string();
+        let gap = Some(words::FILE_INCOMPLETE.to_string());
+        for message in [
+            astarot_i18n::tr!(words::FILE_FINISHING, n = 2).to_string(),
+            astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string(),
+        ] {
+            let progress = Some(message);
+            assert!(page.update_notices(stop.clone(), progress.clone(), gap.clone()));
+            assert_eq!(page.project, stop);
+            assert_eq!(page.file_progress, progress);
+            assert_eq!(page.file_warning, gap);
+            assert!(!page.update_notices(stop.clone(), progress, gap.clone()));
+        }
+    }
 
     #[test]
     fn queued_click_targets_the_displayed_run_and_release_cannot_switch_buttons() {
