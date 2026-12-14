@@ -22,6 +22,8 @@ Before adding file outputs to a plan you use with an older version, duplicate it
 
 If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. On Linux, the app keeps temporary files in a private subfolder named `.astarot-parts-<UID>`, where `<UID>` is your user number. It also looks for older files directly in the selected folder if it can list that folder. If the app cannot check the private subfolder, it warns you and still lists any older files it finds. Keep a copy of the .part file before trying to recover it.
 
+The search lists up to 64 files in total. On Linux, it checks the private subfolder first. If it finds 64 files there, it skips the selected folder without a warning. To check both locations yourself, show hidden files in your file manager. Look for names starting with `astarot-` and ending in `.part` in both `.astarot-parts-<UID>` and the selected folder itself. On Windows, check the selected folder directly.
+
 ## Share a plan
 
 Enter the full path to a new .json file. Choose **Preview shared settings**, review the contents and press **Save as a new JSON file**. The file leaves out the plan name, device names, folder, keys and conversations. If export fails, a partial file may remain. Choose a new file name and export again before sharing.

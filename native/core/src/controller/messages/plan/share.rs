@@ -8,6 +8,30 @@ use std::{
 
 const LIMIT: u64 = 65536;
 
+/// Check the handle we will read, even if another writer replaces the directory entry.
+fn open_plan(path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Never wait for a FIFO writer or follow a substituted final symlink.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.len() > LIMIT {
+        return Err(InvalidData.into());
+    }
+    Ok(file)
+}
+
 fn fields(value: &Value) -> usize {
     match value {
         Value::Object(map) => map.len() + map.values().map(fields).sum::<usize>(),
@@ -76,12 +100,8 @@ impl Core {
     }
 
     pub fn import_plan(&self, path: &Path, name: String) -> io::Result<Project> {
-        let meta = fs::symlink_metadata(path)?;
-        if !meta.is_file() || meta.len() > LIMIT {
-            return Err(InvalidData.into());
-        }
         let mut bytes = Vec::new();
-        fs::File::open(path)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
+        open_plan(path)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > LIMIT {
             return Err(InvalidData.into());
         }
@@ -115,6 +135,32 @@ impl Core {
 mod tests {
     use super::*;
     use crate::controller::{Services, test_support::core};
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn import_rejects_a_pipe_without_a_writer_and_reads_only_the_checked_file() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("incoming.json");
+        let original = dir.path().join("original.json");
+        fs::write(&path, b"original").unwrap();
+        let mut file = open_plan(&path).unwrap();
+        fs::rename(&path, &original).unwrap();
+
+        let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: name is a valid, terminated path for the duration of the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert_eq!(open_plan(&path).unwrap_err().kind(), InvalidData);
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"original");
+
+        fs::remove_file(&path).unwrap();
+        symlink(&original, &path).unwrap();
+        assert!(open_plan(&path).is_err());
+        assert!(open_plan(&original).is_ok());
+    }
+
     #[test]
     fn failed_import_keeps_the_old_plan_and_the_incoming_file_for_retry() {
         let dir = tempfile::tempdir().unwrap();
