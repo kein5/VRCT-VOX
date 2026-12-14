@@ -39,6 +39,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -135,6 +136,25 @@ def counts(report):
     return tests - failed - skipped, failed, skipped
 
 
+def run_cpui(command, *, timeout, **kwargs):
+    """Keep xvfb-run, its server and pytest in a group owned by this run."""
+    with subprocess.Popen(command, start_new_session=True, **kwargs) as process:
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Killing the wrapper alone strands Xvfb. Give the server time to remove
+            # its display lock even if the wrapper exits before its children.
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    process.poll()
+                    os.killpg(process.pid, 0)
+                    time.sleep(.05)
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+
+
 def run_group(args, name, tests, env):
     out = args.output / name
     out.mkdir(parents=True, exist_ok=True)
@@ -150,8 +170,11 @@ def run_group(args, name, tests, env):
                "-c", "tests/voice/pytest.ini", *tests, "-q", "-rs", "--tb=short", f"--basetemp={out / 'tmp'}",
                f"--junitxml={report}"]
     with (out / "pytest.log").open("w", encoding="utf-8") as log:
-        code = subprocess.run(command, cwd=ROOT, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT,
-                              timeout=args.timeout).returncode
+        options = dict(cwd=ROOT, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT, timeout=args.timeout)
+        if args.legacy_tauri:
+            code = subprocess.run(command, **options).returncode
+        else:
+            code = run_cpui(command, **options)
     tally = counts(report)
     if not args.legacy_tauri and (not tally or not tally[0] or tally[2]):
         # A skipped GUI test (including a missing display) is not acceptance.

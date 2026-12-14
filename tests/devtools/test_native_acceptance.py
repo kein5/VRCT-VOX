@@ -1,6 +1,8 @@
 """tools/native_acceptance.py decides what to run from the build and the flags at hand."""
 from pathlib import Path
 from types import SimpleNamespace
+import shutil
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -48,11 +50,33 @@ class NativeAcceptancePlanTests(unittest.TestCase):
 
     def test_skips_and_absent_reports_do_not_pass_cpui_acceptance(self):
         with tempfile.TemporaryDirectory() as output, patch.object(subject.subprocess, "check_output", return_value=""), \
-                patch.object(subject.subprocess, "run", return_value=SimpleNamespace(returncode=0)):
+                patch.object(subject, "run_cpui", return_value=0):
             options = args(legacy_tauri=False, output=Path(output), python=sys.executable, timeout=5)
             for tally in (None, (0, 0, 1), (1, 0, 1)):
                 with self.subTest(tally=tally), patch.object(subject, "counts", return_value=tally):
                     self.assertNotEqual(subject.run_group(options, "ui", [], {})[0], 0)
+
+    @unittest.skipUnless(sys.platform == "linux" and all(shutil.which(tool) for tool in ("Xvfb", "xvfb-run", "xauth")),
+                         "needs Xvfb with xvfb-run and xauth")
+    def test_timeout_releases_xvfb_and_its_display_lock(self):
+        # Force -a: servers using -displayfd may not create a lock at all.
+        with tempfile.TemporaryDirectory() as output, patch.object(subject.subprocess, "check_output", return_value=""):
+            root = Path(output)
+            probe = root / "probe"
+            probe.write_text(
+                '#!/bin/sh\n'
+                'lock=/tmp/.X${DISPLAY#:}-lock\n'
+                'echo "$lock $(cat "$lock")"\n'
+                'exec sleep 30\n', encoding="utf-8")
+            probe.chmod(0o755)
+            options = args(legacy_tauri=False, output=root, python=probe, timeout=8)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                subject.run_group(options, "ui", [], {})
+            log = (root / "ui/pytest.log").read_text(encoding="utf-8")
+            lock, pid = log.strip().split()
+            self.assertTrue(pid.isdecimal(), log)
+            self.assertFalse(Path(lock).exists(), log)
+            self.assertFalse(Path("/proc", pid).exists(), log)
 
     def test_vrchat_is_not_started_unless_asked(self):
         """Without the flag and the OCR models only the app's own groups run; the round trip says what it lacks."""
