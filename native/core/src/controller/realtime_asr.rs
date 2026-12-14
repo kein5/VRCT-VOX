@@ -1712,10 +1712,14 @@ impl Core {
                 // a final's place in the chatbox order: its caption rows, its translation and its
                 // outputs all use them, whatever changes while it waits (decision 80).
                 let arrival = core.as_ref().map(|core| core.admit_message(spec(source), spoken.as_deref(), update.is_final));
+                // Both sinks must belong to the same admission. Take the lock only once.
+                let (caption, ticket) = plan.as_ref().map_or((None, None), |p| {
+                    let runtime = p.lock().unwrap_or_else(|e| e.into_inner());
+                    (Some(runtime.ticket(caption_plan::Node::Captions)), Some(runtime.ticket(caption_plan::Node::FinalText)))
+                });
                 let publish = {
                     let (weak, current, admitted, session, arrival) =
                         (weak.clone(), current.clone(), admitted.clone(), session.clone(), arrival.clone());
-                    let caption = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::Captions));
                     Arc::new(move |payload: Value| -> bool {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.as_ref()) else { return false };
                         core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot, caption.clone())
@@ -1763,7 +1767,6 @@ impl Core {
                 let hint = if source == Source::Speaker && update.is_final { hint.clone() } else { String::new() };
                 let process = {
                     let (weak, current, admitted) = (weak.clone(), current.clone(), admitted.clone());
-                    let ticket = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::FinalText));
                     let voice_snapshot = std::sync::Mutex::new(voice_snapshot);
                     Arc::new(move |update: &Update, valid: astarot_transcription::realtime::delivery::Current, output: astarot_transcription::realtime::delivery::Output| -> Result<Option<Value>, ()> {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.clone()) else { return Ok(None) };
@@ -1775,7 +1778,10 @@ impl Core {
                             return Ok(None);
                         }
                         let (current, admitted) = (current.clone(), admitted.clone());
-                        let guard: super::messages::Guard = Arc::new(move || current() && valid() && admitted());
+                        let ticket = ticket.clone();
+                        let guard: super::messages::Guard = Arc::new(move || {
+                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && valid() && admitted()
+                        });
                         let id = format!("{}:{}", update.namespace, update.item_id);
                         let arrived = speech_update(update);
                         let received_ns = arrived.received_ns;

@@ -38,7 +38,12 @@ struct Run {
 }
 
 fn start_with(saved: Value, platform: Platform, voice: FakeVoice, audio: FakeAudio, launch: bool) -> Run {
+    start_route(saved, platform, voice, audio, launch, None)
+}
+
+fn start_route(saved: Value, platform: Platform, voice: FakeVoice, audio: FakeAudio, launch: bool, planned: Option<bool>) -> Run {
     let mut setup = Setup { saved: Some(saved), platform, ..Setup::default() };
+    if let Some(planned) = planned { setup.services.transcription.caption_plan = planned; }
     setup.services.voice = voice.platform();
     setup.services.audio = audio.platform();
     if launch {
@@ -1652,10 +1657,14 @@ fn the_direct_voice_and_audition_starts_are_answered_field_by_field() {
 }
 
 fn converting_run() -> Run {
+    conversion_route(None)
+}
+
+fn conversion_route(planned: Option<bool>) -> Run {
     let voice = FakeVoice::new();
     voice.set_sources(Some(&["Mic (Realtek)"]));
     voice.set_outputs(&[OUTPUT]);
-    let run = start_with(json!({}), Platform::Windows, voice, FakeAudio::new(), false);
+    let run = start_route(json!({}), Platform::Windows, voice, FakeAudio::new(), false, planned);
     run.settings(json!({ "output_device": OUTPUT }));
     run
 }
@@ -3067,4 +3076,32 @@ fn the_avatar_hears_speech_while_it_is_heard() {
     reader.join().unwrap();
     assert!(!run.process_log().contains("やった"), "the text reached the log");
     run.ui.stop();
+}
+
+#[test]
+fn either_route_can_retry_a_failed_conversion_without_opening_passthrough() {
+    for planned in [false, true] {
+        let run = conversion_route(Some(planned));
+        let mic = source("Mic (Realtek)").id.to_json();
+        let start = |options: Value| {
+            let answer = start_direct(&run, json!({ "source": mic, "mode": "converted", "options": options }));
+            assert_eq!(answer["status"], 200, "{answer}");
+        };
+        let state = || run.ui.ok("/get/data/direct_voice_state", None);
+        let (_bad, options) = rvc_files("fail:vc_gpu_unavailable");
+        start(options);
+        eventually("the failed worker is gone", || {
+            let row = state();
+            row["error"] == "vc_gpu_unavailable" && row["requested"] == false && row["pending"] == false
+        });
+        assert_eq!(run.voice.captures(), 0);
+        let (_good, options) = rvc_files("convert");
+        start(options);
+        eventually("a fresh conversion supplies the device", || state()["conversion_verified"] == true && run.played_on(OUTPUT) > 0);
+        assert_eq!(state()["mode"], "converted");
+        assert!(run.voice.passthrough_starts().is_empty());
+        run.ui.ok("/run/stop_direct_voice", None);
+        eventually("the conversion stops", || state()["requested"] == false && state()["pending"] == false);
+        run.ui.stop();
+    }
 }

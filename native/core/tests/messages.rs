@@ -73,6 +73,10 @@ fn start(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>) -> Run {
 
 /// `dir` holds the settings and the app's folder (`app/`); a fresh one when `None`.
 fn start_in(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<std::path::PathBuf>) -> Run {
+    start_route(saved, tokenizer, dir, None)
+}
+
+fn start_route(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<std::path::PathBuf>, planned: Option<bool>) -> Run {
     let fake = FakeProviders::start();
     fake.key("/deepl-free", &deepl_key());
     let chatbox = UdpSocket::bind((VRCHAT, 0)).unwrap();
@@ -87,6 +91,7 @@ fn start_in(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<std
     let clipboard = Arc::new(Mutex::new(Vec::new()));
     let copied = Arc::clone(&clipboard);
     let mut services = Services::default().with(|s| {
+        if let Some(planned) = planned { s.transcription.caption_plan = planned; }
         s.adapters.osc = common::fake_osc::factory(false).0;
         s.translation.transport = http::loopback_only();
         s.translation.endpoints = Endpoints::all_at(&fake.url());
@@ -1121,4 +1126,90 @@ fn a_diarized_caption_tells_the_websocket_who_spoke_and_the_names_only_when_chos
     let log = std::fs::read_to_string(ui.dir.join("logs").join("process.log")).unwrap_or_default();
     assert!(!log.contains("ミカ"), "a name reached process.log");
     ui.stop();
+}
+
+#[test]
+fn planned_finals_match_the_fixed_route_through_history_and_storage() {
+    use std::path::{Path, PathBuf};
+
+    fn files(root: &Path, dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files(root, &path, found);
+            } else {
+                found.push(path.strip_prefix(root).unwrap().to_owned());
+            }
+        }
+    }
+
+    fn exercise(planned: bool) -> (Value, Vec<PathBuf>) {
+        let dir = tempfile::tempdir().unwrap();
+        let run = start_route(json!({ "MIC_CONFIRM_BEFORE_SEND": true }), None, Some(dir.path().into()), Some(planned));
+        let core = run.ui.backend.core();
+        let speech = Arc::new(Mutex::new(Vec::new()));
+        let spoken = speech.clone();
+        core.set_message_hooks(None, Some(Arc::new(move |event: &SpokenMessage| {
+            spoken.lock().unwrap().push(json!([format!("{:?}", event.stage), event.message, event.translations]));
+            Ok(())
+        })));
+        let key = format!("gsk{}", "q".repeat(40));
+        run.fake.key("/groq/v1", &key).models("/groq/v1", &["llama"]);
+        run.ui.ok("/set/data/groq_auth_key", Some(json!(key)));
+        let mut engines = run.ui.ok("/get/data/selected_translation_engines", None);
+        engines["1"] = json!("Groq_API");
+        run.ui.ok("/set/data/selected_translation_engines", Some(engines));
+        run.ui.ok("/set/enable/translation", None);
+        core.config().set("ENABLE_TRANSCRIPTION_SEND", json!(true)).unwrap();
+        let mark = run.ui.lines().len();
+        core.deliver_transcription(Source::Mic, heard("未確定", "Japanese"), None);
+        let held = run.ui.wait_endpoint(mark, "/run/transcription_send_mic_message")["result"].clone();
+        assert_eq!(held["delivery_reason"], "held");
+        assert!(speech.lock().unwrap().is_empty());
+        assert!(run.fake.seen_under("/groq/v1/chat").is_empty());
+
+        let first = run.chat("1", "確定");
+        assert!(!first["translations"][0]["message"].as_str().unwrap().is_empty());
+        let wait = Duration::from_secs(5);
+        let first_sent = run.chatbox_text(wait).unwrap();
+        assert!(first_sent.starts_with("確定"));
+        assert!(!core.deliver_transcription(Source::Ocr, heard("disabled", "English"), None));
+        core.config().set("ENABLE_OCR_CAPTURE", json!(true)).unwrap();
+        let mark = run.ui.lines().len();
+        assert!(core.deliver_transcription(Source::Ocr, heard("hello", "English"), None));
+        let ocr = run.ui.wait_endpoint(mark, "/run/transcription_ocr_message")["result"].clone();
+        assert_eq!(ocr["source"], "ocr");
+        assert_eq!(speech.lock().unwrap().len(), 2);
+        run.ui.ok("/set/data/route_switches", Some(json!({ "chat_chatbox": { "on": false } })));
+        let muted = run.chat("2", "非送信");
+        assert_eq!(muted["delivery_reason"], "vrchat_off");
+        let requests = run.fake.seen_under("/groq/v1/chat");
+        assert_eq!(requests.len(), 3);
+        let history = requests[2].body["messages"][0]["content"].as_str().unwrap();
+        assert!(history.contains("][chat] 確定\n"));
+        assert!(!history.contains("][ocr] hello\n"));
+        assert!(!history.contains("未確定") && !history.contains("disabled"));
+        run.ui.ok("/set/data/route_switches", Some(json!({ "chat_chatbox": { "on": true, "translate": false } })));
+        let last = run.chat("3", "最後");
+        assert_eq!(run.chatbox_text(wait).as_deref(), Some("最後"));
+        let stages = speech.lock().unwrap().iter().map(|row| row[0].clone()).collect::<Vec<_>>();
+        assert_eq!(stages, ["Original", "Translated", "Original", "Translated", "Original", "Translated"]);
+        let requests = run.fake.seen_under("/groq/v1/chat");
+        let last_history = requests[3].body["messages"][0]["content"].as_str().unwrap();
+        assert!(last_history.find("][chat] 確定\n").unwrap() < last_history.find("][chat] 非送信\n").unwrap());
+        let trace = json!([held, first, first_sent, ocr, muted, last, *speech.lock().unwrap()]);
+        run.chatbox.set_nonblocking(true).unwrap();
+        let mut packet = [0; 4096];
+        while let Ok(size) = run.chatbox.recv(&mut packet) {
+            assert!(decode_packet(&packet[..size]).unwrap().iter().all(|m| m.address != "/chatbox/input"));
+        }
+        let mut paths = Vec::new();
+        files(dir.path(), dir.path(), &mut paths);
+        run.ui.stop();
+        files(dir.path(), dir.path(), &mut paths);
+        paths.sort();
+        (trace, paths)
+    }
+
+    assert_eq!(exercise(false), exercise(true));
 }
