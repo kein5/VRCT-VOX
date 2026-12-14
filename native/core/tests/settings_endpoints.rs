@@ -1043,3 +1043,58 @@ fn saved_phrases_change_the_slots_named_are_checked_saved_and_kept_out_of_the_lo
     }
     ui.stop();
 }
+
+#[test]
+fn hotkey_saves_give_a_chord_to_the_first_writer_and_allow_an_atomic_move() {
+    let ui = Ui::with(Setup::default());
+    ui.ready();
+    let config = ui.backend.core().config();
+    let barrier = std::sync::Barrier::new(2);
+    let winners = std::thread::scope(|scope| {
+        let saves = [json!({"toggle_tts": ["Ctrl", "Shift", "T"]}), json!({"saved_phrase_3": ["Shift", "Control", "t"]})]
+            .map(|patch| scope.spawn(|| {
+                barrier.wait();
+                config.set("HOTKEYS", patch).is_ok()
+            }));
+        saves.map(|save| save.join().unwrap())
+    });
+    assert_ne!(winners[0], winners[1]);
+    let before = config.get("HOTKEYS");
+    assert_eq!(before["toggle_tts"].is_array(), winners[0]);
+    assert_eq!(before["saved_phrase_3"].is_array(), winners[1]);
+    let refused = ui.request("/set/data/hotkeys", Some(json!({"stop_voice": ["Ctrl", "Shift", "T"], "toggle_rvc": ["F9"]})));
+    assert_eq!(error_code(&refused), "VALIDATION_CONFIG_VALUE_INVALID");
+    assert_eq!(config.get("HOTKEYS"), before);
+    let moved = ui.ok("/set/data/hotkeys", Some(json!({"toggle_tts": null, "saved_phrase_3": null, "stop_voice": ["Ctrl", "Shift", "T"]})));
+    assert_eq!(moved["stop_voice"], json!(["Ctrl", "Shift", "T"]));
+    ui.stop();
+}
+
+#[test]
+fn old_hotkey_collisions_can_be_repaired_one_action_at_a_time() {
+    let saved = json!({"HOTKEYS": {
+        "toggle_tts": ["Ctrl", "T"], "stop_voice": ["Control", "t"], "toggle_rvc": ["Ctrl", "T"],
+        "toggle_translation": ["F7"], "saved_phrase_3": ["F7"]
+    }});
+    let ui = Ui::with(Setup { saved: Some(saved), ..Setup::default() });
+    ui.ready();
+    let save = "/set/data/hotkeys";
+    let first = ui.ok(save, Some(json!({"toggle_tts": null})));
+    assert_eq!(first["stop_voice"], json!(["Control", "t"]));
+    assert_eq!(first["toggle_rvc"], json!(["Ctrl", "T"]));
+    let before = ui.ok(save, Some(json!({"toggle_voice_mute": ["F9"]})));
+    // Replacing an owner is a new collision even if the number of duplicates stays the same.
+    let refused = ui.request(save, Some(json!({"stop_voice": null, "toggle_tts": ["Control", "t"]})));
+    assert_eq!(error_code(&refused), "VALIDATION_CONFIG_VALUE_INVALID");
+    assert_eq!(ui.ok("/get/data/hotkeys", None), before);
+    ui.ok(save, Some(json!({"toggle_rvc": ["F8"]})));
+    ui.ok(save, Some(json!({"saved_phrase_3": null})));
+    ui.ok("/run/shutdown", None);
+    let keys = ui.saved()["HOTKEYS"].clone();
+    assert_eq!(keys["toggle_rvc"], json!(["F8"]));
+    assert_eq!(keys["toggle_translation"], json!(["F7"]));
+    assert_eq!(keys["toggle_voice_mute"], json!(["F9"]));
+    assert_eq!(keys["toggle_tts"], Value::Null);
+    assert_eq!(keys["saved_phrase_3"], Value::Null);
+    ui.stop();
+}

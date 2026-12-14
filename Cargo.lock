@@ -353,6 +353,7 @@ dependencies = [
  "astarot-onnx-runtime",
  "astarot-openvr-client",
  "astarot-ops",
+ "astarot-platform",
  "astarot-speech-server",
  "astarot-talk-ai",
  "astarot-test-fakes",

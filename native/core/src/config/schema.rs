@@ -762,6 +762,11 @@ fn avatar_parameters() -> Check {
     })
 }
 
+fn hotkey_chord(value: &Value) -> Option<astarot_platform::Chord> {
+    let names = value.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+    astarot_platform::Chord::from_keys(&names).ok()
+}
+
 fn hotkeys() -> Check {
     validated(|value, ctx| {
         let value = value.as_object()?;
@@ -773,6 +778,19 @@ fn hotkeys() -> Check {
         for (key, v) in value {
             if v.is_array() || v.is_null() {
                 new.insert(key.clone(), v.clone());
+            }
+        }
+        // Under the settings lock the first writer keeps the chord. Check new
+        // assignments against the final table so a move can also clear the old
+        // owner. Existing collisions can be repaired one action at a time.
+        if !ctx.loading {
+            for action in value.keys() {
+                let Some(chord) = hotkey_chord(&new[action]) else { continue };
+                if hotkey_chord(&current[action]) != Some(chord)
+                    && new.iter().any(|(other, keys)| other != action && hotkey_chord(keys) == Some(chord))
+                {
+                    return None;
+                }
             }
         }
         Some(Value::Object(new))
