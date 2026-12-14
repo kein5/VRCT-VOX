@@ -1591,6 +1591,11 @@ fn measure_route(planned: bool, saving: bool) {
         let received = Instant::now();
         assert_eq!(row["text"], text);
         samples.push(received.duration_since(run.asr.behaviour.realtime_announced.lock().unwrap()[n]).as_micros());
+        // A final is visible before delivery. Stop would revoke the last item
+        // before the transcript branch can accept it. Wait outside the measurement.
+        if n == 40 {
+            run.caption_of(mark, row["item_id"].as_str().unwrap(), "outcome");
+        }
     }
     let stopping = Instant::now();
     assert_eq!(run.ui.ok("/set/disable/transcription_send", None), false);
