@@ -134,7 +134,7 @@ struct Output {
 }
 struct Progress {
     cleanup: Mutex<Vec<String>>,
-    relocated: Mutex<Option<PathBuf>>,
+    relocated: Mutex<Vec<PathBuf>>,
     missing: Arc<AtomicU64>,
     audio_us: AtomicU64,
 }
@@ -340,7 +340,7 @@ impl Core {
         Ok(())
     }
 
-    pub(crate) fn file_audio(&self, source: &str, stamp: i64, frame: Option<&AudioFrame>) {
+    pub(crate) fn file_audio(&self, source: &str, stamp: i64, file_run: Option<u64>, frame: Option<&AudioFrame>) {
         if !self.delivery.files.enabled.load(Relaxed) {
             return;
         }
@@ -348,6 +348,11 @@ impl Core {
             return;
         }
         let mut state = self.delivery.files.state.lock().unwrap();
+        // Chat speech may be queued after a stop and restart. Only its original
+        // admission can authorize file output, even for a WAV-only route.
+        if source == "chat" && file_run != Some(state.sequence) {
+            return;
+        }
         let Some(run) = &mut state.run else { return };
         if stamp < run.speech_ns {
             return;
@@ -377,14 +382,14 @@ impl Core {
         span: Option<(Instant, Instant)>,
         text: Option<&str>,
         translated: bool,
-    ) {
+    ) -> Option<u64> {
         if !self.delivery.files.enabled.load(Relaxed) {
-            return;
+            return None;
         }
         let mut state = self.delivery.files.state.lock().unwrap();
-        let Some(run) = &mut state.run else { return };
+        let run = state.run.as_mut()?;
         if admitted < run.start || span.is_some_and(|(start, _)| start < run.start) {
-            return;
+            return None;
         }
         let (start, end) = span.unwrap_or((admitted, admitted + Duration::from_secs(2)));
         let at = start.saturating_duration_since(run.start).as_millis() as u64;
@@ -403,6 +408,7 @@ impl Core {
             }
         }
         run.outputs.retain(|out| out.progress.live());
+        Some(state.sequence)
     }
 }
 
@@ -441,7 +447,7 @@ fn publish(
     let (source, file) = sorted.as_ref().unwrap_or(&part);
     destination::link(file, source, target)?;
     if let Some(location) = folder.check_location(file, target) {
-        *progress.relocated.lock().unwrap() = Some(location);
+        progress.relocated.lock().unwrap().push(location);
     }
     for (path, file) in sorted.into_iter().chain([part]) {
         if let Err(error) = remove(&file, path)
@@ -588,15 +594,15 @@ mod tests {
         let at = |ms| start + Duration::from_millis(ms);
         core.file_text("chat", stale, None, Some("old"), false);
         core.file_text("mic", at(1), None, Some("private"), false);
-        core.file_text("chat", at(14), None, Some("one\nline"), false);
+        let authorized = core.file_text("chat", at(14), None, Some("one\nline"), false);
         core.file_text("chat", at(500), None, Some("two"), false);
         let interval = Some((at(123), at(2345)));
         core.file_text("speaker", at(4000), interval, Some("original"), false);
         core.file_text("speaker", at(4500), Some((at(3000), at(4000))), Some("later"), true);
         core.file_text("speaker", at(5000), interval, Some("translated"), true);
         let audio = AudioFrame::mono(vec![42; 16000], 8000).unwrap();
-        core.file_audio("chat", 0, Some(&audio));
-        core.file_audio("chat", i64::MAX, Some(&audio));
+        core.file_audio("chat", 0, authorized, Some(&audio));
+        core.file_audio("chat", i64::MAX, authorized, Some(&audio));
         core.revoke_delivery();
         assert!(!core.saving_files());
         assert!(core.start_files(&p, dir.path(), epoch).is_err());
@@ -651,6 +657,12 @@ mod tests {
         fs::rename(&selected, &moved).unwrap();
         fs::create_dir(&selected).unwrap();
         publish(&folder, &target, (&part, file), None, &progress, destination::cleanup).unwrap();
+        // One WAV worker may publish more than one segment through the same handle.
+        let next = folder.path(&directory).join("next.wav");
+        let temp = folder.path(&parts).join("next.wav.part");
+        let file = create_part(&temp).unwrap();
+        file.sync_all().unwrap();
+        publish(&folder, &next, (&temp, file), None, &progress, destination::cleanup).unwrap();
         let actual = moved.join("captions.srt");
         assert_eq!(fs::read(&actual).unwrap(), b"captions");
         assert!(!selected.join("captions.srt").exists());
@@ -665,7 +677,7 @@ mod tests {
         let status = core.file_status();
         assert!(status.finished.is_empty());
         assert!(status.gaps.is_empty());
-        assert_eq!(status.relocated, [(1, actual)]);
+        assert_eq!(status.relocated, [(1, actual), (1, moved.join("next.wav"))]);
         assert_eq!(core.file_status().relocated, status.relocated);
         core.acknowledge_file_warnings(&status.warning_ids);
         assert!(core.file_status().relocated.is_empty());
@@ -818,6 +830,52 @@ mod tests {
     }
 
     #[test]
+    fn delayed_chat_speech_cannot_cross_a_recording_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let mut p = core.default_project().duplicate("copy".into());
+        p.files[1] = WAV;
+        let p = core.save_project(p).unwrap();
+        assert!(core.select_project(p.clone(), core.delivery_epoch()));
+        let spoken = Arc::new(Mutex::new(Vec::new()));
+        let events = spoken.clone();
+        core.set_message_hooks(None, Some(Arc::new(move |event| {
+            events.lock().unwrap().push(event.file_run);
+            Ok(())
+        })));
+        let chat = |text| {
+            spoken.lock().unwrap().clear();
+            core.process_message(&crate::controller::messages::CHAT, text, None, None, None, None);
+            let events = spoken.lock().unwrap();
+            assert!(!events.is_empty(), "live speech must still be requested");
+            assert!(events.iter().all(|id| *id == events[0]));
+            events[0]
+        };
+        let before = chat("before");
+        assert_eq!(before, None);
+        core.start_files(&p, dir.path(), core.delivery_epoch()).unwrap();
+        let first = chat("first");
+        assert_eq!(first, core.file_status().active);
+        core.stop_files();
+        core.start_files(&p, second.path(), core.delivery_epoch()).unwrap();
+        let current = chat("current");
+        assert_ne!(first, current);
+        let audio = AudioFrame::mono(vec![42; 800], 8000).unwrap();
+        // A proxy reply uses the chat playback bus during this very run, but
+        // does not enter the typed message pipeline or receive its consent.
+        let proxy = astarot_tts::SpeechMessageEvent::new("proxy", astarot_tts::Source::Chat, "reply");
+        core.file_audio(proxy.source.as_str(), proxy.timestamp_ns, proxy.file_run, Some(&audio));
+        core.file_audio(proxy.source.as_str(), proxy.timestamp_ns, proxy.file_run, None);
+        for id in [before, first, current] {
+            core.file_audio("chat", i64::MAX, id, Some(&audio));
+        }
+        core.stop_files();
+        assert_eq!(&wait_for(second.path(), "chat.wav")[44..], audio.pcm());
+        assert!(core.incomplete_files().is_empty());
+    }
+
+    #[test]
     fn an_audio_overflow_does_not_stop_text_or_change_the_selected_plan() {
         let dir = tempfile::tempdir().unwrap();
         let core = core(dir.path(), Services::default());
@@ -826,7 +884,7 @@ mod tests {
         let p = core.save_project(p).unwrap();
         assert!(core.select_project(p.clone(), core.delivery_epoch()));
         core.start_files(&p, dir.path(), core.delivery_epoch()).unwrap();
-        core.file_audio("chat", i64::MAX, Some(&AudioFrame::mono(vec![0; 32002], 8000).unwrap()));
+        core.file_audio("chat", i64::MAX, core.file_status().active, Some(&AudioFrame::mono(vec![0; 32002], 8000).unwrap()));
         assert!(core.saving_files());
         assert!(core.incomplete_files()[0].0.ends_with("chat.wav"));
         core.process_message(&crate::controller::messages::CHAT, "next", None, None, None, None);

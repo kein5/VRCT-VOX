@@ -1383,6 +1383,7 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.tab_to(Role::Button, &words::DUPLICATE.to_string());
     stage.key(Key::Space);
     stage.tab_to(Role::TextInput, &words::PLAN_NAME.to_string());
+    assert!(stage.says(&words::FILE_CHAT_SCOPE.to_string()));
     stage.ctx.input.preedit = "かいわ".into();
     let frame = stage.ctx.frame(&mut stage.target, &mut stage.app);
     assert!(frame.ime && frame.ime_area.is_some());
