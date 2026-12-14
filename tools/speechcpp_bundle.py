@@ -25,21 +25,26 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT/'tools/speechcpp-bundle-artifacts.json'
 NOTICES = ROOT/'licenses/speech.cpp'
-VERSION = '0.18.0'
-COMMIT = '88790e3c3e4b7879bbc090d9d524b5a499ddf9a3'
+VERSION = '0.18.1'
+COMMIT = 'ba2ccb8b096f244771fa3777b868911f595cb5ee'
 LINUX_VARIANTS = ('linux-x64-cpu', 'linux-x64-vulkan')
 VARIANTS = (*LINUX_VARIANTS, 'windows-x64-vulkan')
 NOTICE_NAMES = frozenset(('NOTICE.md', 'speech.cpp-LICENSE', 'ggml-LICENSE',
     'cpp-httplib-LICENSE', 'miniaudio-LICENSE', 'GCC-COPYING3', 'GCC-COPYING.RUNTIME'))
-INVENTORY = frozenset({'speech', *('notices/'+name for name in NOTICE_NAMES)})
+WINDOWS_DLLS = json.loads((ROOT/'native/speech-server/windows-dlls.json').read_text(encoding='utf-8'))
+NOTICE_PATHS = frozenset('notices/'+name for name in NOTICE_NAMES)
 
 
 def executable_name(variant):
     return 'speech.exe' if variant.startswith('windows-') else 'speech'
 
 
+def binaries(variant):
+    return {'speech.exe', *WINDOWS_DLLS} if variant.startswith('windows-') else {'speech'}
+
+
 def inventory(variant):
-    return INVENTORY - {'speech'} | {executable_name(variant)}
+    return NOTICE_PATHS | binaries(variant)
 
 
 def _require(condition, code='manifest'):
@@ -165,19 +170,18 @@ def stage_bundle(archive, output, asset, *, notice_root=NOTICES):
     created = False
     try:
         with _verified_archive(archive, asset) as source:
-            name = executable_name(asset['id'])
-            entries = [entry for entry in source.infolist() if entry.filename == name]
-            _require(len(entries) == 1, 'executable')
-            entry = entries[0]
-            mode = stat.S_IFMT(entry.external_attr >> 16)
-            _require(not entry.is_dir() and mode in (0, stat.S_IFREG)
-                     and 0 < entry.file_size <= 128*1024*1024, 'executable')
             output.mkdir(parents=True, exist_ok=False)
             created = True
-            executable = output/name
-            with source.open(entry) as src, executable.open('xb') as out:
-                shutil.copyfileobj(src, out, length=1024*1024)
-            executable.chmod(0o755)
+            for name in sorted(binaries(asset['id'])):
+                entries = [entry for entry in source.infolist() if entry.filename == name]
+                _require(len(entries) == 1, 'executable')
+                entry = entries[0]
+                mode = stat.S_IFMT(entry.external_attr >> 16)
+                _require(not entry.is_dir() and mode in (0, stat.S_IFREG)
+                         and 0 < entry.file_size <= 128*1024*1024, 'executable')
+                with source.open(entry) as src, (output/name).open('xb') as out:
+                    shutil.copyfileobj(src, out, length=1024*1024)
+            (output/executable_name(asset['id'])).chmod(0o755)
         (output/'notices').mkdir()
         for row in manifest['notices']:
             target = output/'notices'/row['path']
@@ -203,10 +207,6 @@ def verify_bundle(root):
     _require(root.is_dir() and not root.is_symlink(), 'inventory')
     entries = list(root.rglob('*'))
     _require(all(not p.is_symlink() for p in entries), 'inventory')
-    executable = 'speech.exe' if (root/'speech.exe').exists() else 'speech'
-    expected = INVENTORY - {'speech'} | {executable}
-    _require({p.relative_to(root).as_posix() for p in entries if not p.is_dir()}
-             == expected | {'bundle.json'}, 'inventory')
     _require(stat.S_ISREG((root/'bundle.json').lstat().st_mode), 'inventory')
     _require((root/'bundle.json').stat().st_size <= 64*1024, 'inventory')
     try:
@@ -215,12 +215,17 @@ def verify_bundle(root):
         _require(value['component'] == 'speech.cpp' and value['version'] == VERSION
                  and value['source_commit'] == COMMIT, 'inventory')
         _asset(dict(value['archive'], id=value['variant']))
-        _require(executable_name(value['variant']) == executable, 'inventory')
+        executable = executable_name(value['variant'])
+        expected = inventory(value['variant'])
+        _require({p.relative_to(root).as_posix() for p in entries if not p.is_dir()}
+                 == expected | {'bundle.json'}, 'inventory')
         _require(len(value['files']) == len(expected), 'inventory')
         _require({row['path'] for row in value['files']} == expected, 'inventory')
         for row in value['files']:
             _identity(row)
             _record(root/row['path'], row)
+            if row['path'] in WINDOWS_DLLS:
+                _require(row['sha256'] == WINDOWS_DLLS[row['path']], 'hash')
         for row in load_manifest()['notices']:
             _record(root/'notices'/row['path'], row)
         _require(bool((root/executable).stat().st_mode & 0o111), 'executable')
@@ -242,8 +247,9 @@ def replaceable(root):
         return False
     if not isinstance(value, dict) or value.get('component') != 'speech.cpp':
         return False
-    allowed = {'bundle.json', 'speech', 'speech.exe', 'notices'}
-    return all(not path.is_symlink() and path.relative_to(root).parts[0] in allowed for path in root.rglob('*'))
+    allowed = {'bundle.json', 'speech', 'speech.exe', 'notices', *WINDOWS_DLLS}
+    return all(not path.is_symlink() and (path.relative_to(root).parts[0] == 'notices'
+               or (path.parent == root and path.name in allowed and path.is_file())) for path in root.rglob('*'))
 
 
 def up_to_date(root, variant):

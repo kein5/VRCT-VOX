@@ -43,7 +43,7 @@ speech.cpp はアプリに同梱し、実行時には取得しません。Window
 | `Vulkan0` など | Vulkan 版をその名前で | 同じ |
 | `auto` | Vulkan 版の `speech devices --json` が動き、計算に使える GPU があれば Vulkan 版でその GPU。GPU がなければ CPU 版。一覧が動かなければ（`libvulkan.so.1` がないなど）CPU 版にして、状態に `notice: speech_server_cpu_fallback` を付ける | 今までどおり（GPU を選ぶか、speech.cpp に任せる） |
 
-`gpu` や GPU の名前を選んでいて Vulkan 版が起動しないときは、CPU 版に移さず失敗にします。Linux の動的ローダーが `libvulkan.so.1` を見つけられなかったときのエラーコードは、Windows で `vulkan-1.dll` がないときと同じ `speech_server_vulkan_missing` です。CPU 版だけがあるとき（開発の checkout など）は、CPU だけの配布物と同じに動きます。
+`gpu` や GPU の名前を選んでいて Vulkan 版が起動しないときは、CPU 版に移さず失敗にします。Linux の動的ローダーが `libvulkan.so.1` を見つけられなかったときのエラーコードは、`speech_server_vulkan_missing` です。Windows では `vulkan-1.dll` がなくても CPU で動きます。CPU 版だけがあるとき（開発の checkout など）は、CPU だけの配布物と同じに動きます。
 
 `builds::survey` は設定の画面に出すものを返します。GPU の一覧は Vulkan 版から取り、CPU を何で動かすか（`separate`、`shared`、`missing`）と Vulkan 版が動くか（`ready`、`unavailable`、`missing`）を添えます。
 

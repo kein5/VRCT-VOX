@@ -2166,7 +2166,7 @@ speech_servers:
     device_integrated: "{{label}} ({{name}}): integrated graphics cannot be used"
     device_help: "You can choose the CPU or a dedicated GPU; integrated graphics are not used. Auto and GPU use a dedicated GPU, and of several the one with the most memory. Without a dedicated GPU, Auto runs on the CPU. This works the same for AMD, Intel and NVIDIA. Running this on the GPU that RVC uses can make RVC stop more easily."
     cpu_build_separate: "CPU runs a CPU-only build of speech.cpp that needs no Vulkan. Auto also uses it when no GPU can be used."
-    cpu_build_shared: "CPU runs the same speech.cpp on the processor. It still needs the Vulkan library of your GPU driver (vulkan-1.dll)."
+    cpu_build_shared: "CPU runs speech.cpp on the processor without requiring Vulkan."
     gpu_build_unavailable: "The GPU build of speech.cpp does not start. The Vulkan loader (libvulkan.so.1) may be missing. Auto and CPU still work on the CPU build. To use a GPU, install the Vulkan loader package (libvulkan1 or vulkan-loader) and your GPU's Vulkan driver, then open this page again."
     low_latency: "Low-latency standby (Irodori-TTS on GPU)"
     low_latency_help: "While the server runs, it keeps the GPU warm with silent requests, even with TTS off, so the first speech starts sooner. Uses more power and may compete with games. It can be changed only while the server is stopped: turn Text to speech (TTS) off first. Latency is not guaranteed."
