@@ -1500,7 +1500,7 @@ impl Core {
         let Prepared { starter, resume, options: prepared, bundled } = prepared;
         let lifecycle = self.audio_devices().lock_source(source);
         let precheck = |state: &State| -> Result<(), String> {
-            if state.closed || expected != state.generation[i] || resume.as_ref().is_some_and(|r| !r.current(self)) {
+            if state.closed || expected != state.generation[i] || resume.as_ref().is_some_and(|r| !r.guard.current(self)) {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
             if state.requested[i] && state.owners[i].as_ref().is_none_or(|o| !matches!(o.session.state(), "closed" | "failed")) {
@@ -1602,7 +1602,7 @@ impl Core {
         }
         // Under the lock Talk AI's stop takes after its claim: a claim since the start began is
         // seen here, and a later one stops the session placed now.
-        if resume.as_ref().is_some_and(|r| !r.current(self)) {
+        if resume.as_ref().is_some_and(|r| !r.guard.current(self)) {
             drop(state);
             return Err(fail_start(UiErrorCode::RealtimeStaleStart.as_str()));
         }
@@ -1630,8 +1630,8 @@ impl Core {
         let session = Session::with_boundary(source, options, endpoint, platform, boundary, replaced);
         let session = if let Some(returning) = &resume {
             let core = Arc::downgrade(self);
-            let losses = returning.losses;
-            session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, losses)))
+            let guard = returning.guard;
+            session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, guard)))
         } else {
             session
         };
@@ -1647,9 +1647,9 @@ impl Core {
             Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.as_ref().is_none_or(|r| r.captions)),
             None => session.start().is_ok() && delivery.start().is_ok(),
         };
-        // A loss can race registration and launch. The worker checks again
+        // A mute sync loss or mic change can race launch. The worker checks again
         // around the asynchronous device open, before sending any audio.
-        if resume.as_ref().is_some_and(|r| !self.check_mic_return(generation, r.losses)) {
+        if resume.as_ref().is_some_and(|r| !self.check_mic_return(generation, r.guard)) {
             return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
         }
         if !started {
@@ -2698,14 +2698,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let core = core(dir.path());
         let source = Source::Mic;
-        let losses = core.transcription().mute_sync_losses();
         place_with_plan(&core, source, Some(caption_plan::Shared::default()));
         let generation = core.realtime().state().generation[index(source)];
-        assert!(core.check_mic_return(generation, losses));
+        let guard = caption_plan::ReturnGuard::capture(&core);
+        assert!(core.check_mic_return(generation, guard));
         core.stop_realtime(Some(RealtimeSource(source)));
         assert!(core.drain_realtime(source));
         place_with_plan(&core, source, Some(caption_plan::Shared::default()));
-        assert!(!core.check_mic_return(generation, losses + 1));
+        assert!(!core.check_mic_return(generation, caption_plan::ReturnGuard { losses: guard.losses + 1, ..guard }));
         assert!(core.realtime_requested(source));
         assert!(core.close_realtime());
     }

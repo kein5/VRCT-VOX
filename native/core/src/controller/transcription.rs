@@ -1491,10 +1491,11 @@ mod tests {
         }
     }
 
-    /// One microphone, as WASAPI lists it.
-    struct OneMicrophone;
+    /// Microphones as WASAPI lists them.
+    #[derive(Clone, Copy)]
+    struct Microphones { second: bool }
 
-    impl DeviceBackend for OneMicrophone {
+    impl DeviceBackend for Microphones {
         fn enumerate(&self) -> RawLists {
             let mic = Device {
                 index: 0,
@@ -1507,10 +1508,14 @@ mod tests {
                 ..Device::default()
             };
             let host = "Windows WASAPI";
+            let mut devices = vec![mic.clone()];
+            if self.second {
+                devices.push(Device { index: 1, name: "Mic B".into(), endpoint_id: Some("{b}".into()), ..mic.clone() });
+            }
             RawLists {
                 default_mic_device: DefaultMic { host: Host { index: 2, name: host.into() }, device: mic.clone() },
                 default_speaker_device: Device::no_device(),
-                mic_devices: vec![(host.into(), vec![mic])],
+                mic_devices: vec![(host.into(), devices)],
                 speaker_devices: Vec::new(),
             }
         }
@@ -1522,9 +1527,9 @@ mod tests {
         }
     }
 
-    impl AudioPlatform for OneMicrophone {
+    impl AudioPlatform for Microphones {
         fn backend(&self, _: Arc<dyn Reporter>) -> Arc<dyn DeviceBackend> {
-            Arc::new(OneMicrophone)
+            Arc::new(*self)
         }
         fn outputs(&self, _: &[String]) -> astarot_audio_routing::Result<Vec<OutputOption>> {
             Ok(Vec::new())
@@ -1532,6 +1537,60 @@ mod tests {
         fn cables(&self) -> Option<Arc<dyn CableDevices>> {
             None
         }
+    }
+
+    #[test]
+    fn choosing_b_then_a_during_talk_cancels_the_return_to_a() {
+        let dir = tempfile::tempdir().unwrap();
+        let asr = astarot_test_fakes::asr::FakeAsr::start();
+        let capture = Arc::new(FakeCapture::new());
+        capture.add_endpoint(Source::Mic, "a", "Mic A");
+        capture.add_endpoint(Source::Mic, "b", "Mic B");
+        let services = crate::controller::Services::default().with(|s| {
+            s.audio = Arc::new(Microphones { second: true });
+            let capture = capture.clone();
+            s.transcription.capture = Arc::new(move |_| capture.clone());
+        });
+        let core = crate::controller::test_support::core(dir.path(), services);
+        let routes = crate::controller::routes(&core);
+        core.audio_devices().refresh();
+        core.config().store_json(keys::SELECTED_MIC_HOST, json!("Windows WASAPI"));
+        core.config().store_json(keys::AUTO_MIC_SELECT, json!(false));
+        core.config().store_json(keys::SEND_MESSAGE_TO_VRC, json!(false));
+        let call = |endpoint: &str, mut data: Value| {
+            core.stamp(endpoint, &mut data);
+            let reply = (routes.get(endpoint).unwrap().handler)(&data);
+            assert_eq!(reply.status, 200, "{endpoint}: {:?}", reply.result);
+            reply.result
+        };
+        let choose = |name: &str| assert_eq!(call("/set/data/selected_mic_device", json!(name)), name);
+        choose("Mic A");
+        call("/set/data/realtime_asr_settings", json!({
+            "server": "external", "base_url": asr.base(), "model": "haas-ja",
+            "mic": {"language": "ja", "follow_devices": true}
+        }));
+        let start = || {
+            call("/run/start_realtime_asr", json!({"source": "mic"}));
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while call("/get/data/realtime_asr_state", Value::Null)["mic"]["state"] != "ready" {
+                assert!(Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+        };
+        start();
+        let mut lease = Some(core.microphone.claim_for_talk().unwrap());
+        let handover = core.pause_planned_mic(&mut lease).unwrap();
+        assert!(core.drain_realtime(Source::Mic));
+        choose("Mic B");
+        choose("Mic A");
+        // Dropping the worker's last reference completes any return synchronously.
+        drop(handover);
+        assert!(!core.realtime_requested(Source::Mic));
+        assert_eq!(asr.requested("GET /v1/models"), 1);
+        assert_eq!(capture.opened().len(), 1);
+        start();
+        assert_eq!(capture.opened().len(), 2);
+        assert!(core.close_realtime());
     }
 
     /// A Windows core with a cloud engine, made and never started, with its settings in `dir`.
@@ -1544,7 +1603,7 @@ mod tests {
     fn core_with_microphone(dir: &std::path::Path, told: Arc<Told>, capture: &FakeCapture) -> Arc<Core> {
         let capture = capture.clone();
         let core = core_with(dir, told, move |services| {
-            services.audio = Arc::new(OneMicrophone);
+            services.audio = Arc::new(Microphones { second: false });
             services.transcription.capture = Arc::new(move |_| Arc::new(capture.clone()) as Arc<dyn CapturePlatform>);
         });
         core.audio_devices().refresh();
