@@ -1,5 +1,7 @@
 # Inputs and outputs
 
+Choose which inputs to send to the VRChat chatbox and VR subtitles. You can save these choices as a plan.
+
 ## Manage a plan in the control panel
 
 Open **Inputs and outputs** and choose **Duplicate plan**. Name the copy, choose a language preset and select which inputs can reach the VRChat chatbox or VR subtitles. **Save plan** leaves the current conversation running.
