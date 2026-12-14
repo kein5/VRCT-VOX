@@ -1863,6 +1863,11 @@ impl Core {
         })
     }
 
+    fn caption_allowed(&self, source: Source, state: &str, snapshot: &Snapshot) -> bool {
+        state != "partial" || (snapshot.partial_log_epoch == Some(self.partial_log_epoch())
+            && self.output_route(spec(source).caption_route()).on)
+    }
+
     /// `publish` of `_startRealtime`: a caption row to the UI and the VR large log, drawn with
     /// the settings its update arrived with. The picture is queued for the caption worker (#861),
     /// so that this loop goes on reading the recognition's updates, and the row goes after it.
@@ -1899,7 +1904,7 @@ impl Core {
         let state = payload["state"].as_str().unwrap_or("").to_string();
         // Cleanup cannot remove partials received after it was queued. Keep
         // those updates on the desktop only while the subtitle route is off.
-        if self.config().read(keys::OVERLAY_LARGE_LOG) && (state != "partial" || self.output_route(route).on) {
+        if self.config().read(keys::OVERLAY_LARGE_LOG) && self.caption_allowed(source, &state, snapshot) {
             let namespace = payload["namespace"].as_str().unwrap_or("").to_string();
             let item = payload["item_id"].as_str().unwrap_or("").to_string();
             let expires = payload["expires_ns"].as_u64().unwrap_or(0);
@@ -1926,6 +1931,7 @@ impl Core {
                     let still = || {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
                             && (state == "discarded" || (epoch == core.delivery_epoch()
+                                && (state != "partial" || snapshot.partial_log_epoch == Some(core.partial_log_epoch()))
                                 && core.output_route(route).on
                                 && current() && admitted() && session.is_current(&namespace)
                                 && astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires))
@@ -2413,6 +2419,7 @@ mod tests {
         let slots = |slots: Value| TargetLanguages::from_stored(&json!({ "1": slots })).tab("1").clone();
         Snapshot {
             delivery_epoch: 0,
+            partial_log_epoch: Some(0),
             tab: "1".into(),
             source_language: Some("Japanese".into()),
             your: slots(json!({ "1": slot("Japanese", true), "2": slot("French", true), "3": slot("Korean", false) })),
@@ -2428,6 +2435,24 @@ mod tests {
             multi_target,
             history_generation: 0,
         }
+    }
+
+    #[test]
+    fn a_partial_admitted_while_off_stays_off_when_published_after_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        core.config().write(keys::OVERLAY_LARGE_LOG, true).unwrap();
+        let route = |on: bool| core.config().set("ROUTE_SWITCHES", json!({"speaker_caption": {"on": on}})).unwrap();
+        route(false);
+        let arrival = core.admit_message(&REALTIME_SPEAKER, None, false);
+        route(true);
+        assert!(!core.caption_allowed(Source::Speaker, "partial", &arrival.snapshot));
+        assert!(core.caption_allowed(Source::Speaker, "final", &arrival.snapshot));
+        assert!(core.caption_allowed(Source::Speaker, "translated", &arrival.snapshot));
+        let next = core.admit_message(&REALTIME_SPEAKER, None, false);
+        assert!(core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
+        route(false);
+        assert!(!core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
     }
 
     #[test]

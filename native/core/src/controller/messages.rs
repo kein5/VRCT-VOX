@@ -486,6 +486,8 @@ pub(crate) struct Messages {
 #[derive(Clone, Debug)]
 pub(crate) struct Snapshot {
     pub(crate) delivery_epoch: u64,
+    /// Only partials require the same enabled log and an open route at admission.
+    pub(crate) partial_log_epoch: Option<u64>,
     pub tab: String,
     pub source_language: Option<String>,
     /// The tab's own language.
@@ -509,7 +511,7 @@ impl Snapshot {
         let _guard = core.language_lock.lock().unwrap();
         let config = core.config();
         let generation = config.history_generation();
-        let plan::DeliveryInputs { epoch: delivery_epoch, tab, your, target, engine, available, .. } = core.delivery_inputs();
+        let plan::DeliveryInputs { epoch: delivery_epoch, routes, tab, your, target, engine, available } = core.delivery_inputs();
         let source = if spec.multi_target { &your } else { &target };
         let pushed_recognition = matches!(spec.kind, "mic" | "speaker") && spec.push.is_some();
         let source_language = if pushed_recognition {
@@ -523,6 +525,8 @@ impl Snapshot {
         Snapshot {
             source_language,
             delivery_epoch,
+            partial_log_epoch: (spec.realtime && spec.caption_route().is_none_or(|route| routes.get(route).on)
+                && config.read(keys::OVERLAY_LARGE_LOG)).then(|| core.partial_log_epoch()),
             engine,
             tab,
             your,

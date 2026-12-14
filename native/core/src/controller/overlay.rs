@@ -24,7 +24,7 @@ use crate::errors::{ErrorReply, UiErrorCode};
 use crate::protocol::Reply;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use astarot_vr_overlay::engine::{self, Event, Options, Overlay, PANEL_ANCHORS, Surface, WindowSettings};
 use astarot_vr_overlay::fonts::{FontLibrary, valid_family_name};
@@ -77,6 +77,7 @@ pub(crate) struct VrOverlay {
     fonts_warmed: AtomicBool,
     /// Draws the realtime captions on the large log.
     captions: CaptionWorker,
+    partial_epoch: AtomicU64,
 }
 
 /// A realtime caption waiting to be drawn on the large log.
@@ -333,6 +334,7 @@ impl Core {
             supported,
             fonts_warmed: AtomicBool::new(false),
             captions: CaptionWorker::default(),
+            partial_epoch: AtomicU64::new(0),
         });
     }
 
@@ -419,10 +421,20 @@ impl Core {
         ok(self.config().read_json(key))
     }
 
+    pub(crate) fn partial_log_epoch(&self) -> u64 {
+        self.vr().map_or(0, |vr| vr.partial_epoch.load(Ordering::Acquire))
+    }
+
     fn disable_log(&self, key: Setting<bool>, surface: Surface) -> Reply {
         if self.config().read(key) {
             let _ = self.config().write(key, false);
             if let Some(vr) = self.vr() {
+                if surface == Surface::Large {
+                    // Invalidate waiting partials, then synchronize with any upload
+                    // holding the history lock before clearing the surface.
+                    vr.partial_epoch.fetch_add(1, Ordering::AcqRel);
+                    vr.subtitles.clear_partials();
+                }
                 vr.engine.clear_image(surface);
             }
             self.sync_overlay_running();
@@ -979,6 +991,45 @@ mod tests {
         assert_eq!(all.readings[0].hepburn, "konnichiha");
         let only = OverlayMessage { only_translated: true, ..message }.subtitle();
         assert_eq!((only.original, only.language), (None, None));
+    }
+
+    #[test]
+    fn disabling_the_large_log_during_upload_forgets_the_partial() {
+        use astarot_vr_overlay::runtime::fake::FakeVr;
+        let fake = FakeVr::running();
+        let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), services);
+        let _ = super::super::routes(&core);
+        core.enable_log(super::keys::OVERLAY_SMALL_LOG);
+        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !fake.built() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let large = fake.handle("ASTAROT1").unwrap();
+        fake.with(|s| s.slow_pictures = Some(std::time::Duration::from_millis(200)));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let message = OverlayMessage { message: "partial".into(), ..Default::default() };
+                core.show_overlay_caption("speaker", "n", "i", "partial", 1, &message, &|| true).unwrap();
+            });
+            while !fake.with(|s| s.captions.iter().any(|&(handle, _, h)| handle == large && h > 1)) {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            core.disable_log(super::keys::OVERLAY_LARGE_LOG, super::Surface::Large);
+        });
+        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let vr = core.vr().unwrap();
+        let mut size = None;
+        vr.subtitles.redraw_large(&mut |picture| {
+            size = Some((picture.canvas.width, picture.canvas.height));
+            true
+        }).unwrap();
+        core.stop_overlay();
+        assert_eq!(size, Some((1, 1)));
     }
 
     #[test]

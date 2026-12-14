@@ -920,6 +920,16 @@ impl Subtitles {
         Ok(Some(shown.is_ok()))
     }
 
+    /// Forget unfinished rows without drawing or ending their utterances.
+    /// A later final can still enter the history when the log is enabled again.
+    pub fn clear_partials(&self) {
+        let mut guard = self.state.lock().unwrap();
+        if !guard.0.pending.is_empty() {
+            guard.0.pending.clear();
+            guard.1 += 1;
+        }
+    }
+
     /// Drops the pending captions of a source's namespace and offers the picture
     /// (`clearRealtimeCaptionOverlay`). Nothing is drawn when none was pending: a session that
     /// ended after its last final changes nothing on screen (#861).
@@ -1173,6 +1183,19 @@ mod tests {
         });
         assert_eq!(sizes.last(), Some(&(1, 1)));
         assert_eq!(held(&subtitles), (strings(&[]), strings(&[])));
+    }
+
+    #[test]
+    fn clearing_partials_preserves_history_and_accepts_a_later_final() {
+        let subtitles = renderer();
+        let mut show = |_: &LargePicture| true;
+        let id = caption("speaker", "n", "b");
+        subtitles.publish_caption(caption("mic", "n", "a"), CaptionState::Final, 1, Direction::Send, said("a"), &mut show).unwrap();
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("b"), &mut show).unwrap();
+        subtitles.clear_partials();
+        assert_eq!(held(&subtitles), (strings(&["a"]), strings(&[])));
+        subtitles.publish_caption(id, CaptionState::Final, 2, Direction::Receive, said("b!"), &mut show).unwrap();
+        assert_eq!(held(&subtitles), (strings(&["a", "b!"]), strings(&[])));
     }
 
     #[test]
