@@ -36,6 +36,7 @@ pub(super) struct Audio {
     sending: AtomicBool,
     /// The answer is played into the virtual microphone, where others hear it.
     shares_output: bool,
+    planned_return: bool,
     overrun: AtomicBool,
     playback: Mutex<Playback>,
     output: mpsc::SyncSender<Chunk>,
@@ -175,8 +176,12 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     // realtime session. A recognition start in flight sees the claim where it would place what it
     // started; this stop comes after it otherwise. Dropping the lease on a refusal lets the
     // microphone go.
-    core.set_disable_transcription(Source::Mic, TranscriptionOff { settings_pause: false });
-    core.stop_realtime_for_recorder(Source::Mic);
+    let mut lease = Some(lease);
+    let handover = core.pause_planned_mic(&mut lease);
+    if handover.is_none() {
+        core.set_disable_transcription(Source::Mic, TranscriptionOff { settings_pause: false });
+        core.stop_realtime_for_recorder(Source::Mic);
+    }
     if !core.drain_realtime(Source::Mic) {
         return Reply::conflict(super::super::microphone::IN_USE.as_str());
     }
@@ -195,6 +200,7 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let audio = Arc::new(Audio {
         stopped: AtomicBool::new(false),
         sending: AtomicBool::new(false),
+        planned_return: handover.is_some(),
         shares_output: matches!(destination, Destination::Virtual(_)),
         overrun: AtomicBool::new(false),
         playback: Mutex::default(),
@@ -207,13 +213,15 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
             return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
         }
         state.audio = Some(Arc::clone(&audio));
-        state.microphone = Some(lease);
+        state.microphone = lease;
     }
     let (talk_ref, core_ref) = (Arc::downgrade(talk), Arc::downgrade(core));
     let worker_state = Arc::clone(&state);
+    let worker_handover = handover.clone();
     let worker = std::thread::Builder::new()
         .name("talk-ai-audio".into())
         .spawn(move || {
+            let _handover = worker_handover;
             let result = run(
                 &core_ref,
                 &talk_ref,
@@ -399,7 +407,12 @@ fn run(
             }),
             Box::new(move |_| fault.store(true, Ordering::Release)),
         )
-        .map_err(|_| UiErrorCode::TalkMicrophoneFailed.as_str())?;
+        .map_err(|_| {
+            if audio.planned_return && let Some(mut opened) = output.take() {
+                let _ = opened.close(false, &CancelToken::default());
+            }
+            UiErrorCode::TalkMicrophoneFailed.as_str()
+        })?;
 
     let result = play(
         core,
@@ -412,7 +425,9 @@ fn run(
     );
     audio.stop();
     microphone.request_stop();
-    let _ = microphone.stop();
+    if !microphone.stop() && audio.planned_return && let Some(app) = core.upgrade() {
+        app.cancel_mic_return();
+    }
     if let Some(mut output) = output {
         let _ = output.close(false, &CancelToken::default());
     }
@@ -540,6 +555,7 @@ mod tests {
             stopped: AtomicBool::new(false),
             sending: AtomicBool::new(false),
             shares_output: false,
+            planned_return: false,
             overrun: AtomicBool::new(false),
             playback: Mutex::default(),
             output,

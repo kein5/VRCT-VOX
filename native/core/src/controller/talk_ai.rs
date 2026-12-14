@@ -136,8 +136,8 @@ struct State {
     /// when the user said so (`TALK_AI_LOCAL_VISION`) before the conversation started.
     vision: bool,
     audio: Option<Arc<audio::Audio>>,
-    /// The hold on the microphone while the audio is sent ([`super::microphone`]): let go with
-    /// the audio.
+    /// Without a planned return the session releases the microphone with its audio.
+    /// A planned return keeps the lease on the worker until capture has stopped.
     microphone: Option<super::microphone::TalkLease>,
     screen: Option<Arc<screen::Screen>>,
     /// What the AI's avatar on the screen shows of this conversation (#977).

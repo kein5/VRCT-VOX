@@ -71,6 +71,8 @@ impl Default for RealtimeLimits {
 
 #[derive(Clone)]
 struct Owner {
+    starter: Starter,
+    bundled: Option<AsrSelection>,
     plan: Option<caption_plan::Shared>,
     id: u64,
     session: Session,
@@ -83,13 +85,15 @@ struct Owner {
     endpoint: String,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct AsrSelection {
     profile: Profile,
     model: String,
 }
 
 struct Prepared {
+    starter: Starter,
+    resume: Option<Resume>,
     options: Options,
     bundled: Option<AsrSelection>,
 }
@@ -102,6 +106,8 @@ struct State {
     cancels: [Cancel; 2],
     requested: [bool; 2],
     owners: [Option<Owner>; 2],
+    /// The old microphone owner until a Talk AI return commits or is cancelled.
+    talk_owner: Option<u64>,
     /// The bundled server each source's session uses, and its run, with the source's
     /// generation: Mic input's, or Listening's own (#1242).
     server_runs: [Option<(u64, Profile, u64)>; 2],
@@ -191,6 +197,7 @@ impl Drop for VadUser {
 }
 
 mod caption_plan;
+use caption_plan::Resume;
 
 pub(crate) struct Realtime {
     state: Mutex<State>,
@@ -211,6 +218,7 @@ impl Realtime {
                 cancels: Default::default(),
                 requested: [false; 2],
                 owners: [None, None],
+                talk_owner: None,
                 server_runs: [None; 2],
                 awaiting: [None; 2],
                 errors: [None, None],
@@ -237,6 +245,9 @@ impl Realtime {
 /// Moves a source's generation on: a start of an older one is stale, and its model list
 /// request ends.
 fn advance(state: &mut State, i: usize) -> u64 {
+    if i == index(Source::Mic) {
+        state.talk_owner = None;
+    }
     state.awaiting[i] = None;
     state.generation[i] += 1;
     std::mem::take(&mut state.cancels[i]).cancel();
@@ -746,6 +757,15 @@ impl Core {
         ok(self.realtime_state())
     }
 
+    /// On platforms where the main switch controls a separate recorder,
+    /// its OFF still supersedes an automatic return of the microphone.
+    pub(crate) fn cancel_mic_return(&self) {
+        let mut state = self.realtime().state();
+        if state.talk_owner.is_some() {
+            advance(&mut state, index(Source::Mic));
+        }
+    }
+
     /// The recorder takes the source over (`stopRealtimeASR` from `_start*Locked`).
     pub(crate) fn stop_realtime_for_recorder(self: &Arc<Self>, source: Source) {
         self.invalidate_locked(&mut self.realtime().state(), source);
@@ -795,6 +815,9 @@ impl Core {
     /// does not start it again.
     fn refuse_resume_after_asr_stop(&self, profile: Profile) {
         let mut state = self.realtime().state();
+        if profile == Profile::Asr && state.settings.bundled() && state.talk_owner.is_some() {
+            advance(&mut state, index(Source::Mic));
+        }
         for i in 0..state.paused.len() {
             state.refused[i][server_slot(profile)] |= state.paused[i];
         }
@@ -1200,7 +1223,7 @@ impl Core {
             limits: limits.session,
             diagnostics: Some(self.transcription().diagnostics.clone()),
         };
-        Ok(Some(Prepared { options, bundled: selection }))
+        Ok(Some(Prepared { starter, resume: None, options, bundled: selection }))
     }
 
     /// `_enableRealtimeToggle`. `losses`: how many times mute sync had been lost when the ON came.
@@ -1461,10 +1484,10 @@ impl Core {
     /// the microphone: read again where the session is placed ([`super::microphone`]).
     fn start_realtime_session(self: &Arc<Self>, source: Source, expected: u64, prepared: Prepared, microphone: &Ticket<'_>) -> Result<(), String> {
         let i = index(source);
-        let Prepared { options: prepared, bundled } = prepared;
+        let Prepared { starter, resume, options: prepared, bundled } = prepared;
         let lifecycle = self.audio_devices().lock_source(source);
         let precheck = |state: &State| -> Result<(), String> {
-            if state.closed || expected != state.generation[i] {
+            if state.closed || expected != state.generation[i] || resume.as_ref().is_some_and(|r| !r.current(self)) {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
             if state.requested[i] && state.owners[i].as_ref().is_none_or(|o| !matches!(o.session.state(), "closed" | "failed")) {
@@ -1491,6 +1514,9 @@ impl Core {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
             let endpoint = looked_up;
+            if resume.as_ref().is_some_and(|r| r.endpoint != endpoint.name || r.bundled != bundled) {
+                return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
+            }
             if self.carries_own_voice(&endpoint.name) {
                 return Err(UiErrorCode::RealtimeEndpointFeedback.as_str().into());
             }
@@ -1558,6 +1584,10 @@ impl Core {
         }
         // Under the lock Talk AI's stop takes after its claim: a claim since the start began is
         // seen here, and a later one stops the session placed now.
+        if resume.as_ref().is_some_and(|r| !r.current(self)) {
+            drop(state);
+            return Err(fail_start(UiErrorCode::RealtimeStaleStart.as_str()));
+        }
         if !microphone.current() {
             drop(state);
             return Err(fail_start(super::microphone::IN_USE.as_str()));
@@ -1583,13 +1613,13 @@ impl Core {
         let plan = (source == Source::Mic && self.services().transcription.caption_plan).then(caption_plan::Shared::default);
         let delivery = self.realtime_delivery(source, generation, &session, detect, language, hint, plan.clone());
         let id = self.realtime().owners.fetch_add(1, Ordering::SeqCst);
-        state.owners[i] = Some(Owner { plan: plan.clone(), id, session: session.clone(), delivery: delivery.clone(), device, endpoint: recorded });
+        state.owners[i] = Some(Owner { starter, bundled, plan: plan.clone(), id, session: session.clone(), delivery: delivery.clone(), device, endpoint: recorded });
         state.awaiting[i] = None;
         drop(state);
         drop(registration);
         drop(lifecycle);
         let started = match plan {
-            Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery),
+            Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.is_none_or(|r| r.captions)),
             None => session.start().is_ok() && delivery.start().is_ok(),
         };
         if !started {
@@ -2516,7 +2546,7 @@ mod tests {
         let platform = Arc::new(astarot_test_fakes::transcription_capture::FakeCapture::new());
         let session = Session::new(source, options, endpoint, platform);
         let delivery = core.realtime_delivery(source, generation, &session, false, None, String::new(), plan.clone());
-        let owner = Owner { plan, id: 0, session: session.clone(), delivery, device: "mic".into(), endpoint: "mic".into() };
+        let owner = Owner { starter: Starter::Switch, bundled: None, plan, id: 0, session: session.clone(), delivery, device: "mic".into(), endpoint: "mic".into() };
         state.owners[i] = Some(owner);
         session
     }
@@ -2568,7 +2598,7 @@ mod tests {
         let session = place_with_plan(&core, Source::Mic, Some(plan.clone()));
         let owner = core.realtime().state().owners[index(Source::Mic)].clone().unwrap();
         core.stop_realtime(Some(RealtimeSource(Source::Mic)));
-        assert!(!plan.lock().unwrap().launch(&session, &owner.delivery));
+        assert!(!plan.lock().unwrap().launch(&session, &owner.delivery, true));
         assert!(core.drain_realtime(Source::Mic));
         assert!(core.realtime().state().owners[index(Source::Mic)].is_none());
     }

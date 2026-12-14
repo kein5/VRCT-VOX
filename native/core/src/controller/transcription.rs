@@ -935,6 +935,9 @@ impl Core {
             // volume meter alone would keep the old revision and lose its levels.
             self.transcription.cut_off_recognition(source, || self.config().read(key));
             self.transcription.revoke(source);
+            if source == Source::Mic && self.services().transcription.caption_plan {
+                self.cancel_mic_return();
+            }
         }
         if self.realtime_toggles() {
             self.note_realtime_pause(source, off.settings_pause);
