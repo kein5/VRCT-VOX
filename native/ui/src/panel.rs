@@ -688,6 +688,15 @@ impl ControlPanel {
             for line in projects.file_updates.iter().skip(1).chain(&projects.problems) {
                 ui.text(line).w_fill();
             }
+            if !projects.warning_ids.is_empty() {
+                let ack = ui.key(("file-warnings", &projects.warning_ids), |ui| {
+                    ui.button(tr!(flow_text::FILE_ACK)).small().outline().self_stretch().response()
+                });
+                self.stops.add(&ack);
+                if ack.clicked() {
+                    actions.push(PanelAction::Files(FileAction::Acknowledge(projects.warning_ids.clone())));
+                }
+            }
             self.project_editor(ui, projects, actions);
         }
         ui.text(tr!(flow_text::HINT)).w_fill().text_size(small).text_color(quiet);

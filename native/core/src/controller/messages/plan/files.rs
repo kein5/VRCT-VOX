@@ -41,6 +41,8 @@ struct State {
     run: Option<Run>,
     sequence: u64,
     batches: Vec<Batch>,
+    finished: Vec<u64>,
+    warnings: Vec<Warnings>,
 }
 struct Batch {
     id: u64,
@@ -53,13 +55,67 @@ impl Batch {
     }
 }
 
+// Keep only notification data after a worker exits. A later save must not
+// discard a path or gap the user has not yet reviewed.
+struct Warnings {
+    id: u64,
+    gaps: Vec<(String, u64)>,
+    cleanup: Vec<String>,
+    relocated: Vec<PathBuf>,
+}
+
+impl Warnings {
+    fn read(batch: &Batch) -> Self {
+        let mut warnings = Self { id: batch.id, gaps: Vec::new(), cleanup: Vec::new(), relocated: Vec::new() };
+        for (_, progress) in &batch.workers {
+            warnings.cleanup.extend(progress.cleanup.lock().unwrap().iter().cloned());
+            warnings.relocated.extend(progress.relocated.lock().unwrap().iter().cloned());
+        }
+        for (name, at) in &batch.results {
+            let at = at.load(Relaxed);
+            if at != GOOD {
+                warnings.gaps.push((name.clone(), at));
+            }
+        }
+        warnings
+    }
+
+    fn show(&self, status: &mut FileStatus) {
+        status.gaps.extend(self.gaps.iter().cloned());
+        status.cleanup.extend(self.cleanup.iter().cloned());
+        status.relocated.extend(self.relocated.iter().map(|path| (self.id, path.clone())));
+    }
+}
+
+impl State {
+    fn collect_finished(&mut self) {
+        self.batches.retain(|batch| {
+            if batch.pending() {
+                return true;
+            }
+            let result = Warnings::read(batch);
+            let complete = result.gaps.is_empty() && result.relocated.is_empty();
+            if complete {
+                self.finished.push(batch.id);
+                if self.finished.len() > 3 {
+                    self.finished.remove(0);
+                }
+            }
+            if !complete || !result.cleanup.is_empty() {
+                self.warnings.push(result);
+            }
+            false
+        });
+    }
+}
+
 #[derive(Default)]
 pub struct FileStatus {
     pub stopping: bool,
     pub active: Option<u64>,
     pub finalizing: Vec<u64>,
     pub finished: Vec<u64>,
-    pub latest: Option<u64>,
+    pub warning_ids: Vec<u64>,
     pub gaps: Vec<(String, u64)>,
     pub cleanup: Vec<String>,
     pub relocated: Vec<(u64, PathBuf)>,
@@ -146,37 +202,29 @@ impl Core {
             .is_some_and(|r| r.outputs.iter().any(|o| o.progress.live()))
     }
     pub fn file_status(&self) -> FileStatus {
-        let state = self.delivery.files.state.lock().unwrap();
-        let mut status = FileStatus { stopping: state.stops != 0, ..Default::default() };
+        let mut state = self.delivery.files.state.lock().unwrap();
+        state.collect_finished();
+        let mut status = FileStatus { stopping: state.stops != 0, finished: state.finished.clone(), ..Default::default() };
         if state.run.as_ref().is_some_and(|r| r.outputs.iter().any(|o| o.progress.live())) {
             status.active = Some(state.sequence);
         }
-        status.latest = state.batches.last().map(|batch| batch.id);
+        for warning in &state.warnings {
+            warning.show(&mut status);
+            status.warning_ids.push(warning.id);
+        }
         for batch in &state.batches {
-            let pending = batch.pending();
-            let locations = status.relocated.len();
-            for (_, progress) in &batch.workers {
-                status.cleanup.extend(progress.cleanup.lock().unwrap().iter().cloned());
-                if let Some(path) = progress.relocated.lock().unwrap().as_ref() {
-                    status.relocated.push((batch.id, path.clone()));
-                }
-            }
-            let before = status.gaps.len();
-            for (name, at) in &batch.results {
-                let at = at.load(Relaxed);
-                if at != GOOD {
-                    status.gaps.push((name.clone(), at));
-                }
-            }
+            Warnings::read(batch).show(&mut status);
             if status.active != Some(batch.id) {
-                if pending {
-                    status.finalizing.push(batch.id);
-                } else if before == status.gaps.len() && locations == status.relocated.len() {
-                    status.finished.push(batch.id);
-                }
+                status.finalizing.push(batch.id);
             }
         }
         status
+    }
+
+    /// A delayed click must not clear errors that arrived after the displayed snapshot.
+    pub fn acknowledge_file_warnings(&self, displayed: &[u64]) {
+        let ids: std::collections::HashSet<_> = displayed.iter().copied().collect();
+        self.delivery.files.state.lock().unwrap().warnings.retain(|warning| !ids.contains(&warning.id));
     }
 
     pub fn incomplete_files(&self) -> Vec<(String, u64)> {
@@ -244,13 +292,12 @@ impl Core {
         }
         let id = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let mut run = Run { start: Instant::now(), speech_ns: astarot_tts::clock::monotonic_ns(), outputs: vec![] };
-        // Preserve every still-draining run and the most recent results, including late errors.
+        state.collect_finished();
         if state.batches.iter().flat_map(|b| &b.workers).filter(|(job, _)| !job.is_finished()).count() > 32 {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         state.sequence += 1;
         let sequence = state.sequence;
-        state.batches.retain(|b| b.pending() || sequence - b.id <= 2);
         let mut batch = Batch { id: sequence, workers: Vec::new(), results: Vec::new() };
         for (source, bits) in SOURCES.into_iter().zip(project.files) {
             for (kind, ext) in [(TXT, "txt"), (SRT, "srt"), (WAV, "wav"), (TRANSLATED, "translated.srt")] {
@@ -619,6 +666,9 @@ mod tests {
         assert!(status.finished.is_empty());
         assert!(status.gaps.is_empty());
         assert_eq!(status.relocated, [(1, actual)]);
+        assert_eq!(core.file_status().relocated, status.relocated);
+        core.acknowledge_file_warnings(&status.warning_ids);
+        assert!(core.file_status().relocated.is_empty());
     }
 
     #[test]
@@ -693,6 +743,29 @@ mod tests {
     }
 
     #[test]
+    fn warnings_outlive_success_history_and_only_displayed_results_are_acknowledged() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let complete = |id, at| {
+            core.delivery.files.state.lock().unwrap().batches.push(Batch {
+                id, results: vec![(format!("save-{id}"), Arc::new(AtomicU64::new(at)))], workers: vec![],
+            });
+        };
+        complete(1, 123);
+        let shown = core.file_status().warning_ids;
+        assert_eq!(shown, [1]);
+        for id in 2..=6 { complete(id, GOOD); }
+        complete(7, 456);
+        let status = core.file_status();
+        assert_eq!(status.finished, [4, 5, 6]);
+        assert_eq!(status.gaps, [("save-1".into(), 123), ("save-7".into(), 456)]);
+        core.acknowledge_file_warnings(&shown);
+        assert_eq!(core.file_status().gaps, [("save-7".into(), 456)]);
+        core.acknowledge_file_warnings(&status.warning_ids);
+        assert!(core.file_status().gaps.is_empty());
+    }
+
+    #[test]
     fn neither_screen_can_restart_saving_while_a_stop_is_pending() {
         let dir = tempfile::tempdir().unwrap();
         let core = core(dir.path(), Services::default());
@@ -734,7 +807,6 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let status = core.file_status();
-            assert_eq!(status.latest, Some(second));
             if status.finished.contains(&second) {
                 break;
             }

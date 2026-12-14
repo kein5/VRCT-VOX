@@ -1375,7 +1375,7 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.app.switches = six();
     let mut flow = IoFlow::new().view();
     flow.projects = Some(Projects { default: Project::from_config(&config), active: None, saved: vec![],
-        forecast: vec![], saving: None, file_updates: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, prepared: None, recording: false, busy: false, notice: None });
+        forecast: vec![], saving: None, file_updates: vec![], warning_ids: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, prepared: None, recording: false, busy: false, notice: None });
     stage.app.flow = Some(flow);
     stage.frames(3);
     stage.tab_to(Role::Button, &words::OPEN.to_string());
@@ -1414,4 +1414,9 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     assert!(rect.x >= 0. && rect.x + rect.w <= 300. && rect.y >= 0. && rect.y < 160.);
     stage.key(Key::Space);
     assert_eq!(stage.take_asked(), [PanelAction::StopAll]);
+    stage.app.flow.as_mut().unwrap().projects.as_mut().unwrap().warning_ids = vec![1, 3];
+    stage.frames(3);
+    stage.tab_to(Role::Button, &words::FILE_ACK.to_string());
+    stage.key(Key::Space);
+    assert_eq!(stage.take_asked(), [PanelAction::Files(astarot_ui::io_flow::FileAction::Acknowledge(vec![1, 3]))]);
 }

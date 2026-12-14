@@ -429,6 +429,7 @@ pub struct Projects {
     pub recording: bool,
     pub saving: Option<u64>,
     pub file_updates: Vec<String>,
+    pub warning_ids: Vec<u64>,
     pub incomplete: bool,
     pub epoch: u64,
     pub problems: Vec<String>,
@@ -440,6 +441,7 @@ pub struct Projects {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileAction {
+    Acknowledge(Vec<u64>),
     Confirm(u64),
     CancelDestination,
     Preview(Box<Project>),
@@ -588,6 +590,9 @@ impl IoFlow {
 
     pub fn files(&mut self, controller: &RealtimeController, action: FileAction) {
         let core = controller.backend().core().clone();
+        if let FileAction::Acknowledge(ids) = &action {
+            return core.acknowledge_file_warnings(ids);
+        }
         if self.files_pending() && !matches!(action, FileAction::Stop(_)) {
             return;
         }
@@ -596,7 +601,7 @@ impl IoFlow {
             self.prepared = None;
         }
         match action {
-            FileAction::CancelDestination => {}
+            FileAction::CancelDestination | FileAction::Acknowledge(_) => {}
             FileAction::Import(path) => {
                 let name = text::SHARE_NAME.to_string();
                 self.preview = None;
@@ -730,6 +735,7 @@ impl IoFlow {
         Projects {
             saving: status.active,
             file_updates,
+            warning_ids: status.warning_ids,
             incomplete,
             epoch: core.delivery_epoch(),
             problems,

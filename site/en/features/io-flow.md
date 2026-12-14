@@ -18,6 +18,8 @@ Save and apply the plan. Enter the full path to an existing folder and press **C
 
 Choose a drive that supports hard links. Otherwise, files keep their .part suffix and the app reports them as incomplete. After you stop saving, wait for the save to finish before closing the app or disconnecting the drive. The app still needs to write the last data and finish the files.
 
+The desktop and VR show the numbers of saves still in progress and recent saves that finished. Check the number before disconnecting the drive. In **Inputs and outputs** on the desktop, note any missing data times and file locations before choosing **Dismiss reviewed warnings for completed saves**. Starting another save keeps these warnings. Closing the app clears them.
+
 Keep the folder in place until saving finishes. If the folder moves while the app finishes a file, check **Inputs and outputs** on the desktop for the last known path or file name. If only the name appears, search for it in your file manager. The app does not track files moved after the check.
 
 Before adding file outputs to a plan you use with an older version, duplicate it and edit the copy. If you already changed the original, clear all file outputs and save the plan again in this version. This restores the format older versions can read.

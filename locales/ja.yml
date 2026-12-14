@@ -3492,6 +3492,7 @@ io_flow:
     file_wav: "声質変換前の読み上げ音声（WAV）"
     file_label: "{{source}}の{{format}}"
     file_folder: "保存先フォルダーのフルパス"
+    file_ack: "終了した保存の警告を確認して閉じる"
     file_check: "保存先を確認"
     file_destination: "保存先を確認してください。{{path}}"
     file_cancel: "キャンセル"

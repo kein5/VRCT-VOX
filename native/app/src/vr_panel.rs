@@ -96,13 +96,15 @@ fn file_notices(files: &FileStatus) -> (Option<String>, Option<String>) {
     use astarot_i18n::keys::io_flow as words;
     let warning = file_warning(!files.gaps.is_empty(), !files.relocated.is_empty(), files.active.is_some())
         .map(|key| key.to_string());
-    let progress = if let Some(n) = files.finalizing.last() {
-        Some(astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string())
-    } else if let Some(n) = files.latest.filter(|id| files.finished.contains(id)) {
-        Some(astarot_i18n::tr!(words::FILE_FINISHED, n = n).to_string())
-    } else {
-        None
-    };
+    let numbers = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
+    let mut lines = Vec::new();
+    if !files.finalizing.is_empty() {
+        lines.push(astarot_i18n::tr!(words::FILE_FINISHING, n = numbers(&files.finalizing)).to_string());
+    }
+    if !files.finished.is_empty() {
+        lines.push(astarot_i18n::tr!(words::FILE_FINISHED, n = numbers(&files.finished)).to_string());
+    }
+    let progress = (!lines.is_empty()).then(|| lines.join("\n"));
     (progress, warning)
 }
 
@@ -220,9 +222,9 @@ mod tests {
 
     #[test]
     fn old_warnings_leave_room_for_the_new_save_status() {
+        let _language = astarot_i18n::testing::use_language("en");
         use astarot_i18n::keys::io_flow as words;
         let mut files = FileStatus {
-            latest: Some(2),
             finalizing: vec![2],
             gaps: vec![("first".into(), 0)],
             relocated: vec![(1, "first".into())],
@@ -233,7 +235,13 @@ mod tests {
         files.finalizing.clear();
         files.finished.push(2);
         assert_eq!(file_notices(&files), (Some(astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string()), warning.clone()));
-        files.latest = Some(3);
+        files.active = Some(5);
+        files.finalizing = vec![3, 4];
+        let message = file_notices(&files).0.unwrap();
+        assert!(message.contains(&astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string()));
+        assert!(message.contains("3, 4"));
+        files.finalizing.clear();
+        files.finished.clear();
         files.gaps.push(("third".into(), 0));
         assert_eq!(file_notices(&files), (None, warning));
     }
