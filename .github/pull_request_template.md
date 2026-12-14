@@ -10,6 +10,15 @@
 
 <!-- 保守担当者が決める点を番号付きで並べる。なければ省略するか「なし」と書く。 -->
 
+## Critical changes / 重要な変更
+
+<!-- Keep one row per behavior only for changes to stop and mute, audio routing, model download consent, settings migration, or distribution and updates. Otherwise omit this section.
+     停止とミュート、音声経路、モデル取得への同意、設定移行、配布と更新のいずれかの動作を変える場合だけ、動作ごとに1行書きます。それ以外はこの節を削除できます。 -->
+
+| 維持する動作 | 失敗時の挙動 | 確認方法と結果 |
+|---|---|---|
+| | | |
+
 ## Verification / 確認したこと
 
 <!-- 実行したテストと手動確認、確認できなかったこと。成功、失敗、スキップ、未実行、環境不足を分ける。CIの成功は実機の確認ではない。 -->

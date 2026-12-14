@@ -131,9 +131,9 @@ To go on by hand, run "Release: verified draft" by hand on the same commit of `r
 
 This workflow accepts only successful manual builds, and checks the source repository, workflow, branch and commit, and that the branch matches the version format. For the downloaded candidates it also compares the version, the set of files, the sizes and SHA-256, and exits on any difference. It then checks the provenance of every file with `gh attestation verify`: that the signer is that platform's candidate workflow, that the commit and branch are the draft's, and that the files were built on a GitHub runner. If any of these cannot be confirmed, it makes no draft. It does not run any downloaded code.
 
-It makes a draft for `v<version>`. If a tag with that name already exists, it stops, even when the target commit is the same; choose a new version. A failed tag lookup stops it too, and it never overwrites an existing release or publishes on its own. For a stable release, the draft's description is made from this version's section of `CHANGELOG.md` (without the section, no draft is made). For a beta, it is made from the commits since the previous tag. The automation goes as far as making the draft and does not publish. Before publishing, check that the draft's tag name is `v<version>` and that its target commit is the commit the candidates were built from (steps in [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing)). Publishing creates that tag, and a release tag cannot be moved afterwards. Next, replace the body with the notes in `docs/release-notes/<version>.md` (the format from 0.5.0 is in [release notes format](../release-notes/README.md)), and check installing on Windows, updating from an older version and uninstalling before you publish. A successful build alone does not confirm that TTS and RVC work on a real Windows PC. The steps for that check are in [Using the voice features on Windows](local-setup-windows.md).
+It makes a draft for `v<version>`. If a tag with that name already exists, it stops, even when the target commit is the same; choose a new version. A failed tag lookup stops it too, and it never overwrites an existing release or publishes on its own. For a stable release, the draft's description is made from this version's section of `CHANGELOG.md` (without the section, no draft is made). For a beta, it is made from the commits since the previous tag. The automation goes as far as making the draft and does not publish. Before publishing, check that the draft's tag name is `v<version>` and that its target commit is the commit the candidates were built from (steps in [Rewrite the tag name just before publishing](#rewrite-the-tag-name-just-before-publishing)). Publishing creates that tag, and a release tag cannot be moved afterwards. For a beta, put the notes directly in the draft. For a stable release or patch, replace the body with the notes in `docs/release-notes/<version>.md` (the format from 0.5.0 is in [release notes format](../release-notes/README.md)). For both channels, check installing on Windows, updating from an older version and uninstalling before you publish. A successful build alone does not confirm that TTS and RVC work on a real Windows PC. The steps for that check are in [Using the voice features on Windows](local-setup-windows.md).
 
-The Windows setup is copied to `ASTAROT_setup.exe` when the candidate is built. Keep the name `ASTAROT.zip`, which the installer downloads, unchanged as well. In-app updates use `ASTAROT_setup.exe` and the AppImage (`ASTAROT-<version>-linux-x64-release.AppImage`; see the next section).
+The Windows setup is copied to `ASTAROT_setup.exe` when the candidate is built. Keep the name `ASTAROT.zip`, which the installer downloads, unchanged as well. In-app updates use [the installer, AppImage and tar.gz](#updater-signatures-and-latestjson).
 
 ### Copies under the old names
 
@@ -176,6 +176,15 @@ To change keys, release a version that carries the new public key in the app, si
 
 The app starts the installer with `/P /UPDATE /R /ARGS …` (apps up to 0.5 also pass `/EDITION=cpu` or `/EDITION=gpu`, which the installer does not read; #288). In this case it skips the language page, does not write `installer_language.txt` (so the app's language setting does not change) and does not recreate the shortcuts. Downloading the ZIP, checking the hash, the staged replacement and restoring after a failure are the same as in a normal installation. The silent tests in `installer-update-tests.yml` include an update with `/UPDATE`.
 
+## Decide whether to publish
+
+Start the [candidate acceptance record](platform-verification.md#candidate-acceptance-record) when the draft is ready. Before testing, the tester computes and records the SHA-256 of each package they run. Record the manifest hash for other packages and mark their real-PC checks as unchecked or not applicable. Keep the Windows and Linux checks below as the baseline from [#516](https://github.com/kein5/astarot/issues/516). For a stable release, including a patch, compare the candidate with the previous stable release. Require a pass on real hardware for each changed area on each affected supported platform. Include changes specific to a package format even if CI normally covers that format.
+
+- If VR rendering **or** audio routing changed, wear a real headset and run VRChat. Check the affected displays and controls in the headset, or verify the audio at its destination, including stop and mute. Check both when both changed. Screenshots and `FakeVr` alone cannot establish a pass.
+- For changes affecting Japanese input or screen reading, test with a screen reader and the built-in Japanese IME on Windows or fcitx with Mozc on Linux. Record the reader and input method. Check candidate placement, conversion, confirmation and cancellation without unintended submission. Check that the reader announces focus, control names and state changes. Record input and screen reader results separately.
+
+If a primary path remains unchecked, continue the beta or explicitly exclude that path from support in the decision and release notes. Reflect the limit in the support matrix after publication. Defer publication if necessary. A stable release requires every mandatory check within the declared scope to pass. Listing a failure under known issues does not clear it.
+
 ## Start the Windows package before publishing
 
 The candidate build checks the package contents (files that must not be distributed, size, SHA-256) and that the files needed in `_internal` are present (`tools/app_resources.py check`). Up to 0.4 it started the packaged Python backend with `--self-check`. From 0.5.0 the backend is inside the app's executable (`astarot.exe` from 0.7.0, `vrct-vox.exe` up to 0.6.x), so what you start and check is the app itself. The build does not check the window or anything that uses models.
@@ -216,7 +225,7 @@ cd <repository>
 
 ```
 
-From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` drives the Tauri app's web view through `tauri-driver`, so its groups do not apply to it. Until they do, check that the draft's CPUI AppImage starts and draws its window, from an X11 session or from XWayland (the test unsets `WAYLAND_DISPLAY` and reads the window with `xdotool` and ImageMagick's `import`):
+From 0.9.0-beta.1 the AppImage holds the CPUI app. `tools/native_acceptance.py` runs CPUI tests on Xvfb by default. Only `--legacy-tauri` uses the old WebDriver groups. For the real desktop check, run the following test on X11 or XWayland to confirm that the draft AppImage starts and draws its window.
 
 ```bash
 python tools/dev.py setup --scope headless
@@ -240,11 +249,11 @@ The text and the table below describe `tools/native_acceptance.py` with the Taur
 
 Up to 0.5 there were also the groups `voice`, `tts-model`, `asr`, `downloads`, `rvc`, `seed-vc`, `vrchat-voice` and `vr-ui`, and `--fetch-models` and `--fetch-runtimes` to download models and runtimes. They used parts of the Python backend (the PipeWire gate, the TTS calls, recording, and the download and setup machinery) to play and listen to the app's audio through a test-only PipeWire graph, so 0.6.0 removed them together with the backend (#285). `vrchat-voice` was rebuilt so that the core drives the route (#746). There are now no tests that check TTS quality, speech recognition or RVC on a real PC. TTS and latency can be measured with the core's examples (`native/core/examples/live_speech.rs`, `pipeline_latency.rs`).
 
-What is checked on a real PC was decided on 2026-11-18 (#516).
+The following baseline from #516 applies alongside the [checks for changed areas](#decide-whether-to-publish).
 
-- Of the packages, the AppImage is checked. The deb and rpm get only the container install tests, and the tar.gz only the start test on a virtual display (both in `build-linux.yml`); they are not checked on a real PC.
+- Check the AppImage on a real PC. For unchanged formats, `build-linux.yml` covers deb and rpm installation in containers and tar.gz startup on a virtual display.
 - The desktop is checked on a real PC. The record states the distribution and its version, the desktop environment and the display protocol (Wayland or X11).
-- For VR, the tests that use the fake SteamVR (`FakeVr`) are enough, without a real headset or SteamVR. The `core-integration` job in `voice-tests.yml` runs them ([What CI checks](platform-verification.md#what-ci-checks)).
+- For unchanged VR rendering and audio routing, keep the [CI checks with `FakeVr`](platform-verification.md#what-ci-checks).
 
 Write which tests you ran and which you did not under `## 🐞 Known issues` in the release notes. Note the results together with the version, distribution, desktop environment and package. After publishing, add them to [the support matrix and the verification records](#update-the-support-matrix-after-publishing).
 
@@ -282,6 +291,20 @@ gh api repos/{owner}/{repo}/releases/<id> \
 ```
 
 In what you read back, check that `tag_name` is `v<version>`, that `target_commitish` is the commit the candidates were built from and that `draft` is `true`. `prerelease` is `false` for a stable release and `true` for a beta. If a tag with the same name already exists, do not publish.
+
+Immediately before publishing, the maintainer downloads the packages from the final draft and computes each SHA-256 (`Get-FileHash` or `sha256sum`). Compare the draft version, target commit, filenames and hashes with the corresponding manifest (`candidate-windows.json` or `candidate-linux.json`) and the [acceptance record](platform-verification.md#candidate-acceptance-record).
+
+Check the files that depend on one another and record the run IDs and results.
+
+- **Windows installer and ZIP.** Match both draft files to the same `release.yml` run by SHA-256. Confirm that "Check the installer's built-in package hash" passed in that run. It compares the ZIP with `PACKAGE_SHA256` in the `package-hashes.nsh` used to compile the installer. Record the hash from the same run's `wrote package-hashes.nsh` log line and compare it with the final `ASTAROT.zip` and `ASTAROT.zip.sha256`. Generating a new include from the draft ZIP would only check the ZIP against itself.
+- **Candidate files.** Check every package against its entry in `SHA256SUMS-windows` or `SHA256SUMS-linux`. Keep the Linux formats from one candidate run. The deb and rpm package the same application files as the tar.gz.
+- **Updater.** Download the final [`latest.json`](#updater-signatures-and-latestjson). Check its version and each platform URL, including the CPUI entries. Verify each entry's signature against the corresponding downloaded installer, AppImage or tar.gz with `tools.updater_manifest.check_signature(path, signature, version, public_key(), require_verification=True)` from the candidate commit. Use the expected release version and the app's key.
+
+Stop if evidence is missing or any check fails. Keep the old record. Never replace a single file in the draft.
+
+1. Rebuild the affected platform's whole candidate. For a new ZIP, rerun `release.yml` to embed its hash in a new `ASTAROT_setup.exe`. If the commit changed, rebuild both platforms.
+2. [Make a new draft](#make-the-draft) with `prepare-release.yml` and the selected run IDs at the same commit. This refreshes the manifests and checksums from the candidates, signs the installer, AppImage and tar.gz again and regenerates `latest.json`. Automatic preparation can reuse an earlier success at the same commit.
+3. Restore the notes and check the new draft ID, tag and target. Repeat the affected tests. The production installer downloads the ZIP from the published tag URL. If the draft cannot be installed through that URL, mark that test unchecked and apply the [publication criteria](#decide-whether-to-publish). A hash match alone cannot establish installation success. Record the new hashes and results and repeat all final comparisons. Record the decision and its reason before publishing. Publish only the approved draft and channel.
 
 The maintainer publishes. When publishing through the API, state whether the release becomes the latest with the string `make_latest`. Pass `-F draft=false -f make_latest=true` for a stable release, or `-F draft=false -f make_latest=false` for a beta, in the same PATCH.
 
@@ -331,7 +354,7 @@ After publishing, check these four points.
 
 After publishing a stable release, bring the user-facing [Platform support](../../site/en/guide/support.md) page and its Japanese version ([対応環境と検証の範囲](../../site/ja/guide/support.md)), and the [platform verification records](platform-verification.md) behind them, up to the published version (#516). The same goes for patch versions. The guide site is published from `main`, so make the update a PR into `main` and merge it after the version is published. Merging it before publishing would show users the contents of a version that is not out yet.
 
-1. Add this version's record to "Records on real PCs" in the evidence list. Write what you noted in the pre-release checks on [Windows](#start-the-windows-package-before-publishing) and [Linux](#check-on-a-linux-desktop-before-publishing) in the columns for the version, the OS and its version, the package, what was checked and what was not, and link to the source of the record (a PR or issue comment). Do not write anything that identifies the PC's owner. For a version not checked on a real PC, say so.
+1. Summarize the acceptance record in the series table under "Records on real PCs". Write what you noted in the pre-release checks on [Windows](#start-the-windows-package-before-publishing) and [Linux](#check-on-a-linux-desktop-before-publishing) in the columns for the version, the OS and its version, the package, what was checked and what was not, and link to the source of the record (the candidate entry above or its PR). Do not write anything that identifies the PC's owner. For a version not checked on a real PC, say so.
 2. Compare "What CI checks" in the evidence list with this version's workflows. If the jobs, the runners or what they check have changed, update it.
 3. Update the Japanese and English pages in the same way.
    - Set the opening "This page describes X.Y.Z (date)" to the published version and date. Set the target version in the evidence list to the same version.
@@ -572,9 +595,9 @@ Windowsの候補は、ビルドのジョブで`ASTAROT.zip`とインストーラ
 
 この処理は成功した手動ビルドだけを受け付け、元のリポジトリ、ワークフロー、ブランチ、コミット、ブランチと版の形式の対応を確認します。取得した候補についても版・ファイル集合・容量・SHA-256を照合し、差異があれば終了します。続けて全ファイルの来歴を`gh attestation verify`で確かめます。署名したのがそのプラットフォームの候補のワークフローであること、コミットとブランチが下書きのものと同じこと、GitHubのランナーで作ったことです。1つでも確かめられなければ下書きを作りません。ダウンロードしたコードは実行しません。
 
-作成するのは`v<version>`の下書きです。既存の同名タグがある場合は、対象コミットが同じでも停止します。新しい版を選んでください。タグ照会の失敗も続行せず、既存リリースの上書きや自動公開は行いません。下書きの説明は、正式版なら`CHANGELOG.md`のこの版の節から作ります（節がなければ下書きを作りません）。ベータ版なら前のタグからのコミットから作ります。自動の処理は下書きを作るところまでで、公開はしません。公開する前に、下書きのタグ名が`v<version>`であることと、対象のコミットが候補を作ったコミットであることを確かめます（手順は[公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)）。公開するとそのタグができ、リリースのタグはあとから動かせません。続けて本文を`docs/release-notes/<version>.md`のノート（0.5.0からの書式は[リリースノートの書式](../release-notes/README.md)）に差し替え、Windowsのインストール・旧版からの更新・アンインストールを確認してから公開してください。ビルド成功だけではWindowsのTTS/RVC実機動作まで確認したことになりません。確認の手順は[Windowsの音声機能](local-setup-windows.md)にあります。
+作成するのは`v<version>`の下書きです。既存の同名タグがある場合は、対象コミットが同じでも停止します。新しい版を選んでください。タグ照会の失敗も続行せず、既存リリースの上書きや自動公開は行いません。下書きの説明は、正式版なら`CHANGELOG.md`のこの版の節から作ります（節がなければ下書きを作りません）。ベータ版なら前のタグからのコミットから作ります。自動の処理は下書きを作るところまでで、公開はしません。公開する前に、下書きのタグ名が`v<version>`であることと、対象のコミットが候補を作ったコミットであることを確かめます（手順は[公開の直前にタグ名を書き直す](#公開の直前にタグ名を書き直す)）。公開するとそのタグができ、リリースのタグはあとから動かせません。ベータ版は下書きに直接ノートを書きます。正式版とパッチ版は本文を`docs/release-notes/<version>.md`のノート（0.5.0からの書式は[リリースノートの書式](../release-notes/README.md)）に差し替えます。どちらのチャンネルでもWindowsのインストール・旧版からの更新・アンインストールを確認してから公開してください。ビルド成功だけではWindowsのTTS/RVC実機動作まで確認したことになりません。確認の手順は[Windowsの音声機能](local-setup-windows.md)にあります。
 
-Windowsのsetupは、候補を作る際に`ASTAROT_setup.exe`へコピーします。インストーラーが取得する`ASTAROT.zip`の名前も維持してください。アプリ内の更新は`ASTAROT_setup.exe`とAppImage（`ASTAROT-<version>-linux-x64-release.AppImage`）を使います（次の節）。
+Windowsのsetupは、候補を作る際に`ASTAROT_setup.exe`へコピーします。インストーラーが取得する`ASTAROT.zip`の名前も維持してください。アプリ内の更新には[インストーラー、AppImage、tar.gz](#updaterの署名とlatestjson)を使います。
 
 ### 旧名の写し
 
@@ -617,6 +640,15 @@ immutable releasesは有効のままにします。設定を切っている間�
 
 インストーラーはアプリから`/P /UPDATE /R /ARGS …`で起動されます（0.5までのアプリは`/EDITION=cpu`か`/EDITION=gpu`も渡しますが、インストーラーは読みません。#288）。この場合は言語のページを飛ばし、`installer_language.txt`を書かず（アプリの言語の設定を変えない）、ショートカットを作り直しません。ZIPの取得、ハッシュの照合、段階的な置き換え、失敗したときの復元は、通常のインストールと同じです。`installer-update-tests.yml`のサイレント試験に、`/UPDATE`付きの更新を含めています。
 
+## 公開の条件
+
+下書きができたら[配布候補の確認記録](platform-verification.md#配布候補の確認記録)を作ります。確認者は試験に使う配布物のSHA-256を実行前に計算して記録します。それ以外の配布物はマニフェストの値を記録し、実機での確認は未確認か対象外とします。[#516](https://github.com/kein5/astarot/issues/516)で決めたWindowsとLinuxの確認は下の手順どおり続けます。パッチ版を含む正式版では、前の正式版と候補を比べます。変更した領域は、影響を受けるサポート対象の環境ごとに実機での合格が必要です。普段はCIだけで確かめる配布形式でも、その形式に固有の変更があれば実機で確かめます。
+
+- VR描画か音声経路のどちらかを変更したら、実際にヘッドセットを装着してVRChatを起動します。描画の変更では装着中の表示と操作を確かめます。音声経路の変更では、停止とミュートも含めて送り先で音を確かめます。両方を変更したら両方を確かめます。画像や`FakeVr`だけでは合格にできません。
+- 日本語入力か画面読み上げに影響する変更では、画面読み上げソフトと併せてWindowsでは標準の日本語IME、LinuxではfcitxとMozcを使います。使ったソフトと入力方式を記録します。変換候補の位置を確認し、変換、確定、取り消しで誤送信が起きないことを確かめます。フォーカスの移動、操作項目の名前、状態の変化を読み上げることも確かめます。入力と読み上げの結果は分けて書きます。
+
+主要な経路が未確認なら、ベータを続けるか、その経路をサポート対象から外すと判断記録とリリースノートに明記します。公開後に対応環境の表にも反映します。必要なら公開を見送ります。正式版を公開するには、明示した範囲の必須項目すべてに合格する必要があります。不合格を既知の問題に書くだけでは公開できません。
+
 ## 公開前にWindowsのパッケージを起動して確かめる
 
 候補のビルドはパッケージの中身（配布してはいけないファイル、容量、SHA-256）と、`_internal`に必要なファイルがそろっていること（`tools/app_resources.py check`）を検査します。0.4までは、パッケージしたPythonのバックエンドを`--self-check`で起動していました。0.5.0からバックエンドはアプリの実行ファイル（0.7.0から`astarot.exe`、0.6.xまでは`vrct-vox.exe`）の中にあるので、起動して確かめるのはアプリそのものです。画面と、モデルを使う動作はビルドでは確かめません。
@@ -657,7 +689,7 @@ cd <リポジトリ>
 
 ```
 
-0.9.0-beta.1からは、AppImageにCPUIのアプリが入ります。`tools/native_acceptance.py`は`tauri-driver`を通してTauriのアプリのWebビューを操作するので、そのグループはCPUIのアプリには当てはまりません。当てはまるようになるまでは、下書きのCPUIのAppImageが起動してウィンドウを描くことを、X11のセッションかXWaylandから確かめます（試験は`WAYLAND_DISPLAY`を外し、`xdotool`とImageMagickの`import`でウィンドウを読みます）。
+0.9.0-beta.1からは、AppImageにCPUIのアプリが入ります。`tools/native_acceptance.py`は既定でCPUIの試験をXvfb上で実行します。旧版のWebDriverを使う試験は`--legacy-tauri`を指定したときだけ実行します。実機では下の試験をX11かXWaylandで実行し、下書きのAppImageが起動してウィンドウを描くことを確かめます。
 
 ```bash
 python tools/dev.py setup --scope headless
@@ -681,11 +713,11 @@ ASTAROT_TEST_APPIMAGE=<AppImageの絶対パス> ASTAROT_TEST_APPIMAGE_FUSE=1 AST
 
 0.5までは、ほかに`voice`、`tts-model`、`asr`、`downloads`、`rvc`、`seed-vc`、`vrchat-voice`、`vr-ui`のグループと、モデルと実行環境を取得する`--fetch-models`、`--fetch-runtimes`がありました。これらは試験専用のPipeWireグラフでアプリの音声を流したり聞いたりするのに、Pythonのバックエンドの部品（PipeWireのゲート、読み上げの呼び出し、録音、取得と準備の仕組み）を使っていたので、0.6.0でバックエンドと一緒に消しました（#285）。`vrchat-voice`は、中核が経路を動かす形で作り直しました（#746）。読み上げの品質、音声認識、RVCを実機で確かめる試験は、今はありません。読み上げと遅延は、中核の例（`native/core/examples/live_speech.rs`、`pipeline_latency.rs`）で測れます。
 
-実機で確かめる範囲は2026-11-18に決めました（#516）。
+[#516で決めた範囲](https://github.com/kein5/astarot/issues/516)に加えて、[変更した領域](#公開の条件)を確かめます。
 
-- 配布形式はAppImageで確かめます。debとrpmはコンテナに入れる試験、tar.gzは仮想の画面で起動する試験（どちらも`build-linux.yml`）だけで、実機では確かめません。
+- AppImageは実機で確かめます。形式に変更がなければ、debとrpmはコンテナへのインストール、tar.gzは仮想画面での起動を`build-linux.yml`で確かめます。
 - デスクトップは実機で確かめます。記録には、ディストリビューションとその版、デスクトップ環境、表示の方式（WaylandかX11か）を書きます。
-- VRは実際のヘッドセットとSteamVRを使わず、偽のSteamVR（`FakeVr`）を使う試験で足ります。この試験は`voice-tests.yml`の`core-integration`のジョブが流します（[CIが確かめていること](platform-verification.md#ci-が確かめていること)）。
+- VR描画と音声経路のどちらにも変更がなければ、[CIでの`FakeVr`の試験](platform-verification.md#ci-が確かめていること)を続けます。
 
 実行した試験と実行しなかった試験を、リリースノートの`## 🐞 Known issues`に書いてください。結果は、版、ディストリビューション、デスクトップ環境、配布形式と一緒に控えます。公開したあと、[対応環境の表と検証の記録](#公開したあとに対応環境の表を更新する)に足します。
 
@@ -723,6 +755,20 @@ gh api repos/{owner}/{repo}/releases/<id> \
 ```
 
 読み直した結果で、`tag_name`が`v<version>`、`target_commitish`が候補を作ったコミット、`draft`が`true`であることを確かめます。`prerelease`は正式版で`false`、ベータ版で`true`です。同じ名前のタグがすでにあったら公開しません。
+
+公開の直前に、保守担当者が最終の下書きから配布物をダウンロードし、`Get-FileHash`か`sha256sum`で各ファイルのSHA-256を計算します。版、ビルド元のコミット、ファイル名、ハッシュを、該当するOSのマニフェスト（`candidate-windows.json`か`candidate-linux.json`）と[確認記録](platform-verification.md#配布候補の確認記録)に照らし合わせます。
+
+関連するファイルを組み合わせて確かめ、ワークフローの実行IDと結果を記録します。
+
+- **WindowsのインストーラーとZIP**　下書きの両ファイルのSHA-256が、同じ`release.yml`の実行で作った候補と一致することを確かめます。その実行の「Check the installer's built-in package hash」が成功したことも確かめます。この手順では、インストーラーのビルドに使った`package-hashes.nsh`の`PACKAGE_SHA256`とZIPを照合します。同じ実行のログの`wrote package-hashes.nsh`に続く値を記録し、最終の`ASTAROT.zip`の実測値と`ASTAROT.zip.sha256`の値に照らし合わせます。下書きのZIPから照合用のファイルを作り直すと、ZIPをそれ自身と比べるだけになります。
+- **配布候補**　すべての配布物を`SHA256SUMS-windows`か`SHA256SUMS-linux`の該当する行と照合します。Linuxの各形式は同じ実行で作った候補を使います。debとrpmにはtar.gzと同じアプリのファイルが入ります。
+- **アプリ内の更新**　最終の[`latest.json`](#updaterの署名とlatestjson)をダウンロードします。版と、CPUIを含む各環境のURLを確かめます。候補のコミットの`tools.updater_manifest.check_signature(path, signature, version, public_key(), require_verification=True)`で、各項目の署名をダウンロードしたインストーラー、AppImage、tar.gzの該当するファイルと照合します。公開する版とアプリの公開鍵を使います。
+
+根拠が足りない場合や照合に失敗した場合は公開を止め、前の記録を残します。下書きのファイルを単独で差し替えないでください。
+
+1. 影響を受けるOSの候補を一式作り直します。ZIPを差し替えるときは`release.yml`を再実行し、新しいZIPのハッシュを組み込んだ`ASTAROT_setup.exe`を作ります。コミットが変わったら両OSの候補を作り直します。
+2. 同じコミットで作った候補の実行IDを指定し、`prepare-release.yml`で[下書きを作り直します](#下書きを作る)。新しい候補のマニフェストとチェックサムを使い、インストーラー、AppImage、tar.gzに署名し直して`latest.json`を再生成します。自動作成では同じコミットで成功した過去の実行を再利用することがあります。
+3. リリースノートを反映し直し、新しい下書きのID、タグ名、対象コミットを確かめます。影響する試験をやり直します。配布用インストーラーは公開タグのURLからZIPを取得します。そのURLから下書きの版をインストールできなければ、その項目は未確認として[公開の条件](#公開の条件)に従います。ハッシュの一致だけでインストールを合格にできません。新しいハッシュと結果を記録し、公開直前の照合をすべてやり直します。公開前に判断と理由を記録します。承認した下書きだけを承認したチャンネルで公開します。
 
 公開は保守担当者が行います。APIで公開するときは、最新版にするかを`make_latest`の文字列で明示します。正式版は`-F draft=false -f make_latest=true`、ベータ版は`-F draft=false -f make_latest=false`を同じPATCHに渡します。
 
@@ -772,7 +818,7 @@ gh api repos/{owner}/{repo}/releases/<id> \
 
 正式版を公開したら、利用者向けの[対応環境と検証の範囲](../../site/ja/guide/support.md)（英語は[Platform support](../../site/en/guide/support.md)）と、その根拠の[対応環境の検証の記録](platform-verification.md)を、公開した版に合わせて更新します（#516）。パッチ版も同じです。ガイドのサイトは`main`から公開されるので、更新は`main`へのPRにし、版を公開したあとにマージします。公開の前にマージすると、まだ出していない版の内容を利用者に見せることになります。
 
-1. 根拠の一覧の「実機の記録」に、この版の記録を足します。[Windows](#公開前にwindowsのパッケージを起動して確かめる)と[Linux](#公開前にlinuxのデスクトップで確かめる)の公開前の確認で控えたことを、版、OSとその版、配布形式、確かめたこと、確かめなかったことの列に書き、記録の出典（PRやIssueのコメント）へリンクします。PCの持ち主が分かる情報は書きません。実機で確かめなかった版では、そのことを書きます。
+1. 「実機の記録」の該当する系列の表に、確認記録の要点を足します。[Windows](#公開前にwindowsのパッケージを起動して確かめる)と[Linux](#公開前にlinuxのデスクトップで確かめる)の公開前の確認で控えたことを、版、OSとその版、配布形式、確かめたこと、確かめなかったことの列に書き、配布候補の確認記録かそのPRへリンクします。PCの持ち主が分かる情報は書きません。実機で確かめなかった版では、そのことを書きます。
 2. 根拠の一覧の「CIが確かめていること」を、この版のワークフローと見比べます。ジョブ、ランナー、確かめることが変わっていれば直します。
 3. 日本語と英語のページを同じように直します。
    - 冒頭の「X.Y.Zの時点の内容です（日付）」を、公開した版と日付にします。根拠の一覧の「対象の版」も同じ版にします。

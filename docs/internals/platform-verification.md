@@ -39,6 +39,35 @@ The [0.9.0 workflows](https://github.com/kein5/astarot/tree/v0.9.0/.github/workf
 
 `build-linux.yml` (on non-`release/*` PRs), `windows-package.yml` and `installer-update-tests.yml` run only on PRs that change related files and on manual runs. `release.yml` and `build-linux.yml` run on PRs into `release/*` and on manual runs. On Windows, CI does not open the CPUI window.
 
+## Candidate acceptance record
+
+Before publication, copy this block under the relevant series in [Records on real PCs](#records-on-real-pcs) in a PR to `main`. Keep the record off the release branch so recording the result leaves the build commit intact. Keep each attempt, including betas and deferred releases. Use links to the tester's and maintainer's GitHub confirmations in the PR to identify them without copying personal details.
+
+```markdown
+#### <version> · <draft ID> · <attempt>
+
+- Build commit (full SHA) and changes since the previous stable release:
+- Checked at (with time zone), tester confirmation:
+- OS and build, desktop, devices, models and key settings:
+- Audio route from input through processing to output:
+
+| Package filename | SHA-256 | Source (computed or manifest) |
+|---|---|---|
+| | | |
+
+| Package and check | Required? | Expected and observed behavior | Result | Impact and next step for gaps, or reason excluded |
+|---|---|---|---|---|
+| | | | | |
+
+- Changes since testing (or none), affected checks and retest results:
+- Candidate run IDs, ZIP hash built into the installer, checksum and updater signature results:
+- Final hash comparison (time, result and confirmation):
+- Decision (publish stable / continue beta / defer), scope and reason:
+- Maintainer confirmation and decision date:
+```
+
+List every package, including the installer and ZIP separately. Repeat the environment and results for each test setup. Give each check one result (pass, fail, unchecked or not applicable). Mark missing evidence as unchecked and state the impact and plan for each gap. Follow the [publication criteria](release-candidates.md#decide-whether-to-publish).
+
 ## Records on real PCs
 
 ### 0.9 series
@@ -138,6 +167,35 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 | `installer-update-tests.yml` | `windows-latest` | 実際の NSIS のインストーラーで、軽いダミーの中身を使った新規インストール、更新、巻き戻し、中断からの復旧、表示名の変更 | 実際の配布物の中身、アプリの起動 |
 
 `build-linux.yml`（`release/*` 以外への PR）、`windows-package.yml`、`installer-update-tests.yml` は、関係するファイルを変えた PR と手動の実行でだけ動きます。`release.yml` と `build-linux.yml` は `release/*` 宛ての PR と手動の実行で動きます。Windows の CI では CPUI の窓を開きません。
+
+## 配布候補の確認記録
+
+公開前に、下の書式を[実機の記録](#実機の記録)の該当する系列にコピーし、`main`へのPRを作ります。ビルド元のコミットが変わらないよう、記録はリリースブランチに入れません。ベータや公開を見送った候補も含め、確認のたびに記録を残します。確認者と判断者は、個人情報を転記せずにPRで本人が確認したコメントへのリンクで示します。
+
+```markdown
+#### <版> · <下書きID> · <確認回>
+
+- ビルド元のコミット（完全なSHA）と前の正式版からの変更点
+- 確認日時（時間帯を含む）と確認者のコメント
+- OSとビルド、デスクトップ環境、使用機器、モデルと主要設定
+- 入力から処理を経て出力に至る音声経路
+
+| 配布ファイル名 | SHA-256 | 出典（実測かマニフェスト） |
+|---|---|---|
+| | | |
+
+| 配布物と確認項目 | 必須か | 期待した動作と実際の動作 | 結果 | 未確認や不合格の影響と対応方針、または対象外の理由 |
+|---|---|---|---|---|
+| | | | | |
+
+- 確認後の変更の有無と内容、影響する項目と再確認の結果
+- 候補の実行ID、インストーラーに組み込んだZIPのハッシュ、チェックサムと更新用署名の照合結果
+- 公開直前のハッシュ照合（日時、結果、確認のコメント）
+- 公開判断（正式版公開、ベータ継続、見送り）、対象範囲と理由
+- 判断者のコメントと判断日
+```
+
+配布物はすべて列挙し、インストーラーとZIPも別の行に書きます。環境ごとに条件と結果を分けます。各項目の結果は合格、不合格、未確認、対象外のいずれかです。根拠がなければ未確認とし、項目ごとに影響と対応方針を書きます。[公開の条件](release-candidates.md#公開の条件)に従って判断します。
 
 ## 実機の記録
 
