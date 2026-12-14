@@ -1,5 +1,17 @@
 # Inputs and outputs
 
+Choose which inputs to send to the VRChat chatbox and VR subtitles. You can save these choices as a plan.
+
+## Manage a plan in the control panel
+
+Open **Inputs and outputs** and choose **Duplicate plan**. Name the copy, choose a language preset and select which inputs can reach the VRChat chatbox or VR subtitles. **Save plan** leaves the current conversation running.
+
+Check the destinations and the memory estimates. **Stop all and apply** turns off the six switches and stops Talk AI. Turn on the features you want to use. The device's output settings still apply. To go back, select **Default** and apply it. Your copies stay in the list.
+
+You can also press **Stop all** above the log in VR.
+
+## Earlier versions
+
 > **0.9.0** Open Inputs and outputs on the control panel in the system tray. The animated diagram, desktop route overlay and VR routes window are unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.

@@ -253,6 +253,15 @@ fn stored<T: SettingValue>(values: &Map<String, Value>, setting: Setting<T>) -> 
 }
 
 impl Config {
+    /// Capture only the graph settings, under one lock. Never copy credentials or devices.
+    pub(crate) fn delivery_settings(&self) -> (RouteSwitches, String, YourLanguages, TargetLanguages, TabEngines) {
+        let state = self.state.lock().unwrap();
+        let values = &state.values;
+        (stored(values, keys::ROUTE_SWITCHES), stored(values, keys::SELECTED_TAB_NO),
+         stored(values, keys::SELECTED_YOUR_LANGUAGES), stored(values, keys::SELECTED_TARGET_LANGUAGES),
+         stored(values, keys::SELECTED_TRANSLATION_ENGINES))
+    }
+
     /// The value of `setting` now.
     pub fn read<T: SettingValue>(&self, setting: Setting<T>) -> T {
         stored(&self.state.lock().unwrap().values, setting)

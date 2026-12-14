@@ -1212,3 +1212,22 @@ fn planned_finals_match_the_fixed_route_through_history_and_storage() {
 
     assert_eq!(exercise(false), exercise(true));
 }
+
+#[test]
+fn a_project_limits_typed_chat_on_both_paths_without_duplicating_delivery() {
+    for planned in [true, false] {
+        let run = start_route(json!({}), None, None, Some(planned));
+        let core = run.ui.backend.core();
+        let mut copy = core.default_project().duplicate("Local".into());
+        copy.routes.get_mut("chat_chatbox").unwrap().on = false;
+        let saved = core.save_project(copy).unwrap();
+        run.chat("default", "first");
+        assert_eq!(run.chatbox_text(Duration::from_secs(5)).as_deref(), Some("first"));
+        assert!(core.select_project(saved, core.revoke_delivery()));
+        assert_eq!(run.chat("local", "second")["delivery_reason"], "vrchat_off");
+        assert!(core.select_project(core.default_project(), core.revoke_delivery()));
+        run.chat("restored", "third");
+        assert_eq!(run.chatbox_text(Duration::from_secs(5)).as_deref(), Some("third"));
+        assert_eq!(run.chatbox_text(Duration::from_millis(100)), None);
+    }
+}

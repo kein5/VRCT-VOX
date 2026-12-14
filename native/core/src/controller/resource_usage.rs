@@ -186,7 +186,7 @@ impl ResourceUsage {
 }
 
 impl Core {
-    fn resource_usage(&self) -> Value {
+    pub fn resource_usage(&self) -> Value {
         let services = self.services();
         let gpus = self.gpu_memory.latest_gpus(&services.gpu_memory);
         let deduction = self.config().read(keys::RESOURCE_BUDGET_DEDUCTION_GIB);

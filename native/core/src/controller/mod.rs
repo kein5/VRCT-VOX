@@ -193,6 +193,7 @@ pub fn run_endpoint(name: &str) -> &'static str {
 
 /// What the endpoints share.
 pub struct Core {
+    delivery: messages::plan::Delivery,
     config: Arc<Config>,
     log: Arc<Log>,
     output: Arc<dyn Output>,
@@ -276,6 +277,7 @@ impl Core {
         astarot_error_codes::set_cause_sink(Arc::clone(&log) as Arc<dyn astarot_error_codes::CauseSink>);
         let audio = audio_devices::AudioDevices::new(Arc::clone(&config), Arc::clone(&output), Arc::clone(&log), Arc::clone(&services.audio));
         Arc::new(Self {
+            delivery: Default::default(),
             config,
             log,
             output,

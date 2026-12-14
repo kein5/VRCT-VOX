@@ -1256,6 +1256,37 @@ impl RealtimeController {
         }
     }
 
+    /// Stop through the same numbered requests as the switches. No toggle can
+    /// accidentally start an idle input. VR uses this path even with the panel closed.
+    pub fn stop_project(&self) -> (u64, Vec<crate::core_link::RequestSlot>) {
+        let epoch = self.backend.core().revoke_delivery();
+        let mut pending = Vec::new();
+        // The session owns the confirmation and any late start replies. Its stop
+        // also cancels consent before the indicator can start a connection.
+        if !self.link.stop_talk_ai() {
+            let mut slot = crate::core_link::RequestSlot::new();
+            slot.send(&self.link, "/set/disable/talk_ai", None);
+            pending.push(slot);
+        }
+        for endpoint in [
+            "/set/disable/transcription_receive", "/set/disable/ocr_capture",
+            "/run/stop_direct_voice", "/run/disable_tts",
+            "/set/disable/translation",
+        ] {
+            let mut slot = crate::core_link::RequestSlot::new();
+            slot.send(&self.link, endpoint, None);
+            pending.push(slot);
+        }
+        self.stop_mic_pipeline();
+        (epoch, pending)
+    }
+
+    pub(crate) fn mic_stopped(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.pending_stop_request_id.is_none() && !state.pending_start && state.in_flight_starts == 0
+            && !state.snapshot.mic_active && state.snapshot.phase == RealtimePhase::Stopped
+    }
+
     /// Toggles translation for the microphone pipeline.
     pub fn set_translation_enabled(&self, enabled: bool) {
         let endpoint = if enabled {

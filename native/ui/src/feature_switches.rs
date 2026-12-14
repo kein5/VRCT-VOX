@@ -750,6 +750,12 @@ impl FeatureSwitches {
         true
     }
 
+    /// Drop pending intents and poll the core again after a stop on either screen.
+    pub(crate) fn cancel_project_starts(&mut self) {
+        let source = self.rvc_source.take();
+        *self = Self { rvc_source: source, was_ready: self.was_ready, ..Self::default() };
+    }
+
     /// Whether any press waits for the core's first answers.
     pub fn has_queued(&self) -> bool {
         !self.queued.is_empty()

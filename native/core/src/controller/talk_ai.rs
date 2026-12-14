@@ -220,7 +220,7 @@ impl Core {
     }
 
     /// What `/get/data/talk_ai_status` answers: the session that started last.
-    fn talk_ai_status(&self) -> Value {
+    pub(crate) fn talk_ai_status(&self) -> Value {
         let session = self.talk_ai.lock().unwrap();
         match self.talk_proxy_status().filter(|_| session.proxy_last) {
             Some(status) => status,
@@ -234,6 +234,7 @@ fn invalid(code: &str) -> Reply {
 }
 
 fn start(core: &Arc<Core>, data: &Value) -> Reply {
+    let _admission = core.delivery.begin_start();
     let mut session = core.talk_ai.lock().unwrap();
     // Talk AI graduated from the experimental features (#388): no switch gates it any more. What
     // still gates a conversation is the user's consent to the destination below, every time. While

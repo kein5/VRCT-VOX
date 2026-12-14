@@ -540,6 +540,7 @@ fn disabled() -> Reply {
 
 /// `/set/enable/talk_ai_proxy`: a new session, with the user's consent given now.
 fn start(core: &Arc<Core>, data: &Value) -> Reply {
+    let _admission = core.delivery.begin_start();
     let mut session = core.talk_ai.lock().unwrap();
     if core.shutdown_requested() {
         return refused(UiErrorCode::TalkDisabled.as_str());

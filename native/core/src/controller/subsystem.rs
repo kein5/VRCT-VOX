@@ -259,6 +259,8 @@ impl Core {
     /// of them outlives the run.
     pub(crate) fn subsystems(&self) -> [&dyn Subsystem; 16] {
         let Core {
+            // A selection and a revocation counter, with no workers of their own.
+            delivery: _,
             config,
             // Each line is written as it comes.
             log: _,

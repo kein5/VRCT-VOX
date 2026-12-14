@@ -36,7 +36,7 @@ pub use translation::{
     ComputeDevice, LOCAL_ENGINE, LanguageChoice, OWN_SLOT, Own, SlotsOfTab, TABS, TARGET_SLOTS, TabEngines, TabLanguages, TabSlots,
     TargetLanguages, Targets, YourLanguages,
 };
-pub(crate) use persistence::{random_suffix, remove_leftover_temporaries, write_config};
+pub(crate) use persistence::{random_suffix, remove_leftover_temporaries, write_config, write_project};
 pub use typed::{
     AdapterConfig, AppConfig, AppearanceConfig, AudioConfig, ExperimentalConfig, FixedValues, GROUPS, HotkeyConfig, Kind, LiveSwitches,
     MessageConfig, OcrConfig, OfferedChoices, OverlayConfig, Setting, SettingValue, SpeechServerConfig, TalkAiConfig, TranscriptionConfig,

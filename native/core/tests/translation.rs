@@ -1379,5 +1379,9 @@ fn safe_mode_counts_the_local_model_from_its_load() {
         json!({ "resource": "ram", "predicted_bytes": (674 + 304) * MIB, "limit_bytes": 900 * MIB })
     );
     assert_eq!(local.loaded().unwrap().weight, "m2m100_418M-ct2-int8");
+    let after_stop = || ui.backend.core().resource_outlook().unwrap().after_stop.ram;
+    assert_eq!(after_stop(), 674 * MIB);
+    assert_eq!(ui.ok("/set/disable/translation", None), false);
+    assert_eq!(after_stop(), 674 * MIB, "disabling translation keeps the model loaded");
     ui.stop();
 }

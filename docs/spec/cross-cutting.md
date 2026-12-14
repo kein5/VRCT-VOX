@@ -27,6 +27,10 @@ Errors reach the UI by 4 paths.
 
 ## Accepting and outputting messages
 
+The default delivery plan reads the current route switches and language tabs together. A copy saves these values and translator names in a numbered `.astarot-graph.json` file in the state directory. Saving compares the previous version under the file lock and replaces the file after syncing it. It leaves the selected version in memory. Unknown declarations are read-only. The core never loads code from a plan.
+
+The desktop checks the saved version and translator before it requests stops. The core checks them again after the stops and selects the plan only if the switches are off. The stop invalidates earlier messages and pending starts on the panel. The new selection starts no input. The plan limits the device's live route switches. Changing the translator for the selected tab suspends translation for that copy. The next launch uses the default plan.
+
 - A message in the message log is resent only when the primary button of the primary pointer is held for 500 ms. Releasing it, moving out of bounds, a cancelled operation, losing pointer capture or focus, or the control disappearing cancels the wait. An old timer that fires later does not send. A normal click keeps its behavior of loading the message back into the input box for editing.
 - The input box, Quick Chat, conventional and real-time transcription, and OCR take the settings at the time of acceptance as one immutable snapshot. The source language, the active target slots and their languages, whether translation is on, the engine and the CTranslate2 weights, hiragana and romaji, the setting to send only the translation, the setting to show only the translation in the VR log, and the display format are used together from translation through the choice of what to read aloud. A real-time final result is fixed before it enters the queue, and the final entries of the large VR log and the captions with translations are drawn with that snapshot too. Partial captions are fixed at the moment each one arrives. Changing settings during processing does not mix up the mapping between the translation array and the slots, the OSC text, or the language information for overlays and WebSocket. The VR log does not read settings again when it draws. If translation fails late, languages or engines chosen again in the meantime are not reverted.
 - The output switches for sending to VRChat, each overlay, the clipboard, WebSocket and the message log are not fixed. The current state and the delivery generation are checked right before each output. For OSC they are also checked right before the UDP send, after taking the lock that waits for changes of the send and receive targets, and a skipped send does not advance the order number. They are checked after drawing too. TTS uses the settings at acceptance and also keeps the existing cancellation by voice generation and input-source generation.
@@ -362,6 +366,10 @@ Appearance, interaction, keyboard operation, focus indicators, contrast, narrow 
 - エラーの文言は「何が起きたか」と「どうすればよいか」を書く。英語の`message`はログ向けで、画面にはそのまま出さない。
 
 ## メッセージの受付と出力
+
+既定の計画では、経路のスイッチと言語タブの現在値をまとめて読み取ります。複製すると、これらの値と翻訳エンジン名を状態の保存先にある番号付きの `.astarot-graph.json` に保存できます。保存時はファイルをロックして前の版と照合し、一時ファイルを同期してから置き換えます。適用中の版はメモリに残ります。未知の宣言は表示するだけです。中核は計画からコードを読み込みません。
+
+デスクトップでは、停止を要求する前に保存した版と翻訳エンジンを確認します。中核は停止後に両方を再確認し、各スイッチがオフのときだけ計画を切り替えます。停止すると、それまでに受け付けたメッセージとパネルで保留中の開始要求は無効になります。切り替えても入力は始まりません。計画で使える経路は端末で有効な範囲に限ります。選択中のタブの翻訳エンジンを変えると、その複製での翻訳は止まります。次回の起動時は既定の計画を使います。
 
 - 会話ログの再送は、主ポインターの主ボタンを500ms押し続けた場合だけ行う。離す、範囲外へ移動する、操作が取り消される、ポインターのキャプチャーやフォーカスを失う、コントロールが消える場合は待機を取り消す。古いタイマーが後から実行されても送信しない。通常のクリックは入力欄への再編集を保つ。
 - 入力欄・Quick Chat、従来とリアルタイムの文字起こし、OCRは、受付時の設定を1つの変更できないスナップショットにする。元の言語、翻訳先の有効な枠と言語、翻訳のオンオフ、エンジンとCTranslate2の重み、ひらがな・ローマ字、訳だけを送る設定、VRのログに訳だけを出す設定、表示書式を、翻訳から読み上げ選択まで共通で使う。リアルタイムの確定結果は待ち行列に入る前に固定し、VRの大きいログの確定と訳つきの字幕もそのスナップショットで描く。途中の字幕は届くたびにその時点で固定する。処理中に設定を変えても、訳の配列と枠の対応、OSCの文面、オーバーレイとWebSocketの言語情報を混ぜない。VRのログは描く時点で設定を読み直さない。遅れて翻訳が失敗しても、その間に選び直した言語やエンジンは戻さない。

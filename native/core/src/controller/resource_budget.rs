@@ -274,7 +274,7 @@ impl Budget {
 
     /// What the switches on use, and what the processes a stop left running hold: Mic input and
     /// Listening share one server, counted once, unless Listening has its own.
-    pub(crate) fn in_use(&self) -> Load {
+    pub fn in_use(&self) -> Load {
         let mut total = self.left_running;
         let mut recognition = false;
         for feature in Feature::ALL {
@@ -631,7 +631,7 @@ pub fn predictions(settings: &Settings<'_>, gpu_present: bool) -> [Prediction; 6
         Prediction::default()
     };
     let translation = match settings.local_translation_weight {
-        Some(weight) => Prediction::of(TRANSLATION_LOADS.iter().find(|(name, _)| *name == weight).map(|(_, load)| *load), CpuLoad::Medium),
+        Some(weight) => Prediction::of(translation_load(weight), CpuLoad::Medium),
         None if settings.local_translation_off_cpu => Prediction::of(None, CpuLoad::Light),
         None => Prediction::default(),
     };
@@ -676,6 +676,7 @@ pub(crate) struct Starts {
 /// A start of a main switch under way ([`Core::budget_start`]), or of a realtime session
 /// ([`Core::budget_realtime_start`]); dropped, it ends.
 pub(crate) struct StartUnderWay<'a> {
+    _admission: super::messages::plan::FeatureStart<'a>,
     core: &'a Core,
     index: usize,
     realtime: Option<usize>,
@@ -708,13 +709,14 @@ impl Core {
     }
 
     fn start_under_way(&self, feature: Feature, realtime: Option<usize>) -> StartUnderWay<'_> {
+        let admission = self.delivery.begin_start();
         let index = Budget::index(feature);
         self.budget_starts.features[index].fetch_add(1, Ordering::SeqCst);
         if let Some(realtime) = realtime {
             self.budget_starts.realtime[realtime].fetch_add(1, Ordering::SeqCst);
         }
         self.readiness_watch().poke();
-        StartUnderWay { core: self, index, realtime }
+        StartUnderWay { _admission: admission, core: self, index, realtime }
     }
 
     /// Whether a start of `feature` is under way ([`Core::budget_start`]).
@@ -774,17 +776,38 @@ impl Core {
         Some(outlook.budget())
     }
 
+    /// Stop and VR must see starts even while the memory sizes are unknown.
+    pub fn active_features(&self) -> [bool; 6] {
+        let voice = self.voice_budget();
+        self.switch_states(self.config().read(keys::ENABLE_TRANSLATION), voice.tts_on, voice.rvc_on)
+    }
+
+    fn switch_states(&self, translation_on: bool, tts_on: bool, rvc_on: bool) -> [bool; 6] {
+        let config = self.config();
+        // A switch is on as it shows: its setting, or its realtime session (whose start turns the
+        // recorder's setting off) until it ends or fails, or a start of it under way.
+        [
+            translation_on || self.starting(Feature::Translation),
+            config.read(keys::ENABLE_TRANSCRIPTION_SEND) || self.realtime_session_on(Source::Mic) || self.starting(Feature::TranscriptionSend),
+            config.read(keys::ENABLE_TRANSCRIPTION_RECEIVE) || self.realtime_session_on(Source::Speaker) || self.starting(Feature::TranscriptionReceive),
+            config.read(keys::ENABLE_OCR_CAPTURE) || self.starting(Feature::Ocr),
+            tts_on,
+            rvc_on || self.starting(Feature::Rvc),
+        ]
+    }
+
     /// What the switches are predicted to use with the saved settings, whatever safe mode says,
     /// or `None` while the sizes are not known yet.
-    pub(crate) fn resource_outlook(&self) -> Option<Outlook> {
+    pub fn resource_outlook(&self) -> Option<Outlook> {
         let config = self.config();
         let machine = self.machine()?;
         let (vram_limit, ram_limit) = Budget::limits(machine, config.read(keys::RESOURCE_BUDGET_DEDUCTION_GIB));
         let speech_servers = config.read(keys::SPEECH_SERVER_SETTINGS);
         let translation_on = config.read(keys::ENABLE_TRANSLATION);
+        let retained = self.local_translation_on_cpu();
         let (weight, local_translation_off_cpu) = if translation_on {
             // What is loaded counts, whichever translator the selected tab uses now.
-            let weight = self.local_translation_on_cpu();
+            let weight = retained.clone();
             let off_cpu = weight.is_none() && self.local_translation_off_cpu();
             (weight, off_cpu)
         } else if self.translation_loads_local() {
@@ -834,16 +857,7 @@ impl Core {
             local_translation_off_cpu,
         };
         let predictions = predictions(&settings, machine.gpu.is_some());
-        // A switch is on as it shows: its setting, or its realtime session (whose start turns the
-        // recorder's setting off) until it ends or fails, or a start of it under way.
-        let on = [
-            translation_on || self.starting(Feature::Translation),
-            config.read(keys::ENABLE_TRANSCRIPTION_SEND) || self.realtime_session_on(Source::Mic) || self.starting(Feature::TranscriptionSend),
-            config.read(keys::ENABLE_TRANSCRIPTION_RECEIVE) || self.realtime_session_on(Source::Speaker) || self.starting(Feature::TranscriptionReceive),
-            config.read(keys::ENABLE_OCR_CAPTURE) || self.starting(Feature::Ocr),
-            voice.tts_on,
-            voice.rvc_on || self.starting(Feature::Rvc),
-        ];
+        let on = self.switch_states(translation_on, voice.tts_on, voice.rvc_on);
         // Both sources use the one bundled server only with the local engine, or under a cloud
         // engine with the VAD of each recorder on or its realtime session, and Listening without a
         // model of its own.
@@ -852,7 +866,10 @@ impl Core {
         let both_use_server = uses(config.read(keys::MIC_ENABLE_VAD), sessions.0) && uses(config.read(keys::SPEAKER_ENABLE_VAD), sessions.1);
         let recognition_apart = listening_apart(&settings) || !both_use_server;
         let left_running = left_running(&running, machine.gpu.is_some());
-        Some(Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart, left_running })
+        // Disabling translation keeps the loaded model for reuse. The next start
+        // may use different settings, so count the actual weight here.
+        let after_stop = left_running.add(retained.as_deref().and_then(translation_load).unwrap_or_default());
+        Some(Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart, left_running, after_stop })
     }
 }
 
@@ -869,6 +886,11 @@ pub struct Outlook {
     pub recognition_apart: bool,
     /// [`left_running`].
     pub left_running: Load,
+    pub after_stop: Load,
+}
+
+fn translation_load(weight: &str) -> Option<Load> {
+    TRANSLATION_LOADS.iter().find(|(name, _)| *name == weight).map(|(_, load)| *load)
 }
 
 impl Outlook {

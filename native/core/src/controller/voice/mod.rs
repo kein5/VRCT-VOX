@@ -776,9 +776,8 @@ impl Voice {
         if settings.mode == "off" && settings.mic_mode == "off" {
             return Err(UiErrorCode::TtsSourceNotSelected.as_str());
         }
-        let config = core.config();
-        let tab = config.read(keys::SELECTED_TAB_NO);
-        let your_language = config.read(keys::SELECTED_YOUR_LANGUAGES).tab(&tab).first().map(|own| own.language.clone());
+        let inputs = core.delivery_inputs();
+        let your_language = inputs.your.first().map(|own| own.language.clone());
         let mut languages = Vec::new();
         if settings.mode == "original" {
             languages.push(your_language.clone().ok_or(UiErrorCode::SpeechServerOrSettingsNotReady.as_str())?);
@@ -787,8 +786,7 @@ impl Voice {
             languages.push(core.mic_speech_language(your_language.as_deref()).ok_or(UiErrorCode::SpeechServerOrSettingsNotReady.as_str())?);
         }
         if settings.mode == "translated" || settings.mic_mode == "translated" {
-            let targets = config.read(keys::SELECTED_TARGET_LANGUAGES);
-            let target = targets.tab(&tab).get(&settings.target_slot);
+            let target = inputs.target.get(&settings.target_slot);
             if target.is_none() && settings.mic_mode != "original" {
                 return Err(UiErrorCode::SpeechServerOrSettingsNotReady.as_str());
             }
@@ -825,6 +823,7 @@ impl Voice {
     /// was refused there.
     fn enable_tts(&self, core: &Core, on: Option<TtsOn>) -> Reply {
         let Some(TtsOn { generation }) = on else { return refused(400, UiErrorCode::InvalidTtsToggle.as_str()) };
+        let _admission = core.delivery.begin_start();
         let attempt = Arc::new(AtomicBool::new(false));
         self.owner.lock().unwrap().attempts.push(attempt.clone());
         // Safe mode counts a start under way (#1971): the switches' answer is worked out again
@@ -1560,6 +1559,7 @@ impl Voice {
     /// voice is the one TTS reads with, from a server that runs. When TTS goes through the voice
     /// changer, the worker is checked first ([`Voice::recording_worker`]).
     pub(crate) fn start_saved_phrase_recording(&self, core: &Core, slot: &'static str, text: String, language: Option<String>) -> Reply {
+        let _admission = core.delivery.begin_start();
         let status = self.bus.status();
         if status.closed || !status.tts_enabled {
             return refused(409, UiErrorCode::SavedPhraseRecordingSpeechOff.as_str());
@@ -1796,6 +1796,7 @@ impl Voice {
         let converted = mode == DirectMode::Converted;
         // Safe mode counts a conversion as on while its worker is made (#1971).
         let _start = converted.then(|| core.budget_start(super::readiness::Feature::Rvc));
+        let _passthrough = (!converted).then(|| core.delivery.begin_start());
         let _settings = self.settings_lock.lock().unwrap();
         let outcome = (|| -> astarot_voice_conversion::Result<()> {
             if self.direct_closed.load(Ordering::SeqCst) {
@@ -2035,6 +2036,10 @@ impl MicVoiceSnapshot {
 }
 
 impl Core {
+    pub fn recording_phrase(&self) -> bool {
+        self.voice().is_some_and(|voice| voice.recorder.busy())
+    }
+
     pub(crate) fn voice(&self) -> Option<&Arc<Voice>> {
         self.voice.get()
     }
@@ -2167,7 +2172,8 @@ impl Core {
         let Some(voice) = self.voice() else { return false };
         let _settings = voice.settings_lock.lock().unwrap();
         let config = self.config();
-        if !current() || *voice.bus.settings() != *snapshot.settings || config.read(keys::SELECTED_TAB_NO) != tab {
+        let inputs = self.delivery_inputs();
+        if !current() || *voice.bus.settings() != *snapshot.settings || inputs.tab != tab {
             return false;
         }
         let event = if snapshot.speaks_original() {
@@ -2175,7 +2181,7 @@ impl Core {
         } else {
             // Text keeps its snapshot; translated speech also requires the target to remain current.
             let slot = &snapshot.settings.target_slot;
-            if !config.read(keys::ENABLE_TRANSLATION) || config.read(keys::SELECTED_TARGET_LANGUAGES).tab(tab).get(slot) != targets.get(slot) {
+            if !config.read(keys::ENABLE_TRANSLATION) || inputs.target.get(slot) != targets.get(slot) {
                 return false;
             }
             let usable: Vec<bool> = success.iter().zip(provenance).map(|(ok, origin)| *ok && *origin == "translated").collect();
@@ -2317,8 +2323,7 @@ impl Core {
     fn io_flow(&self) -> Reply {
         let Some(voice) = self.voice() else { return ok(Value::Null) };
         let config = self.config();
-        let tab = config.read(keys::SELECTED_TAB_NO);
-        let targets = config.read(keys::SELECTED_TARGET_LANGUAGES).tab(&tab).clone();
+        let super::messages::plan::DeliveryInputs { routes, your: own, target: targets, available, .. } = self.delivery_inputs();
         let enabled: Vec<Value> = targets.enabled().map(|(_, row)| json!(row.language)).collect();
         let settings = voice.bus.settings();
         let selected = targets.get(&settings.target_slot);
@@ -2326,18 +2331,18 @@ impl Core {
         let direct = voice.direct.health();
         let realtime_requested = voice.realtime_mic.lock().unwrap().clone().is_some_and(|probe| probe());
         let realtime = !voice.windows || config.read_json(keys::SELECTED_TRANSCRIPTION_ENGINE) == "SpeechCpp";
-        let source_language = config.read(keys::SELECTED_YOUR_LANGUAGES).tab(&tab).first().map_or(Value::Null, |own| json!(own.language));
+        let source_language = own.first().map_or(Value::Null, |own| json!(own.language));
         let state = FlowState {
             mic_on: config.read(keys::ENABLE_TRANSCRIPTION_SEND) || realtime_requested,
             realtime,
             engine: config.read_json(keys::SELECTED_TRANSCRIPTION_ENGINE),
-            translation: config.read(keys::ENABLE_TRANSLATION),
+            translation: available && config.read(keys::ENABLE_TRANSLATION),
             mic_language: json!(self.mic_speech_language(source_language.as_str())),
             source_language,
             targets: enabled,
             speech_language: selected.filter(|target| target.enable).map_or(Value::Null, |target| json!(target.language)),
             send_to_vrc: config.read(keys::SEND_MESSAGE_TO_VRC),
-            routes: config.read(keys::ROUTE_SWITCHES),
+            routes,
             only_translated: config.read(keys::SEND_ONLY_TRANSLATED_MESSAGES),
             desktop: config.read(keys::OVERLAY_DESKTOP),
             large_log: config.read(keys::OVERLAY_LARGE_LOG),
@@ -2792,6 +2797,24 @@ mod tests {
         assert!(voicevox_reads(Some(&worker), Some(10), &[], model_of).0, "the saved voice of another model");
         assert!(!voicevox_reads(Some(&worker), None, &[], model_of).0, "no saved voice");
         assert_eq!(voicevox_reads(None, Some(10), &asked, model_of), (false, vec![reads(true, false), reads(true, false), reads(false, false)]), "no worker");
+    }
+
+    #[test]
+    fn translated_speech_prepares_the_applied_plans_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), Default::default());
+        let config = core.config();
+        let mut targets = config.read(keys::SELECTED_TARGET_LANGUAGES);
+        for (tab, language, country) in [("1", "English", "United States"), ("2", "Japanese", "Japan")] {
+            *targets.tab_mut(tab).unwrap().get_mut("1").unwrap() = crate::config::LanguageChoice::new(language, country, true);
+        }
+        config.write(keys::SELECTED_TARGET_LANGUAGES, targets).unwrap();
+        let settings = VoiceSettings::read_fields(&json!({"mode":"translated", "mic_mode":"off", "output_device":"Speakers"})).unwrap();
+        assert_eq!(Voice::roles_of(&core, &settings, true).unwrap(), ["multilingual"]);
+        let mut plan = core.default_project().duplicate("Japanese".into());
+        plan.tab = "2".into();
+        assert!(core.select_project(core.save_project(plan).unwrap(), core.delivery_epoch()));
+        assert_eq!(Voice::roles_of(&core, &settings, true).unwrap(), ["japanese"]);
     }
 
     // #1971: a proxy answer is spoken in Japanese or English whatever languages text to speech

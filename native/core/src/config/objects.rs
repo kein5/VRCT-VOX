@@ -69,6 +69,19 @@ pub struct RouteSwitches {
 }
 
 impl RouteSwitches {
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut RouteSwitch> {
+        let index = ROUTE_IDS.iter().position(|known| *known == id)?;
+        self.routes.get_mut(index)
+    }
+
+    /// Apply a plan without widening the device's live settings.
+    pub(crate) fn limit_to(&mut self, plan: &Self) {
+        for (gate, edge) in self.routes.iter_mut().zip(&plan.routes) {
+            gate.on &= edge.on;
+            gate.translate &= edge.translate;
+        }
+    }
+
     /// The switch of route `id`; a route this version does not know reads as on and translated.
     pub fn get(&self, id: &str) -> RouteSwitch {
         ROUTE_IDS.iter().position(|known| *known == id).map(|index| self.routes[index]).unwrap_or_default()
