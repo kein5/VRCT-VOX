@@ -1203,9 +1203,8 @@ fn planned_finals_match_the_fixed_route_through_history_and_storage() {
         while let Ok(size) = run.chatbox.recv(&mut packet) {
             assert!(decode_packet(&packet[..size]).unwrap().iter().all(|m| m.address != "/chatbox/input"));
         }
-        let mut paths = Vec::new();
-        files(dir.path(), dir.path(), &mut paths);
         run.ui.stop();
+        let mut paths = Vec::new();
         files(dir.path(), dir.path(), &mut paths);
         paths.sort();
         (trace, paths)
