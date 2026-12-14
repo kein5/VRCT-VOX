@@ -1182,9 +1182,7 @@ impl Core {
                     session: voices.map(|v| v.session.clone()),
                 };
                 let current = session_current.clone();
-                let output_current = move |core: &Core, live| {
-                    current() && core.config().read(switch) && core.output_route(route) == live
-                };
+                let output_current = move |core: &Core| current() && core.config().read(switch);
                 let show = |core: &Core, event: &OverlayMessage, hook: Option<&Hook<OverlayMessage>>, still: &dyn Fn() -> bool| {
                     if !still() {
                         return Ok(());
@@ -1202,7 +1200,9 @@ impl Core {
                         let Some(core) = core.upgrade() else { return };
                         let live = core.output_route(route);
                         let Some(event) = event.for_route(live, translation_enabled) else { return };
-                        let running = || output_current(&core, live);
+                        // The small log selects its text at draw time (RO-17). Changing
+                        // translation afterward does not revoke this picture.
+                        let running = || output_current(&core) && core.output_route(route).on;
                         if show(&core, &event, custom.as_ref(), &running).is_err() {
                             core.output_failed(output, &spec, id.as_ref(), &running, &mut Vec::new());
                         }
@@ -1211,7 +1211,7 @@ impl Core {
                 }
                 let live = self.output_route(route);
                 let Some(event) = event.for_route(live, translation_enabled) else { continue };
-                let still = || output_current(self, live);
+                let still = || output_current(self) && self.output_route(route) == live;
                 if show(self, &event, custom.as_ref(), &still).is_err() {
                     self.output_failed(output, spec, id.as_ref(), &still, &mut failures);
                 }
@@ -1720,20 +1720,31 @@ mod tests {
             shown.send(()).unwrap();
             Ok(())
         })), None);
-        for (listening, route) in [(false, true), (true, false), (true, true)] {
+        for (listening, route, flip) in [(false, true, false), (true, false, false), (true, true, false), (true, true, true)] {
             core.config().set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":true}})).unwrap();
             let (release, wait) = mpsc::channel();
             core.draw_after_captions(Box::new(move || wait.recv_timeout(Duration::from_secs(10)).unwrap()));
             let active = Arc::new(AtomicBool::new(true));
             let allowed = active.clone();
-            let guard: Guard = Arc::new(move || allowed.load(Ordering::SeqCst));
+            // Change translation after the worker has selected the text, during
+            // its check immediately before showing the picture.
+            let toggle = Arc::new(AtomicBool::new(false));
+            let pending = toggle.clone();
+            let config = core.config().clone();
+            let guard: Guard = Arc::new(move || {
+                if pending.swap(false, Ordering::SeqCst) {
+                    config.set("ROUTE_SWITCHES", json!({"speaker_caption":{"translate":false}})).unwrap();
+                }
+                allowed.load(Ordering::SeqCst)
+            });
             let before = core.overlay_captions_queued();
             core.process_message(&REALTIME_SPEAKER, "hello", None, None, None, Some(guard)).unwrap();
             assert!(core.overlay_captions_queued() > before);
             active.store(listening, Ordering::SeqCst);
-            core.config().set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":route}})).unwrap();
+            core.config().set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":route,"translate":true}})).unwrap();
             let (done, finished) = mpsc::channel();
             core.draw_after_captions(Box::new(move || done.send(()).unwrap()));
+            toggle.store(flip, Ordering::SeqCst);
             release.send(()).unwrap();
             finished.recv_timeout(Duration::from_secs(10)).unwrap();
             assert_eq!(pictures.try_recv().is_ok(), listening && route);
