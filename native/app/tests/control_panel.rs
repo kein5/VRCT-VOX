@@ -1020,3 +1020,41 @@ fn held_mic_lines_append_once_to_the_main_draft_and_wait_for_submit() {
     eventually("the edited message was accepted", || message.poll(link) == Some(true));
     assert_eq!(received(&run).iter().filter(|name| *name == "/run/send_message_box").count(), 1);
 }
+
+#[test]
+fn held_input_waits_for_the_send_reply_so_a_failed_message_can_be_restored() {
+    for handled in [false, true] {
+        let run = Run::start();
+        run.ready();
+        let link = &run.link;
+        let core = link.backend().core();
+        let mut message = MessageBox::new();
+        message.text = "A".into();
+        if !handled {
+            // The link is still open, but a shutting-down core answers the send with null.
+            core.shutdown();
+        }
+        assert!(message.submit(link, SendRules::default()));
+        assert!(message.text.is_empty());
+        let before = link.push_seq();
+        core.notify("transcription_mic", json!({
+            "original": {"message": "B"}, "translations": [], "delivery_reason": "held"
+        }));
+        eventually("the link has B", || link.pushes_since(before).iter().any(|p| p.result["delivery_reason"] == "held"));
+
+        // Even if the reply has arrived, the box cannot restore A until poll takes it.
+        assert!(message.is_sending());
+        message.receive_held(link);
+        assert!(message.text.is_empty(), "B took the place reserved for A");
+        let mut reply = None;
+        eventually("the box takes the send reply", || {
+            reply = message.poll(link);
+            reply.is_some()
+        });
+        assert_eq!(reply, Some(handled));
+        message.receive_held(link);
+        message.receive_held(link);
+        assert_eq!(message.text, if handled { "B" } else { "A B" });
+        assert!(link.shutdown(TIMEOUT));
+    }
+}

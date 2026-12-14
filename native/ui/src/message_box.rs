@@ -102,6 +102,10 @@ impl MessageBox {
     /// Append recognized lines without taking focus, signalling typing or submitting.
     /// Only the main panel receives these, never Quick Chat.
     pub fn receive_held(&mut self, link: &CoreLink) {
+        // A failed send needs the empty draft back before held lines can be appended.
+        if self.is_sending() {
+            return;
+        }
         let held = link.take_held_mic();
         if !held.is_empty() {
             if !self.text.is_empty() {
