@@ -48,15 +48,12 @@ pub fn check(ex: &Exceptions, scan: &mut Scan) -> Result<usize> {
         scan,
     )?;
     let mut files_to_scan = vec![];
-    for dir in ["app", "i18n", "overlay", "platform", "ui", "ui-vr"] {
+    for dir in ["app", "i18n", "overlay", "platform", "segal-cpui", "ui", "ui-vr"] {
         files(
             Path::new(&format!("native/{dir}/src")),
             ex,
             &mut files_to_scan,
         )?
-    }
-    if env::var("ASTAROT_CHECK_SEGAL").as_deref() == Ok("1") {
-        files(Path::new("target/segal/src"), ex, &mut files_to_scan)?
     }
     files_to_scan.sort();
     let terms = Terms::new(ex.terms.clone());

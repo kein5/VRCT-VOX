@@ -107,7 +107,8 @@ through 0.8.x did not bundle the font.
 ## Segal for CPUI
 
 The native app uses [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)
-under the MIT License. The crate retains the original ASTAROT copyright
+under the MIT License. ASTAROT includes the source in `native/segal-cpui` and uses
+the workspace CPUI dependency. The crate retains the original ASTAROT copyright
 notices in its [license](https://github.com/kein5/segal/blob/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f/LICENSE).
 
 ## shadcn/ui (component design)

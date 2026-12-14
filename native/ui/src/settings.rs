@@ -4054,7 +4054,7 @@ impl SettingsApp {
             self.tts_page.left(&self.config, self.core_link.as_deref());
         }
 
-        // The advanced page starts with the message logs and where the settings are kept.
+        // The advanced page starts with the message logs.
         if page.id() == PageId::AdvancedSettings {
             let link = self.core_link.clone();
             if let Some(link) = &link
@@ -4074,7 +4074,7 @@ impl SettingsApp {
             }
         }
 
-        // Usage data, on the advanced page: the switch, and what gets sent.
+        // Keep usage data above the settings folder so its wrapped hint fits below the sentence.
         if page.id() == PageId::AdvancedSettings {
             page.section(ui, sections::TELEMETRY, |ui, page| {
                 setting_group(ui, theme, &tr!(telemetry_text::SECTION_LABEL_TELEMETRY).to_string(), |ui| {
@@ -4100,7 +4100,7 @@ impl SettingsApp {
             });
         }
 
-        // The GPU report, where OSC is sent, and the voice changer's block length.
+        // The settings folder, the GPU report, where OSC is sent, and the voice changer's block length.
         if page.id() == PageId::AdvancedSettings {
             let link = self.core_link.clone();
             self.advanced.show_rest(ui, theme, page, &self.config, link.as_deref(), self.platform.urls.as_ref(), self.platform.dialogs.as_ref());

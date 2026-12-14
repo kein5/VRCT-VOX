@@ -932,6 +932,8 @@ From 0.9.0-beta.1 the release packages carry the CPUI app (`native/app`, the Car
 
 The native app takes [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f) from the Git revision in `Cargo.toml` and `Cargo.lock`. Its MIT license retains the original notices. The crate uses the same CPUI 0.2.0 as the app. The font stays in ASTAROT.
 
+On 2026-12-15 ASTAROT copied that revision's source, test data and MIT license into `native/segal-cpui`. Its manifest inherits the workspace license and CPUI dependency. The license collector includes Segal's own license even though Cargo now resolves it by path. CPUI, cpui-icons and cpui-render 0.3.0 retain Apache-2.0.
+
 ## Rust licenses by app (2026-12-13)
 
 `tools/rust_licenses.py` collects the license texts for the app the package carries and for both workers. The default is CPUI. When building the older Tauri app, `tools/build_linux.py --app tauri` and `tools/build.bat --tauri` pass `--app tauri` to the collector. This replaces the combined list described above. A missing license text still stops the build.
@@ -1876,6 +1878,8 @@ CPUIのデスクトップ画面と字幕オーバーレイでWindowsとLinuxの�
 ## 2026-12-13 CPUI版Segal
 
 ネイティブ版は`Cargo.toml`と`Cargo.lock`に記したGitのコミットから[segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)を取得します。MITライセンスには元の著作権表示を残しています。アプリと同じCPUI 0.2.0を使います。フォントはASTAROTに残ります。
+
+2026-12-15に同じ版のソース、テストデータ、MITライセンスを`native/segal-cpui`に取り込みました。ライセンスとCPUIの依存指定はワークスペースから引き継ぎます。パスで参照するようになっても配布物にSegalのライセンスを同梱します。CPUI、cpui-icons、cpui-renderの0.3.0は引き続きApache-2.0です。
 
 ## アプリごとのRustのライセンス（2026-12-13）
 
