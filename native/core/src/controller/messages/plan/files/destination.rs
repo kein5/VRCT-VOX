@@ -54,6 +54,8 @@ fn directory(path: &Path) -> io::Result<File> {
 
 pub(super) struct Folder {
     path: PathBuf,
+    #[cfg(windows)]
+    requested: PathBuf,
     identity: Id,
     // Prevent inode reuse before the first packet arrives.
     #[cfg(unix)]
@@ -62,6 +64,8 @@ pub(super) struct Folder {
 
 impl Folder {
     pub(super) fn select(path: &Path) -> io::Result<Self> {
+        #[cfg(windows)]
+        let requested = path.to_owned();
         let resolved = path.canonicalize()?;
         let selected = directory(&resolved)?;
         #[cfg(target_os = "linux")]
@@ -70,6 +74,8 @@ impl Folder {
         let path = resolved;
         Ok(Self {
             path,
+            #[cfg(windows)]
+            requested,
             identity: id(&selected)?,
             #[cfg(unix)]
             _selected: selected,
@@ -91,6 +97,20 @@ impl Folder {
     /// A later external move cannot be predicted or tracked by this check.
     pub(super) fn check_location(&self, file: &File, target: &Path) -> Option<PathBuf> {
         let name = target.file_name()?;
+        #[cfg(windows)]
+        {
+            // The resolved directory is pinned for writing. The junction the
+            // user selected may now point elsewhere.
+            if matches!(directory(&self.requested).and_then(|dir| id(&dir)), Ok(found) if found == self.identity)
+                && verify(file, &self.requested.join(name)).is_ok()
+            {
+                return None;
+            }
+            if verify(file, target).is_ok() {
+                return Some(target.to_owned());
+            }
+        }
+        #[cfg(not(windows))]
         if self.open().and_then(|dir| verify(file, &self.path(&dir).join(name))).is_ok() {
             return None;
         }
@@ -289,6 +309,67 @@ pub(super) fn cleanup(file: &File, path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
+/// Create only the final component, relative to the directory already opened.
+/// Re-resolving a path here could write to a replacement junction.
+#[cfg(windows)]
+fn create_relative(parent: &File, name: &std::ffi::OsStr) -> io::Result<File> {
+    use std::os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle},
+    };
+    use windows_sys::{
+        Wdk::{
+            Foundation::OBJECT_ATTRIBUTES,
+            Storage::FileSystem::{
+                FILE_CREATE, FILE_NON_DIRECTORY_FILE, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
+            },
+        },
+        Win32::{
+            Foundation::{OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING},
+            Storage::FileSystem::{DELETE, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ},
+            System::IO::IO_STATUS_BLOCK,
+        },
+    };
+    let mut units: Vec<_> = name.encode_wide().collect();
+    if units.is_empty() || units.iter().any(|c| matches!(*c, 0 | 47 | 58 | 92)) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let bytes = u16::try_from(units.len() * 2).map_err(|_| io::ErrorKind::InvalidInput)?;
+    let component = UNICODE_STRING { Length: bytes, MaximumLength: bytes, Buffer: units.as_mut_ptr() };
+    let attributes = OBJECT_ATTRIBUTES {
+        Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
+        RootDirectory: parent.as_raw_handle(),
+        ObjectName: &component,
+        Attributes: OBJ_CASE_INSENSITIVE,
+        ..Default::default()
+    };
+    let mut handle = std::ptr::null_mut();
+    let mut result = IO_STATUS_BLOCK::default();
+    // SAFETY: all buffers and the directory handle live through this synchronous
+    // call. FILE_CREATE rejects an existing name, including a reparse point.
+    let status = unsafe {
+        NtCreateFile(
+            &mut handle,
+            FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE,
+            &attributes,
+            &mut result,
+            std::ptr::null(),
+            FILE_ATTRIBUTE_NORMAL,
+            FILE_SHARE_READ,
+            FILE_CREATE,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+            std::ptr::null(),
+            0,
+        )
+    };
+    if status < 0 {
+        // SAFETY: the returned NTSTATUS is the only input to the conversion.
+        return Err(io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(status) } as i32));
+    }
+    // SAFETY: successful creation transfers one owned file handle.
+    Ok(unsafe { File::from_raw_handle(handle) })
+}
+
 pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     #[cfg(target_os = "linux")]
     {
@@ -320,23 +401,80 @@ pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
         }
         Ok(())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
-        // Filesystems without anonymous files can still export. Never unlink
-        // a public path on failure when there is no handle-based deletion.
-        let mut file = create_part(path)?;
-        let result = write(&mut file).and_then(|_| file.sync_all());
-        #[cfg(windows)]
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let pinned = directory(parent)?;
+        let identity = id(&pinned)?;
+        let mut file = create_relative(&pinned, name)?;
+        let confirm = |file: &File| {
+            if id(&directory(parent)?)? != identity {
+                return Err(io::Error::from(io::ErrorKind::InvalidData));
+            }
+            verify(file, path)
+        };
+        let result = confirm(&file).and_then(|_| write(&mut file)).and_then(|_| file.sync_all()).and_then(|_| confirm(&file));
         if result.is_err() {
             let _ = delete_on_close(&file);
         }
         result
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let mut file = create_part(path)?;
+        write(&mut file)?;
+        file.sync_all()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    fn junction(root: &Path, target: &str) {
+        let status = std::process::Command::new("cmd.exe")
+            .current_dir(root)
+            .args(["/D", "/C", "mklink", "/J", "selected", target])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_retargeted_junction_cannot_redirect_export_or_hide_a_recording_move() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path();
+        let selected = path.join("selected");
+        let first = path.join("first");
+        let other = path.join("other");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&other).unwrap();
+        junction(path, "first");
+        let folder = Folder::select(&selected).unwrap();
+        let pinned = folder.open().unwrap();
+        let recording = folder.path(&pinned).join("speech.txt");
+        let file = create_part(&recording).unwrap();
+        assert!(folder.check_location(&file, &recording).is_none());
+        let result = export(&selected.join("plan.json"), |out| {
+            out.write_all(b"settings")?;
+            fs::remove_dir(&selected)?;
+            junction(path, "other");
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(!first.join("plan.json").exists());
+        assert!(!other.join("plan.json").exists());
+        assert_eq!(folder.check_location(&file, &recording), Some(recording));
+        let relative = create_relative(&pinned, "another.json".as_ref()).unwrap();
+        assert!(first.join("another.json").is_file());
+        assert!(!other.join("another.json").exists());
+        drop(relative);
+        fs::remove_dir(selected).unwrap();
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

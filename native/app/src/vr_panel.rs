@@ -82,6 +82,16 @@ fn request(controller: &RealtimeController, endpoint: &str, data: Value) {
     });
 }
 
+fn file_warning(gaps: bool, relocated: bool, saving: bool) -> Option<astarot_i18n::Key> {
+    use astarot_i18n::keys::io_flow as words;
+    match (gaps, relocated) {
+        (true, true) => Some(words::FILE_GAP_AND_LOCATION),
+        (true, false) => Some(if saving { words::FILE_PARTIAL } else { words::FILE_INCOMPLETE }),
+        (false, true) => Some(words::FILE_LOCATION_CHECK),
+        (false, false) => None,
+    }
+}
+
 fn tick(
     controller: &RealtimeController,
     page: &Arc<PageHandoff>,
@@ -139,10 +149,8 @@ fn tick(
     let files = core.file_status();
     let project = if let Some(notice) = stops.stop_notice() {
         notice.to_string()
-    } else if !files.gaps.is_empty() {
-        if files.active.is_some() { words::FILE_PARTIAL.to_string() } else { words::FILE_INCOMPLETE.to_string() }
-    } else if !files.relocated.is_empty() {
-        words::FILE_LOCATION_CHECK.to_string()
+    } else if let Some(warning) = file_warning(!files.gaps.is_empty(), !files.relocated.is_empty(), files.active.is_some()) {
+        warning.to_string()
     } else if let Some(n) = files.finalizing.first() {
         astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string()
     } else if files.active.is_some() {
@@ -207,6 +215,18 @@ mod tests {
             assert!(Instant::now() < until, "{what}");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn an_earlier_gap_does_not_hide_a_later_location_warning() {
+        use astarot_i18n::keys::io_flow as words;
+        for saving in [false, true] {
+            assert_eq!(file_warning(true, true, saving), Some(words::FILE_GAP_AND_LOCATION));
+            assert_eq!(file_warning(false, true, saving), Some(words::FILE_LOCATION_CHECK));
+            assert_eq!(file_warning(false, false, saving), None);
+        }
+        assert_eq!(file_warning(true, false, true), Some(words::FILE_PARTIAL));
+        assert_eq!(file_warning(true, false, false), Some(words::FILE_INCOMPLETE));
     }
 
     #[test]
