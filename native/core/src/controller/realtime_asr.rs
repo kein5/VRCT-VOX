@@ -1179,10 +1179,15 @@ impl Core {
             if !self.realtime_start_current(source, expected) {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
-            lookup()?
+            lookup()
         } else {
-            found?
+            found
         };
+        // Stop can invalidate the start even while the retry holds the device lock.
+        if !self.realtime_start_current(source, expected) {
+            return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
+        }
+        let endpoint = endpoint?;
         if self.carries_own_voice(&endpoint.name) {
             return Err(UiErrorCode::RealtimeEndpointFeedback.as_str().into());
         }

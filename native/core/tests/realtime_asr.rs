@@ -1728,3 +1728,24 @@ fn a_device_saved_during_caption_preflight_replaces_the_missing_input() {
     run.ui.ok("/set/disable/transcription_send", None);
     run.ui.stop();
 }
+
+#[test]
+fn a_stop_during_the_second_device_lookup_takes_precedence_over_a_missing_input() {
+    let fake = FakeAudio::with(windows(&[("USB Mic", "{u}"), ("Desk Mic", "{d}")], Some("{u}"), &[], None));
+    let saved = json!({ "AUTO_MIC_SELECT": false, "SELECTED_MIC_HOST": "Windows WASAPI", "SELECTED_MIC_DEVICE": "USB Mic",
+        "SELECTED_MIC_DEVICE_ID": "mic:Windows WASAPI:{u}" });
+    let run = start_changed(Platform::Linux, saved, true, None, None, RealtimeLimits::default(), |s| s.audio = fake.platform());
+    let (checking, resume) = run.capture.hold_next_listing();
+    let mark = run.ui.send("/set/enable/transcription_send", None);
+    checking.recv_timeout(Duration::from_secs(5)).expect("checking the USB microphone");
+    run.ui.ok("/set/data/selected_mic_device", Some(json!("Desk Mic")));
+    let (retrying, finish) = run.capture.hold_next_listing();
+    resume.send(()).unwrap();
+    retrying.recv_timeout(Duration::from_secs(5)).expect("checking the missing desk microphone");
+    run.ui.ok("/run/stop_realtime_asr", Some(json!({"source":"mic"})));
+    finish.send(()).unwrap();
+    let answer = run.ui.wait_endpoint(mark, "/set/enable/transcription_send");
+    assert_eq!(answer["result"]["details"]["reason"], "realtime_stale_start", "{answer}");
+    assert!(run.capture.opened().is_empty());
+    run.ui.stop();
+}
