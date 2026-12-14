@@ -85,7 +85,7 @@ mod tests {
     fn outlook(on: [bool; 6], predictions: [Prediction; 6]) -> Outlook {
         let machine = Machine { gpu: Some(8 * GIB), ram: Some(32 * GIB) };
         let (vram_limit, ram_limit) = Budget::limits(machine, 4);
-        Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart: false, left_running: Load::default() }
+        Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart: false, left_running: Load::default(), after_stop: Load::default() }
     }
 
     fn measured(vram: u64, ram: u64, cpu: CpuLoad) -> Prediction {

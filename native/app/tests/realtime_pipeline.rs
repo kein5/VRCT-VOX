@@ -763,7 +763,11 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
     draft.routes.get_mut("ocr_caption").unwrap().on = false;
     let saved = plans.save(&realtime, draft).unwrap();
     assert_eq!(core.active_project(), None);
+    use astarot_ui::core_link::talk_ai::{Consent, Phase};
+    assert!(realtime.link().start_talk_ai(Consent::Audio { provider: "openai", destination: "test" }));
+    assert_eq!(realtime.link().talk_ai().phase, Phase::Starting);
     plans.switch(&realtime, Some(saved.clone()));
+    assert_eq!(realtime.link().talk_ai().phase, Phase::Idle);
     wait_until(Duration::from_secs(12), "apply stopped copy", || !plans.finish_switch(&realtime));
     assert_eq!(core.active_project(), Some(saved));
     assert!(fake_capture.opened().is_empty());

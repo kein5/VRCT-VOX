@@ -310,7 +310,7 @@ impl Core {
             || self.recording_phrase()
             || !self.can_select_project(&candidate)
             || self.active_features().contains(&true)
-            || matches!(self.talk_ai_status()["phase"].as_str(), Some("connecting" | "ready"))
+            || self.talk_ai_active()
         {
             return false;
         }
@@ -325,6 +325,10 @@ impl Core {
         }
         *selected = (candidate.id != 0).then_some(candidate);
         true
+    }
+
+    pub fn talk_ai_active(&self) -> bool {
+        matches!(self.talk_ai_status()["phase"].as_str(), Some("connecting" | "ready"))
     }
 
     pub(crate) fn delivery_inputs(&self) -> DeliveryInputs {

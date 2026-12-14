@@ -451,7 +451,7 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
     use astarot_i18n::keys::resource_forecast::cpu_level;
     let Some(outlook) = outlook else { return vec![text::UNKNOWN_LOAD.to_string()] };
     let during = outlook.budget().in_use();
-    let after = outlook.left_running;
+    let after = outlook.after_stop;
     let cpu = outlook.predictions.iter().zip(outlook.on).filter_map(|(p,on)| on.then_some(p.cpu)).max();
     let level = match cpu {
         Some(CpuLoad::Heavy) => cpu_level::HEAVY,
@@ -512,15 +512,25 @@ impl IoFlow {
         self.notice = Some(text::STOPPING);
     }
 
+    /// A VR stop must not report idle before all its requests succeed.
+    pub fn stop_notice(&self) -> Option<astarot_i18n::Key> {
+        self.notice.filter(|key| *key == text::STOPPING || *key == text::STOP_FAILED)
+    }
+
     pub fn finish_switch(&mut self, controller: &RealtimeController) -> bool {
         let Some(change) = &mut self.switching else { return false };
         let core = controller.backend().core();
-        let failed = change.epoch != core.delivery_epoch() || Instant::now() >= change.deadline
+        use crate::core_link::talk_ai::Phase;
+        let talk = controller.link().talk_ai();
+        let stopping = talk.phase == Phase::Stopping;
+        let failed = (stopping && talk.error.is_some()) || change.epoch != core.delivery_epoch() || Instant::now() >= change.deadline
             || change.stops.iter_mut().any(|slot| slot.poll(controller.link()).is_some_and(|reply| reply.outcome.is_err()));
-        if !failed && (change.stops.iter().any(RequestSlot::is_pending) || !controller.mic_stopped()) {
+        if !failed && (stopping || change.stops.iter().any(RequestSlot::is_pending) || !controller.mic_stopped()) {
             return true;
         }
-        self.notice = Some(if failed || core.active_features().contains(&true) || core.recording_phrase() { text::STOP_FAILED }
+        let stopped = !failed && matches!(talk.phase, Phase::Idle | Phase::Failed)
+            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active();
+        self.notice = Some(if !stopped { text::STOP_FAILED }
             else if let Some(candidate) = change.candidate.take() {
                 if core.select_project(candidate, change.epoch) { text::APPLIED } else { text::INVALID_PROJECT }
             } else { text::STOPPED });

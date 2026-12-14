@@ -2361,7 +2361,10 @@ impl App for SettingsApp {
                 self.downloads.poll_with(&link, Some(&self.config), now)
             } else { None };
             let talk = self.update_talk(app);
-            if let Some(wait) = [recognition, speech, catalog, talk].into_iter().flatten().min() {
+            let switching = self.realtime.as_ref()
+                .is_some_and(|controller| self.io_flow.finish_switch(controller))
+                .then_some(Duration::from_millis(30));
+            if let Some(wait) = [recognition, speech, catalog, talk, switching].into_iter().flatten().min() {
                 if self.model_wake.is_none() {
                     self.model_wake = model_timer(app.waker());
                 }
@@ -3081,6 +3084,8 @@ impl SettingsApp {
                     if let Some(controller) = &self.realtime {
                         let candidate = if let PanelAction::ApplyProject(project) = action { Some(*project) } else { None };
                         self.io_flow.switch(controller, candidate);
+                        // Start background polling even if this was the panel's last frame.
+                        ui.waker().wake();
                     }
                     ui.request_repaint();
                 }

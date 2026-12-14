@@ -45,16 +45,23 @@ pub(super) fn start(
     // Keep processing laser input even while the desktop window is hidden in the tray.
     let thread = std::thread::spawn(move || {
         let config = realtime.config();
-        let mut host = None;
+        let mut host: Option<VrPanelHost<VrPage>> = None;
+        let mut stops = astarot_ui::io_flow::IoFlow::new();
         let mut delay = Duration::ZERO;
         while stopped.recv_timeout(delay) == Err(mpsc::RecvTimeoutError::Timeout) {
+            if stops.stop_notice() == Some(astarot_i18n::keys::io_flow::STOPPING)
+                && !stops.finish_switch(&realtime)
+                && let Some(host) = &mut host
+            {
+                host.app_mut().state_read = None;
+            }
             if !realtime.is_ready() || !config.read(keys::OVERLAY_VR_PANEL) {
                 host = None;
                 delay = Duration::from_millis(150);
                 continue;
             }
             delay = Duration::from_millis(16);
-            if tick(&realtime, &page, &fonts, &mut host).is_err() {
+            if tick(&realtime, &page, &fonts, &mut host, &mut stops).is_err() {
                 startup_log::line("VR panel could not draw its page");
                 host = None;
                 delay = Duration::from_secs(2);
@@ -80,6 +87,7 @@ fn tick(
     page: &Arc<PageHandoff>,
     fonts: &FontStrategy,
     host: &mut Option<VrPanelHost<VrPage>>,
+    stops: &mut astarot_ui::io_flow::IoFlow,
 ) -> Result<(), cpui::Error> {
     // The atlas dimensions alone do not identify the log size: several layouts
     // fit the same atlas. Use the layout the overlay itself announced.
@@ -122,12 +130,15 @@ fn tick(
     let awaiting_resize = host.size() != layout.atlas;
     let core = controller.backend().core();
     if host.app().state_read.is_none_or(|at| at.elapsed() >= Duration::from_millis(500)) {
-        host.app_mut().active_count = Some(core.active_features().into_iter().filter(|on| *on).count());
+        let switches = core.active_features().into_iter().filter(|on| *on).count();
+        host.app_mut().active_count = Some(switches + usize::from(core.talk_ai_active()));
         host.app_mut().state_read = Some(std::time::Instant::now());
     }
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
-    let project = if core.recording_phrase() {
+    let project = if let Some(notice) = stops.stop_notice() {
+        notice.to_string()
+    } else if core.recording_phrase() {
         words::RECORDING_NOW.to_string()
     } else if let Some(count) = host.app().active_count {
         if count == 0 { astarot_i18n::tr!(words::IDLE_PLAN, name = name).to_string() }
@@ -149,7 +160,8 @@ fn tick(
         );
     }
     if std::mem::take(&mut host.app_mut().stop_all) {
-        controller.stop_project();
+        stops.switch(controller, None);
+        host.app_mut().state_read = None;
     }
     if std::mem::take(&mut host.app_mut().recall) {
         request(controller, "/run/vr_panel_recall_log", Value::Null);
@@ -257,12 +269,15 @@ mod tests {
         wait("log opened", || {
             vr.with(|s| s.visible.contains(&panel) && s.textures.contains_key(&panel))
         });
-        let epoch = controller.backend().core().delivery_epoch();
         let (px, py, width, _) = layout.panel;
-        let (x, y) = (i64::from(px + width - 65), i64::from(py + 28));
-        page.pointer(id, PointerInput::Down { x, y });
-        page.pointer(id, PointerInput::Up { x, y });
-        wait("the VR stop reaches the same plan", || controller.backend().core().delivery_epoch() > epoch);
+        // CPUI insets the overlay by 4 px. Hit both ends of the 56 px control.
+        for offset in [4, 59] {
+            let epoch = controller.backend().core().delivery_epoch();
+            let (x, y) = (i64::from(px + width - 65), i64::from(py + offset));
+            page.pointer(id, PointerInput::Down { x, y });
+            page.pointer(id, PointerInput::Up { x, y });
+            wait("the VR stop reaches the same plan", || controller.backend().core().delivery_epoch() > epoch);
+        }
         let before = vr.with(|s| s.placed[&panel]);
         let mut head = math::IDENTITY;
         math::set_axis(&mut head, 3, [1.0, 0.0, 0.0]);

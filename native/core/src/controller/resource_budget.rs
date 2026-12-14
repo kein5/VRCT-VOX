@@ -631,7 +631,7 @@ pub fn predictions(settings: &Settings<'_>, gpu_present: bool) -> [Prediction; 6
         Prediction::default()
     };
     let translation = match settings.local_translation_weight {
-        Some(weight) => Prediction::of(TRANSLATION_LOADS.iter().find(|(name, _)| *name == weight).map(|(_, load)| *load), CpuLoad::Medium),
+        Some(weight) => Prediction::of(translation_load(weight), CpuLoad::Medium),
         None if settings.local_translation_off_cpu => Prediction::of(None, CpuLoad::Light),
         None => Prediction::default(),
     };
@@ -802,9 +802,10 @@ impl Core {
         let (vram_limit, ram_limit) = Budget::limits(machine, config.read(keys::RESOURCE_BUDGET_DEDUCTION_GIB));
         let speech_servers = config.read(keys::SPEECH_SERVER_SETTINGS);
         let translation_on = config.read(keys::ENABLE_TRANSLATION);
+        let retained = self.local_translation_on_cpu();
         let (weight, local_translation_off_cpu) = if translation_on {
             // What is loaded counts, whichever translator the selected tab uses now.
-            let weight = self.local_translation_on_cpu();
+            let weight = retained.clone();
             let off_cpu = weight.is_none() && self.local_translation_off_cpu();
             (weight, off_cpu)
         } else if self.translation_loads_local() {
@@ -863,7 +864,10 @@ impl Core {
         let both_use_server = uses(config.read(keys::MIC_ENABLE_VAD), sessions.0) && uses(config.read(keys::SPEAKER_ENABLE_VAD), sessions.1);
         let recognition_apart = listening_apart(&settings) || !both_use_server;
         let left_running = left_running(&running, machine.gpu.is_some());
-        Some(Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart, left_running })
+        // Disabling translation keeps the loaded model for reuse. The next start
+        // may use different settings, so count the actual weight here.
+        let after_stop = left_running.add(retained.as_deref().and_then(translation_load).unwrap_or_default());
+        Some(Outlook { machine, vram_limit, ram_limit, predictions, on, recognition_apart, left_running, after_stop })
     }
 }
 
@@ -880,6 +884,11 @@ pub struct Outlook {
     pub recognition_apart: bool,
     /// [`left_running`].
     pub left_running: Load,
+    pub after_stop: Load,
+}
+
+fn translation_load(weight: &str) -> Option<Load> {
+    TRANSLATION_LOADS.iter().find(|(name, _)| *name == weight).map(|(_, load)| *load)
 }
 
 impl Outlook {

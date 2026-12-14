@@ -1160,12 +1160,12 @@ impl Core {
                     // captions, as the large log's are: a slow picture (the fonts read for the first
                     // time take seconds on a cold PC) would otherwise keep the final here past its
                     // expiry, and it would not be delivered (#447). It is drawn though the final was
-                    // delivered meanwhile; only the app's end stops it.
+                    // delivered meanwhile, unless Stop all or a plan change revoked it.
                     let core = Arc::downgrade(self);
                     let (custom, spec, id) = (custom.clone(), *spec, id.clone());
                     self.draw_after_captions(Box::new(move || {
                         let Some(core) = core.upgrade() else { return };
-                        let running = || !core.shutdown_requested();
+                        let running = || !core.shutdown_requested() && core.delivery.current(epoch);
                         if !running() {
                             return;
                         }
