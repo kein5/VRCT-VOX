@@ -362,8 +362,7 @@ impl Core {
     /// The local translation model the selected translator needs, if it is missing.
     fn local_translation_readiness(&self) -> LocalTranslation {
         let config = self.config();
-        let engines = config.read(keys::SELECTED_TRANSLATION_ENGINES);
-        if engines.engine(&config.read(keys::SELECTED_TAB_NO)) != super::languages::LOCAL_ENGINE {
+        if self.delivery_inputs().engine != super::languages::LOCAL_ENGINE {
             return LocalTranslation::Ready;
         }
         let weight = config.read(keys::CTRANSLATE2_WEIGHT_TYPE);

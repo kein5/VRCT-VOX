@@ -1287,8 +1287,7 @@ impl Core {
         }
         // Safe mode counts it as on while its model loads (#1971).
         let _start = self.budget_start(super::readiness::Feature::Translation);
-        let engine = config.read(keys::SELECTED_TRANSLATION_ENGINES).engine(&config.read(keys::SELECTED_TAB_NO)).to_owned();
-        if engine != LOCAL_ENGINE && self.engine_status(&engine) && !self.engine_status(LOCAL_ENGINE) {
+        if !self.translation_loads_local() {
             // A connected provider does not need the local model.
             let _ = config.write(keys::ENABLE_TRANSLATION, true);
             return ok(json!(true));
@@ -1483,7 +1482,7 @@ impl Core {
             history.items.clear();
             history.generation = current;
         }
-        let selected = config.read(keys::SELECTED_TRANSLATION_ENGINES).engine(&config.read(keys::SELECTED_TAB_NO)) == engine;
+        let selected = self.delivery_inputs().engine == engine;
         if !config.read(keys::ENABLE_TRANSLATION) || !selected || generation != current {
             return Vec::new();
         }
@@ -2091,6 +2090,34 @@ mod tests {
             self.entries.lock().unwrap().remove(entry);
             Ok(())
         }
+    }
+
+    #[test]
+    fn applying_a_cloud_tab_bypasses_the_missing_local_model_without_changing_defaults() {
+        use super::super::readiness::LocalTranslation as Readiness;
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), Default::default());
+        let config = core.config();
+        let cloud = Provider::OpenAiCompatible.engine();
+        let mut engines = config.read(keys::SELECTED_TRANSLATION_ENGINES);
+        engines.set("1", LOCAL_ENGINE);
+        engines.set("2", cloud);
+        config.store_computed(keys::SELECTED_TRANSLATION_ENGINES, engines);
+        let weight = config.read(keys::CTRANSLATE2_WEIGHT_TYPE);
+        config.store_json(keys::SELECTABLE_CTRANSLATE2_WEIGHT_TYPE_DICT, json!({ (weight): false }));
+        core.set_engine_status(cloud, true);
+        core.set_engine_status(LOCAL_ENGINE, false);
+        assert!(core.translation_loads_local());
+        assert!(matches!(core.readiness_inputs().translation, Readiness::Missing { .. }));
+        let mut plan = core.default_project().duplicate("Cloud".into());
+        plan.tab = "2".into();
+        let saved = core.save_project(plan).unwrap();
+        assert!(core.select_project(saved, core.delivery_epoch()));
+        assert!(!core.translation_loads_local());
+        assert_eq!(core.readiness_inputs().translation, Readiness::Ready);
+        core.enable_translation();
+        assert!(config.read(keys::ENABLE_TRANSLATION));
+        assert_eq!(config.read(keys::SELECTED_TAB_NO), "1");
     }
 
     /// The services of a core whose providers are stand-ins on `fake`.
@@ -2737,8 +2764,7 @@ impl Core {
     pub(crate) fn translation_loads_local(&self) -> bool {
         // As `enable_translation` decides: only a connected provider of the tab, with the local
         // model unavailable, turns translation on without loading the local model.
-        let config = self.config();
-        let engine = config.read(keys::SELECTED_TRANSLATION_ENGINES).engine(&config.read(keys::SELECTED_TAB_NO)).to_owned();
+        let engine = self.delivery_inputs().engine;
         !(engine != LOCAL_ENGINE && self.engine_status(&engine) && !self.engine_status(LOCAL_ENGINE))
     }
 

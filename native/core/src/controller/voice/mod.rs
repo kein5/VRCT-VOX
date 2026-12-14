@@ -776,9 +776,8 @@ impl Voice {
         if settings.mode == "off" && settings.mic_mode == "off" {
             return Err(UiErrorCode::TtsSourceNotSelected.as_str());
         }
-        let config = core.config();
-        let tab = config.read(keys::SELECTED_TAB_NO);
-        let your_language = config.read(keys::SELECTED_YOUR_LANGUAGES).tab(&tab).first().map(|own| own.language.clone());
+        let inputs = core.delivery_inputs();
+        let your_language = inputs.your.first().map(|own| own.language.clone());
         let mut languages = Vec::new();
         if settings.mode == "original" {
             languages.push(your_language.clone().ok_or(UiErrorCode::SpeechServerOrSettingsNotReady.as_str())?);
@@ -787,8 +786,7 @@ impl Voice {
             languages.push(core.mic_speech_language(your_language.as_deref()).ok_or(UiErrorCode::SpeechServerOrSettingsNotReady.as_str())?);
         }
         if settings.mode == "translated" || settings.mic_mode == "translated" {
-            let targets = config.read(keys::SELECTED_TARGET_LANGUAGES);
-            let target = targets.tab(&tab).get(&settings.target_slot);
+            let target = inputs.target.get(&settings.target_slot);
             if target.is_none() && settings.mic_mode != "original" {
                 return Err(UiErrorCode::SpeechServerOrSettingsNotReady.as_str());
             }
@@ -2171,7 +2169,8 @@ impl Core {
         let Some(voice) = self.voice() else { return false };
         let _settings = voice.settings_lock.lock().unwrap();
         let config = self.config();
-        if !current() || *voice.bus.settings() != *snapshot.settings || config.read(keys::SELECTED_TAB_NO) != tab {
+        let inputs = self.delivery_inputs();
+        if !current() || *voice.bus.settings() != *snapshot.settings || inputs.tab != tab {
             return false;
         }
         let event = if snapshot.speaks_original() {
@@ -2179,7 +2178,7 @@ impl Core {
         } else {
             // Text keeps its snapshot; translated speech also requires the target to remain current.
             let slot = &snapshot.settings.target_slot;
-            if !config.read(keys::ENABLE_TRANSLATION) || config.read(keys::SELECTED_TARGET_LANGUAGES).tab(tab).get(slot) != targets.get(slot) {
+            if !config.read(keys::ENABLE_TRANSLATION) || inputs.target.get(slot) != targets.get(slot) {
                 return false;
             }
             let usable: Vec<bool> = success.iter().zip(provenance).map(|(ok, origin)| *ok && *origin == "translated").collect();
@@ -2795,6 +2794,24 @@ mod tests {
         assert!(voicevox_reads(Some(&worker), Some(10), &[], model_of).0, "the saved voice of another model");
         assert!(!voicevox_reads(Some(&worker), None, &[], model_of).0, "no saved voice");
         assert_eq!(voicevox_reads(None, Some(10), &asked, model_of), (false, vec![reads(true, false), reads(true, false), reads(false, false)]), "no worker");
+    }
+
+    #[test]
+    fn translated_speech_prepares_the_applied_plans_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), Default::default());
+        let config = core.config();
+        let mut targets = config.read(keys::SELECTED_TARGET_LANGUAGES);
+        for (tab, language, country) in [("1", "English", "United States"), ("2", "Japanese", "Japan")] {
+            *targets.tab_mut(tab).unwrap().get_mut("1").unwrap() = crate::config::LanguageChoice::new(language, country, true);
+        }
+        config.write(keys::SELECTED_TARGET_LANGUAGES, targets).unwrap();
+        let settings = VoiceSettings::read_fields(&json!({"mode":"translated", "mic_mode":"off", "output_device":"Speakers"})).unwrap();
+        assert_eq!(Voice::roles_of(&core, &settings, true).unwrap(), ["multilingual"]);
+        let mut plan = core.default_project().duplicate("Japanese".into());
+        plan.tab = "2".into();
+        assert!(core.select_project(core.save_project(plan).unwrap(), core.delivery_epoch()));
+        assert_eq!(Voice::roles_of(&core, &settings, true).unwrap(), ["japanese"]);
     }
 
     // #1971: a proxy answer is spoken in Japanese or English whatever languages text to speech
