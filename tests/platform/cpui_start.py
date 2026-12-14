@@ -5,6 +5,7 @@ is no WebDriver to ask. It writes "Main window is ready" to its start-up log onc
 shown (native/app/src/main.rs), and the window is then looked at as the X server shows it.
 Nothing is downloaded, no microphone is opened and no usage event is sent.
 """
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -80,16 +81,14 @@ def _stop(process):
         process.wait(timeout=10)
 
 
-def assert_cpui_starts(command, output, *, env_extra=None, timeout=60):
-    """Starts `command` with a fresh home in `output` and checks its main window.
-
-    Returns what was seen: the start-up log's lines and the window's painted fraction."""
-    from PIL import Image, ImageStat
-
+@contextmanager
+def running_cpui(command, output, *, env_extra=None, timeout=60):
+    """Keep the session alive for checks on its own main window."""
     output = Path(output)
     home = output / 'home with spaces'
     env = isolated_environment(home, **(env_extra or {}))
     log = startup_log(home)
+    log.unlink(missing_ok=True)
     capture = [shutil.which('magick'), 'import'] if shutil.which('magick') else [shutil.which('import')]
     assert capture[0] and shutil.which('xdotool'), 'install ImageMagick and xdotool for the window check'
     with (output / 'cpui-start.log').open('w') as console:
@@ -111,20 +110,31 @@ def assert_cpui_starts(command, output, *, env_extra=None, timeout=60):
                 time.sleep(.2)
             lines = log.read_text(encoding='utf-8', errors='replace').splitlines() if log.is_file() else []
             assert window, f'no main window within {timeout} s; start-up log: {lines}'
-            # The window may need a frame or two after it is mapped.
-            time.sleep(2)
-            image_path = output / 'cpui-main-window.png'
-            subprocess.run([*capture, '-silent', '-window', window, str(image_path)], check=True, timeout=10)
-            with Image.open(image_path) as image:
-                rgb = image.convert('RGB')
-                interior = rgb.crop((8, 8, rgb.width - 8, rgb.height - 8))
-                histogram = interior.convert('L').histogram()
-                report = {'size': list(rgb.size), 'painted_fraction': sum(histogram[8:]) / sum(histogram),
-                          'variance': max(ImageStat.Stat(interior).var), 'startup_log': lines}
-            (output / 'cpui-main-window.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
-            # The settings window has a dark but not black background, and text on it.
-            assert report['painted_fraction'] > .98 and report['variance'] > 10, report
-            assert process.poll() is None, 'the app exited after drawing its window'
-            return report
+            yield process, window, capture, lines
         finally:
             _stop(process)
+
+
+def assert_cpui_starts(command, output, *, env_extra=None, timeout=60):
+    """Starts `command` with a fresh home in `output` and checks its main window.
+
+    Returns what was seen: the start-up log's lines and the window's painted fraction."""
+    from PIL import Image, ImageStat
+
+    output = Path(output)
+    with running_cpui(command, output, env_extra=env_extra, timeout=timeout) as (process, window, capture, lines):
+        # The window may need a frame or two after it is mapped.
+        time.sleep(2)
+        image_path = output / 'cpui-main-window.png'
+        subprocess.run([*capture, '-silent', '-window', window, str(image_path)], check=True, timeout=10)
+        with Image.open(image_path) as image:
+            rgb = image.convert('RGB')
+            interior = rgb.crop((8, 8, rgb.width - 8, rgb.height - 8))
+            histogram = interior.convert('L').histogram()
+            report = {'size': list(rgb.size), 'painted_fraction': sum(histogram[8:]) / sum(histogram),
+                      'variance': max(ImageStat.Stat(interior).var), 'startup_log': lines}
+        (output / 'cpui-main-window.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+        # The settings window has a dark but not black background, and text on it.
+        assert report['painted_fraction'] > .98 and report['variance'] > 10, report
+        assert process.poll() is None, 'the app exited after drawing its window'
+        return report
