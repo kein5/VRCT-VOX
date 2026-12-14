@@ -3,10 +3,10 @@
 mod destination;
 
 use destination::create_part;
-pub use destination::{Recovery, unfinished};
+pub use destination::{Destination, Recovery, export_parent, unfinished};
 
-pub(super) fn export_json(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    destination::export(path, |file| file.write_all(bytes))
+pub(super) fn export_json(path: &Path, destination: &Destination, bytes: &[u8]) -> io::Result<()> {
+    destination::export_to(path, destination, |file| file.write_all(bytes))
 }
 
 use super::{Core, Project};
@@ -224,10 +224,14 @@ impl Core {
     }
 
     pub fn start_files(&self, project: &Project, folder: &Path, epoch: u64) -> io::Result<()> {
+        self.start_files_at(project, folder, epoch, &Destination::prepare(folder)?)
+    }
+
+    pub fn start_files_at(&self, project: &Project, folder: &Path, epoch: u64, destination: &Destination) -> io::Result<()> {
         if !folder.is_absolute() || !project.has_files() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        let folder = Arc::new(destination::Folder::select(folder)?);
+        let folder = Arc::new(destination.confirm(folder)?);
         let selected = self.delivery.selected.read().unwrap();
         let mut state = self.delivery.files.state.lock().unwrap();
         if state.stops != 0

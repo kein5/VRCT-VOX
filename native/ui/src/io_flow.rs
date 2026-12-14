@@ -433,12 +433,15 @@ pub struct Projects {
     pub epoch: u64,
     pub problems: Vec<String>,
     pub preview: Option<(Project, String)>,
+    pub prepared: Option<(FileAction, String, u64)>,
     pub busy: bool,
     pub notice: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileAction {
+    Confirm(u64),
+    CancelDestination,
     Preview(Box<Project>),
     Export(String),
     Import(String),
@@ -485,7 +488,17 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
     ]
 }
 
+fn prepare_destination(action: FileAction) -> FileResult {
+    let parent = match &action {
+        FileAction::Start(_, path, _) => std::path::Path::new(path),
+        FileAction::Export(path) => files::export_parent(path.as_ref()),
+        _ => return FileResult::Prepared(None),
+    };
+    FileResult::Prepared(files::Destination::prepare(parent).ok().map(|folder| (action, folder)))
+}
+
 enum FileResult {
+    Prepared(Option<(FileAction, files::Destination)>),
     Started(bool),
     Imported(Option<Box<Project>>),
     Exported(bool),
@@ -500,6 +513,8 @@ pub struct IoFlow {
     preview: Option<(Project, String)>,
     problems: Vec<String>,
     recovery: Vec<String>,
+    prepared: Option<(FileAction, files::Destination)>,
+    confirmation: u64,
     file_job: Option<std::sync::mpsc::Receiver<FileResult>>,
     file_notice: Option<astarot_i18n::Key>,
     estimates: Vec<String>,
@@ -544,6 +559,11 @@ impl IoFlow {
         }
         self.file_job = None;
         self.file_notice = match result {
+            Ok(FileResult::Prepared(Some(prepared))) => {
+                self.confirmation += 1;
+                self.prepared = Some(prepared);
+                None
+            }
             Ok(FileResult::Started(true)) => None,
             Ok(FileResult::Imported(project)) => {
                 self.library = None;
@@ -561,13 +581,22 @@ impl IoFlow {
         None
     }
 
+    fn confirm_destination(&mut self, id: u64) -> Option<(FileAction, files::Destination)> {
+        if id != self.confirmation { return None; }
+        self.prepared.take()
+    }
+
     pub fn files(&mut self, controller: &RealtimeController, action: FileAction) {
         let core = controller.backend().core().clone();
         if self.files_pending() && !matches!(action, FileAction::Stop(_)) {
             return;
         }
         self.file_notice = None;
+        if !matches!(action, FileAction::Confirm(_)) {
+            self.prepared = None;
+        }
         match action {
+            FileAction::CancelDestination => {}
             FileAction::Import(path) => {
                 let name = text::SHARE_NAME.to_string();
                 self.preview = None;
@@ -579,19 +608,23 @@ impl IoFlow {
                     self.file_notice = Some(text::SHARE_FAILED);
                 }
             }
-            FileAction::Export(path) => {
-                let preview = self.preview.take();
-                self.background(move || {
-                    FileResult::Exported(preview.is_some_and(|(p, json)| core.export_plan(&p, &json, path.as_ref()).is_ok()))
-                });
+            FileAction::Export(_) | FileAction::Start(..) => {
+                self.background(move || prepare_destination(action));
             }
-            FileAction::Start(p, path, epoch) => {
-                if core.file_status().stopping {
-                    self.file_notice = Some(text::FILE_ERROR);
-                } else {
-                    self.background(move || FileResult::Started(core.start_files(&p, path.as_ref(), epoch).is_ok()));
+            FileAction::Confirm(id) => match self.confirm_destination(id) {
+                Some((FileAction::Export(path), folder)) => {
+                    let preview = self.preview.take();
+                    self.background(move || {
+                        FileResult::Exported(preview.is_some_and(|(p, json)| {
+                            core.export_plan_at(&p, &json, path.as_ref(), &folder).is_ok()
+                        }))
+                    });
                 }
-            }
+                Some((FileAction::Start(p, path, epoch), folder)) if !core.file_status().stopping => {
+                    self.background(move || FileResult::Started(core.start_files_at(&p, path.as_ref(), epoch, &folder).is_ok()));
+                }
+                _ => self.file_notice = Some(text::FILE_ERROR),
+            },
             FileAction::Stop(id) => core.stop_file_run(id),
             FileAction::Recover(path) => {
                 self.recovery.clear();
@@ -701,6 +734,9 @@ impl IoFlow {
             epoch: core.delivery_epoch(),
             problems,
             preview: self.preview.clone(),
+            prepared: self.prepared.as_ref().map(|(action, folder)| {
+                (action.clone(), folder.resolved().display().to_string(), self.confirmation)
+            }),
             default: core.default_project(),
             active: core.active_project(),
             saved: self.library.clone().unwrap_or_default(),
@@ -831,7 +867,22 @@ mod tests {
         assert!(tx.send(FileResult::Recovered(result)).is_ok());
         flow.poll_files();
         assert!(flow.recovery.is_empty());
-        assert_eq!(flow.file_notice.unwrap().to_string(), "未完了のファイルはありません。");
+        assert_eq!(flow.file_notice.unwrap().to_string(), "検索した場所に未完了のファイルはありません。名前が変わったサブフォルダーは検索していません。");
+    }
+
+    #[test]
+    fn destination_confirmation_is_single_use_and_cannot_authorize_a_later_check() {
+        let mut flow = IoFlow::new();
+        for name in ["first.json", "second.json"] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            flow.file_job = Some(rx);
+            assert!(tx.send(prepare_destination(FileAction::Export(name.into()))).is_ok());
+            flow.poll_files();
+        }
+        assert!(flow.confirm_destination(1).is_none());
+        let (action, _) = flow.confirm_destination(2).unwrap();
+        assert_eq!(action, FileAction::Export("second.json".into()));
+        assert!(flow.confirm_destination(2).is_none());
     }
 
     #[test]

@@ -93,10 +93,14 @@ impl Core {
     }
 
     pub fn export_plan(&self, project: &Project, preview: &str, path: &Path) -> io::Result<()> {
+        self.export_plan_at(project, preview, path, &files::Destination::prepare(files::export_parent(path))?)
+    }
+
+    pub fn export_plan_at(&self, project: &Project, preview: &str, path: &Path, destination: &files::Destination) -> io::Result<()> {
         if self.shared_plan(project)? != preview || path.extension().is_none_or(|s| s != "json") {
             return Err(InvalidData.into());
         }
-        files::export_json(path, preview.as_bytes())
+        files::export_json(path, destination, preview.as_bytes())
     }
 
     pub fn import_plan(&self, path: &Path, name: String) -> io::Result<Project> {

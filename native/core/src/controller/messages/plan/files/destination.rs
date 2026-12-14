@@ -32,7 +32,12 @@ fn id(file: &File) -> io::Result<Id> {
 }
 
 fn directory(path: &Path) -> io::Result<File> {
+    directory_handle(path, false)
+}
+
+fn directory_handle(path: &Path, _preview: bool) -> io::Result<File> {
     let mut options = File::options();
+    #[cfg(not(windows))]
     options.read(true);
     #[cfg(target_os = "linux")]
     {
@@ -42,14 +47,48 @@ fn directory(path: &Path) -> io::Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ, FILE_SHARE_WRITE};
-        options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
+        // Query identity without asking for FILE_LIST_DIRECTORY.
+        let share = FILE_SHARE_READ | FILE_SHARE_WRITE | if _preview { FILE_SHARE_DELETE } else { 0 };
+        options.access_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).share_mode(share);
     }
     let file = options.open(path)?;
     if !file.metadata()?.is_dir() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
     Ok(file)
+}
+
+/// The desktop shows this resolved path before the user authorizes a write.
+/// Keep the handle alive so a removed directory cannot reuse the same ID.
+pub struct Destination {
+    requested: PathBuf,
+    resolved: PathBuf,
+    pinned: File,
+}
+
+impl Destination {
+    pub fn prepare(parent: &Path) -> io::Result<Self> {
+        let resolved = parent.canonicalize()?;
+        let pinned = directory_handle(&resolved, true)?;
+        Ok(Self { requested: parent.into(), resolved, pinned })
+    }
+
+    pub fn resolved(&self) -> &Path {
+        &self.resolved
+    }
+
+    pub(super) fn confirm(&self, parent: &Path) -> io::Result<Folder> {
+        let selected = Folder::select(parent)?;
+        if parent != self.requested || selected.identity != id(&self.pinned)? {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(selected)
+    }
+}
+
+pub fn export_parent(path: &Path) -> &Path {
+    path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))
 }
 
 pub(super) struct Folder {
@@ -370,13 +409,18 @@ fn create_relative(parent: &File, name: &std::ffi::OsStr) -> io::Result<File> {
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+#[cfg(test)]
+fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    export_to(path, &Destination::prepare(export_parent(path))?, write)
+}
+
+pub(super) fn export_to(path: &Path, destination: &Destination, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let parent = export_parent(path);
+    let selected = destination.confirm(parent)?;
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        let selected = Folder::select(parent)?;
         let directory = selected.path(&selected._selected);
         // Both creation and publication use the same directory handle. The
         // name check reports a move, but is never used to choose where to link.
@@ -403,9 +447,8 @@ pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
     }
     #[cfg(windows)]
     {
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        let pinned = directory(parent)?;
+        let pinned = selected.open()?;
         let identity = id(&pinned)?;
         let mut file = create_relative(&pinned, name)?;
         let confirm = |file: &File| {
@@ -444,6 +487,37 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn export_does_not_require_directory_listing() {
+        use std::{io::Write, process::Command};
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("drop");
+        fs::create_dir(&folder).unwrap();
+        // Deny list on this directory only. Child files inherit the normal ACL.
+        let acl = |args: &[&str]| Command::new("icacls.exe").arg(&folder).args(args).status().unwrap().success();
+        assert!(acl(&["/deny", "*S-1-1-0:(RD)"]));
+        let listing = fs::read_dir(&folder);
+        let path = folder.join("example.json");
+        let result = export(&path, |out| out.write_all(b"{}"));
+        assert!(acl(&["/remove:d", "*S-1-1-0"]));
+        assert_eq!(listing.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        result.unwrap();
+        assert_eq!(fs::read(path).unwrap(), b"{}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn selecting_the_renamed_private_folder_recovers_its_parts_without_scanning_siblings() {
+        let root = tempfile::tempdir().unwrap();
+        let (_, name) = private_parts(root.path(), true).unwrap();
+        let moved = root.path().join("moved");
+        fs::rename(root.path().join(name), &moved).unwrap();
+        fs::write(moved.join("astarot-test.txt.part"), b"text").unwrap();
+        assert!(unfinished(root.path()).unwrap().names.is_empty());
+        assert_eq!(unfinished(&moved).unwrap().names, ["astarot-test.txt.part"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn a_retargeted_junction_cannot_redirect_export_or_hide_a_recording_move() {
         use std::io::Write;
         let root = tempfile::tempdir().unwrap();
@@ -455,6 +529,7 @@ mod tests {
         fs::create_dir(&other).unwrap();
         junction(path, "first");
         let folder = Folder::select(&selected).unwrap();
+        let prepared = Destination::prepare(&selected).unwrap();
         let pinned = folder.open().unwrap();
         let recording = folder.path(&pinned).join("speech.txt");
         let file = create_part(&recording).unwrap();
@@ -468,12 +543,27 @@ mod tests {
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
         assert!(!first.join("plan.json").exists());
         assert!(!other.join("plan.json").exists());
+        assert!(prepared.confirm(&selected).is_err());
         assert_eq!(folder.check_location(&file, &recording), Some(recording));
         let relative = create_relative(&pinned, "another.json".as_ref()).unwrap();
         assert!(first.join("another.json").is_file());
         assert!(!other.join("another.json").exists());
         drop(relative);
         fs::remove_dir(selected).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_replacement_before_confirmation_receives_no_data() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("selected");
+        fs::create_dir(&parent).unwrap();
+        let prepared = Destination::prepare(&parent).unwrap();
+        fs::rename(&parent, root.path().join("old")).unwrap();
+        fs::create_dir(&parent).unwrap();
+        assert!(prepared.confirm(&parent).is_err());
+        assert!(export_to(&parent.join("plan.json"), &prepared, |_| panic!("unexpected write")).is_err());
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 0);
     }
 
     #[cfg(target_os = "linux")]

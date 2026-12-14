@@ -481,6 +481,20 @@ impl ControlPanel {
             if enabled { stops.add(&response); }
             response.clicked()
         };
+        let destination = |ui: &mut Ui<'_>, stops: &mut TabStops, action: FileAction, label: String, ready: bool| {
+            if let Some((_, path, id)) = view.prepared.as_ref().filter(|(pending, ..)| pending == &action) {
+                ui.text(tr!(words::FILE_DESTINATION, path = path.clone())).w_fill();
+                if ui.key(("confirm-folder", *id), |ui| button(ui, stops, label, ready)) {
+                    return Some(FileAction::Confirm(*id));
+                }
+                if button(ui, stops, words::FILE_CANCEL.to_string(), ready) {
+                    return Some(FileAction::CancelDestination);
+                }
+            } else if button(ui, stops, words::FILE_CHECK.to_string(), ready) {
+                return Some(action);
+            }
+            None
+        };
         let unlocked = !view.busy;
         if let Some(note) = &view.notice { ui.text(note).w_fill(); }
         if saved(&item) || !item.unresolved.is_empty() {
@@ -608,8 +622,9 @@ impl ControlPanel {
                     .response();
                 self.stops.add(&field);
                 let ready = unlocked && !self.folder.is_empty() && ui.input().preedit.is_empty();
-                if button(ui, &mut self.stops, words::FILE_START.to_string(), ready) {
-                    actions.push(PanelAction::Files(FileAction::Start(Box::new(item.clone()), self.folder.clone(), view.epoch)));
+                let start = FileAction::Start(Box::new(item.clone()), self.folder.clone(), view.epoch);
+                if let Some(action) = destination(ui, &mut self.stops, start, words::FILE_START.to_string(), ready) {
+                    actions.push(PanelAction::Files(action));
                 }
                 if button(ui, &mut self.stops, words::FILE_RECOVER.to_string(), ready) {
                     actions.push(PanelAction::Files(FileAction::Recover(self.folder.clone())));
@@ -634,8 +649,9 @@ impl ControlPanel {
                 for line in json.lines() {
                     ui.text(line).w_fill();
                 }
-                if button(ui, &mut self.stops, words::SHARE_EXPORT.to_string(), ready) {
-                    actions.push(PanelAction::Files(FileAction::Export(self.share_path.clone())));
+                let export = FileAction::Export(self.share_path.clone());
+                if let Some(action) = destination(ui, &mut self.stops, export, words::SHARE_EXPORT.to_string(), ready) {
+                    actions.push(PanelAction::Files(action));
                 }
             }
             for line in &view.forecast { ui.text(line).w_fill(); }
