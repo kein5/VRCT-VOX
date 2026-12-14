@@ -845,6 +845,13 @@ fn the_local_server_is_checked_only_on_request_and_says_why_it_did_not_answer() 
 /// A conversation with a local stand-in service (vLLM-Omni) that is ready for its voice, on a core
 /// started with `setup`. The service's thread ends with the conversation.
 fn ready_conversation(setup: Setup) -> (Ui, serde_json::Value, std::thread::JoinHandle<()>) {
+    let ui = Ui::with(setup);
+    ui.ready();
+    let (id, server) = connect_local(&ui);
+    (ui, id, server)
+}
+
+fn connect_local(ui: &Ui) -> (serde_json::Value, std::thread::JoinHandle<()>) {
     use serde_json::Value;
     use std::{net::TcpListener, thread, time::Duration};
     use tungstenite::Message;
@@ -867,20 +874,21 @@ fn ready_conversation(setup: Setup) -> (Ui, serde_json::Value, std::thread::Join
             }
         }
     });
-    let (ui, session_id) = open_conversation(setup, &address);
-    (ui, session_id, server)
+    (connect_to(ui, &address), server)
 }
 
 /// Opens a conversation with the local server at `address` and waits until it is ready: the window
 /// and the conversation's id.
 fn open_conversation(setup: Setup, address: &str) -> (Ui, serde_json::Value) {
-    use std::{
-        thread,
-        time::{Duration, Instant},
-    };
-
     let ui = Ui::with(setup);
     ui.ready();
+    let id = connect_to(&ui, address);
+    (ui, id)
+}
+
+fn connect_to(ui: &Ui, address: &str) -> serde_json::Value {
+    use std::{thread, time::{Duration, Instant}};
+
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
     let started = ui.ok(
@@ -892,7 +900,7 @@ fn open_conversation(setup: Setup, address: &str) -> (Ui, serde_json::Value) {
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(10));
     }
-    (ui, started["session_id"].clone())
+    started["session_id"].clone()
 }
 
 /// A local talk AI server that answers each name sent into the channel with one answer of 4 bytes
@@ -1159,4 +1167,313 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
     ui.ok("/set/disable/talk_ai", None);
     server.join().unwrap();
     ui.stop();
+}
+
+mod handover {
+    use super::*;
+    use astarot_transcription::capture::Source;
+    use common::{fake_asr::FakeAsr, fake_capture::FakeCapture, fake_voice::FakeVoice, net::eventually};
+    use std::time::Instant;
+
+    fn setup(planned: bool) -> (Ui, FakeCapture, FakeAsr, FakeVoice, std::net::UdpSocket) {
+        setup_on(planned, astarot_core::config::Platform::Linux, |_| {})
+    }
+
+    fn setup_on(
+        planned: bool,
+        platform: astarot_core::config::Platform,
+        configure: impl FnOnce(&mut astarot_core::controller::RealtimeLimits),
+    ) -> (Ui, FakeCapture, FakeAsr, FakeVoice, std::net::UdpSocket) {
+        // OSCQuery for VRChat mute sync runs on the local address.
+        let ip = if platform == astarot_core::config::Platform::Windows { "127.0.0.1" } else { "127.0.0.2" };
+        let chatbox = std::net::UdpSocket::bind((ip, 0)).unwrap();
+        let asr = FakeAsr::start();
+        let capture = FakeCapture::new();
+        capture.add_endpoint(Source::Mic, "mic", "Microphone");
+        capture.set_default(Source::Mic, Some("mic"));
+        let mut setup = Setup {
+            platform,
+            saved: Some(json!({"SELECTED_TRANSCRIPTION_ENGINE": "Groq_Whisper", "OSC_IP_ADDRESS": ip, "OSC_PORT": chatbox.local_addr().unwrap().port(), "REALTIME_ASR_SETTINGS": {
+                "version": 1, "server": "external", "base_url": asr.base(), "model": "haas-ja",
+                "mic": {"language": "ja", "follow_default": true}
+            }})),
+            ..Setup::default()
+        };
+        setup.services.transcription.capture = capture.factory();
+        setup.services.transcription.caption_plan = planned;
+        configure(&mut setup.services.transcription.realtime_limits);
+        let voice = FakeVoice::new();
+        setup.services.voice = voice.platform();
+        let ui = Ui::with(setup);
+        ui.ready();
+        (ui, capture, asr, voice, chatbox)
+    }
+
+    fn ready(ui: &Ui) -> bool {
+        ui.ok("/get/data/realtime_asr_state", None)["mic"]["state"] == "ready"
+    }
+
+    fn start(ui: &Ui) {
+        // The worker releases its lease just after closing its devices.
+        eventually("the microphone is available", || {
+            let reply = ui.request("/set/enable/transcription_send", None);
+            if reply["result"]["error_code"] == "talk_microphone_in_use" {
+                return false;
+            }
+            assert_eq!(reply["result"], true);
+            true
+        });
+        eventually("recognition owns the microphone", || ready(ui));
+    }
+
+    fn audio(ui: &Ui, id: serde_json::Value) {
+        ui.ok("/set/enable/talk_ai_audio", Some(json!({"session_id": id, "indicator_visible": true})));
+    }
+
+    #[test]
+    fn only_live_branches_return_on_each_handover() {
+        use std::sync::atomic::Ordering;
+        let (ui, capture, asr, _, chatbox) = setup(true);
+        chatbox.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+        start(&ui);
+        for cycle in 0..3 {
+            let (id, server) = connect_local(&ui);
+            assert!(ready(&ui));
+            let before = Instant::now();
+            audio(&ui, id);
+            eventually("Talk AI sends alone", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+            let acquire = before.elapsed();
+            assert_eq!(capture.running(Source::Mic), 1);
+            assert!(!ready(&ui));
+            assert!(!ui.backend.core().stop_planned_mic_captions());
+            assert_eq!(ui.request("/set/enable/transcription_send", None)["result"]["error_code"], "talk_microphone_in_use");
+            let before = Instant::now();
+            ui.ok("/set/disable/talk_ai", None);
+            eventually("recognition returns", || ready(&ui));
+            eprintln!("cycle {cycle}: acquire {acquire:?}, restore {:?}", before.elapsed());
+            server.join().unwrap();
+            assert_eq!(capture.running(Source::Mic), 1);
+            assert_eq!(capture.opened().len(), 3 + 2 * cycle);
+            let mark = ui.lines().len();
+            let text = format!("utterance {cycle}");
+            *asr.behaviour.text.lock().unwrap() = text.clone();
+            asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+            // A duplicate from a previous owner would arrive before this final.
+            let mut bytes = [0; 4096];
+            let size = chatbox.recv(&mut bytes).unwrap();
+            let packets = astarot_adapters::osc::decode_packet(&bytes[..size]).unwrap();
+            assert_eq!(packets[0].address, "/chatbox/input");
+            assert_eq!(packets[0].args[0], astarot_adapters::osc::OscArg::String(text));
+            let captions = ui.on(mark, "/run/realtime_caption");
+            assert_eq!(captions.iter().any(|line| line["result"]["state"] == "final"), cycle == 0);
+            assert_eq!(ui.backend.core().stop_planned_mic_captions(), cycle == 0);
+        }
+        ui.ok("/set/disable/transcription_send", None);
+        eventually("last user releases capture", || capture.running(Source::Mic) == 0);
+        ui.stop();
+    }
+
+    #[test]
+    fn a_refused_talk_capture_returns_the_lease_after_opening_output() {
+        let (ui, capture, _asr, voice, _chatbox) = setup(true);
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        capture.add_endpoint(Source::Mic, "blocked", "Blocked");
+        capture.set_default(Source::Mic, Some("blocked"));
+        capture.hold("blocked");
+        capture.refuse("blocked");
+        audio(&ui, id);
+        eventually("Talk AI attempts capture", || capture.waiting("blocked"));
+        assert_eq!(capture.running(Source::Mic), 0);
+        assert!(!voice.played()[0].closed);
+        capture.set_default(Source::Mic, Some("mic"));
+        capture.let_go("blocked");
+        eventually("capture refused", || ui.ok("/get/data/talk_ai_status", None)["phase"] == "failed");
+        eventually("recognition restored after failure", || ready(&ui));
+        assert!(voice.played()[0].closed);
+        assert_eq!(capture.running(Source::Mic), 1);
+        assert!(ui.backend.core().stop_planned_mic_captions());
+        server.join().unwrap();
+        ui.stop();
+    }
+
+    #[test]
+    fn a_later_off_an_idle_input_and_the_default_route_stay_off() {
+        for (planned, active) in [(true, true), (true, false), (false, true)] {
+            let (ui, capture, _asr, _, _chatbox) = setup(planned);
+            if active {
+                start(&ui);
+            }
+            let (id, server) = connect_local(&ui);
+            audio(&ui, id);
+            eventually("sending", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+            if planned && active {
+                ui.ok("/set/disable/transcription_send", None);
+            }
+            ui.ok("/set/disable/talk_ai", None);
+            server.join().unwrap();
+            eventually("capture stopped", || capture.running(Source::Mic) == 0);
+            assert_eq!(ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"], false);
+            start(&ui);
+            assert_eq!(capture.opened().len(), 2 + usize::from(active));
+            ui.stop();
+        }
+    }
+
+    #[test]
+    fn stop_during_return_cancels_the_model_lookup() {
+        use std::sync::atomic::Ordering;
+        let (ui, capture, asr, _, _chatbox) = setup_on(true, astarot_core::config::Platform::Linux, |limits| {
+            // Longer than the 5 s assertion deadline: a client timeout cannot pass the test.
+            limits.models = std::time::Duration::from_secs(30);
+        });
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("sending", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+        asr.behaviour.models_silent.store(true, Ordering::SeqCst);
+        let mark = ui.lines().len();
+        ui.ok("/set/disable/talk_ai", None);
+        eventually("return waits for the model", || asr.requested("GET /v1/models") == 2);
+        ui.ok("/run/stop_realtime_asr", Some(json!({"source": "mic"})));
+        eventually("client closed the unanswered request", || asr.behaviour.models_disconnected.load(Ordering::SeqCst));
+        asr.behaviour.models_silent.store(false, Ordering::SeqCst);
+        server.join().unwrap();
+        start(&ui);
+        assert!(ui.on(mark, "/set/enable/transcription_send").iter().all(|line| line["status"] == 200));
+        assert_eq!(capture.opened().len(), 3);
+        assert_eq!(capture.running(Source::Mic), 1);
+        ui.stop();
+    }
+
+    #[test]
+    fn an_unconfirmed_capture_stop_does_not_restart_recognition() {
+        let (ui, capture, asr, voice, _chatbox) = setup(true);
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("sending", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+        capture.fail_stop(Source::Mic, true);
+        ui.ok("/set/disable/talk_ai", None);
+        eventually("playback closed after the failed stop", || voice.played()[0].closed);
+        server.join().unwrap();
+        capture.fail_stop(Source::Mic, false);
+        start(&ui);
+        assert_eq!(asr.requested("GET /v1/models"), 2, "only the two explicit starts");
+        ui.stop();
+    }
+
+    #[test]
+    fn windows_off_cancels_a_page_return_before_owner_registration() {
+        let (ui, capture, _asr, _, _chatbox) = setup_on(true, astarot_core::config::Platform::Windows, |_| {});
+        assert_eq!(ui.ok("/get/data/selected_transcription_engine", None), "Groq_Whisper");
+        ui.ok("/run/start_realtime_asr", Some(json!({"source": "mic"})));
+        eventually("page session", || ready(&ui));
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("sending", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+        // The endpoint label is read after reserving the new generation, under the source lock.
+        let (listing, release) = capture.hold_next_listing();
+        ui.ok("/set/disable/talk_ai", None);
+        listing.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let state = || ui.ok("/get/data/realtime_asr_state", None)["mic"].clone();
+        assert_eq!(state()["requested"], true);
+        let off = "/set/disable/transcription_send";
+        let mark = ui.send(off, None);
+        eventually("OFF invalidates the pending session", || state()["requested"] == false);
+        release.send(()).unwrap();
+        assert_eq!(ui.wait_endpoint(mark, off)["result"], false);
+        server.join().unwrap();
+        assert_eq!(capture.opened().len(), 2);
+        assert_eq!(state()["requested"], false);
+        ui.stop();
+    }
+
+    #[test]
+    fn windows_mute_sync_loss_while_the_return_opens_capture_cancels_only_that_session() {
+        let (ui, capture, _asr, _, _chatbox) = setup_on(true, astarot_core::config::Platform::Windows, |_| {});
+        assert_eq!(ui.ok("/get/data/selected_transcription_engine", None), "Groq_Whisper");
+        assert_eq!(ui.wait_endpoint(0, "/run/enable_osc_query")["result"]["data"], true);
+        assert_eq!(ui.ok("/set/enable/vrc_mic_mute_sync", None), true);
+        let page_start = || ui.ok("/run/start_realtime_asr", Some(json!({"source": "mic"})));
+        page_start();
+        eventually("page session", || ready(&ui));
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("Talk AI owns capture", || capture.running(Source::Mic) == 1 && !ready(&ui));
+
+        // The returning worker is past registration and launch, but not yet ready.
+        capture.hold("mic");
+        ui.ok("/set/disable/talk_ai", None);
+        eventually("return opening the device", || capture.waiting("mic"));
+        let mark = ui.lines().len();
+        ui.ok("/set/data/osc_ip_address", Some(json!("127.0.0.3")));
+        assert_eq!(ui.wait_endpoint(mark, "/run/enable_osc_query")["result"]["microphone_stopped"], true);
+        capture.let_go("mic");
+        server.join().unwrap();
+        eventually("stale return releases the microphone", || {
+            !capture.waiting("mic") && capture.running(Source::Mic) == 0
+                && ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"] == false
+        });
+        assert!(!ui.backend.core().stop_planned_mic_captions());
+
+        // A fresh page start has no dependency on the old loss count.
+        page_start();
+        eventually("explicit start", || ready(&ui));
+        ui.stop();
+    }
+
+    #[test]
+    fn a_return_failure_reports_why_the_switch_stayed_off() {
+        let (ui, _, asr, _, _chatbox) = setup(true);
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("sending", || ui.ok("/get/data/talk_ai_status", None)["sending_audio"] == true);
+        *asr.behaviour.models.lock().unwrap() = json!({"data":[]});
+        let mark = ui.send("/set/disable/talk_ai", None);
+        let error = ui.wait_endpoint(mark, "/set/enable/transcription_send");
+        assert_eq!(error["status"], 400);
+        assert_eq!(error["result"]["details"]["reason"], "realtime_model_unavailable");
+        server.join().unwrap();
+        ui.stop();
+    }
+
+    #[test]
+    fn a_capture_start_timeout_cancels_the_return() {
+        let (ui, capture, asr, voice, _chatbox) = setup(true);
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        capture.refuse_with("mic", astarot_audio_routing::Error::new(astarot_audio_routing::Code::AsrCaptureStartTimeout));
+        audio(&ui, id);
+        eventually("capture timed out", || ui.ok("/get/data/talk_ai_status", None)["phase"] == "failed");
+        server.join().unwrap();
+        assert!(voice.played()[0].closed);
+        ui.stop();
+        assert_eq!(asr.requested("GET /v1/models"), 1);
+    }
+
+    #[test]
+    fn a_drain_timeout_refuses_audio_without_another_model_lookup() {
+        let (ui, capture, asr, _, _chatbox) = setup_on(true, astarot_core::config::Platform::Linux, |limits| {
+            limits.drain = std::time::Duration::from_millis(250);
+        });
+        start(&ui);
+        let (id, server) = connect_local(&ui);
+        let (stopping, release) = capture.hold_next_stop();
+        let endpoint = "/set/enable/talk_ai_audio";
+        let mark = ui.send(endpoint, Some(json!({"session_id": id, "indicator_visible": true})));
+        stopping.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let refusal = ui.wait_endpoint(mark, endpoint);
+        assert_eq!(refusal["status"], 409);
+        assert_eq!(refusal["result"]["error_code"], "talk_microphone_in_use");
+        assert_eq!(asr.requested("GET /v1/models"), 1);
+        assert_eq!(capture.opened().len(), 1);
+        release.send(()).unwrap();
+        ui.ok("/set/disable/talk_ai", None);
+        server.join().unwrap();
+        start(&ui);
+        ui.stop();
+    }
 }

@@ -298,6 +298,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct Session {
     inner: Arc<Inner>,
+    start_guard: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 /// How a session ended (`_failure_code`): stopped, or failed with the code its state reports and
@@ -404,6 +405,7 @@ impl Session {
     /// Odd values send silence. A new capture also starts with an empty frame builder.
     pub fn with_boundary(source: Source, options: Options, endpoint: Endpoint, platform: Arc<dyn CapturePlatform>, boundary: Arc<MuteBoundary>, replaced: impl Fn(&str) + Send + Sync + 'static) -> Session {
         Session {
+            start_guard: None,
             inner: Arc::new(Inner {
                 boundary,
                 replaced: Box::new(replaced),
@@ -422,6 +424,14 @@ impl Session {
                 recent: Mutex::new(VecDeque::new()),
             }),
         }
+    }
+
+    /// Recheck permission to start before and after opening the first device.
+    /// The worker calls this outside its locks. Reconnecting an already running
+    /// session after a mute change does not repeat the initial check.
+    pub fn with_start_guard(mut self, guard: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.start_guard = Some(Arc::new(guard));
+        self
     }
 
     /// Where its finals are counted.
@@ -844,9 +854,13 @@ impl Session {
         socket.get_mut().set_read_wait(Some(Duration::from_millis(10)));
         // The vocabulary also puts right what the model wrote (#446): partials and finals alike.
         let terms = Dictionary::new(&self.inner.options.vocabulary);
+        let allowed = || self.start_guard.as_ref().is_none_or(|check| self.state() != "starting" || check());
+        if self.stopped() || !allowed() {
+            return Err(Failure::Stopped);
+        }
         let mut capture = self.open_capture()?;
         let result = (|| {
-            if self.stopped() {
+            if self.stopped() || !allowed() {
                 return Err(Failure::Stopped);
             }
             {

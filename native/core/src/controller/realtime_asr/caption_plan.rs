@@ -2,6 +2,7 @@
 //! together. The plan must never start a second recorder for a second consumer.
 
 use super::*;
+use super::super::microphone::TalkLease;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Weak;
 
@@ -187,7 +188,7 @@ impl Runtime {
 
     // Called once per owner. Neither worker is joined here. Admission waits on
     // the runtime lock until both branches have been installed.
-    pub(super) fn launch(&mut self, session: &Session, delivery: &Delivery) -> bool {
+    pub(super) fn launch(&mut self, session: &Session, delivery: &Delivery, captions: bool) -> bool {
         if self.plan.resolve(FinalText).is_err() {
             return false;
         }
@@ -204,7 +205,7 @@ impl Runtime {
             Ok(())
         };
         let close = |resource| disconnect(delivery, resource);
-        if self.start(Captions, open, close).is_err() {
+        if captions && self.start(Captions, open, close).is_err() {
             return false;
         }
         if self.start(FinalText, open, close).is_err() {
@@ -267,6 +268,139 @@ impl Core {
             }));
         }
         true
+    }
+}
+
+/// Only a live owner can create this one-shot request. The generation after
+/// invalidation is the stop revision: even another OFF while idle supersedes it.
+pub(super) struct Resume {
+    owner: u64,
+    generation: u64,
+    pub(super) losses: u64,
+    starter: Starter,
+    pub(super) endpoint: String,
+    pub(super) bundled: Option<AsrSelection>,
+    pub(super) captions: bool,
+}
+
+impl Resume {
+    pub(super) fn current(&self, core: &Core) -> bool {
+        !core.shutdown_requested() && core.transcription().mute_sync_losses() == self.losses
+    }
+
+    fn restore(self, core: &Arc<Core>) {
+        let source = Source::Mic;
+        let expected = self.generation;
+        let owner = self.owner;
+        let Ok(ticket) = core.microphone.recognition(source) else { return };
+        if !self.current(core) || !core.realtime_start_current(source, expected) {
+            return;
+        }
+        if self.bundled.as_ref().is_some_and(|saved| core.asr_selection(source) != *saved) {
+            return;
+        }
+        let _start = core.budget_realtime_start(source);
+        core.realtime().toggle().starting += 1;
+        let result = core.prepare_realtime(source, expected, self.starter, [false; 2])
+            .and_then(|prepared| {
+                if let Some(mut prepared) = prepared {
+                    prepared.resume = Some(self);
+                    core.start_realtime_session(source, expected, prepared, &ticket)?;
+                }
+                Ok(())
+            });
+        core.realtime().toggle().starting -= 1;
+        core.finish_server_wait(source, expected);
+        // The switch went off at handover. Its normal change notification
+        // suppresses a second OFF, including its reason.
+        if let Err(error) = result
+            && error.code != UiErrorCode::RealtimeStaleStart.as_str()
+            && ticket.current() && !core.shutdown_requested()
+            && core.realtime().state().talk_owner == Some(owner)
+        {
+            core.notify_error("/set/enable/transcription_send", error.not_ready(source));
+        }
+        core.publish_realtime_toggle(source, None);
+    }
+}
+
+/// Held until the audio worker has closed capture and playback. On an early
+/// return the caller drops its last reference after releasing the session lock.
+pub(crate) struct Handover {
+    core: Weak<Core>,
+    lease: Option<TalkLease>,
+    resume: Option<Resume>,
+}
+
+impl Drop for Handover {
+    fn drop(&mut self) {
+        let (Some(core), Some(resume)) = (self.core.upgrade(), self.resume.take()) else { return };
+        let owner = resume.owner;
+        drop(self.lease.take());
+        if core.realtime().state().talk_owner == Some(owner) {
+            resume.restore(&core);
+            let mut state = core.realtime().state();
+            if state.talk_owner == Some(owner) {
+                state.talk_owner = None;
+            }
+        }
+        // Reconsider the reserved server after both success and cancellation,
+        // including a refusal before preparation took a start hold.
+        core.release_asr_server();
+    }
+}
+
+impl Core {
+    /// A page session can run independently of the Windows recorder switch.
+    /// A loss during its return must stop this generation even on that path.
+    pub(super) fn check_mic_return(&self, generation: u64, losses: u64) -> bool {
+        let mut state = self.realtime().state();
+        let i = index(Source::Mic);
+        if state.closed || state.generation[i] != generation || !state.requested[i] {
+            return false;
+        }
+        if self.shutdown_requested() || self.transcription().mute_sync_losses() != losses {
+            self.invalidate_locked(&mut state, Source::Mic);
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn pause_planned_mic(self: &Arc<Self>, lease: &mut Option<TalkLease>) -> Option<Arc<Handover>> {
+        if !self.services().transcription.caption_plan {
+            return None;
+        }
+        let i = index(Source::Mic);
+        let mut state = self.realtime().state();
+        let owner = state.owners[i].as_ref()?;
+        let plan = owner.plan.as_ref()?;
+        if state.closed || !state.requested[i] || owner.session.state() != "ready" {
+            return None;
+        }
+        let losses = self.transcription().mute_sync_losses();
+        if self.transcription().resume_declined(Source::Mic, true, losses) {
+            return None;
+        }
+        let runtime = plan.lock().unwrap_or_else(|e| e.into_inner());
+        runtime.leases.get(&FinalText)?;
+        let captions = runtime.leases.contains_key(&Captions);
+        drop(runtime);
+        let mut resume = Resume {
+            owner: owner.id,
+            generation: 0,
+            losses,
+            captions,
+            starter: owner.starter,
+            endpoint: owner.endpoint.clone(),
+            bundled: owner.bundled.clone(),
+        };
+        self.transcription().revoke(Source::Mic);
+        self.invalidate_locked(&mut state, Source::Mic);
+        resume.generation = state.generation[i];
+        state.talk_owner = Some(resume.owner);
+        drop(state);
+        self.publish_realtime_toggle(Source::Mic, None);
+        Some(Arc::new(Handover { core: Arc::downgrade(self), lease: lease.take(), resume: Some(resume) }))
     }
 }
 
