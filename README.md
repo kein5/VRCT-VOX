@@ -1,54 +1,72 @@
 <h1 align="center">
+  <a name="astarot"></a>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/astarot/logo-horizontal-dark.png">
-    <img src="docs/brand/astarot/logo-horizontal-light.png" width="480" alt="ASTAROT: Speech, Translation, Accessibility, Revoicing &amp; OCR Toolkit">
+    <img src="docs/brand/astarot/logo-horizontal-light.png" width="600" alt="ASTAROT: Speech, Translation, Accessibility, Revoicing &amp; OCR Toolkit">
   </picture>
 </h1>
 
 <p align="center">
-  <strong>Caption conversations in VRChat and speak translated messages aloud.</strong>
+  <strong>Read captions in VRChat and let ASTAROT speak your translations aloud.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/kein5/astarot/actions/workflows/voice-tests.yml?query=branch%3Amain"><img alt="Tests on Linux and Windows (main)" src="https://img.shields.io/github/actions/workflow/status/kein5/astarot/voice-tests.yml?branch=main&event=push&label=tests"></a>
+  <strong><a href="https://github.com/kein5/astarot/releases/latest">Download</a></strong> &nbsp; · &nbsp; <a href="#getting-started">Get started</a> &nbsp; · &nbsp; <a href="https://kein5.github.io/astarot/en/guide/tasks">User guide</a> &nbsp; · &nbsp; <a href="docs/readmes/README.ja.md">日本語</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/kein5/astarot/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/kein5/astarot?label=release"></a>
-  <a href="/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <a href="https://kein5.github.io/astarot/en/guide/requirements"><img alt="Platforms: Windows and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue"></a>
-  <br>
+  <a href="https://kein5.github.io/astarot/en/guide/requirements"><img alt="Platforms: Windows and Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-764ABA"></a>
+  <a href="/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-261633"></a>
+  <a href="https://github.com/kein5/astarot/actions/workflows/voice-tests.yml?query=branch%3Amain"><img alt="Tests on Linux and Windows (main)" src="https://img.shields.io/github/actions/workflow/status/kein5/astarot/voice-tests.yml?branch=main&event=push&label=tests"></a>
   <a href="https://discord.gg/2kd3MSTnbE"><img alt="Discord server" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
-  <a href="https://github.com/kein5/astarot/releases"><img alt="Downloads from GitHub Releases" src="https://img.shields.io/github/downloads/kein5/astarot/total?label=downloads"></a>
-  <a href="/native/app/Cargo.toml"><img alt="rust edition of the app" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fmain%2Fnative%2Fapp%2FCargo.toml&query=%24.package.edition&label=rust%20edition&color=blue"></a>
-  <a href="/mise.toml"><img alt="rust toolchain pinned in mise.toml" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fmain%2Fmise.toml&query=%24.tools.rust.version&label=rust%20toolchain&color=blue"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/kein5/astarot/releases/latest">Download</a> · <a href="#getting-started">Get started</a> · <a href="https://kein5.github.io/astarot/en/guide/tasks">User guide</a> · <a href="#performance">Performance</a> · <a href="docs/readmes/README.ja.md">日本語</a>
+  <a href="docs/readmes/images/translation-en.webp"><img src="docs/readmes/images/translation-en.webp" width="54%" alt="Translation settings on the desktop"></a>
+  <a href="docs/readmes/images/vr-io-flow-en.webp"><img src="docs/readmes/images/vr-io-flow-en.webp" width="43%" alt="Inputs and outputs in VR"></a>
+  <br><sub><strong>Desktop</strong> · Translation settings &nbsp; &nbsp; <strong>VR</strong> · Inputs and outputs (0.8.0 only)</sub>
 </p>
 
 <p align="center">
-  <img src="docs/readmes/images/translation-en.webp" width="54%" alt="Translation settings on the desktop">
-  <img src="docs/readmes/images/vr-io-flow-en.webp" width="43%" alt="Inputs and outputs in VR">
-  <br><sub>Translation settings on the desktop · Inputs and outputs in VR (VR view from 0.8.0 only)</sub>
+  <a href="#features">Features</a> &nbsp; · &nbsp; <a href="#status-and-downloads">Status and downloads</a> &nbsp; · &nbsp; <a href="#performance">Performance</a> &nbsp; · &nbsp; <a href="#privacy-and-models">Privacy and models</a> &nbsp; · &nbsp; <a href="#development">Development</a>
 </p>
 
 ASTAROT (formerly VRCT-VOX) is a desktop app for VRChat. It combines speech recognition (ASR), text to speech (TTS), voice conversion (RVC), chat reading (OCR) and translation.
 
 ASTAROT is based on [VRCT](https://github.com/misyaguziya/VRCT) and maintained by [kein5](https://github.com/kein5). **It is not an official VRCT release and is not endorsed by the VRCT authors or VRChat.**
 
+## Getting started
+
+1. Check the [system requirements](https://kein5.github.io/astarot/en/guide/requirements) and [download ASTAROT](https://github.com/kein5/astarot/releases/latest) for Windows or Linux.
+2. Follow the [installation guide](https://kein5.github.io/astarot/en/guide/install). Open ASTAROT and choose your language, where you use the app and which features you want.
+3. To send translations to the chatbox, [enable OSC in VRChat](https://kein5.github.io/astarot/en/guide/first-setup). In ASTAROT, choose your languages and turn on Translation.
+
 ## Features
 
-- **Realtime captions.** The bundled speech.cpp ASR servers transcribe what you say into your microphone and what other players say.
-- **Translated speech.** [speech.cpp](https://github.com/nyosegawa/speech.cpp) reads your chat input and confirmed translations aloud through a virtual microphone in VRChat. It uses Irodori-TTS for Japanese and Qwen3-TTS for other languages. You control voice output and OSC chat text separately. For example, you can keep speaking in your own voice while ASTAROT sends the translation as speech and text.
-- **Voice conversion.** Use RVC to change how your voice sounds through the microphone. On Windows and Linux, ASTAROT shows the runtime's license and size before downloading it.
+### Live captions and translated speech
 
-  For CUDA, you need an NVIDIA GeForce GTX 16 series or RTX 20 series GPU or newer and driver 580 or later. Since 0.6.0, you can also use DirectML on Windows with a DirectX 12 GPU. CPU conversion adds more delay and needs a CPU fast enough to process live audio.
+The bundled speech.cpp ASR servers transcribe what you say into your microphone and what other players say.
 
-  ASTAROT dropped Seed-VC in 0.5.0. If you saved Seed-VC as your setting, the app switches it to RVC.
-- **Translation with TranslateGemma.** Add your own TranslateGemma GGUF file to translate on your PC. Before adding the file, check the box to confirm the Gemma terms of use. ASTAROT uses the Vulkan build of the llama.cpp server for translation and downloads it only with your consent.
-- **0.8.0 only.** **Talk AI.** Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose a service outside ASTAROT (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) reads your chat input and confirmed translations aloud through a virtual microphone in VRChat. It uses Irodori-TTS for Japanese and Qwen3-TTS for other languages. You control voice output and OSC chat text separately. For example, you can keep speaking in your own voice while ASTAROT sends the translation as speech and text.
 
-<details>
-<summary>Voice engines, model downloads and Linux support</summary>
+### Voice conversion with RVC
+
+Use RVC to change how your voice sounds through the microphone. On Windows and Linux, ASTAROT shows the runtime's license and size before downloading it.
+
+For CUDA, you need an NVIDIA GeForce GTX 16 series or RTX 20 series GPU or newer and driver 580 or later. Since 0.6.0, you can also use DirectML on Windows with a DirectX 12 GPU. CPU conversion adds more delay and needs a CPU fast enough to process live audio.
+
+ASTAROT dropped Seed-VC in 0.5.0. If you saved Seed-VC as your setting, the app switches it to RVC.
+
+### Local translation with TranslateGemma
+
+Add your own TranslateGemma GGUF file to translate on your PC. Before adding the file, check the box to confirm the Gemma terms of use. ASTAROT uses the Vulkan build of the llama.cpp server for translation and downloads it only with your consent.
+
+### Talk AI (0.8.0 only)
+
+Talk to an AI by voice while sharing your screen. In Settings → Talk AI, choose a service outside ASTAROT (OpenAI Realtime, Gemini Live or your own vLLM-Omni server). ASTAROT sends your voice and screen only after you press "Start conversation" and agree.
+
+<details><summary>Voice engines, model downloads and Linux support</summary>
 
 - **VOICEVOX inside the app, and engines you install.** To read Japanese aloud with VOICEVOX CORE, choose Settings → Text to speech (TTS) → "VOICEVOX (in the app)". Once you accept the terms, ASTAROT downloads the runtime and voice packs from the official VOICEVOX releases on GitHub.
 
@@ -75,36 +93,35 @@ RVC also needs its runtime, HuBERT and RMVPE. See [model downloads](/docs/intern
 
 </details>
 
-## Getting started
-
-1. Check the [system requirements](https://kein5.github.io/astarot/en/guide/requirements) and [download ASTAROT](https://github.com/kein5/astarot/releases/latest) for Windows or Linux.
-2. Follow the [installation guide](https://kein5.github.io/astarot/en/guide/install). Open ASTAROT and choose your language, where you use the app and which features you want.
-3. To send translations to the chatbox, [enable OSC in VRChat](https://kein5.github.io/astarot/en/guide/first-setup). In ASTAROT, choose your languages and turn on Translation.
-
 ## Status and downloads
+
+<a href="https://github.com/kein5/astarot/releases"><img alt="Downloads from GitHub Releases" src="https://img.shields.io/github/downloads/kein5/astarot/total?label=downloads"></a>
 
 Download the latest release from **[GitHub Releases](https://github.com/kein5/astarot/releases/latest)**. The release badge above shows the version number. ASTAROT has its own version history starting at 0.1.0, separate from upstream VRCT 3.x.
 
 Betas, stable releases and patches come from `release/X.Y` branches cut from `main`.
 
-- **Linux:** AppImage, tar.gz, deb and rpm (x64, CPU and Vulkan). Versions before 0.5 were tested with real models on CachyOS (KDE Plasma Wayland).
-- **Windows:** We offer the same installer and zip for all PCs. The 0.5 releases also offer a CUDA zip with identical files. Versions before 0.5 were tested with real models on Windows 11 ([record](/docs/records/windows-voice-report.md)). Windows packages lack a code signature, so SmartScreen warns you on first launch.
+| Platform | Package | Updates |
+| --- | --- | --- |
+| Windows | Installer | ASTAROT verifies the update signature before installing. |
+| Windows | ZIP | ASTAROT notifies you when an update is available. |
+| Linux | AppImage | ASTAROT verifies the update signature before installing. |
+| Linux | tar.gz | ASTAROT can install updates. |
+| Linux | deb, rpm | Use your package manager. |
+
+Linux packages target x64 and support CPU and Vulkan. Versions before 0.5 were tested with real models on CachyOS (KDE Plasma Wayland).
+
+On Windows, we offer the same installer and zip for all PCs. The 0.5 releases also offer a CUDA zip with identical files. Versions before 0.5 were tested with real models on Windows 11 ([record](/docs/records/windows-voice-report.md)). Windows packages lack a code signature, so SmartScreen warns you on first launch.
 
 **[Platform support](https://kein5.github.io/astarot/en/guide/support)** lists the checks for each package and feature in the current version. It shows which checks ran in CI and which ran on a real PC.
 
 `SHA256SUMS-*` lists the SHA-256 checksum for every download. Windows ZIP packages also include a separate `.sha256` file for the installer. These checksums are not signatures.
 
-Updates depend on which package you installed.
-
-- Installer and AppImage versions check the update's signature before installing it.
-- ZIP users get a notification. The Linux tar.gz can install updates.
-- For deb and rpm, use your package manager.
-
 We plan to offer an AUR package but have not submitted it yet.
 
 The **[Code signing policy](https://kein5.github.io/astarot/en/guide/code-signing)** lists the release files submitted for signing and explains who approves each signing.
 
-Known limitations
+### Known limitations
 
 - Chat reading (OCR) requires models that are not bundled. Go to Settings → Chat reading (OCR) → Recognition models and accept the terms to download them.
 
@@ -220,13 +237,20 @@ The [developer guide](docs/development.md) covers voice, UI, Rust, and repositor
 
 ## Tech Stack
 
-[![Rust](https://img.shields.io/badge/-Rust-2b2b2b?style=flat-square)](https://github.com/rust-lang/rust) [![CPUI](https://img.shields.io/badge/-CPUI-2b2b2b?style=flat-square)](https://github.com/DEEIX-AI/cpui) [![Segal](https://img.shields.io/badge/-Segal-2b2b2b?style=flat-square)](https://github.com/kein5/segal) [![speech.cpp](https://img.shields.io/badge/-speech.cpp-2b2b2b?style=flat-square)](https://github.com/nyosegawa/speech.cpp) [![llama.cpp](https://img.shields.io/badge/-llama.cpp-2b2b2b?style=flat-square)](https://github.com/ggml-org/llama.cpp) [![ONNX Runtime](https://img.shields.io/badge/-ONNX%20Runtime-2b2b2b?style=flat-square)](https://onnxruntime.ai/)
+[![Rust](https://img.shields.io/badge/-Rust-261633?style=flat-square)](https://github.com/rust-lang/rust) [![CPUI](https://img.shields.io/badge/-CPUI-261633?style=flat-square)](https://github.com/DEEIX-AI/cpui) [![Segal](https://img.shields.io/badge/-Segal-261633?style=flat-square)](https://github.com/kein5/segal) [![speech.cpp](https://img.shields.io/badge/-speech.cpp-261633?style=flat-square)](https://github.com/nyosegawa/speech.cpp) [![llama.cpp](https://img.shields.io/badge/-llama.cpp-261633?style=flat-square)](https://github.com/ggml-org/llama.cpp) [![ONNX Runtime](https://img.shields.io/badge/-ONNX%20Runtime-261633?style=flat-square)](https://onnxruntime.ai/)
 
-Development<br>
+<details><summary>Development tools and Rust versions</summary>
+
+<p align="center">
+  <a href="/native/app/Cargo.toml"><img alt="rust edition of the app" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fmain%2Fnative%2Fapp%2FCargo.toml&query=%24.package.edition&label=rust%20edition&color=blue"></a>
+  <a href="/mise.toml"><img alt="rust toolchain pinned in mise.toml" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fmain%2Fmise.toml&query=%24.tools.rust.version&label=rust%20toolchain&color=blue"></a>
+</p>
+
 [![mise](https://img.shields.io/badge/-mise-2b2b2b?style=flat-square)](https://github.com/jdx/mise) [![uv](https://img.shields.io/badge/-uv-2b2b2b?style=flat-square)](https://github.com/astral-sh/uv) [![python](https://img.shields.io/badge/-python-2b2b2b?style=flat-square)](https://github.com/python/cpython) [![biome](https://img.shields.io/badge/-biome-2b2b2b?style=flat-square)](https://github.com/biomejs/biome) [![clippy](https://img.shields.io/badge/-clippy-2b2b2b?style=flat-square)](https://github.com/rust-lang/rust-clippy) [![cocogitto](https://img.shields.io/badge/-cocogitto-2b2b2b?style=flat-square)](https://github.com/cocogitto/cocogitto) [![hk](https://img.shields.io/badge/-hk-2b2b2b?style=flat-square)](https://github.com/jdx/hk) [![cargo-nextest](https://img.shields.io/badge/-cargo--nextest-2b2b2b?style=flat-square)](https://github.com/nextest-rs/nextest) [![cargo-llvm-cov](https://img.shields.io/badge/-cargo--llvm--cov-2b2b2b?style=flat-square)](https://github.com/taiki-e/cargo-llvm-cov) [![cargo-mutants](https://img.shields.io/badge/-cargo--mutants-2b2b2b?style=flat-square)](https://github.com/sourcefrog/cargo-mutants) [![github actions](https://img.shields.io/badge/-github%20actions-2b2b2b?style=flat-square)](https://github.com/features/actions) [![actionlint](https://img.shields.io/badge/-actionlint-2b2b2b?style=flat-square)](https://github.com/rhysd/actionlint) [![zizmor](https://img.shields.io/badge/-zizmor-2b2b2b?style=flat-square)](https://github.com/zizmorcore/zizmor) [![cargo-deny](https://img.shields.io/badge/-cargo--deny-2b2b2b?style=flat-square)](https://github.com/EmbarkStudios/cargo-deny) [![gitleaks](https://img.shields.io/badge/-gitleaks-2b2b2b?style=flat-square)](https://github.com/gitleaks/gitleaks) [![osv-scanner](https://img.shields.io/badge/-osv--scanner-2b2b2b?style=flat-square)](https://github.com/google/osv-scanner) [![lychee](https://img.shields.io/badge/-lychee-2b2b2b?style=flat-square)](https://github.com/lycheeverse/lychee)
 
-<details>
-<summary>Builds, test coverage and development tools</summary>
+</details>
+
+<details><summary>Builds, test coverage and code quality</summary>
 
 <!-- Badges read their values from GitHub (Actions, Releases, the repository, the `badges` branch
      published by publish-badges.yml, or docs/testing/badges/ for milestone measurements) or from
@@ -243,15 +267,18 @@ Development<br>
   <a href="https://github.com/kein5/astarot/actions/workflows/release.yml?query=event%3Aworkflow_dispatch"><img alt="windows build of the latest release candidate" src="https://img.shields.io/github/actions/workflow/status/kein5/astarot/release.yml?event=workflow_dispatch&label=windows%20build"></a>
   <a href="https://github.com/kein5/astarot/actions/workflows/github-code-scanning/codeql"><img alt="codeql analysis (main)" src="https://img.shields.io/github/actions/workflow/status/kein5/astarot/github-code-scanning%2Fcodeql?branch=main&label=codeql"></a>
 </p>
+
 <p align="center">
   <a href="/docs/testing/overview.md"><img alt="rust coverage (main)" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fbadges%2Fcoverage-rust.json"></a>
   <a href="/docs/testing/overview.md"><img alt="rust mutation score for the fixed core files" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkein5%2Fastarot%2Fmain%2Fdocs%2Ftesting%2Fbadges%2Fmutation-rust.json"></a>
 </p>
+
 <p align="center">
   <a href="https://sonarcloud.io/project/overview?id=kein5_astarot"><img alt="Code quality (SonarCloud)" src="https://sonarcloud.io/api/project_badges/measure?project=kein5_astarot&metric=alert_status"></a>
   <a href="https://sonarcloud.io/project/overview?id=kein5_astarot"><img alt="Maintainability (SonarCloud)" src="https://sonarcloud.io/api/project_badges/measure?project=kein5_astarot&metric=sqale_rating"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/kein5/astarot"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/kein5/astarot/badge"></a>
 </p>
+
 <p align="center">
   <a href="https://www.conventionalcommits.org/en/v1.0.0/"><img alt="Conventional Commits 1.0.0" src="https://img.shields.io/badge/conventional%20commits-1.0.0-fe5196?logo=conventionalcommits"></a>
 </p>
@@ -271,3 +298,7 @@ Our thanks go to the VRCT team, including **みしゃ / misyaguziya** (main deve
 ASTAROT no longer tracks upstream VRCT. Nothing is sent upstream without the repository owner's explicit decision ([policy](/docs/internals/publication-and-upstream.md)).
 
 VRChat and its associated properties are trademarks or registered trademarks of VRChat Inc. ASTAROT is not affiliated with VRChat Inc.
+
+<p align="center">
+  <a href="#astarot"><img src="docs/brand/astarot/icon-64.png" width="36" alt="Back to top"></a>
+</p>
