@@ -799,6 +799,34 @@ mod tests {
 
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn recovery_shows_no_unfinished_files_after_saving_in_a_write_only_folder() {
+        use std::fs;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let _language = astarot_i18n::testing::use_language("ja");
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path();
+        let uid = path.metadata().unwrap().uid();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o300)).unwrap();
+        // A completed save leaves its final file and an empty private directory.
+        let parts = path.join(format!(".astarot-parts-{uid}"));
+        fs::create_dir(&parts).unwrap();
+        fs::set_permissions(&parts, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(path.join("astarot-test.txt"), b"done").unwrap();
+        let result = files::unfinished(path);
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let mut flow = IoFlow::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        flow.file_job = Some(rx);
+        assert!(tx.send(FileResult::Recovered(result)).is_ok());
+        flow.poll_files();
+        assert!(flow.recovery.is_empty());
+        assert_eq!(flow.file_notice.unwrap().to_string(), "未完了のファイルはありません。");
+    }
+
     #[test]
     fn recovery_shows_legacy_candidates_alongside_a_private_folder_error() {
         let _language = astarot_i18n::testing::use_language("en");
