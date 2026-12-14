@@ -1854,7 +1854,8 @@ impl Core {
             self.run(200, "/run/realtime_caption", shown_payload);
             return true;
         }
-        let valid = || caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0) && current() && admitted();
+        let epoch = snapshot.delivery_epoch;
+        let valid = || epoch == self.delivery_epoch() && caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0) && current() && admitted();
         if !valid() {
             return false;
         }
@@ -1894,6 +1895,7 @@ impl Core {
                     // Check the plan here too, never midway through the upload:
                     // cancelling after the pixels reached VR would roll back the
                     // pending row that the queued discard needs to remove.
+                    if state != "discarded" && epoch != core.delivery_epoch() { return; }
                     if state == "partial"
                         && (caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)
                             || !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on))
@@ -2388,6 +2390,7 @@ mod tests {
         // Three slots each, as a tab's target languages have them.
         let slots = |slots: Value| TargetLanguages::from_stored(&json!({ "1": slots })).tab("1").clone();
         Snapshot {
+            delivery_epoch: 0,
             tab: "1".into(),
             source_language: Some("Japanese".into()),
             your: slots(json!({ "1": slot("Japanese", true), "2": slot("French", true), "3": slot("Korean", false) })),

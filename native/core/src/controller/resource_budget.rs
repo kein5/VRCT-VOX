@@ -274,7 +274,7 @@ impl Budget {
 
     /// What the switches on use, and what the processes a stop left running hold: Mic input and
     /// Listening share one server, counted once, unless Listening has its own.
-    pub(crate) fn in_use(&self) -> Load {
+    pub fn in_use(&self) -> Load {
         let mut total = self.left_running;
         let mut recognition = false;
         for feature in Feature::ALL {
@@ -774,9 +774,29 @@ impl Core {
         Some(outlook.budget())
     }
 
+    /// Stop and VR must see starts even while the memory sizes are unknown.
+    pub fn active_features(&self) -> [bool; 6] {
+        let voice = self.voice_budget();
+        self.switch_states(self.config().read(keys::ENABLE_TRANSLATION), voice.tts_on, voice.rvc_on)
+    }
+
+    fn switch_states(&self, translation_on: bool, tts_on: bool, rvc_on: bool) -> [bool; 6] {
+        let config = self.config();
+        // A switch is on as it shows: its setting, or its realtime session (whose start turns the
+        // recorder's setting off) until it ends or fails, or a start of it under way.
+        [
+            translation_on || self.starting(Feature::Translation),
+            config.read(keys::ENABLE_TRANSCRIPTION_SEND) || self.realtime_session_on(Source::Mic) || self.starting(Feature::TranscriptionSend),
+            config.read(keys::ENABLE_TRANSCRIPTION_RECEIVE) || self.realtime_session_on(Source::Speaker) || self.starting(Feature::TranscriptionReceive),
+            config.read(keys::ENABLE_OCR_CAPTURE) || self.starting(Feature::Ocr),
+            tts_on,
+            rvc_on || self.starting(Feature::Rvc),
+        ]
+    }
+
     /// What the switches are predicted to use with the saved settings, whatever safe mode says,
     /// or `None` while the sizes are not known yet.
-    pub(crate) fn resource_outlook(&self) -> Option<Outlook> {
+    pub fn resource_outlook(&self) -> Option<Outlook> {
         let config = self.config();
         let machine = self.machine()?;
         let (vram_limit, ram_limit) = Budget::limits(machine, config.read(keys::RESOURCE_BUDGET_DEDUCTION_GIB));
@@ -834,16 +854,7 @@ impl Core {
             local_translation_off_cpu,
         };
         let predictions = predictions(&settings, machine.gpu.is_some());
-        // A switch is on as it shows: its setting, or its realtime session (whose start turns the
-        // recorder's setting off) until it ends or fails, or a start of it under way.
-        let on = [
-            translation_on || self.starting(Feature::Translation),
-            config.read(keys::ENABLE_TRANSCRIPTION_SEND) || self.realtime_session_on(Source::Mic) || self.starting(Feature::TranscriptionSend),
-            config.read(keys::ENABLE_TRANSCRIPTION_RECEIVE) || self.realtime_session_on(Source::Speaker) || self.starting(Feature::TranscriptionReceive),
-            config.read(keys::ENABLE_OCR_CAPTURE) || self.starting(Feature::Ocr),
-            voice.tts_on,
-            voice.rvc_on || self.starting(Feature::Rvc),
-        ];
+        let on = self.switch_states(translation_on, voice.tts_on, voice.rvc_on);
         // Both sources use the one bundled server only with the local engine, or under a cloud
         // engine with the VAD of each recorder on or its realtime session, and Listening without a
         // model of its own.

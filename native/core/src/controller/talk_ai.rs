@@ -220,7 +220,7 @@ impl Core {
     }
 
     /// What `/get/data/talk_ai_status` answers: the session that started last.
-    fn talk_ai_status(&self) -> Value {
+    pub(crate) fn talk_ai_status(&self) -> Value {
         let session = self.talk_ai.lock().unwrap();
         match self.talk_proxy_status().filter(|_| session.proxy_last) {
             Some(status) => status,

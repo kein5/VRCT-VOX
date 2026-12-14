@@ -19,7 +19,7 @@
 //!
 //! [`controller.py`]: https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py
 
-mod plan;
+pub mod plan;
 
 use super::routes::{Builder, WAIT};
 use super::{ok, Core};
@@ -459,6 +459,7 @@ pub(crate) struct Messages {
 /// its translation, its outputs and, for a realtime final, its caption rows all use them.
 #[derive(Clone, Debug)]
 pub(crate) struct Snapshot {
+    pub(crate) delivery_epoch: u64,
     pub tab: String,
     pub source_language: Option<String>,
     /// The tab's own language.
@@ -484,9 +485,7 @@ impl Snapshot {
         let _guard = core.language_lock.lock().unwrap();
         let config = core.config();
         let generation = config.history_generation();
-        let tab = config.read(keys::SELECTED_TAB_NO);
-        let your = config.read(keys::SELECTED_YOUR_LANGUAGES).tab(&tab).clone();
-        let target = config.read(keys::SELECTED_TARGET_LANGUAGES).tab(&tab).clone();
+        let plan::DeliveryInputs { epoch: delivery_epoch, routes, tab, your, target, engine, available } = core.delivery_inputs();
         let source = if spec.multi_target { &your } else { &target };
         let pushed_recognition = matches!(spec.kind, "mic" | "speaker") && spec.push.is_some();
         let source_language = if pushed_recognition {
@@ -499,11 +498,12 @@ impl Snapshot {
             if spec.format == "SEND" { keys::SEND_MESSAGE_FORMAT_PARTS } else { keys::RECEIVED_MESSAGE_FORMAT_PARTS };
         Snapshot {
             source_language,
-            engine: config.read(keys::SELECTED_TRANSLATION_ENGINES).engine(&tab).to_owned(),
+            delivery_epoch,
+            engine,
             tab,
             your,
             target,
-            translation_enabled: config.read(keys::ENABLE_TRANSLATION),
+            translation_enabled: available && config.read(keys::ENABLE_TRANSLATION),
             weight: config.read(keys::CTRANSLATE2_WEIGHT_TYPE),
             hiragana: config.read(keys::CONVERT_MESSAGE_TO_HIRAGANA),
             romaji: config.read(keys::CONVERT_MESSAGE_TO_ROMAJI),
@@ -512,7 +512,7 @@ impl Snapshot {
             format_parts: config.read(format_key),
             multi_target: spec.multi_target,
             history_generation: generation,
-            routes: config.read(keys::ROUTE_SWITCHES),
+            routes,
         }
     }
 
@@ -829,6 +829,12 @@ impl Core {
         let feature_enabled = spec.feature.is_none_or(|key| config.read(key));
         let Admitted { snapshot, sequence, plan } = admitted.unwrap_or_else(|| self.admit_message(spec, language, true));
         let voice_generation = voice_generation.or_else(|| self.voice_generation());
+        let owner = Arc::clone(self);
+        let epoch = snapshot.delivery_epoch;
+        let current = move || current() && owner.delivery.current(epoch);
+        if !current() {
+            return None;
+        }
         let mut failures: Vec<Value> = Vec::new();
 
         if spec.word_filter && word_filtered(&config.read_json(keys::MIC_WORD_FILTER), message) {

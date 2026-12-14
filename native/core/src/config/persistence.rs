@@ -1259,8 +1259,29 @@ fn owner_only(path: &Path) -> bool {
 
 /// Writes the file under the shared lock, through a fresh temporary file and a rename.
 pub(crate) fn write_config(path: &Path, value: &Value) -> io::Result<()> {
-    let directory = path.parent().unwrap_or(Path::new("."));
     let _lock = lock::FileLock::for_save(&path.with_file_name("config.json.lock"))?;
+    replace_locked(path, value)
+}
+
+/// Compare and replace under the same cross-process lock as the temporary file.
+pub(crate) fn write_project(path: &Path, expected: Option<&Value>, value: &Value) -> io::Result<()> {
+    let _lock = lock::FileLock::for_save(&path.with_file_name("config.json.lock"))?;
+    if fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file() || meta.len() > 65536) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let actual = match fs::read(path) {
+        Ok(bytes) => Some(serde_json::from_slice::<Value>(&bytes)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    if actual.as_ref() != expected {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    replace_locked(path, value)
+}
+
+fn replace_locked(path: &Path, value: &Value) -> io::Result<()> {
+    let directory = path.parent().unwrap_or(Path::new("."));
     remove_leftover_temporaries(path);
     let text = to_python_json(value);
     let (temporary, mut file) = loop {

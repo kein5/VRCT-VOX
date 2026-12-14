@@ -2035,6 +2035,10 @@ impl MicVoiceSnapshot {
 }
 
 impl Core {
+    pub fn recording_phrase(&self) -> bool {
+        self.voice().is_some_and(|voice| voice.recorder.busy())
+    }
+
     pub(crate) fn voice(&self) -> Option<&Arc<Voice>> {
         self.voice.get()
     }
@@ -2317,8 +2321,7 @@ impl Core {
     fn io_flow(&self) -> Reply {
         let Some(voice) = self.voice() else { return ok(Value::Null) };
         let config = self.config();
-        let tab = config.read(keys::SELECTED_TAB_NO);
-        let targets = config.read(keys::SELECTED_TARGET_LANGUAGES).tab(&tab).clone();
+        let super::messages::plan::DeliveryInputs { routes, your: own, target: targets, available, .. } = self.delivery_inputs();
         let enabled: Vec<Value> = targets.enabled().map(|(_, row)| json!(row.language)).collect();
         let settings = voice.bus.settings();
         let selected = targets.get(&settings.target_slot);
@@ -2326,18 +2329,18 @@ impl Core {
         let direct = voice.direct.health();
         let realtime_requested = voice.realtime_mic.lock().unwrap().clone().is_some_and(|probe| probe());
         let realtime = !voice.windows || config.read_json(keys::SELECTED_TRANSCRIPTION_ENGINE) == "SpeechCpp";
-        let source_language = config.read(keys::SELECTED_YOUR_LANGUAGES).tab(&tab).first().map_or(Value::Null, |own| json!(own.language));
+        let source_language = own.first().map_or(Value::Null, |own| json!(own.language));
         let state = FlowState {
             mic_on: config.read(keys::ENABLE_TRANSCRIPTION_SEND) || realtime_requested,
             realtime,
             engine: config.read_json(keys::SELECTED_TRANSCRIPTION_ENGINE),
-            translation: config.read(keys::ENABLE_TRANSLATION),
+            translation: available && config.read(keys::ENABLE_TRANSLATION),
             mic_language: json!(self.mic_speech_language(source_language.as_str())),
             source_language,
             targets: enabled,
             speech_language: selected.filter(|target| target.enable).map_or(Value::Null, |target| json!(target.language)),
             send_to_vrc: config.read(keys::SEND_MESSAGE_TO_VRC),
-            routes: config.read(keys::ROUTE_SWITCHES),
+            routes,
             only_translated: config.read(keys::SEND_ONLY_TRANSLATED_MESSAGES),
             desktop: config.read(keys::OVERLAY_DESKTOP),
             large_log: config.read(keys::OVERLAY_LARGE_LOG),
