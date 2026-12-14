@@ -1886,6 +1886,11 @@ impl Core {
                     let Some(core) = weak.upgrade() else { return };
                     let state = state.as_str();
                     let live = core.output_route(route);
+                    // Check the plan ticket before drawing. Once a partial starts uploading,
+                    // the queued cleanup needs its entry to clear the picture.
+                    if state == "partial" && caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0) {
+                        return;
+                    }
                     if state != "discarded" && !live.on {
                         return;
                     }
@@ -1893,7 +1898,6 @@ impl Core {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
                             && (state == "discarded" || (epoch == core.delivery_epoch()
                                 && core.output_route(route) == live
-                                && caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0)
                                 && current() && admitted() && session.is_current(&namespace)
                                 && astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires))
                     };
