@@ -1231,3 +1231,38 @@ fn a_project_limits_typed_chat_on_both_paths_without_duplicating_delivery() {
         assert_eq!(run.chatbox_text(Duration::from_millis(100)), None);
     }
 }
+
+#[test]
+fn imported_outputs_do_not_grant_public_delivery_or_record_unconfirmed_lines() {
+    use astarot_core::controller::messages::plan::files::TXT;
+    let run = start(json!({"MIC_CONFIRM_BEFORE_SEND":true,"SEND_MESSAGE_TO_VRC":false}), None);
+    let core = run.ui.backend.core();
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = core.default_project().duplicate("private label".into());
+    source.files = [TXT; 4];
+    let json = core.shared_plan(&source).unwrap();
+    for secret in [deepl_key(), run.fake.url(), source.name.clone(), folder.path().display().to_string()] {
+        assert!(!json.contains(&secret));
+    }
+    let path = folder.path().join("share.json");
+    core.export_plan(&source, &json, &path).unwrap();
+    let before = core.active_features();
+    let imported = core.import_plan(&path, "Local".into()).unwrap();
+    assert_eq!(core.active_features(), before);
+    assert!(core.active_project().is_none());
+    assert!(!core.saving_files());
+    assert!(core.select_project(imported.clone(), core.revoke_delivery()));
+    core.start_files(&imported, folder.path(), core.delivery_epoch()).unwrap();
+    core.config().set("ENABLE_TRANSCRIPTION_SEND", json!(true)).unwrap();
+    let mark = run.ui.lines().len();
+    core.deliver_transcription(Source::Mic, heard("pending", "English"), None);
+    assert_eq!(run.ui.wait_endpoint(mark, "/run/transcription_send_mic_message")["result"]["delivery_reason"], "held");
+    run.chat("typed", "local");
+    core.stop_files();
+    assert_eq!(run.chatbox_text(Duration::from_millis(100)), None);
+    run.ui.stop();
+    let mut names: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|e| e.unwrap().path()).collect();
+    names.sort();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert_eq!(std::fs::read_to_string(&names[0]).unwrap(), "local\n");
+}

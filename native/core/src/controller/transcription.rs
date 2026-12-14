@@ -737,7 +737,7 @@ impl Core {
                 let name = if source == Source::Mic { "check_mic_volume" } else { "check_speaker_volume" };
                 self.notify(name, json!(value));
             }
-            Event::Transcript(transcript, heard_in) => {
+            Event::Transcript(transcript, heard_in, interval) => {
                 // The guard keeps the epoch the audio was heard in, for the whole batch (RR-02,
                 // `_publication_guard`): a mute or another revocation while the engine was asked
                 // drops it, even once the mute is lifted. It reads no epoch here, so the epoch of
@@ -753,7 +753,7 @@ impl Core {
                     Source::Mic => super::messages::Source::Mic,
                     Source::Speaker => super::messages::Source::Speaker,
                 };
-                self.deliver_transcription(source, recognized, Some(guard));
+                self.deliver_timed_transcription(source, recognized, Some(guard), Some(interval));
             }
             Event::Failed(failure) => {
                 let core = Arc::clone(self);
@@ -1680,7 +1680,7 @@ mod tests {
         // The recorder hands in what it heard after the switch went off, in the epoch it found.
         let heard = Transcript { text: "こんにちは".into(), language: None, asr_ms: 300 };
         let heard_in = core.transcription.epochs[i].load(Ordering::SeqCst);
-        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in));
+        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in, (Instant::now(), Instant::now())));
         drop(held);
         let answer = off.join().unwrap();
         assert_eq!(answer.result, json!(false));
@@ -1762,7 +1762,7 @@ mod tests {
         assert!(!core.transcription.mic_paused.load(Ordering::SeqCst));
 
         let heard = Transcript { text: "こんにちは".into(), language: None, asr_ms: 300 };
-        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in));
+        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in, (Instant::now(), Instant::now())));
 
         let message = super::super::run_endpoint("transcription_mic");
         let told = told.0.lock().unwrap();
@@ -1821,7 +1821,7 @@ mod tests {
         );
         let heard = Transcript { text: "こんにちは".into(), language: None, asr_ms: 300 };
         let heard_in = core.transcription.epochs[i].load(Ordering::SeqCst);
-        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in));
+        core.on_recorder_event(source, revision, Event::Transcript(heard, heard_in, (Instant::now(), Instant::now())));
         drop(held);
 
         let message = super::super::run_endpoint("transcription_mic");

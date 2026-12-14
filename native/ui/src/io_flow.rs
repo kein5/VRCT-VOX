@@ -427,8 +427,23 @@ pub struct Projects {
     pub saved: Vec<Project>,
     pub forecast: Vec<String>,
     pub recording: bool,
+    pub saving: bool,
+    pub incomplete: bool,
+    pub epoch: u64,
+    pub problems: Vec<String>,
+    pub preview: Option<(Project, String)>,
     pub busy: bool,
     pub notice: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileAction {
+    Preview(Box<Project>),
+    Export(String),
+    Import(String),
+    Start(Box<Project>, String, u64),
+    Stop,
+    Recover(String),
 }
 
 struct Switching {
@@ -473,6 +488,9 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
 #[derive(Default)]
 pub struct IoFlow {
     library: Option<Vec<Project>>,
+    preview: Option<(Project, String)>,
+    problems: Vec<String>,
+    recovery: Vec<String>,
     estimates: Vec<String>,
     switching: Option<Switching>,
     notice: Option<astarot_i18n::Key>,
@@ -492,6 +510,61 @@ pub struct IoFlow {
 impl IoFlow {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn files(&mut self, controller: &RealtimeController, action: FileAction) -> Option<Project> {
+        let core = controller.backend().core();
+        self.notice = None;
+        match action {
+            FileAction::Import(path) => {
+                let result = core.import_plan(path.as_ref(), text::SHARE_NAME.to_string());
+                self.library = None;
+                self.preview = None;
+                self.notice = Some(if result.is_ok() { text::IMPORT_OK } else { text::IMPORT_FAILED });
+                return result.ok();
+            }
+            FileAction::Preview(p) => {
+                self.preview = core.shared_plan(&p).ok().map(|json| (*p, json));
+                if self.preview.is_none() {
+                    self.notice = Some(text::SHARE_FAILED);
+                }
+            }
+            FileAction::Export(path) => {
+                let ok = self.preview.take().is_some_and(|(p, json)| core.export_plan(&p, &json, path.as_ref()).is_ok());
+                self.notice = Some(if ok { text::SHARE_OK } else { text::SHARE_FAILED });
+            }
+            FileAction::Start(p, path, epoch) => {
+                if core.start_files(&p, path.as_ref(), epoch).is_err() {
+                    self.notice = Some(text::FILE_ERROR);
+                }
+            }
+            FileAction::Stop => core.stop_files(),
+            FileAction::Recover(path) => {
+                self.recovery.clear();
+                match std::fs::read_dir(path) {
+                    Ok(entries) => {
+                        for entry in entries
+                            .flatten()
+                            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                            .filter(|e| {
+                                let name = e.file_name();
+                                let name = name.to_string_lossy();
+                                name.starts_with("astarot-") && name.ends_with(".part")
+                            })
+                            .take(64)
+                        {
+                            self.recovery
+                                .push(tr!(text::FILE_PART, name = entry.file_name().to_string_lossy().into_owned()).to_string());
+                        }
+                        if self.recovery.is_empty() {
+                            self.notice = Some(text::FILE_NONE);
+                        }
+                    }
+                    Err(_) => self.notice = Some(text::FILE_ERROR),
+                }
+            }
+        }
+        None
     }
 
     pub fn save(&mut self, controller: &RealtimeController, project: Project) -> Option<Project> {
@@ -543,12 +616,40 @@ impl IoFlow {
         let core = controller.backend().core();
         if open && (refresh || self.library.is_none()) {
             if self.library.is_none() { self.library = Some(core.saved_projects()); }
+            use astarot_core::controller::audio_devices::Source;
+            self.problems.clear();
+            for (source, key) in [(Source::Mic, text::FILE_MISSING_MIC), (Source::Speaker, text::FILE_MISSING_SPEAKER)] {
+                if core.audio_devices().selected(source).is_none() {
+                    self.problems.push(key.to_string());
+                }
+            }
+            for id in core.broken_plans() {
+                self.problems.push(tr!(text::BROKEN_PLAN, id = id).to_string());
+            }
             self.estimates = forecast(core.resource_outlook());
             self.estimates.insert(0, measured(&core.resource_usage()));
         }
-        Projects { default: core.default_project(), active: core.active_project(),
-            saved: self.library.clone().unwrap_or_default(), forecast: self.estimates.clone(), recording: core.recording_phrase(),
-            busy: self.switching.is_some(), notice: self.notice.map(|key| key.to_string()) }
+        let mut problems = self.problems.clone();
+        problems.extend(self.recovery.iter().cloned());
+        let gaps = core.incomplete_files();
+        let incomplete = !gaps.is_empty();
+        for (name, ms) in gaps {
+            problems.push(tr!(text::FILE_GAP, file = name, ms = ms).to_string());
+        }
+        Projects {
+            saving: core.saving_files(),
+            incomplete,
+            epoch: core.delivery_epoch(),
+            problems,
+            preview: self.preview.clone(),
+            default: core.default_project(),
+            active: core.active_project(),
+            saved: self.library.clone().unwrap_or_default(),
+            forecast: self.estimates.clone(),
+            recording: core.recording_phrase(),
+            busy: self.switching.is_some(),
+            notice: self.notice.map(|key| key.to_string()),
+        }
     }
 
     pub fn refresh_due(&self, now: Instant) -> bool {

@@ -9,6 +9,8 @@ pub struct VrPage {
     pub layout: VrLayout,
     pub open: bool,
     pub recall: bool,
+    pub saving: bool,
+    pub stop_files: bool,
     pub stop_all: bool,
     pub project: String,
     pub active_count: Option<usize>,
@@ -29,6 +31,8 @@ impl VrPage {
             layout,
             open: false,
             recall: false,
+            saving: false,
+            stop_files: false,
             stop_all: false,
             project: String::new(),
             active_count: None,
@@ -69,6 +73,9 @@ impl App for VrPage {
                         ui.text(&self.project).w_fill().truncate().text_size(20.).text_color(palette.text);
                         let mut theme = ui.theme();
                         theme.control_height = PANEL_TITLE_BAR_PX as f32;
+                        if self.saving && ui.with_theme(theme.clone(), |ui| ui.button(astarot_i18n::keys::io_flow::FILE_STOP).outline().response()).clicked(){
+                            self.stop_files=true;
+                        }
                         let response = ui.with_theme(theme, |ui| ui.button(astarot_i18n::keys::io_flow::STOP_ALL).outline().response());
                         if response.clicked() {
                             self.stop_all = true;

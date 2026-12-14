@@ -108,7 +108,7 @@ pub enum Event {
     /// A transcript, with the delivery epoch ([`Hold::epoch`]) its audio was heard and asked
     /// about in; 0 for a recorder started without a hold. The owner delivers it only while that
     /// epoch holds.
-    Transcript(Transcript, u64),
+    Transcript(Transcript, u64, (Instant, Instant)),
     /// The pipeline stopped; reported once.
     Failed(Failure),
 }
@@ -595,14 +595,14 @@ fn transcribe(shared: Arc<Shared>, settings: Settings, mut recognize: Recognize)
             shared.fail(Failure::asr(failed.error));
             return;
         }
-        for result in builder.take_results() {
+        for (result, interval) in builder.timed_results() {
             if !shared.running() {
                 return;
             }
             // The owner keeps this epoch for the whole batch ("Stop and mute" in
             // `docs/spec/cross-cutting.md`): a revocation since the audio was heard drops this
             // transcript and the ones after it.
-            (shared.on_event)(Event::Transcript(result, heard_in));
+            (shared.on_event)(Event::Transcript(result, heard_in, interval));
         }
     }
 }
@@ -835,13 +835,14 @@ mod tests {
         until("the first phrase's transcript came", || !events.lock().unwrap().is_empty());
         until("the transcriber went back to the queue", || shared.clips.lock().unwrap().clips.is_empty());
 
+        let resumed = Instant::now();
         // Something is heard again, as the listener queues it after the revocation.
         {
             let mut queue = shared.clips.lock().unwrap();
             queue.clips.clear();
             queue.reset = true;
             queue.epoch = 1;
-            queue.clips.push_back(Clip { samples: vec![1; 2000], ended: Instant::now(), cut: Cut::Silence });
+            queue.clips.push_back(Clip { samples: vec![1; 2000], ended: resumed, cut: Cut::Silence });
         }
         shared.ready.notify_all();
         until("what was heard after the revocation was asked about", || asked.lock().unwrap().contains(&2000));
@@ -850,9 +851,15 @@ mod tests {
         worker.join().unwrap();
 
         assert_eq!(*asked.lock().unwrap(), [2400, 2000], "audio heard before the revocation was asked about");
-        let transcript = |text: &str, heard_in: u64| {
-            Event::Transcript(crate::Transcript { text: text.into(), language: None, asr_ms: 1 }, heard_in)
+        let transcript = |text: &str, heard_in: u64, interval| {
+            Event::Transcript(crate::Transcript { text: text.into(), language: None, asr_ms: 1 }, heard_in, interval)
         };
-        assert_eq!(*events.lock().unwrap(), [transcript("2400", 0), transcript("2000", 1)]);
+        assert_eq!(
+            *events.lock().unwrap(),
+            [
+                transcript("2400", 0, (heard - Duration::from_millis(100), heard + Duration::from_millis(150))),
+                transcript("2000", 1, (resumed - Duration::from_millis(125), resumed)),
+            ]
+        );
     }
 }

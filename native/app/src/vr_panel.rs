@@ -136,7 +136,12 @@ fn tick(
     }
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
-    let project = if let Some(notice) = stops.stop_notice() {
+    host.app_mut().saving = core.saving_files();
+    let project = if !core.incomplete_files().is_empty() {
+        if host.app().saving { words::FILE_PARTIAL.to_string() } else { words::FILE_INCOMPLETE.to_string() }
+    } else if host.app().saving {
+        words::FILE_LIVE.to_string()
+    } else if let Some(notice) = stops.stop_notice() {
         notice.to_string()
     } else if core.recording_phrase() {
         words::RECORDING_NOW.to_string()
@@ -158,6 +163,9 @@ fn tick(
             "/run/vr_panel_windows",
             json!({"log":host.app().open,"popup":false}),
         );
+    }
+    if std::mem::take(&mut host.app_mut().stop_files) {
+        core.stop_files();
     }
     if std::mem::take(&mut host.app_mut().stop_all) {
         stops.switch(controller, None);

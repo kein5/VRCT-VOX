@@ -3074,6 +3074,14 @@ impl SettingsApp {
         self.show_notices(ui);
         for action in actions {
             match action {
+                PanelAction::Files(action) => {
+                    if let Some(controller) = &self.realtime
+                        && let Some(imported) = self.io_flow.files(controller, action)
+                    {
+                        self.panel.saved_project(imported);
+                    }
+                    ui.request_repaint();
+                }
                 PanelAction::SaveProject(project) => {
                     if let Some(controller) = &self.realtime && let Some(saved) = self.io_flow.save(controller, *project) {
                         self.panel.saved_project(saved);

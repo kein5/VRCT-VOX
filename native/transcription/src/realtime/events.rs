@@ -31,6 +31,7 @@ pub struct Update {
     /// said its speech started to where it said it stopped (#1516). Empty for a partial, and for
     /// a final whose utterance the server did not place.
     pub levels: Vec<u16>,
+    pub interval: Option<(std::time::Instant, std::time::Instant)>,
 }
 
 #[derive(Default)]
@@ -167,6 +168,7 @@ impl Events {
             language,
             speakers,
             levels: Vec::new(),
+            interval: None,
         }
     }
 

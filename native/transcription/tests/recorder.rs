@@ -188,7 +188,7 @@ fn records_speech_converts_to_mono_and_delivers_transcript_through_fake_asr() {
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|e| matches!(e, Event::Transcript(t, _) if t.text == "hello from cloud"))
+                .any(|e| matches!(e, Event::Transcript(t, _, _) if t.text == "hello from cloud"))
         },
         || format!("events={:?}", *events.lock().unwrap()),
     );
@@ -199,7 +199,7 @@ fn records_speech_converts_to_mono_and_delivers_transcript_through_fake_asr() {
     let transcript = evs
         .iter()
         .find_map(|e| match e {
-            Event::Transcript(t, _) => Some(t),
+            Event::Transcript(t, _, _) => Some(t),
             _ => None,
         })
         .unwrap();
@@ -380,7 +380,7 @@ fn pause_holds_back_events_while_keeping_level_and_resume_resets_utterance() {
     capture.hear(Source::Mic, &[speech(400), quiet(900)]);
     eventually_or(
         "post-resume transcript",
-        || events.lock().unwrap().iter().any(|e| matches!(e, Event::Transcript(t, _) if t.text == "heard-1")),
+        || events.lock().unwrap().iter().any(|e| matches!(e, Event::Transcript(t, _, _) if t.text == "heard-1")),
         || format!("events={:?}", *events.lock().unwrap()),
     );
     assert!(events.lock().unwrap().iter().any(|e| matches!(e, Event::Energy(_))));
@@ -862,7 +862,7 @@ fn a_revocation_drops_what_was_heard_before_it_and_transcripts_carry_their_epoch
             .unwrap()
             .iter()
             .filter_map(|event| match event {
-                Event::Transcript(transcript, heard_in) => Some((transcript.text.clone(), *heard_in)),
+                Event::Transcript(transcript, heard_in, _) => Some((transcript.text.clone(), *heard_in)),
                 _ => None,
             })
             .collect()

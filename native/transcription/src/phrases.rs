@@ -71,7 +71,8 @@ pub struct Phrases {
     last_sample: Vec<i16>,
     last_spoken: Option<Instant>,
     unsent: bool,
-    results: VecDeque<crate::Transcript>,
+    first_sample: Option<Instant>,
+    results: VecDeque<(crate::Transcript, (Instant, Instant))>,
     notes: Vec<Note>,
 }
 
@@ -86,6 +87,7 @@ impl Phrases {
             last_sample: Vec::new(),
             last_spoken: None,
             unsent: false,
+            first_sample: None,
             results: VecDeque::new(),
             notes: Vec::new(),
         }
@@ -116,6 +118,7 @@ impl Phrases {
     }
 
     fn reset(&mut self) {
+        self.first_sample = None;
         self.last_sample.clear();
         self.unsent = false;
     }
@@ -141,7 +144,9 @@ impl Phrases {
             if self.results.len() > self.max_phrases {
                 self.results.pop_front();
             }
-            self.results.push_back(result);
+            let start = self.first_sample.expect("a nonempty phrase has a first sample");
+            let end = self.last_spoken.expect("a nonempty phrase has a last sample");
+            self.results.push_back((result, (start, end)));
         }
         // `_finalizeAndTranscribe` counts every attempt as a transcription.
         Ok(true)
@@ -170,6 +175,7 @@ impl Phrases {
                 }
                 self.reset();
             }
+            self.first_sample.get_or_insert(started);
             self.last_sample.extend_from_slice(&clip.samples);
             self.last_spoken = Some(clip.ended);
             self.unsent = true;
@@ -200,6 +206,8 @@ impl Phrases {
         let mut transcribed = false;
         while let Some(clip) = queue.pop_front() {
             self.notes.push(Note::Waited(clip.ended.elapsed()));
+            let started = clip.ended.checked_sub(Duration::from_secs_f64(self.seconds(clip.samples.len()))).unwrap_or(clip.ended);
+            self.first_sample.get_or_insert(started);
             self.unsent |= !clip.samples.is_empty();
             self.last_sample.extend_from_slice(&clip.samples);
             self.last_spoken = Some(clip.ended);
@@ -241,6 +249,10 @@ impl Phrases {
 
     /// The results waiting for delivery, oldest first.
     pub fn take_results(&mut self) -> Vec<crate::Transcript> {
+        self.results.drain(..).map(|(result, _)| result).collect()
+    }
+
+    pub(crate) fn timed_results(&mut self) -> Vec<(crate::Transcript, (Instant, Instant))> {
         self.results.drain(..).collect()
     }
 

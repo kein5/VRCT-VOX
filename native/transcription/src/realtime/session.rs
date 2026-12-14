@@ -963,6 +963,14 @@ impl Session {
                     {
                         let (_, start, end) = placed.remove(at).expect("found above");
                         if update.is_final {
+                            if let Some(end) = end.filter(|end| {
+                                start >= 0.0 && *end > start && *end <= opened.elapsed().as_secs_f64() * 1000.0 + 1000.0
+                            }) {
+                                update.interval = Some((
+                                    opened + Duration::from_secs_f64(start / 1000.0),
+                                    opened + Duration::from_secs_f64(end / 1000.0),
+                                ));
+                            }
                             update.levels = sent.between(start, end.unwrap_or(f64::MAX));
                         }
                     }

@@ -562,6 +562,8 @@ impl Snapshot {
 /// `docs/internals/core-integration.md`); other messages when the pipeline takes them.
 #[derive(Clone, Debug)]
 pub(crate) struct Admitted {
+    pub interval: Option<(Instant, Instant)>,
+    admitted_at: Instant,
     pub snapshot: Arc<Snapshot>,
     plan: Option<plan::Plan>,
     /// `None` for a direction that never sends to the chatbox.
@@ -672,6 +674,16 @@ impl Core {
         recognized: Recognized,
         guard: Option<Guard>,
     ) -> bool {
+        self.deliver_timed_transcription(source, recognized, guard, None)
+    }
+
+    pub(super) fn deliver_timed_transcription(
+        self: &Arc<Self>,
+        source: Source,
+        recognized: Recognized,
+        guard: Option<Guard>,
+        interval: Option<(Instant, Instant)>,
+    ) -> bool {
         let spec = if self.services().transcription.caption_plan {
             plan::Input::recognized(source).spec()
         } else {
@@ -690,13 +702,20 @@ impl Core {
         let language = recognized.language.as_deref().filter(|l| !l.is_empty());
         // Speech gets the term dictionary's written forms (#446); OCR reads what others typed.
         let text = if source == Source::Ocr { recognized.text.clone() } else { self.corrected_recognition(&recognized.text) };
-        self.process_message(
+        self.process_message_stamped(
             &spec,
             &text,
             language,
             recognized.id.clone(),
             recognized.asr_ms,
             guard.clone(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            interval,
         );
         guard.is_none_or(|g| g()) && !self.shutdown_requested()
     }
@@ -733,7 +752,7 @@ impl Core {
         asr_ms: Option<u64>,
         guard: Option<Guard>,
     ) -> Option<Value> {
-        self.process_message_stamped(spec, message, language, id, asr_ms, guard, None, None, None, None, None, None)
+        self.process_message_stamped(spec, message, language, id, asr_ms, guard, None, None, None, None, None, None, None)
     }
 
     /// Takes the settings of a message and its place in the chatbox order. `chatbox` false
@@ -750,7 +769,7 @@ impl Core {
             // Admission never waits for an OSC write. Only sends serialize with each other.
             self.messages().admitted.fetch_add(1, Ordering::Relaxed) + 1
         });
-        Admitted { snapshot: Arc::new(snapshot), sequence, plan }
+        Admitted { snapshot: Arc::new(snapshot), sequence, plan, admitted_at: Instant::now(), interval: None }
     }
 
     /// A realtime final with what it was admitted with when it arrived (`settings_snapshot` and
@@ -785,6 +804,7 @@ impl Core {
             Some(received_ns),
             Some(&voices),
             Some(output),
+            None,
         )
     }
 
@@ -805,6 +825,7 @@ impl Core {
         received_ns: Option<i64>,
         voices: Option<&Voices>,
         output: Option<RunOutput<'_>>,
+        recorded: Option<(Instant, Instant)>,
     ) -> Option<Value> {
         let mic = spec.kind == "mic";
         // Proxy conversation hears the people around on the listening device, and yields when the
@@ -827,7 +848,9 @@ impl Core {
         }
         let config = self.config();
         let feature_enabled = spec.feature.is_none_or(|key| config.read(key));
-        let Admitted { snapshot, sequence, plan } = admitted.unwrap_or_else(|| self.admit_message(spec, language, true));
+        let Admitted { snapshot, sequence, plan, admitted_at, interval } =
+            admitted.unwrap_or_else(|| self.admit_message(spec, language, true));
+        let interval = interval.or(recorded);
         let voice_generation = voice_generation.or_else(|| self.voice_generation());
         let owner = Arc::clone(self);
         let epoch = snapshot.delivery_epoch;
@@ -863,6 +886,9 @@ impl Core {
             }
         }
 
+        if feature_enabled && current() {
+            self.file_text(spec.kind, admitted_at, interval, Some(message), false);
+        }
         let started = Instant::now();
         let started_ns = astarot_tts::clock::monotonic_ns();
         let trace = self.io_trace_begin(spec.kind, message, id.as_deref(), started_ns, asr_ms, received_ns);
@@ -921,6 +947,9 @@ impl Core {
                     }
                 }
                 Err(vram) => {
+                    if feature_enabled {
+                        self.file_text(spec.kind, admitted_at, interval, None, true);
+                    }
                     self.step("Translation: the GPU ran out of memory; translation was turned off");
                     self.notify_error(
                         super::run_endpoint(spec.vram_notification),
@@ -950,6 +979,11 @@ impl Core {
         }
         if !current() {
             return None;
+        }
+
+        if feature_enabled {
+            let first = outcomes.first().filter(|o| o.success && o.provenance == "translated").map(|o| o.text.as_str());
+            self.file_text(spec.kind, admitted_at, interval, first, true);
         }
 
         // Readings
@@ -1458,7 +1492,21 @@ impl Core {
         if let Some((voice, slot)) = saved_phrase {
             voice.expect_saved_phrase(&id_text, slot);
         }
-        let processed = self.process_message_stamped(&CHAT, text, None, Some(id_text.clone()), None, None, stamped, None, None, None, None, None);
+        let processed = self.process_message_stamped(
+            &CHAT,
+            text,
+            None,
+            Some(id_text.clone()),
+            None,
+            None,
+            stamped,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
         if let Some((voice, _)) = saved_phrase {
             voice.forget_saved_phrase(&id_text);
         }

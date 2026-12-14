@@ -2,6 +2,9 @@
 //! Resolve from the admission snapshot, without opening devices or reading settings
 //! again. The executors still check revocation and live output switches at each sink.
 
+pub mod files;
+mod share;
+
 use super::{CHAT, MIC, OCR, REALTIME_MIC, REALTIME_SPEAKER, SPEAKER, Setting, Snapshot, Source, Spec};
 
 #[derive(Clone, Copy, Debug)]
@@ -98,7 +101,7 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-/// The only editable edges are the built-in final-text outputs. No provider,
+/// The editable edges target built-in text, speech and file outputs. No provider,
 /// executable, permission or device is resolved from a project file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
@@ -110,13 +113,15 @@ pub struct Project {
     own: YourLanguages,
     targets: TargetLanguages,
     engines: TabEngines,
+    /// Per source (mic, chat, speaker, OCR): original TXT, original SRT, synthesized WAV, translated SRT.
+    pub files: [u8; 4],
     pub unresolved: Vec<String>,
 }
 
 impl Project {
     pub fn from_config(config: &crate::config::Config) -> Project {
         let (routes, tab, own, targets, engines) = config.delivery_settings();
-        Project { id: 0, revision: 0, name: String::new(), routes, tab, own, targets, engines, unresolved: vec![] }
+        Project { id: 0, revision: 0, name: String::new(), routes, tab, own, targets, engines, files: [0; 4], unresolved: vec![] }
     }
 
     pub fn duplicate(&self, name: String) -> Self {
@@ -148,16 +153,29 @@ impl Project {
         !self.name.trim().is_empty() && self.name.chars().count() <= 64 && !self.name.chars().any(char::is_control)
     }
 
+    pub fn has_files(&self) -> bool {
+        self.files != [0; 4]
+    }
+    fn valid_files(&self) -> bool {
+        let text = files::TXT | files::SRT | files::TRANSLATED;
+        self.files.iter().zip([text | files::WAV, text | files::WAV, text, text]).all(|(bits, allowed)| bits & !allowed == 0)
+    }
+
     fn encode(&self) -> Value {
-        json!({"schema":1, "projectId":self.id, "revision":self.revision, "name":self.name,
+        let mut data = json!({"schema":1, "projectId":self.id, "revision":self.revision, "name":self.name,
             "tab":self.tab, "routes":self.routes.to_stored(), "own":self.own.to_stored(),
-            "targets":self.targets.to_stored(), "engines":self.engines.to_stored()})
+            "targets":self.targets.to_stored(), "engines":self.engines.to_stored()});
+        if self.has_files() {
+            data["schema"] = json!(2);
+            data["files"] = json!(self.files);
+        }
+        data
     }
 
     fn decode(data: &Value) -> Option<Self> {
         // A graph from another editor may have only nodes and edges. Keep the
         // original file untouched, even when its schema is newer than ours.
-        if data.get("nodes").is_some() || data["schema"] != 1 {
+        if data.get("nodes").is_some() || !matches!(data["schema"].as_u64(), Some(1 | 2)) {
             let mut unresolved = data["nodes"]
                 .as_array()
                 .into_iter()
@@ -171,6 +189,7 @@ impl Project {
                 id: data["projectId"].as_u64()?,
                 revision: data["revision"].as_u64()?,
                 name: data["name"].as_str()?.to_owned(),
+                files: [0; 4],
                 unresolved,
                 routes: RouteSwitches::default(),
                 tab: String::new(),
@@ -188,9 +207,10 @@ impl Project {
             own: YourLanguages::from_stored(&data["own"]),
             targets: TargetLanguages::from_stored(&data["targets"]),
             engines: TabEngines::from_stored(&data["engines"]),
+            files: serde_json::from_value(data["files"].clone()).unwrap_or_default(),
             unresolved: Vec::new(),
         };
-        if project.encode() != *data || !project.valid_name() {
+        if !project.valid_files() || !TABS.contains(&project.tab.as_str()) || project.encode() != *data || !project.valid_name() {
             project.unresolved.push(data["schema"].to_string());
         }
         Some(project)
@@ -209,6 +229,7 @@ pub(crate) struct DeliveryInputs {
 
 #[derive(Default)]
 pub(crate) struct Delivery {
+    files: files::Recorder,
     selected: RwLock<Option<Project>>,
     epoch: AtomicU64,
     lifecycle: Mutex<Lifecycle>,
@@ -259,7 +280,9 @@ impl Core {
     }
 
     pub fn revoke_delivery(&self) -> u64 {
-        self.delivery.epoch.fetch_add(1, Ordering::AcqRel) + 1
+        let epoch = self.delivery.epoch.fetch_add(1, Ordering::AcqRel) + 1;
+        self.stop_files();
+        epoch
     }
 
     pub fn delivery_epoch(&self) -> u64 {
@@ -280,6 +303,19 @@ impl Core {
         Project::decode(&data).filter(|item| item.id == id && id != 0 && item.revision > 0)
     }
 
+    pub fn broken_plans(&self) -> Vec<u64> {
+        std::fs::read_dir(&self.config().environment().state_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name();
+                let id = name.to_str()?.strip_suffix(".astarot-graph.json")?.parse().ok()?;
+                self.read_project(id).is_none().then_some(id)
+            })
+            .collect()
+    }
+
     pub fn saved_projects(&self) -> Vec<Project> {
         let mut projects: Vec<_> = std::fs::read_dir(&self.config().environment().state_dir)
             .into_iter()
@@ -298,7 +334,7 @@ impl Core {
     pub fn save_project(&self, mut draft: Project) -> std::io::Result<Project> {
         use std::io::ErrorKind;
         draft.name = draft.name.trim().to_owned();
-        if !draft.valid_name() || !draft.unresolved.is_empty() || !TABS.contains(&draft.tab.as_str()) {
+        if !draft.valid_files() || !draft.valid_name() || !draft.unresolved.is_empty() || !TABS.contains(&draft.tab.as_str()) {
             return Err(ErrorKind::InvalidInput.into());
         }
         let expected = if draft.revision == 0 {
@@ -315,7 +351,11 @@ impl Core {
             Some(saved.encode())
         };
         draft.revision = draft.revision.checked_add(1).ok_or(ErrorKind::InvalidData)?;
-        crate::config::write_project(&self.project_path(draft.id), expected.as_ref(), &draft.encode())?;
+        let data = draft.encode();
+        if crate::config::to_python_json(&data).len() > 65536 {
+            return Err(ErrorKind::FileTooLarge.into());
+        }
+        crate::config::write_project(&self.project_path(draft.id), expected.as_ref(), &data)?;
         Ok(draft)
     }
 
@@ -360,6 +400,7 @@ impl Core {
         {
             return false;
         }
+        self.stop_files();
         *selected = (candidate.id != 0).then_some(candidate);
         true
     }

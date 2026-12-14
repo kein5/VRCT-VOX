@@ -10,6 +10,20 @@ Check the destinations and the memory estimates. **Stop all and apply** turns of
 
 You can also press **Stop all** above the log in VR.
 
+## Save text, subtitles or speech
+
+In a copy, select the input and format under **Save copies to files**. TXT saves the original text. SRT saves the original subtitles or the first translation. WAV saves speech before voice conversion. Turn on text to speech for WAV.
+
+Save and apply the plan. Enter the full path to an existing folder and press **Start saving the selected outputs**. Muting the output does not stop file saving. Press **Stop saving** on the desktop or in VR to keep using the device without saving.
+
+If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. Keep a copy of the .part file before trying to recover it.
+
+## Share a plan
+
+Enter the full path to a new .json file. Choose **Preview shared settings**, review the contents and press **Save as a new JSON file**. The file leaves out the plan name, device names, folder, keys and conversations.
+
+To receive a plan, enter the path to the shared file and choose **Import as a stopped copy**. Check the devices and models on this computer before applying the copy. Importing starts nothing.
+
 ## Earlier versions
 
 > **0.9.0** Open Inputs and outputs on the control panel in the system tray. The animated diagram, desktop route overlay and VR routes window are unavailable.

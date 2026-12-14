@@ -106,8 +106,12 @@ pub type Notice = Arc<dyn Fn(&str) + Send + Sync>;
 /// the first write is the synthesis alone, without the wait in the queue.
 pub type FirstAudioHook = Arc<dyn Fn(&SpeechMessageEvent, i64, bool, i64) + Send + Sync>;
 
+/// Synthesized PCM before volume and conversion. None marks a missing utterance.
+pub type AudioTap = Arc<dyn Fn(&SpeechMessageEvent, Option<&crate::events::AudioFrame>) + Send + Sync>;
+
 /// Construction options. The defaults are the application's.
 pub struct BusOptions {
+    pub audio_tap: Option<AudioTap>,
     pub provider_factory: ProviderFactory,
     pub warm_up: WarmUp,
     /// Japanese from an installed engine. Without one, choosing an engine
@@ -132,6 +136,7 @@ impl BusOptions {
     /// Speech through `router`, from speech.cpp servers.
     pub fn new(router: Arc<dyn SpeechRouter>) -> Self {
         Self {
+            audio_tap: None,
             provider_factory: Arc::new(|url: &str| -> Result<Box<dyn Synthesizer>, TtsError> { Ok(Box::new(SpeechCppTts::new(url)?)) }),
             warm_up: Arc::new(|url: &str, voice: &str, language: &str, token: &CancelToken| -> Result<(), TtsError> { Ok(SpeechCppTts::new(url)?.warm_up(voice, language, token)?) }),
             engine_factory: None,
@@ -275,6 +280,7 @@ struct Hooks {
 }
 
 struct Inner {
+    audio_tap: Option<AudioTap>,
     state: Mutex<State>,
     changed: Condvar,
     hooks: RwLock<Hooks>,
@@ -359,6 +365,7 @@ impl VoiceEventBus {
                 provider_factory: options.provider_factory,
                 warm_up: options.warm_up,
                 engine_factory: options.engine_factory,
+                audio_tap: options.audio_tap,
                 router: options.router,
                 capacity: options.capacity,
                 max_age: options.max_age,
@@ -943,6 +950,9 @@ fn work(inner: &Arc<Inner>) {
                         "error"
                     }
                 };
+                if failure.is_some() && job.clip.is_none() && let Some(tap) = &inner.audio_tap {
+                    tap(&job.event, None);
+                }
                 if let (Some(code), Some(report)) = (&failure, &inner.on_failure) {
                     report(code);
                 }
@@ -1030,7 +1040,20 @@ fn speak(inner: &Arc<Inner>, job: &Job, token: &CancelToken, first_write: &mut O
     let synthesis_started = monotonic_ns();
     let event = &job.event;
     let settings = &job.settings;
-    let (frames, convertible) = utterance(inner, job, token)?;
+    let (mut frames, convertible) = utterance(inner, job, token)?;
+    if job.clip.is_none()
+        && let Some(tap) = inner.audio_tap.clone()
+    {
+        let event = job.event.clone();
+        let active = token.clone();
+        frames = Box::new(frames.inspect(move |frame| {
+            if !active.is_set()
+                && let Ok(frame) = frame
+            {
+                tap(&event, Some(frame));
+            }
+        }));
+    }
     let (converted_router, on_first_audio) = {
         let hooks = inner.hooks.read().unwrap_or_else(|p| p.into_inner());
         (hooks.converted_router.clone(), hooks.on_first_audio.clone())
