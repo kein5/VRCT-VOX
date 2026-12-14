@@ -262,6 +262,10 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     {
         return invalid(UiErrorCode::TalkConsentRequired.as_str());
     }
+    // Opening the connection can send instructions before any microphone block.
+    if data["indicator_visible"] != true {
+        return invalid(UiErrorCode::TalkIndicatorRequired.as_str());
+    }
     let model = core.config().read(keys::TALK_AI_GEMINI_MODEL);
     if is_gemini && model.is_empty() {
         return Reply::conflict(UiErrorCode::TalkModelRequired.as_str());

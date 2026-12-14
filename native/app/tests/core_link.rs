@@ -285,6 +285,15 @@ fn talk_ai_shares_the_cores_refusal_without_requesting_media() {
         destination: "https://different.invalid",
     }));
     assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
+    assert_eq!(other.talk_ai().phase, Phase::Starting);
+    assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai"));
+    let mut app = SettingsApp::new(Arc::clone(run.link.backend().core().config()), Platform::noop("test", true), FontConfig::default())
+        .with_core_link(Arc::clone(&run.link)).with_bench_disabled().with_close_config_on_exit(false);
+    let mut ctx = Context::new(app.theme().to_cpui_theme());
+    let mut target = Offscreen::new(900., 700., 1.).unwrap();
+    let _ = ctx.frame(&mut target, &mut app);
+    app.sync_talk_band(true);
+    assert!(run.link.backend().dispatcher().wait_idle(TIMEOUT));
     let view = other.talk_ai();
     assert_eq!(view.phase, Phase::Failed);
     assert_eq!(view.error.as_deref(), Some(UiErrorCode::TalkConsentRequired.as_str()));

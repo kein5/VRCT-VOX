@@ -145,6 +145,7 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
 #[derive(Default)]
 pub(super) struct Indicator {
     band: Option<Instant>,
+    drawn: Option<(astarot_platform::TalkTarget, Phase)>,
     pub(super) pill_generation: astarot_platform::TalkTarget,
     pill: Option<Instant>,
     opening: Option<Instant>,
@@ -163,6 +164,10 @@ enum Action {
 }
 
 impl Indicator {
+    pub(super) fn begin_main_frame(&mut self) {
+        self.band = None;
+    }
+
     fn decide(
         &mut self,
         now: Instant,
@@ -227,12 +232,35 @@ impl SettingsApp {
             self.talk_indicator.pill = Some(Instant::now());
         } else {
             self.talk_indicator.band = Some(Instant::now());
+            self.talk_indicator.drawn = Some((view.generation, view.phase));
             if let Some(monitor) = ui.window_monitor() {
                 self.talk_indicator.area = Some(monitor.work_area);
             }
         }
         if ui.key(view.generation, |ui| draw(ui, &self.theme, &view)) {
             link.control_talk_ai(TalkAction::Stop, view.generation);
+        }
+    }
+
+    /// Called between frames, after pending stops. A pill can keep an existing
+    /// conversation visible but cannot authorize a connection or a microphone.
+    pub fn sync_talk_band(&mut self, main_visible: bool) {
+        let Some(link) = &self.core_link else { return };
+        let view = link.talk_ai();
+        if !visible(&view) || view.phase == Phase::Stopping {
+            return;
+        }
+        let indicator = &self.talk_indicator;
+        let recent = |time: Instant| time.elapsed() < GRACE;
+        let shown = main_visible && !self.hidden_in_tray && !self.closed_to_tray && !self.main_minimized;
+        let current = indicator.drawn.is_some_and(|(generation, _)| generation == view.generation);
+        let band = shown && current && indicator.band.is_some_and(recent);
+        let pill = indicator.pill_generation == view.generation && indicator.pill.is_some_and(recent);
+        let waiting_for_first_frame = shown && !current && view.phase == Phase::Starting;
+        if self.ended || link.talk_start_failed(view.generation) || !(band || pill || waiting_for_first_frame) {
+            link.control_talk_ai(TalkAction::Stop, view.generation);
+        } else if band && let Some((generation, phase)) = indicator.drawn {
+            link.talk_band_shown(generation, phase);
         }
     }
 
@@ -250,11 +278,15 @@ impl SettingsApp {
         let hidden = self.hidden_in_tray || self.closed_to_tray;
         let shown = app.is_window_visible(Window::MAIN) && !hidden && !self.main_minimized;
         let lost_tray = hidden && !self.platform.tray.is_available();
+        let unavailable = !open || !app.is_window_visible(window()) || app.is_window_minimized(window());
+        if unavailable {
+            self.talk_indicator.pill = None;
+        }
         match self.talk_indicator.decide(
             Instant::now(),
             shown,
             open,
-            open && (!app.is_window_visible(window()) || app.is_window_minimized(window())),
+            open && unavailable,
             lost_tray,
         ) {
             Action::Open => {

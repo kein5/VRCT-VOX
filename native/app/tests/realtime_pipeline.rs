@@ -417,6 +417,7 @@ impl LoopbackHttp {
 
 #[derive(Clone, Default)]
 struct FakeVoice {
+    monitor: bool,
     played: Arc<Mutex<Vec<Arc<Mutex<Played>>>>>,
     served: Served,
 }
@@ -457,6 +458,10 @@ impl VoicePlatform for FakeVoice {
         Ok(Box::new(OutputRecorder::new(played)))
     }
     fn monitor_output(&self) -> MonitorFactory {
+        if self.monitor {
+            let voice = self.clone();
+            return Arc::new(move |device, rate, channels, _| voice.speech_output(device, rate, channels));
+        }
         Arc::new(|_, _, _, _| {
             Err(astarot_audio_routing::Error::new(
                 astarot_audio_routing::Code::OutputMissing,
@@ -1915,4 +1920,77 @@ fn shutdown_immediately_after_caption_overlay_disable_still_persists_false() {
     )
     .expect("parse config.json");
     assert_eq!(saved["OVERLAY_DESKTOP"], json!(false));
+}
+
+mod support;
+
+// CT-17 (docs/spec/contracts.md): run the desktop band, core and real WebSocket
+// transport together. Only the microphone, speaker and peer are stand-ins.
+#[test]
+fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
+    use astarot_ui::core_link::talk_ai::{Consent, Phase};
+    use support::{Run, Stage, eventually};
+    use tungstenite::Message;
+
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
+    let capture = FakeCapture::default();
+    let run = Run::start_with(|settings, services| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        settings["TALK_AI_LOCAL_URL"] = address.clone().into();
+        services.audio = Arc::new(FakeAudio::with_mics(&[("Mic A", "{a}")], Some("{a}"), &[]));
+        services.voice = Arc::new(FakeVoice { monitor: true, ..Default::default() });
+        let mic = capture.clone();
+        services.transcription.capture = Arc::new(move |_| Arc::new(mic.clone()));
+    });
+    run.ready();
+    let link = &run.link;
+    let app = SettingsApp::new(Arc::clone(link.backend().core().config()), Platform::noop("test", true), FontConfig::default())
+        .with_close_config_on_exit(false)
+        .with_bench_disabled()
+        .with_core_link(Arc::clone(link));
+    let theme = app.theme().to_cpui_theme();
+    let mut stage = Stage::new(app, theme, 900., 700.);
+    let consent = || Consent::Audio { provider: "vllm_omni", destination: &address };
+    assert!(link.start_talk_ai(consent()));
+    stage.frames(1);
+    assert!(link.stop_talk_ai());
+    assert!(link.start_talk_ai(consent()));
+    stage.app.sync_talk_band(false);
+    assert_eq!(link.talk_ai().phase, Phase::Idle);
+    assert!(link.start_talk_ai(consent()));
+    stage.app.sync_talk_band(true); // the cancelled generation's frame
+    assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai"));
+    assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    stage.frames(1);
+    assert!(stage.says("vllm_omni"));
+    stage.app.sync_talk_band(true);
+    let mut client = None;
+    eventually("connection after the band", || {
+        client = listener.accept().ok();
+        client.is_some()
+    });
+    let stream = client.unwrap().0;
+    stream.set_nonblocking(false).unwrap();
+    stream.set_read_timeout(Some(support::TIMEOUT)).unwrap();
+    let mut socket = tungstenite::accept(stream).unwrap();
+    socket.send(Message::text(r#"{"type":"session.created","session":{}}"#)).unwrap();
+    let read = |message: Message| serde_json::from_str::<serde_json::Value>(message.to_text().unwrap()).unwrap();
+    assert_eq!(read(socket.read().unwrap())["type"], "session.update");
+    socket.send(Message::text(r#"{"type":"session.updated","session":{}}"#)).unwrap();
+    eventually("ready", || link.talk_ai().phase == Phase::Ready);
+    stage.app.sync_talk_band(true);
+    assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai_audio"));
+    assert!(capture.opened().is_empty());
+    stage.frames(1);
+    assert!(stage.says("vLLM-Omni"));
+    stage.app.sync_talk_band(true);
+    assert_eq!(read(socket.read().unwrap())["type"], "input_audio_buffer.append");
+    eventually("sending", || link.talk_ai().sending_audio);
+    stage.app.sync_talk_band(true);
+    stage.app.sync_talk_band(false);
+    eventually("stop on indicator loss", || link.talk_ai().phase == Phase::Idle);
+    assert_eq!(capture.opened().len(), 1);
+    assert_eq!(run.received().iter().filter(|name| *name == "/set/enable/talk_ai_audio").count(), 1);
 }

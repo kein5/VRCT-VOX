@@ -135,9 +135,9 @@ fn keys_are_separate_masked_and_removed_without_echo() {
 }
 
 #[test]
-fn connecting_locks_the_page_and_drops_an_uncommitted_edit() {
+fn waiting_for_the_band_locks_the_page_and_drops_an_uncommitted_edit() {
     let _language = astarot_i18n::testing::use_language("ja");
-    // Keep the handshake pending on loopback. No audio or screen request is made.
+    // This host has no band. Even a confirmed start must stay local.
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
     let run = Run::start_with(|settings, _| {
@@ -149,7 +149,7 @@ fn connecting_locks_the_page_and_drops_an_uncommitted_edit() {
     stage.tab_to(Role::TextInput, "AIの声の名前");
     stage.type_text("echo");
     assert!(run.link.start_talk_ai(Consent::Audio { provider: "vllm_omni", destination: &address }));
-    stage.frames_until("connecting", |_| run.link.talk_ai().phase == Phase::Connecting);
+    assert_eq!(run.link.talk_ai().phase, Phase::Starting);
     stage.key(Key::Enter);
     for role in [Role::ComboBox, Role::TextInput, Role::PasswordInput, Role::MultilineTextInput, Role::Switch] {
         for name in stage.labels(role).into_iter().filter(|name| name != "設定を検索") {
@@ -159,6 +159,8 @@ fn connecting_locks_the_page_and_drops_an_uncommitted_edit() {
     assert!(stage.node(Role::Button, "接続確認").is_disabled());
     assert_eq!(run.read("talk_ai_voice"), "");
     assert!(run.link.stop_talk_ai());
+    assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+    assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai"));
     drop(listener);
 }
 

@@ -3,6 +3,30 @@ mod common;
 use common::{Setup, Ui};
 use serde_json::json;
 
+#[test]
+// CT-17 (docs/spec/contracts.md): the service must see no connection before the band.
+fn every_service_refuses_missing_consent_or_an_unpainted_band_before_connecting() {
+    let ui = Ui::with(Setup::default());
+    let catalog = ui.ok("/get/data/talk_ai_catalog", None);
+    for provider in ["openai", "gemini", "vllm_omni"] {
+        ui.ok("/set/data/talk_ai_provider", Some(json!(provider)));
+        let entry = catalog.as_array().unwrap().iter().find(|row| row["id"] == provider).unwrap();
+        let mut request = json!({"provider":provider, "destination":entry["destination"], "consent":{"audio":true}});
+        let refusal = |request| ui.request("/set/enable/talk_ai", Some(request))["result"]["error_code"].clone();
+        assert_eq!(refusal(request.clone()), "talk_indicator_required");
+        request["indicator_visible"] = false.into();
+        assert_eq!(refusal(request.clone()), "talk_indicator_required");
+        request["indicator_visible"] = true.into();
+        request["consent"]["audio"] = false.into();
+        assert_eq!(refusal(request.clone()), "talk_consent_required");
+        request["consent"]["audio"] = true.into();
+        request["provider"] = if provider == "openai" { "gemini" } else { "openai" }.into();
+        assert_eq!(refusal(request), "talk_consent_required");
+        assert_eq!(ui.ok("/get/data/talk_ai_status", None)["phase"], "idle");
+    }
+    ui.stop();
+}
+
 /// Talk AI graduated from the experimental features (#388): no switch comes first, and the consent
 /// to the selected destination is still asked for every conversation.
 #[test]
@@ -13,11 +37,11 @@ fn a_conversation_requires_fresh_consent_for_the_selected_destination() {
     let consent = json!({
         "provider": "openai",
         "destination": catalog[0]["destination"],
-        "consent": { "audio": true }
+        "indicator_visible": true, "consent": { "audio": true }
     });
     for invalid in [
         json!(null),
-        json!({ "provider": "openai", "destination": "wss://other.invalid", "consent": { "audio": true } }),
+        json!({ "provider": "openai", "destination": "wss://other.invalid", "indicator_visible": true, "consent": { "audio": true } }),
     ] {
         assert_eq!(
             ui.request("/set/enable/talk_ai", Some(invalid))["result"]["error_code"],
@@ -136,7 +160,7 @@ fn audio_waits_for_the_indicator_then_captures_and_plays_on_the_local_output() {
     let initial = ui.ok(
         "/set/enable/talk_ai",
         Some(json!({
-            "provider": "vllm_omni", "destination": address, "consent": {"audio": true}
+            "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": {"audio": true}
         })),
     );
     let session_id = initial["session_id"].clone();
@@ -284,7 +308,7 @@ fn screen_requires_separate_consent_and_keeps_only_the_latest_jpeg() {
     let started = ui.ok(
         "/set/enable/talk_ai",
         Some(json!({
-            "provider": "openai", "destination": address, "consent": {"audio": true}
+            "provider": "openai", "destination": address, "indicator_visible": true, "consent": {"audio": true}
         })),
     );
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -389,7 +413,7 @@ fn the_local_server_sees_the_screen_once_the_user_says_its_model_takes_images() 
         let started = ui.ok(
             "/set/enable/talk_ai",
             Some(json!({
-                "provider": "vllm_omni", "destination": address, "consent": {"audio": true}
+                "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": {"audio": true}
             })),
         );
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -486,7 +510,7 @@ fn the_status_says_when_the_answer_goes_into_the_virtual_microphone() {
     let started = ui.ok(
         "/set/enable/talk_ai",
         Some(json!({
-            "provider": "vllm_omni", "destination": address, "consent": {"audio": true}
+            "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": {"audio": true}
         })),
     );
     assert_eq!(started["share_output"], false);
@@ -709,7 +733,7 @@ fn gemini_live_needs_its_own_key_and_a_model_and_takes_the_voice_and_instruction
     // Its own key: the OpenAI key does not open it, and the Gemini key does not show as OpenAI's.
     ui.ok("/set/data/talk_ai_provider", Some(json!("gemini")));
     ui.ok("/set/data/talk_ai_auth_key", Some(json!("test-openai-key")));
-    let consent = json!({ "provider": "gemini", "destination": address, "consent": { "audio": true } });
+    let consent = json!({ "provider": "gemini", "destination": address, "indicator_visible": true, "consent": { "audio": true } });
     assert_eq!(ui.request("/set/enable/talk_ai", Some(consent.clone()))["result"]["error_code"], "talk_model_required");
     for model in ["models/", "bad model", "a/b"] {
         assert_eq!(ui.request("/set/data/talk_ai_gemini_model", Some(json!(model)))["result"]["error_code"], "talk_settings_invalid", "{model}");
@@ -804,7 +828,7 @@ fn the_local_server_is_checked_only_on_request_and_says_why_it_did_not_answer() 
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
     ui.ok(
         "/set/enable/talk_ai",
-        Some(json!({ "provider": "vllm_omni", "destination": address, "consent": { "audio": true } })),
+        Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": { "audio": true } })),
     );
     // Wait until the conversation reaches the server. On a busy machine it can otherwise be ended
     // before it connects, and the server above would wait for it forever.
@@ -861,7 +885,7 @@ fn open_conversation(setup: Setup, address: &str) -> (Ui, serde_json::Value) {
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
     let started = ui.ok(
         "/set/enable/talk_ai",
-        Some(json!({ "provider": "vllm_omni", "destination": address, "consent": {"audio": true} })),
+        Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": {"audio": true} })),
     );
     let deadline = Instant::now() + Duration::from_secs(5);
     while ui.ok("/get/data/talk_ai_status", None)["phase"] != "ready" {
@@ -1100,7 +1124,7 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
 
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
-    let started = ui.ok("/set/enable/talk_ai", Some(json!({ "provider": "vllm_omni", "destination": address, "consent": {"audio": true} })));
+    let started = ui.ok("/set/enable/talk_ai", Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": {"audio": true} })));
     let session_id = started["session_id"].clone();
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while ui.ok("/get/data/talk_ai_status", None)["phase"] != "ready" {

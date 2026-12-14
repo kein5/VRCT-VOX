@@ -546,7 +546,7 @@ fn talk_ai_takes_the_microphone_from_a_switch_that_waits_for_its_server() {
     run.ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
     let session = run.ui.ok(
         "/set/enable/talk_ai",
-        Some(json!({ "provider": "vllm_omni", "destination": address, "consent": { "audio": true } })),
+        Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": { "audio": true } })),
     );
     common::net::eventually("the conversation is ready", || run.ui.ok("/get/data/talk_ai_status", None)["phase"] == "ready");
 
@@ -584,7 +584,7 @@ fn the_switch_is_refused_while_talk_ai_holds_the_microphone_and_works_after() {
     run.ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
     let session = run.ui.ok(
         "/set/enable/talk_ai",
-        Some(json!({ "provider": "vllm_omni", "destination": address, "consent": { "audio": true } })),
+        Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": { "audio": true } })),
     );
     common::net::eventually("the conversation is ready", || run.ui.ok("/get/data/talk_ai_status", None)["phase"] == "ready");
     run.ui.ok("/set/enable/talk_ai_audio", Some(json!({ "session_id": session["session_id"], "indicator_visible": true })));
@@ -614,7 +614,7 @@ fn the_run_ends_at_once_while_a_switch_and_talk_ai_take_the_microphone() {
         run.ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
         let session = run.ui.ok(
             "/set/enable/talk_ai",
-            Some(json!({ "provider": "vllm_omni", "destination": address, "consent": { "audio": true } })),
+            Some(json!({ "provider": "vllm_omni", "destination": address, "indicator_visible": true, "consent": { "audio": true } })),
         );
         common::net::eventually("the conversation is ready", || run.ui.ok("/get/data/talk_ai_status", None)["phase"] == "ready");
         run.ui.send(MIC, None);
