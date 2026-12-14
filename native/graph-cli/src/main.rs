@@ -61,6 +61,7 @@ impl Error {
                     "LiveUnavailable",
                     "Live selection is unavailable. Use plan apply --preset FILE to import a copy.",
                 ),
+                LockTimeout => (6, "LockTimeout", "Timed out waiting for the settings lock. Retry the save."),
                 Io => (6, "Io", "Cannot read or write the requested file."),
             },
         };

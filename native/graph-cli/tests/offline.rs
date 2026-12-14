@@ -206,18 +206,33 @@ fn concurrent_writers_cannot_both_commit_the_same_revision() {
     run(d, &["plan", "save", "default", "--name", "one"], 0);
     let start = |edit: &str| {
         command(d)
-            .args(["graph", "set", "1", edit, "--expected-rev", "1"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .args(["--json", "graph", "set", "1", edit, "--expected-rev", "1"])
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap()
     };
-    let mut first = start("plan.name=first");
-    let mut second = start("plan.name=second");
-    let mut codes = [first.wait().unwrap().code().unwrap(), second.wait().unwrap().code().unwrap()];
-    codes.sort();
-    assert_eq!(codes, [0, 4]);
-    assert_eq!(run(d, &["plan", "show", "1"], 0)["revision"], 2);
+    let first = start("plan.name=first");
+    let second = start("plan.name=second");
+    let mut writers = [
+        ("first", first.wait_with_output().unwrap()),
+        ("second", second.wait_with_output().unwrap()),
+    ];
+    writers.sort_by_key(|(_, out)| out.status.code());
+    let [(winner, success), (_, rejected)] = writers;
+    assert!(success.status.success(), "{success:?}");
+    let response: Value = serde_json::from_slice(&rejected.stdout).unwrap();
+    assert!(
+        matches!(
+            (rejected.status.code(), response["error"]["code"].as_str()),
+            (Some(4), Some("RevisionConflict")) | (Some(6), Some("LockTimeout"))
+        ),
+        "{rejected:?}"
+    );
+    let plan = run(d, &["plan", "show", "1"], 0);
+    assert_eq!(plan["revision"], 2);
+    assert_eq!(plan["name"], winner);
+    let stale = run(d, &["graph", "set", "1", "plan.name=retry", "--expected-rev", "1"], 4);
+    assert_eq!(stale["code"], "RevisionConflict");
 }
 
 #[test]
@@ -322,4 +337,82 @@ fn a_number_can_select_a_name_only_when_the_id_path_is_absent() {
     } else {
         assert_eq!(run(d, &["plan", "show", "1"], 0)["projectId"], 2);
     }
+}
+
+#[test]
+fn default_tab_falls_back_without_discarding_other_settings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let path = d.join("config.json");
+    for (tab, expected) in [(json!(2), "1"), (json!("99"), "1"), (json!("2"), "2")] {
+        let config = json!({"SELECTED_TAB_NO":tab,"ROUTE_SWITCHES":{"mic_chatbox":{"on":false}}}).to_string();
+        fs::write(&path, &config).unwrap();
+        for args in [
+            &["plan", "show", "default"][..],
+            &["plan", "save", "default", "--name", "copy"],
+        ] {
+            let result = run(d, args, 0);
+            assert_eq!(result["tab"], expected);
+            assert_eq!(result["routes"]["mic_chatbox"]["on"], false);
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), config);
+    }
+    fs::write(path, b"{").unwrap();
+    run(d, &["plan", "save", "default", "--name", "broken"], 3);
+}
+
+#[test]
+fn broken_high_ids_do_not_block_copies_or_imports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let preset = d.join("share.json");
+    let path = preset.to_str().unwrap();
+    run(d, &["plan", "save", "default", "--preset", path], 0);
+    for id in [1, 3, u64::MAX] {
+        fs::write(d.join(format!("{id}.astarot-graph.json")), b"{").unwrap();
+    }
+    assert_eq!(run(d, &["plan", "save", "default", "--name", "copy"], 0)["projectId"], 2);
+    assert_eq!(run(d, &["plan", "apply", "--preset", path], 0)["projectId"], 4);
+    let plans = run(d, &["plan", "list"], 0);
+    for id in [1, 3, u64::MAX] {
+        assert!(plans.as_array().unwrap().iter().any(|p| p["id"] == id && p["broken"] == true));
+        assert_eq!(fs::read(d.join(format!("{id}.astarot-graph.json"))).unwrap(), b"{");
+    }
+}
+
+#[test]
+fn case_aliases_participate_in_name_resolution_only_if_openable() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    for _ in 0..2 {
+        run(d, &["plan", "save", "default", "--name", "Demo"], 0);
+    }
+    let canonical = d.join("1.astarot-graph.json");
+    fs::rename(&canonical, d.join("1.ASTAROT-GRAPH.JSON")).unwrap();
+    let edit = ["graph", "set", "name:Demo", "plan.name=changed"];
+    if canonical.exists() {
+        run(d, &edit, 3);
+        assert_eq!(run(d, &["plan", "show", "id:1"], 0)["revision"], 1);
+        assert_eq!(run(d, &["plan", "show", "id:2"], 0)["revision"], 1);
+    } else {
+        assert_eq!(run(d, &edit, 0)["projectId"], 2);
+    }
+}
+
+#[test]
+fn a_held_lock_is_distinct_from_a_stale_revision_and_other_io_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "one"], 0);
+    let path = d.join("config.json.lock");
+    let lock = fs::File::options().read(true).write(true).open(&path).unwrap();
+    lock.lock().unwrap();
+    let edit = ["graph", "set", "1", "plan.name=two", "--expected-rev", "1"];
+    assert_eq!(run(d, &edit, 6)["code"], "LockTimeout");
+    drop(lock);
+    assert_eq!(run(d, &edit, 0)["revision"], 2);
+    assert_eq!(run(d, &edit, 4)["code"], "RevisionConflict");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert_eq!(run(d, &["graph", "set", "1", "plan.name=three"], 6)["code"], "Io");
 }

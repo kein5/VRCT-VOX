@@ -15,6 +15,7 @@ use std::{
 pub enum PlanError {
     NotFound,
     RevisionConflict,
+    LockTimeout,
     OutputExists,
     UnresolvedNodes,
     ValidationFailed(Vec<String>),
@@ -178,7 +179,7 @@ pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<()> {
 #[serde(default, rename_all = "SCREAMING_SNAKE_CASE")]
 struct Settings {
     route_switches: Option<Value>,
-    selected_tab_no: Option<String>,
+    selected_tab_no: Value,
     selected_your_languages: Option<Value>,
     selected_target_languages: Option<Value>,
     selected_translation_engines: Option<Value>,
@@ -210,13 +211,31 @@ impl Library<'_> {
             name: String::new(),
             files: [0; 4],
             unresolved: vec![],
-            tab: s.selected_tab_no.unwrap_or_else(|| "1".into()),
+            tab: s
+                .selected_tab_no
+                .as_str()
+                .filter(|tab| TABS.contains(tab))
+                .unwrap_or(TABS[0])
+                .into(),
             routes: setting(s.route_switches),
             own: setting(s.selected_your_languages),
             targets: setting(s.selected_target_languages),
             engines: setting(s.selected_translation_engines),
         }
         .checked()
+    }
+
+    fn listed_id(&self, name: &str) -> Result<Option<u64>> {
+        let Some((number, suffix)) = name.split_once('.') else {
+            return Ok(None);
+        };
+        let Ok(id) = number.parse::<u64>() else { return Ok(None) };
+        if id == 0 || number != id.to_string() || !suffix.eq_ignore_ascii_case("astarot-graph.json") {
+            return Ok(None);
+        }
+        // Only the canonical path is ever read. On a case-sensitive volume
+        // a distinct mixed-case entry cannot contribute another plan.
+        Ok((suffix == "astarot-graph.json" || self.contains_id(id)?).then_some(id))
     }
 
     fn ids(&self) -> Result<Vec<u64>> {
@@ -228,20 +247,18 @@ impl Library<'_> {
         };
         for entry in entries {
             let name = entry?.file_name();
-            if let Some(s) = name.to_str().and_then(|s| s.strip_suffix(".astarot-graph.json"))
-                && let Ok(id) = s.parse::<u64>()
-                && id != 0
-                && s == id.to_string()
+            if let Some(name) = name.to_str()
+                && let Some(id) = self.listed_id(name)?
             {
                 ids.push(id);
             }
         }
         ids.sort_unstable();
+        ids.dedup();
         Ok(ids)
     }
 
-    /// A case-insensitive filesystem may resolve the canonical path even
-    /// when the directory listing did not match the exact suffix.
+    /// Check the canonical path even if the directory listing is stale.
     pub fn contains_id(&self, id: u64) -> Result<bool> {
         if id == 0 {
             return Ok(true);
@@ -291,7 +308,7 @@ impl Library<'_> {
     fn next_id_after(&self, mut id: u64) -> Result<u64> {
         loop {
             id = id.checked_add(1).ok_or(RevisionConflict)?;
-            // An alias on a case-insensitive volume can be absent from ids().
+            // Broken plans and entries created since the listing still occupy their paths.
             // write_project still compares under the lock after this probe.
             if !self.contains_id(id)? {
                 return Ok(id);
@@ -308,7 +325,13 @@ impl Library<'_> {
     fn save(&self, mut p: Project, previous: Option<Value>, dry_run: bool) -> Result<Response> {
         p.name = p.name.trim().into();
         if previous.is_none() {
-            p.id = self.next_id_after(self.ids()?.last().copied().unwrap_or(0))?;
+            let last = self
+                .ids()?
+                .into_iter()
+                .rev()
+                .find(|&id| id != 0 && !self.summary(id).broken)
+                .unwrap_or(0);
+            p.id = self.next_id_after(last)?;
         }
         p.revision = p.revision.checked_add(1).ok_or(RevisionConflict)?;
         let path = self.path(p.id);
@@ -318,7 +341,14 @@ impl Library<'_> {
         }
         if !dry_run {
             fs::create_dir_all(self.directory)?;
-            crate::config::write_project(&path, previous.as_ref(), &data)?;
+            crate::config::write_project(&path, previous.as_ref(), &data).map_err(|error| {
+                // The bounded settings lock returns WouldBlock at its deadline.
+                if error.kind() == io::ErrorKind::WouldBlock {
+                    LockTimeout
+                } else {
+                    error.into()
+                }
+            })?;
         }
         if dry_run {
             Ok(Response::Document(json!({"before":previous,"after":data,"valid":true})))
@@ -413,6 +443,18 @@ mod tests {
             parse(&vec![0; project_file::LIMIT as usize + 1]),
             Err(SizeLimitExceeded)
         ));
+    }
+
+    #[test]
+    fn mixed_case_listing_requires_an_addressable_canonical_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library { directory: dir.path() };
+        let alias = "1.ASTAROT-GRAPH.JSON";
+        assert_eq!(library.listed_id(alias).unwrap(), None);
+        fs::write(library.path(1), b"occupied").unwrap();
+        assert_eq!(library.listed_id(alias).unwrap(), Some(1));
+        fs::write(dir.path().join(alias), b"other").unwrap();
+        assert_eq!(library.ids().unwrap(), [0, 1]);
     }
 
     #[test]
