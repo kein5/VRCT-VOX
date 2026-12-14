@@ -26,8 +26,10 @@ import shutil
 import sys
 
 try:
+    from .speechcpp_bundle import WINDOWS_DLLS
     from .runtime_libraries import shipped as runtime_libraries
 except ImportError:
+    from speechcpp_bundle import WINDOWS_DLLS
     from runtime_libraries import shipped as runtime_libraries
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +87,7 @@ def required(platform, *, include_cpui_fonts=False):
         names += list(BUNDLED_FONT_FILES)
         names += list(BUNDLED_FONT_LICENSE_FILES)
     if platform == 'windows':
+        names += [f'build/speechcpp/{name}' for name in WINDOWS_DLLS]
         names.append('licenses/nscurl/LICENSE.md')
     else:
         names += [f'build/{name}' for name in LINUX_HELPERS]

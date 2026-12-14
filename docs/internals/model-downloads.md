@@ -364,7 +364,7 @@ An RVC voice model and index alone do not run. A separate runtime is needed (fro
 
 ## Guidance by GPU and free VRAM
 
-Opening the TTS settings runs the bundled, integrity-checked speech.cpp (currently 0.18.0; 0.9.0 when this section was tested) with `devices --json`. No model is loaded. It shows the GPU name and its total and free memory, with the time of the check, and a button to check again was added. The run is asynchronous in the backend with a 3-second timeout; at exit, only the child processes it owns are terminated, and any that do not respond are killed and reaped. After receiving the output of the pinned executable, it checks that the output is within 64 KiB and validates the JSON types and value ranges. No arbitrary executable or URL can be given.
+Opening the TTS settings runs the bundled, integrity-checked speech.cpp (currently 0.18.1; 0.9.0 when this section was tested) with `devices --json`. No model is loaded. It shows the GPU name and its total and free memory, with the time of the check, and a button to check again was added. The run is asynchronous in the backend with a 3-second timeout; at exit, only the child processes it owns are terminated, and any that do not respond are killed and reaped. After receiving the output of the pinned executable, it checks that the output is within 64 KiB and validates the JSON types and value ranges. No arbitrary executable or URL can be given.
 
 Because the same GGUF is used on every supported backend, models are not split by GPU vendor; a standard candidate and a light candidate are suggested according to free memory. However, hardware testing is limited to Linux / RTX 4080 SUPER / Vulkan. The display does not claim that runs on AMD, Intel, Metal or CPU have been confirmed.
 
@@ -782,7 +782,7 @@ RVC音声モデル/indexだけでは動作しない。別途runtime（2026-11-15
 
 ## GPU・空きVRAMによる案内
 
-TTS設定を開くと、整合性確認済みの同梱speech.cpp（現在は0.18.0。この節の試験時は0.9.0）を `devices --json` で実行する。モデルはロードしない。GPU名、総容量・空き容量、確認時刻を表示し、再確認ボタンも設けた。実行はバックエンドの非同期処理で3秒timeout、終了時は所有する子プロセスだけをterminateし、応答しなければkillして回収する。固定実行ファイルの出力を受け取った後、64 KiB以内かとJSONの型・値域を検証する。任意の実行ファイルやURLは指定できない。
+TTS設定を開くと、整合性確認済みの同梱speech.cpp（現在は0.18.1。この節の試験時は0.9.0）を `devices --json` で実行する。モデルはロードしない。GPU名、総容量・空き容量、確認時刻を表示し、再確認ボタンも設けた。実行はバックエンドの非同期処理で3秒timeout、終了時は所有する子プロセスだけをterminateし、応答しなければkillして回収する。固定実行ファイルの出力を受け取った後、64 KiB以内かとJSONの型・値域を検証する。任意の実行ファイルやURLは指定できない。
 
 同じGGUFを各対応バックエンドで利用するため、GPUメーカー別にモデルを分けず、空き容量に応じて標準候補と軽量候補を案内する。ただし、実機検証はLinux / RTX 4080 SUPER / Vulkanに限る。AMD・Intel・Metal・CPUの実行成功を確認した表示にはしない。
 

@@ -17,13 +17,13 @@ use crate::cause::{BUNDLE, BUNDLE_FOLDERS};
 use crate::Code;
 
 /// The release the bundle has to be.
-pub const VERSION: &str = "0.18.0";
+pub const VERSION: &str = "0.18.1";
 
-/// SHA-256 of the executable of each variant, as in tools/speechcpp-bundle-artifacts.json.
+/// SHA-256 of each executable extracted from the pinned release archives.
 pub const HASHES: [(&str, &str); 3] = [
-    ("linux-x64-cpu", "f34a646b1d19173ad742658250bd6406ab194cb1b8a57695efa14d04b7cb8308"),
-    ("linux-x64-vulkan", "1dd93fda889db4759e526c2bb81b411e7cbd9a9b5ff7ccc627e806271eaf7b3e"),
-    ("windows-x64-vulkan", "edb20cde1f6a3a80718af0cc8acfe4591a97d50e27fdb8b0e91dc4264bdb8623"),
+    ("linux-x64-cpu", "b117e37b11697ce506ab2e392a81af5b27cb0d9f4e1b6d5f07c8bb3a7e3dfb9a"),
+    ("linux-x64-vulkan", "65076525c7fd7ebf6425fe1b53d97feab32fe383889d400b4363875deaa8eb41"),
+    ("windows-x64-vulkan", "ee706dccb4173dc5fb9f09cc8a52dde87f2f0a1b680aaf12bf82a4caaa6df620"),
 ];
 
 pub const EXECUTABLE: &str = if cfg!(windows) { "speech.exe" } else { "speech" };
@@ -42,8 +42,8 @@ pub fn pinned() -> Pins {
 pub enum Build {
     /// `linux-x64-cpu`: the CPU only. It needs no Vulkan loader.
     Cpu,
-    /// `linux-x64-vulkan`, `windows-x64-vulkan`: Vulkan GPUs and the CPU. The executable loads
-    /// the Vulkan loader (`libvulkan.so.1`, `vulkan-1.dll`) when it starts.
+    /// `linux-x64-vulkan`, `windows-x64-vulkan`: Vulkan GPUs and the CPU. Linux links the loader
+    /// at startup. Windows loads the Vulkan backend separately and can run without it.
     Vulkan,
 }
 
@@ -119,7 +119,7 @@ pub fn origin(bundle: &Path) -> &'static str {
 /// The checks run in this order, and the first that fails is the reason: the folder, then
 /// `bundle.json` (a regular file of at most 64 KiB, JSON of schema 1 with a version and a
 /// variant), its version ([`VERSION`]) and its variant (a build this app knows, with a pin), then
-/// the executable (a regular file that may run) and its SHA-256.
+/// the executable (a regular file that may run) and its SHA-256, then the Windows backend DLLs.
 pub fn checked_bundle(bundle: &Path, pins: &[(String, String)]) -> Result<(PathBuf, Build), DiagnosticCause> {
     let origin = origin(bundle);
     let refused = |reason| DiagnosticCause::new(origin, reason);
@@ -158,6 +158,11 @@ pub fn checked_bundle(bundle: &Path, pins: &[(String, String)]) -> Result<(PathB
     if &sha256(&binary).map_err(io(origin, "executable_missing", "executable_unreadable"))? != expected {
         return Err(refused("hash_mismatch"));
     }
+    // Stand-in executables have their own pins and do not load GGML.
+    if variant == "windows-x64-vulkan" && HASHES.contains(&(variant, expected.as_str())) {
+        let dlls = serde_json::from_str(include_str!("../windows-dlls.json")).expect("pinned Windows GGML hashes");
+        check_dlls(bundle, origin, &dlls)?;
+    }
     let binary = std::fs::canonicalize(&binary).map_err(io(origin, "executable_missing", "executable_unreadable"))?;
     Ok((binary, build))
 }
@@ -189,4 +194,46 @@ fn regular(
     } else {
         Ok(())
     }
+}
+
+/// GGML discovers backends beside speech.exe. An extra DLL can be selected even when
+/// all the expected files are present, so check the set as well as the individual hashes.
+fn check_dlls(bundle: &Path, origin: &'static str, dlls: &std::collections::BTreeMap<String, String>) -> Result<(), DiagnosticCause> {
+    let unreadable = || io(origin, "executable_missing", "executable_unreadable");
+    for entry in bundle.read_dir().map_err(unreadable())? {
+        let path = entry.map_err(unreadable())?.path();
+        if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+            && !path.file_name().and_then(OsStr::to_str).is_some_and(|name| dlls.contains_key(name))
+        {
+            return Err(DiagnosticCause::new(origin, "unexpected_dll"));
+        }
+    }
+    for (name, expected) in dlls {
+        let path = bundle.join(name);
+        regular(&path.symlink_metadata().map_err(unreadable())?, origin, "executable_is_link", "executable_not_file")?;
+        if &sha256(&path).map_err(unreadable())? != expected {
+            return Err(DiagnosticCause::new(origin, "hash_mismatch"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn checks_the_full_set_of_windows_backends() {
+    let folder = std::env::temp_dir().join(format!("astarot-dlls-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let dll = folder.join("ggml.dll");
+    std::fs::write(&dll, b"original").unwrap();
+    let pins = [("ggml.dll".to_owned(), sha256(&dll).unwrap())].into();
+    let check = || check_dlls(&folder, BUNDLE, &pins);
+    check().unwrap();
+    let extra = folder.join("ggml-cpu-other.DLL");
+    std::fs::write(&extra, b"extra").unwrap();
+    assert!(check().is_err());
+    std::fs::remove_file(extra).unwrap();
+    std::fs::write(&dll, b"modified").unwrap();
+    assert!(check().is_err());
+    std::fs::remove_file(dll).unwrap();
+    assert!(check().is_err());
+    std::fs::remove_dir(folder).unwrap();
 }

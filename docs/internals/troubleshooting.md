@@ -12,7 +12,7 @@
 | `realtime_asr_timeout` | No realtime caption result arrived. The first result on a connection is awaited for up to 120 seconds, later ones for up to 15 seconds. Check GPU load and the inference device. There is no automatic reconnection, so turn the switch off and on again |
 | `language_or_text_unavailable` | Your own language, the selected translation target, a valid translated text, and a separate port for a server in another language |
 | `audio_devices_unavailable` | On Windows, the WASAPI devices (from 0.5.0 the core's `native/audio-routing` reads them directly; up to 0.4, PyAudioWPatch). On Linux, the user's PipeWire session (the 0.5.0 core reads it with libpipewire-0.3; up to 0.4, pw-dump) |
-| `speech_server_vulkan_missing` | The Vulkan build of speech.cpp cannot find the loader. Check `vulkan-1.dll` on Windows and `libvulkan.so.1` on Linux. To use the CPU on Linux, choose "CPU" under "Inference device" |
+| `speech_server_vulkan_missing` | On Linux, the Vulkan build of speech.cpp cannot find `libvulkan.so.1`. To use the CPU on Linux, choose "CPU" under "Inference device" |
 | `speech_server_model_unreadable` | speech.cpp could not read a model file: it is not GGUF, or it is shorter than its header says. When the catalog downloaded it, its card says "Cannot be read"; download it again from there (the speech recognition switch's dialog offers this too). For a file of your own, choose another file (#517) |
 | `speech_server_model_too_new` | speech.cpp read the header of a model file and refused it as a file that a later release reads ("which speech.cpp X and later read"). This does not mean the file is damaged, and downloading it again does not help, so no download is marked for it. Update ASTAROT (Settings → Updater), or choose another file (#2006) |
 | `speech_server_model_unsupported` | speech.cpp does not run the kind of model the file holds: a model family the bundled build lacks ("which this build of speech.cpp does not run"), or a GGUF file written for another program. Choose another file. A model family the bundled build lacks may run in a later version of ASTAROT (Settings → Updater); a file of another program runs in none (#2006) |
@@ -46,7 +46,7 @@ From 0.7.0 (#1152), the settings UI reads the list of voices from the speech.cpp
 | `realtime_asr_timeout` | リアルタイム字幕の結果が届かなかった。接続の最初の結果は120秒、以降は15秒まで待つ。GPU負荷と推論デバイスを確認。自動再接続はしないので、スイッチを入れ直す |
 | `language_or_text_unavailable` | 自分の言語、選択した翻訳先、有効な訳文、他言語サーバーの別ポート |
 | `audio_devices_unavailable` | WindowsはWASAPIのデバイス（0.5.0から中核の`native/audio-routing`が直接読む。0.4まではPyAudioWPatch）、LinuxはユーザーのPipeWireセッション（0.5.0の中核はlibpipewire-0.3で読む。0.4まではpw-dump） |
-| `speech_server_vulkan_missing` | Vulkan版のspeech.cppがローダーを見つけられない。Windowsでは `vulkan-1.dll`、Linuxでは `libvulkan.so.1` を確認する。LinuxでCPUを使う場合は、推論デバイスで「CPU」を選ぶ |
+| `speech_server_vulkan_missing` | LinuxでVulkan版のspeech.cppが`libvulkan.so.1`を見つけられない。LinuxでCPUを使う場合は、推論デバイスで「CPU」を選ぶ |
 | `speech_server_model_unreadable` | speech.cppがモデルのファイルを読めなかった。GGUFでないか、ヘッダーが示すより短い。カタログから取得したファイルならカードに「読み込み失敗」と出るので、そこから取得し直す（音声認識のスイッチのダイアログも勧める）。自分のファイルなら、別のファイルを選ぶ（#517） |
 | `speech_server_model_too_new` | speech.cppがモデルのファイルのヘッダーを読み、後の版が読むファイルとして断った（"which speech.cpp X and later read"）。ファイルが壊れているという意味ではなく、取得し直しても直らないので、取得には印を付けない。ASTAROTを更新する（設定 → アップデート）か、別のファイルを選ぶ（#2006） |
 | `speech_server_model_unsupported` | ファイルが持つ種類のモデルを、speech.cppが動かさない。同梱の版にないモデルの系統（"which this build of speech.cpp does not run"）か、ほかのプログラム向けに書かれたGGUFファイルである。別のファイルを選ぶ。同梱の版にないモデルの系統は、後の版のASTAROTで動くことがある（設定 → アップデート）。ほかのプログラムのファイルは、どの版でも動かない（#2006） |

@@ -8,7 +8,7 @@ destination) and agrees. The file comes straight from the pinned Hugging Face
 revision to the user's PC and is checked against its size and SHA-256.
 VRCT-VOX does not redistribute, modify or host any of them.
 
-The files, sizes and SHA-256 are speech.cpp 0.18.0's (the same as 0.11.0's
+The files, sizes and SHA-256 are speech.cpp 0.18.1's (the same as 0.11.0's
 for the names offered before) (`speech models --json`, copied by
 `tools/speechcpp_models.py` into `native/ops/data/speechcpp_models.json`). The
 revisions of those names are those of 0.11.0 and 0.11.2: 0.11.4 moved every
@@ -98,7 +98,7 @@ chosen by default.
 The same terms apply: VRCT-VOX does not ship, redistribute, modify or host
 these files. They are pinned by hand in the model download catalog
 (`native/model-catalog/src/entries.rs`), to the file speech.cpp
-0.10.0, 0.11.0, 0.11.2, 0.11.4, 0.15.0, 0.16.0 and 0.18.0 fetch for each name (the revisions, sizes and SHA-256
+0.10.0, 0.11.0, 0.11.2, 0.11.4, 0.15.0, 0.16.0, 0.18.0 and 0.18.1 fetch for each name (the revisions, sizes and SHA-256
 are unchanged since each model was added). The review was made on 2026-11-16 against the pinned revisions;
 the details are in `docs/internals/licensing.md`
 ("Additional speech.cpp TTS models"). `irodori-tts-v5`, which speech.cpp 0.15.0

@@ -5,9 +5,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use astarot_ops::process::{run, Keep};
-use astarot_server_runner::command;
 use astarot_server_runner::devices::kind;
 use serde_json::Value;
+
+use crate::command;
 
 pub use astarot_server_runner::devices::{not_a_compute_gpu, preferred_gpu, selectable};
 pub use astarot_server_runner::Environment;

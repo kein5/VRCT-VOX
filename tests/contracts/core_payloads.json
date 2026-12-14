@@ -2,7 +2,7 @@
   "_comment": "Written by native/core/tests/ui_payloads.rs from the core; the UI's codecs are tested against it (contract.test.ts). Do not edit by hand.",
   "answers": {
     "/get/data/model_download_catalog": {
-      "catalog_version": "2026-12-14.1",
+      "catalog_version": "2026-12-15.1",
       "models": [
         {
           "id": "irodori-v41-f16",
@@ -290,7 +290,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -476,7 +476,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -630,7 +630,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -784,7 +784,7 @@
               "yue",
               "zh"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-0.6b",
@@ -908,7 +908,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1032,7 +1032,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1156,7 +1156,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1280,7 +1280,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "qwen3-asr-1.7b",
@@ -1377,7 +1377,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1450,7 +1450,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1518,7 +1518,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1586,7 +1586,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1654,7 +1654,7 @@
             "start": [
               "ja"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "reazonspeech-v2",
@@ -1722,7 +1722,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "kanaria-v1.0",
@@ -1790,7 +1790,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "kanaria-v1.0",
@@ -1858,7 +1858,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "kanaria-v1.0",
@@ -1926,7 +1926,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "kanaria-v1.0",
@@ -1994,7 +1994,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "kanaria-v1.0",
@@ -2060,7 +2060,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2126,7 +2126,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2192,7 +2192,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2258,7 +2258,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2324,7 +2324,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja",
@@ -2390,7 +2390,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2458,7 +2458,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2524,7 +2524,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2590,7 +2590,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2656,7 +2656,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt_ctc-0.6b-ja-dialogue",
@@ -2756,7 +2756,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -2890,7 +2890,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -3014,7 +3014,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -3138,7 +3138,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -3262,7 +3262,7 @@
               "sl",
               "uk"
             ],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "parakeet-tdt-0.6b-v3",
@@ -3352,7 +3352,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3418,7 +3418,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3484,7 +3484,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3550,7 +3550,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3616,7 +3616,7 @@
             ],
             "detects": false,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "haas-ja-v1.0",
@@ -3721,7 +3721,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -3865,7 +3865,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -4009,7 +4009,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "nemotron-3.5-transcribe",
@@ -4127,7 +4127,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4219,7 +4219,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4311,7 +4311,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4403,7 +4403,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4495,7 +4495,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0",
@@ -4587,7 +4587,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4679,7 +4679,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4771,7 +4771,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4863,7 +4863,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
@@ -4955,7 +4955,7 @@
             ],
             "detects": true,
             "start": [],
-            "version": "0.18.0"
+            "version": "0.18.1"
           },
           "profile": {
             "name": "cohere-transcribe-2.0-nano",
