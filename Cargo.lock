@@ -315,6 +315,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
+ "tungstenite",
  "windows-sys 0.61.2",
  "zbus 6.5.0",
 ]

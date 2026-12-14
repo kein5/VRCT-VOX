@@ -954,9 +954,15 @@ fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
     run.ready();
     let tray = Arc::new(RecordingTray::default());
     let mut app = app_on(&run, &tray);
+    let mut ctx = cpui::Context::new(app.theme().to_cpui_theme());
+    let mut target = cpui::Offscreen::new(900., 700., 1.).unwrap();
     let mut previous = None;
     for source in ["hotkey", "tray", "direct"] {
         assert!(run.link.start_talk_ai(Consent::Audio { provider: "vllm_omni", destination: &address }));
+        app.sync_talk_band(true);
+        assert_eq!(run.link.talk_ai().phase, Phase::Starting);
+        let _ = ctx.frame(&mut target, &mut app);
+        app.sync_talk_band(true);
         eventually("connecting", || run.link.talk_ai().phase == Phase::Connecting);
         app.sync_voice();
         let (generation, proxy) = tray.last().unwrap().talk.unwrap();

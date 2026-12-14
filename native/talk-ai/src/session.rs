@@ -147,7 +147,7 @@ impl Talk {
     /// The user's audio: 16-bit PCM, mono, little-endian, 24 kHz. `false` when it was dropped (a
     /// full queue, or the conversation ended).
     pub fn send_audio(&self, pcm: Vec<u8>) -> bool {
-        self.media.try_send(Media::Audio(pcm)).is_ok()
+        !self.stop.0.is_cancelled() && self.media.try_send(Media::Audio(pcm)).is_ok()
     }
 
     /// A picture of what the user sees, as JPEG. It joins the conversation without asking for an

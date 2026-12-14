@@ -1587,6 +1587,8 @@ impl App for SettingsApp {
             self.quick_chat_ui(ui);
             return;
         }
+        // A replacement screen may return without drawing a band.
+        self.talk_indicator.begin_main_frame();
         let render_start = Instant::now();
         let (is_new_frame, should_quit) = self.bench.begin_frame(ui);
         self.poll_persistence_status();
@@ -2413,6 +2415,7 @@ impl App for SettingsApp {
         }
         // After the commands: a press that waited for the core's first answers is carried out
         // here, and a second press already in the inbox takes it back before it is sent.
+        self.sync_talk_band(app.is_window_visible(Window::MAIN));
         self.sync_voice();
         // A window closed to the tray leaves no window open and the app running. That holds
         // until the window is seen open again: a window asked for is not open yet when this

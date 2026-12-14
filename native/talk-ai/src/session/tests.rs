@@ -311,6 +311,7 @@ fn pcm(ms: usize) -> Vec<u8> {
 }
 
 #[test]
+// CT-17 (docs/spec/contracts.md): discard audio waiting at the transport.
 fn nothing_goes_to_either_service_after_the_stop() {
     for kind in BOTH {
         let (service, mut app) = App::ready(kind);
@@ -330,6 +331,7 @@ fn nothing_goes_to_either_service_after_the_stop() {
         talk.interrupt();
         talk.end_turn();
         talk.cancel();
+        assert!(!talk.send_audio(pcm(20)));
         app.faults.lock().unwrap().hold_reads = false;
         assert!(talk.stop(Duration::from_secs(5)), "{kind:?}");
         assert_eq!(app.closed(), Closed::Stopped, "{kind:?}");
