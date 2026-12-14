@@ -371,6 +371,7 @@ pub struct SettingsApp {
     /// The control panel's language settings.
     languages: LanguageSettings,
     io_flow: IoFlow,
+    project_epoch: u64,
     /// Whether the notice of a start-up that failed was shown, and put away, in this run.
     startup_failure_shown: bool,
     startup_failure_closed: bool,
@@ -683,6 +684,7 @@ impl SettingsApp {
             stop_announced: None,
             languages: LanguageSettings::new(),
             io_flow: IoFlow::new(),
+            project_epoch: 0,
             startup_failure_shown: false,
             startup_failure_closed: false,
             voice_clock: None,
@@ -1575,6 +1577,12 @@ impl SettingsApp {
 
 impl App for SettingsApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.check_project_stop();
+        if let Some(controller) = &self.realtime {
+            if self.io_flow.finish_switch(controller) {
+                ui.request_repaint_after(Duration::from_millis(30));
+            }
+        }
         if ui.window() == talk_ai::window() {
             self.talk_frame(ui, true);
             return;
@@ -2576,9 +2584,23 @@ impl SettingsApp {
         &self.voice
     }
 
+    fn check_project_stop(&mut self) {
+        if let Some(controller) = &self.realtime {
+            let epoch = controller.backend().core().delivery_epoch();
+            if self.project_epoch != epoch {
+                self.project_epoch = epoch;
+                self.tray_mic_asked = false;
+                self.translation_hotkey = Default::default();
+                self.tts_hotkey = Default::default();
+                self.switches.cancel_project_starts();
+            }
+        }
+    }
+
     /// [Self::read_voice], then the presses that waited for the core's first answers, once they
     /// are in. Returns how long until there is something to do again, or nothing without a core.
     pub fn sync_voice(&mut self) -> Option<Duration> {
+        self.check_project_stop();
         let wait = self.read_voice();
         self.press_waiting();
         wait
@@ -2999,10 +3021,15 @@ impl SettingsApp {
         // The inputs and outputs keep the times of each message the core reports, and read the
         // routes and the GPUs' memory only while their section is open.
         let flow = link.as_ref().map(|link| {
+            let refresh = self.io_flow.refresh_due(now);
             if let Some(wait) = self.io_flow.poll(link, now, self.panel.is_flow_open()) {
                 ui.request_repaint_after(wait.max(Duration::from_millis(16)));
             }
-            self.io_flow.view()
+            let mut view = self.io_flow.view();
+            if let Some(controller) = &self.realtime && ready {
+                view.projects = Some(self.io_flow.projects(controller, self.panel.is_flow_open(), refresh));
+            }
+            view
         });
         let language_refusal = self.languages.refusal().map(str::to_owned);
         // The saved phrases with words or audio, while their feature is on.
@@ -3044,6 +3071,19 @@ impl SettingsApp {
         self.show_notices(ui);
         for action in actions {
             match action {
+                PanelAction::SaveProject(project) => {
+                    if let Some(controller) = &self.realtime && let Some(saved) = self.io_flow.save(controller, *project) {
+                        self.panel.saved_project(saved);
+                    }
+                    ui.request_repaint();
+                }
+                PanelAction::ApplyProject(_) | PanelAction::StopAll => {
+                    if let Some(controller) = &self.realtime {
+                        let candidate = if let PanelAction::ApplyProject(project) = action { Some(*project) } else { None };
+                        self.io_flow.switch(controller, candidate);
+                    }
+                    ui.request_repaint();
+                }
                 PanelAction::Toggle(feature) => {
                     if let Some(link) = &link {
                         self.press_switch_with(feature, link, &inputs, now);
@@ -3161,6 +3201,7 @@ impl SettingsApp {
     /// Carries out one command from `Platform::commands` as far as this screen can, and says
     /// what CPUI has to do for the rest.
     pub fn apply_command(&mut self, command: AppCommand) -> CommandEffect {
+        self.check_project_stop();
         match command {
             // The settings live in this window until they get one of their own.
             AppCommand::ShowMainWindow | AppCommand::OpenSettings => {

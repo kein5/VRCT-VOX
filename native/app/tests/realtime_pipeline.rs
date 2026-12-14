@@ -757,6 +757,17 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
     assert!(initial.mic_options.iter().any(|m| m.label.contains("Mic A")));
     assert!(initial.mic_options.iter().any(|m| m.label.contains("Mic B")));
 
+    let core = realtime.backend().core();
+    let mut plans = astarot_ui::io_flow::IoFlow::new();
+    let mut draft = core.default_project().duplicate("Conversation".into());
+    draft.routes.get_mut("ocr_caption").unwrap().on = false;
+    let saved = plans.save(&realtime, draft).unwrap();
+    assert_eq!(core.active_project(), None);
+    plans.switch(&realtime, Some(saved.clone()));
+    wait_until(Duration::from_secs(12), "apply stopped copy", || !plans.finish_switch(&realtime));
+    assert_eq!(core.active_project(), Some(saved));
+    assert!(fake_capture.opened().is_empty());
+
     // 3. Switch microphone to enumerated "Mic B" ("{b}") and enable TTS independently.
     let mic_b_id = initial
         .mic_options
@@ -821,6 +832,11 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
         vec![(CaptureSource::Mic, "{b}".to_string())],
         "pipeline must capture from the user-selected enumerated microphone"
     );
+
+    // The old settings control cannot acquire a second recorder for the same plan.
+    let again = realtime.link().request("/set/enable/transcription_send", None);
+    wait_until(Duration::from_secs(5), "repeat start answered", || realtime.link().take_reply(again).is_some());
+    assert_eq!(fake_capture.opened().len(), 1);
 
     // 5. Feed spoken PCM utterance: quiet -> speech -> quiet.
     fake_capture.hear(&[quiet(200), speech(900), quiet(1200)]);
@@ -1053,8 +1069,12 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
     let _ = ctx.frame(&mut target, &mut app);
     assert!(menu_has_transcription(&mut ctx), "speech recognition stays in the menu while running");
 
-    // 10. Stop pipeline -> Stopped state + Caption overlay hidden.
-    realtime.stop_mic_pipeline();
+    // 10. Returning to the default must stop the same pipeline and keep the copy.
+    plans.switch(&realtime, Some(core.default_project()));
+    wait_until(Duration::from_secs(12), "return to default", || !plans.finish_switch(&realtime));
+    assert_eq!(core.active_project(), None);
+    assert_eq!(core.saved_projects().len(), 1);
+    assert_eq!(fake_capture.opened().len(), 1);
     wait_until(Duration::from_secs(5), "stopped state", || {
         let s = realtime.snapshot();
         !s.mic_active && s.phase == RealtimePhase::Stopped && !s.caption_overlay_open

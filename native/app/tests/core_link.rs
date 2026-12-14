@@ -1275,6 +1275,23 @@ fn a_second_tray_press_while_the_core_answers_takes_the_first_back() {
     let snap = realtime.snapshot();
     assert!(!snap.mic_active && !snap.mic_request_pending && snap.phase != astarot_ui::RealtimePhase::Starting);
     assert_eq!(snap.last_error, None, "no start was asked");
+    // Stop all from the VR log also retires starts that are still waiting
+    // for readiness on a hidden desktop panel.
+    for command in [astarot_platform::AppCommand::ToggleMicInput,
+        astarot_platform::AppCommand::Hotkey(astarot_platform::HotkeyId("toggle_transcription_send".into()))] {
+        let platform = Platform::noop("0.8.0-cpui-test", true);
+        let commands = Arc::clone(&platform.commands);
+        let mut app = SettingsApp::new(realtime.config(), platform, FontConfig::default())
+            .with_realtime(Arc::clone(&realtime)).with_bench_disabled();
+        app.apply_command(command);
+        realtime.stop_project();
+        eventually("project stop acknowledged", || {
+            app.sync_voice();
+            realtime.snapshot().phase == astarot_ui::RealtimePhase::Stopped
+        }, String::new);
+        assert!(!commands.drain().contains(&astarot_platform::AppCommand::OpenControlPanel));
+        assert!(!realtime.snapshot().mic_request_pending);
+    }
     realtime.shutdown();
 }
 

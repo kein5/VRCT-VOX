@@ -1357,3 +1357,50 @@ fn talk_ai_panel_keeps_sending_status_until_the_core_confirms_the_end() {
         assert!(stage.find(Role::Button, &stop).is_none());
     }
 }
+
+#[test]
+fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
+    use astarot_core::config::{Config, Environment, Platform, secrets::MemoryStore};
+    use astarot_core::controller::messages::plan::Project;
+    use astarot_i18n::keys::io_flow as words;
+    use astarot_ui::io_flow::Projects;
+    let _language = astarot_i18n::testing::use_language("ja");
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::open_with(Environment {
+        version: "0.0.0".into(), state_dir: dir.path().into(), app_dir: dir.path().into(),
+        data_dir: dir.path().into(), platform: Platform::current(), compute_devices: vec![Environment::cpu_device()],
+        devices: None, websocket_token: None,
+    }, MemoryStore::new());
+    let mut stage = Stage::sized(VoiceState::default(), 300., 560., 100);
+    stage.app.switches = six();
+    let mut flow = IoFlow::new().view();
+    flow.projects = Some(Projects { default: Project::from_config(&config), active: None, saved: vec![],
+        forecast: vec![], recording: false, busy: false, notice: None });
+    stage.app.flow = Some(flow);
+    stage.frames(3);
+    stage.tab_to(Role::Button, &words::OPEN.to_string());
+    stage.key(Key::Space);
+    stage.tab_to(Role::Button, &words::DUPLICATE.to_string());
+    stage.key(Key::Space);
+    stage.tab_to(Role::TextInput, &words::PLAN_NAME.to_string());
+    stage.ctx.input.preedit = "かいわ".into();
+    let frame = stage.ctx.frame(&mut stage.target, &mut stage.app);
+    assert!(frame.ime && frame.ime_area.is_some());
+    assert!(stage.take_asked().is_empty());
+    stage.ctx.input.preedit.clear();
+    stage.ctx.input.text.push_str("日本語の長い会話用の計画");
+    stage.frames(3);
+    stage.tab_to(Role::Button, &words::MIC_EDGE.to_string());
+    stage.key(Key::Space);
+    stage.tab_to(Role::Button, &words::SAVE_PLAN.to_string());
+    stage.key(Key::Space);
+    let asked = stage.take_asked();
+    let [PanelAction::SaveProject(copy)] = asked.as_slice() else { panic!("{asked:?}") };
+    assert!(!copy.routes.get("mic_chatbox").on);
+    assert!(copy.name.contains("会話"));
+    stage.tab_to(Role::Button, &words::STOP_ALL.to_string());
+    let rect = stage.rect(Role::Button, &words::STOP_ALL.to_string());
+    assert!(rect.x >= 0. && rect.x + rect.w <= 300. && rect.y >= 0. && rect.y < 160.);
+    stage.key(Key::Space);
+    assert_eq!(stage.take_asked(), [PanelAction::StopAll]);
+}

@@ -9,6 +9,10 @@ pub struct VrPage {
     pub layout: VrLayout,
     pub open: bool,
     pub recall: bool,
+    pub stop_all: bool,
+    pub project: String,
+    pub active_count: Option<usize>,
+    pub state_read: Option<std::time::Instant>,
     theme: SegalTheme,
     caption: String,
     language: &'static str,
@@ -25,6 +29,10 @@ impl VrPage {
             layout,
             open: false,
             recall: false,
+            stop_all: false,
+            project: String::new(),
+            active_count: None,
+            state_read: None,
             theme,
             caption,
             language,
@@ -57,9 +65,11 @@ impl App for VrPage {
                     .px(24.)
                     .items_center()
                     .children(|ui| {
-                        ui.text(text::WINDOW_LOG)
-                            .text_size(24.)
-                            .text_color(palette.text);
+                        ui.text(text::WINDOW_LOG).text_size(24.).text_color(palette.text);
+                        ui.text(&self.project).w_fill().truncate().text_size(20.).text_color(palette.text);
+                        if ui.button(astarot_i18n::keys::io_flow::STOP_ALL).outline().clicked() {
+                            self.stop_all = true;
+                        }
                     });
                 ui.scroll().fill().p(24.).children(|ui| {
                     ui.text(&self.caption)

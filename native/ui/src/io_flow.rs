@@ -11,9 +11,11 @@
 //! - The GPUs' memory comes from `/get/data/gpu_memory`, read every 2 seconds and only while the
 //!   section is open: the core measures it only when asked.
 //!
-//! Every duration is whole ms. Everything here is read: no press of this section changes a
-//! setting.
+//! The project editor shares these readings. Only Apply and Stop interrupt a running project.
 
+use astarot_core::controller::messages::plan::Project;
+use astarot_core::controller::resource_budget::{CpuLoad, Outlook};
+use crate::realtime::RealtimeController;
 use std::time::{Duration, Instant};
 
 use astarot_i18n::keys::io_flow as text;
@@ -277,6 +279,7 @@ pub enum GpuView {
 /// Everything the section shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FlowView {
+    pub projects: Option<Projects>,
     /// Empty until the route map has been read.
     pub lanes: Vec<LaneView>,
     /// The voice changer's recent round trip, while it runs.
@@ -417,10 +420,62 @@ fn gpu_row(gpu: &Value) -> Option<GpuRow> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Projects {
+    pub default: Project,
+    pub active: Option<Project>,
+    pub saved: Vec<Project>,
+    pub forecast: Vec<String>,
+    pub recording: bool,
+    pub busy: bool,
+    pub notice: Option<String>,
+}
+
+struct Switching {
+    candidate: Option<Project>,
+    epoch: u64,
+    stops: Vec<RequestSlot>,
+    deadline: Instant,
+}
+
+fn measured(usage: &Value) -> String {
+    let total = |app: &Value| {
+        if usage["state"] != "ready" || usage["age_ms"].as_u64()? > STALE_MS { return None; }
+        PARTS.iter().try_fold(0u64, |total, key| total.checked_add(app[*key].as_u64()?))
+    };
+    tr!(text::MEASURED, ram = format_bytes(total(&usage["ram"]["app"])),
+        vram = format_bytes(total(&usage["vram"]["memory"]["app"]))).to_string()
+}
+
+fn forecast(outlook: Option<Outlook>) -> Vec<String> {
+    use astarot_i18n::keys::resource_forecast::cpu_level;
+    let Some(outlook) = outlook else { return vec![text::UNKNOWN_LOAD.to_string()] };
+    let during = outlook.budget().in_use();
+    let after = outlook.left_running;
+    let cpu = outlook.predictions.iter().zip(outlook.on).filter_map(|(p,on)| on.then_some(p.cpu)).max();
+    let level = match cpu {
+        Some(CpuLoad::Heavy) => cpu_level::HEAVY,
+        Some(CpuLoad::Medium) => cpu_level::MEDIUM,
+        Some(CpuLoad::Light) => cpu_level::LIGHT,
+        None => text::IDLE_CPU,
+    };
+    let size = |v| format_bytes((v != 0).then_some(v));
+    vec![
+        tr!(text::DURING, ram = size(during.ram), vram = size(during.vram), cpu = level.to_string()).to_string(),
+        tr!(text::AFTER, ram = size(after.ram), vram = size(after.vram)).to_string(),
+        tr!(text::LIMITS, ram = format_bytes(outlook.ram_limit), vram = format_bytes(outlook.vram_limit)).to_string(),
+        text::UNKNOWN_LOAD.to_string(),
+    ]
+}
+
 /// The flow over a [`CoreLink`]: reads the route map and the GPUs' memory while its section is
 /// open, and keeps the traces the core sends.
 #[derive(Default)]
 pub struct IoFlow {
+    library: Option<Vec<Project>>,
+    estimates: Vec<String>,
+    switching: Option<Switching>,
+    notice: Option<astarot_i18n::Key>,
     flow: Option<Value>,
     flow_read: RequestSlot,
     flow_asked: Option<Instant>,
@@ -437,6 +492,57 @@ pub struct IoFlow {
 impl IoFlow {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn save(&mut self, controller: &RealtimeController, project: Project) -> Option<Project> {
+        let result = controller.backend().core().save_project(project);
+        self.library = None;
+        self.notice = Some(if result.is_ok() { text::SAVED } else { text::SAVE_FAILED });
+        result.ok()
+    }
+
+    pub fn switch(&mut self, controller: &RealtimeController, candidate: Option<Project>) {
+        if candidate.as_ref().is_some_and(|p| !controller.backend().core().can_select_project(p)) {
+            self.notice = Some(text::INVALID_PROJECT);
+            self.library = None;
+            return;
+        }
+        let (epoch, stops) = controller.stop_project();
+        self.switching = Some(Switching { candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
+        self.notice = Some(text::STOPPING);
+    }
+
+    pub fn finish_switch(&mut self, controller: &RealtimeController) -> bool {
+        let Some(change) = &mut self.switching else { return false };
+        let core = controller.backend().core();
+        let failed = change.epoch != core.delivery_epoch() || Instant::now() >= change.deadline
+            || change.stops.iter_mut().any(|slot| slot.poll(controller.link()).is_some_and(|reply| reply.outcome.is_err()));
+        if !failed && (change.stops.iter().any(RequestSlot::is_pending) || !controller.mic_stopped()) {
+            return true;
+        }
+        self.notice = Some(if failed || core.active_features().contains(&true) || core.recording_phrase() { text::STOP_FAILED }
+            else if let Some(candidate) = change.candidate.take() {
+                if core.select_project(candidate, change.epoch) { text::APPLIED } else { text::INVALID_PROJECT }
+            } else { text::STOPPED });
+        self.switching = None;
+        self.flow_asked = None;
+        false
+    }
+
+    pub fn projects(&mut self, controller: &RealtimeController, open: bool, refresh: bool) -> Projects {
+        let core = controller.backend().core();
+        if open && (refresh || self.library.is_none()) {
+            if self.library.is_none() { self.library = Some(core.saved_projects()); }
+            self.estimates = forecast(core.resource_outlook());
+            self.estimates.insert(0, measured(&core.resource_usage()));
+        }
+        Projects { default: core.default_project(), active: core.active_project(),
+            saved: self.library.clone().unwrap_or_default(), forecast: self.estimates.clone(), recording: core.recording_phrase(),
+            busy: self.switching.is_some(), notice: self.notice.map(|key| key.to_string()) }
+    }
+
+    pub fn refresh_due(&self, now: Instant) -> bool {
+        self.flow_asked.is_none_or(|asked| now.saturating_duration_since(asked) >= FLOW_EVERY)
     }
 
     /// Once a frame of the panel. Keeps the traces that came, whether the section is open or
@@ -489,6 +595,7 @@ impl IoFlow {
     /// when the section closes: nothing read before is shown as new later. The times of the
     /// messages are kept. Called also when the whole panel closes.
     pub fn forget(&mut self) {
+        self.library = None;
         self.flow_read.cancel();
         self.gpu_read.cancel();
         self.flow = None;
@@ -504,7 +611,7 @@ impl IoFlow {
             Input::ALL.into_iter().filter_map(|input| Some(lane_view(input, flow.get(input.id()).filter(|lane| lane.is_object())?, &self.traces))).collect()
         });
         let round_trip = self.flow.as_ref().and_then(|flow| flow.get("conversion_round_trip_ms")).and_then(Value::as_u64);
-        FlowView { lanes, round_trip: round_trip.map(|ms| tr!(text::CONVERSION_LIVE, ms = ms).to_string()), gpu: gpu_view_after(self.gpu.as_ref(), self.gpu_taken.map_or(Duration::ZERO, |taken| taken.elapsed())) }
+        FlowView { projects: None, lanes, round_trip: round_trip.map(|ms| tr!(text::CONVERSION_LIVE, ms = ms).to_string()), gpu: gpu_view_after(self.gpu.as_ref(), self.gpu_taken.map_or(Duration::ZERO, |taken| taken.elapsed())) }
     }
 
     /// The traces kept, newest last.
@@ -528,6 +635,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn project_measurements_distinguish_missing_and_stale_samples_from_zero() {
+        let _language = astarot_i18n::testing::use_language("en");
+        let mut sample = json!({"state":"ready","age_ms":0,
+            "ram":{"app":{"speech":1048576,"conversion":1048576,"other":0}}});
+        let fresh = measured(&sample);
+        assert!(fresh.contains("RAM 2 MB") && fresh.contains("VRAM —"), "{fresh}");
+        sample["age_ms"] = json!(STALE_MS + 1);
+        assert!(!measured(&sample).contains("2 MB"));
+    }
 
     fn trace(id: &str, input: &str, stages: Value, outputs: Value) -> Trace {
         Trace::parse(&json!({ "id": id, "input": input, "text": "hello", "origin": "final", "stages": stages, "outputs": outputs })).expect("a trace")

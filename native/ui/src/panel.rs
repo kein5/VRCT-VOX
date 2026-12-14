@@ -26,7 +26,8 @@ use crate::feature_switches::{Feature, SwitchView};
 use crate::language_settings::LanguageView;
 use crate::message_box::{CHATBOX_MAX_LENGTH, SendRules, chatbox_length, is_too_long};
 use crate::notices::STARTUP_STEPS;
-use crate::io_flow::{FlowView, GpuView, LaneView};
+use astarot_core::controller::messages::plan::Project;
+use crate::io_flow::{Projects, FlowView, GpuView, LaneView};
 use crate::quick_settings::QuickView;
 use crate::settings_frame::PageId;
 use crate::tab_stops::TabStops;
@@ -44,6 +45,9 @@ const NARROW_MESSAGE_WIDTH: f32 = 300.0;
 /// What was pressed on the panel, for its host to carry out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PanelAction {
+    SaveProject(Box<Project>),
+    ApplyProject(Box<Project>),
+    StopAll,
     /// Stop speech. Sent only while a press would do something.
     StopSpeech,
     Talk(TalkAction, astarot_platform::TalkTarget),
@@ -159,6 +163,8 @@ pub struct ControlPanel {
     languages_open: bool,
     /// Whether the inputs and outputs are open.
     flow_open: bool,
+    editing: Option<Project>,
+    project_source: Option<Project>,
 }
 
 impl Default for ControlPanel {
@@ -170,7 +176,7 @@ impl Default for ControlPanel {
 impl ControlPanel {
     pub fn new() -> Self {
         // Every control of the panel is a stop: Tab goes round among them.
-        Self { stops: TabStops::new().closed(), stop_announced: None, message_focused: false, quick_open: false, languages_open: false, flow_open: false }
+        Self { stops: TabStops::new().closed(), stop_announced: None, message_focused: false, quick_open: false, languages_open: false, flow_open: false, editing: None, project_source: None }
     }
 
     /// Draws the panel and returns what was pressed in this frame.
@@ -194,6 +200,16 @@ impl ControlPanel {
             self.startup(ui, cx);
             let (_, voice_resp) = ui.column().w_fill().children_with_response(|ui| {
                 self.voice_actions(ui, cx, &mut actions);
+                if let Some(view) = cx.flow.and_then(|v| v.projects.as_ref()) {
+                    ui.row().w_fill().items_center().children(|ui| {
+                        let name = view.active.as_ref().map_or_else(|| flow_text::PROJECT_DEFAULT.to_string(), |p| p.name.clone());
+                        if view.recording { ui.text(tr!(flow_text::RECORDING_NOW)); }
+                        ui.text(tr!(flow_text::ACTIVE_PROJECT, name = name)).w_fill().truncate();
+                        let stop = ui.button(tr!(flow_text::STOP_ALL)).small().outline().response();
+                        self.stops.add(&stop);
+                        if stop.clicked() { actions.push(PanelAction::StopAll); }
+                    });
+                }
             });
             let voice_rect = voice_resp.rect();
             if voice_rect.h > 0.0 {
@@ -409,7 +425,7 @@ impl ControlPanel {
             }
             self.language_settings(ui, cx, actions);
             self.quick_settings(ui, cx, actions);
-            self.io_flow(ui, cx);
+            self.io_flow(ui, cx, actions);
         });
     }
 
@@ -418,10 +434,115 @@ impl ControlPanel {
         self.flow_open
     }
 
+    pub(crate) fn saved_project(&mut self, project: Project) {
+        self.project_source = None;
+        self.editing = Some(project);
+    }
+
+    fn project_editor(&mut self, ui: &mut Ui<'_>, view: &Projects, actions: &mut Vec<PanelAction>) {
+        use flow_text as words;
+        let default = words::PROJECT_DEFAULT.to_string();
+        let name = |p: &Project| if p.name.is_empty() { default.clone() } else { p.name.clone() };
+        let routes = [("mic_chatbox", words::MIC_EDGE), ("chat_chatbox", words::CHAT_EDGE),
+            ("speaker_caption", words::SPEAKER_EDGE), ("ocr_caption", words::OCR_EDGE)];
+        let mut copy = self.editing.is_some();
+        let mut item = self.editing.clone().unwrap_or_else(|| view.default.clone());
+        let saved = |p: &Project| p == &view.default || view.saved.contains(p);
+        let button = |ui: &mut Ui<'_>, stops: &mut TabStops, label: String, enabled: bool| {
+            let response = ui.button(&label).small().outline().self_stretch().disabled(!enabled).response();
+            if enabled { stops.add(&response); }
+            response.clicked()
+        };
+        let unlocked = !view.busy;
+        if let Some(note) = &view.notice { ui.text(note).w_fill(); }
+        if saved(&item) || !item.unresolved.is_empty() {
+            for p in std::iter::once(&view.default).chain(&view.saved) {
+                let mut chosen = *p == item;
+                let field = ui.key(("plan", p.id), |ui| ui.toggle(&mut chosen, name(p)).small().outline().self_stretch().disabled(!unlocked).response());
+                if unlocked { self.stops.add(&field); }
+                if field.changed() && chosen {
+                    copy = p.id != 0;
+                    item = p.clone();
+                    self.project_source = None;
+                }
+            }
+        }
+        ui.text(tr!(words::EDIT_PROJECT, name = name(&item))).w_fill();
+        if !item.unresolved.is_empty() {
+            for kind in &item.unresolved { ui.text(tr!(words::UNRESOLVED, name = kind)).w_fill(); }
+            self.editing = Some(item);
+            return;
+        }
+        if saved(&item) && button(ui, &mut self.stops, words::DUPLICATE.to_string(), unlocked) {
+            self.project_source = (item.id == 0).then(|| item.clone());
+            copy = true;
+            item = item.duplicate(tr!(words::COPY_NAME, name = name(&item)).to_string());
+        }
+        if copy {
+            let field = ui.text_input(&mut item.name).w_fill().aria_label(tr!(words::PLAN_NAME))
+                .placeholder(tr!(words::PLAN_NAME)).disabled(!unlocked).response();
+            if unlocked { self.stops.add(&field); }
+            if let Some(source) = self.project_source.as_ref().filter(|p| **p != view.default) {
+                ui.text(tr!(words::SOURCE_CHANGED)).w_fill();
+                for tab in source.changed_presets(&view.default) {
+                    ui.text(tr!(preset_text::PRESET_NUMBER, n = tab)).w_fill();
+                }
+                for (id, label) in routes {
+                    if source.routes.get(id) != view.default.routes.get(id) {
+                        ui.text(label.to_string()).w_fill();
+                    }
+                }
+            }
+            ui.row().w_fill().children(|ui| {
+                for tab in astarot_core::config::TABS {
+                    let mut current = item.tab == tab;
+                    let field = ui.toggle(&mut current, tab).small().outline()
+                        .aria_label(tr!(preset_text::PRESET_NUMBER, n = tab)).disabled(!unlocked).response();
+                    if unlocked { self.stops.add(&field); }
+                    if field.changed() && current { item.tab = tab.into(); }
+                }
+            });
+        }
+        ui.text(item.languages()).w_fill();
+        ui.text(tr!(words::PLAN_IMPACT)).w_fill();
+        if !item.provider_matches(&view.default) || view.active.as_ref().is_some_and(|p| !p.provider_matches(&view.default)) { ui.text(tr!(words::PROVIDER_CHANGED)).w_fill(); }
+        for (id, label) in routes {
+            let Some(edge) = item.routes.get_mut(id) else { continue };
+            let route = label.to_string();
+            ui.key(("edge", id), |ui| {
+                ui.text(&route).w_fill();
+                for (j, text) in [route.clone(), tr!(words::TRANSLATE_EDGE, route = route).to_string()].into_iter().enumerate() {
+                    let enabled = copy && unlocked && (j == 0 || edge.on);
+                    let on = if j == 0 { &mut edge.on } else { &mut edge.translate };
+                    let shown = if j == 1 { words::WITH_TRANSLATION } else if *on { words::EDGE_ON } else { words::EDGE_OFF };
+                    let field = ui.toggle(on, shown.to_string()).aria_label(&text).small().outline().self_stretch().disabled(!enabled).response();
+                    if enabled { self.stops.add(&field); }
+                }
+            });
+        }
+        if copy && !saved(&item) {
+            ui.text(tr!(words::UNSAVED)).w_fill();
+            if button(ui, &mut self.stops, words::SAVE_PLAN.to_string(), unlocked && !item.name.trim().is_empty() && ui.input().preedit.is_empty()) {
+                actions.push(PanelAction::SaveProject(Box::new(item.clone())));
+            }
+            if button(ui, &mut self.stops, words::DISCARD.to_string(), unlocked) {
+                self.editing = view.saved.iter().find(|p| p.id == item.id).cloned();
+                self.project_source = None;
+                return;
+            }
+        } else {
+            for line in &view.forecast { ui.text(line).w_fill(); }
+            if button(ui, &mut self.stops, words::APPLY_PLAN.to_string(), unlocked && item.provider_matches(&view.default) && view.active.as_ref().unwrap_or(&view.default) != &item) {
+                actions.push(PanelAction::ApplyProject(Box::new(item.clone())));
+            }
+        }
+        self.editing = copy.then_some(item);
+    }
+
     /// The inputs and outputs, under a button that opens them: for each of the voice and the
     /// chat, the outputs in use and what they carry, the outputs not in use and why, and the
-    /// times of the latest message; then the GPUs' memory. All of it is read, none is pressed.
-    fn io_flow(&mut self, ui: &mut Ui<'_>, cx: &PanelContext<'_>) {
+    /// times of the latest message; then the GPUs' memory. The editor uses the same routes.
+    fn io_flow(&mut self, ui: &mut Ui<'_>, cx: &PanelContext<'_>, actions: &mut Vec<PanelAction>) {
         let Some(view) = cx.flow else { return };
         let theme = cx.theme;
         let opener = ui
@@ -437,6 +558,7 @@ impl ControlPanel {
         }
         let small = theme.typography.description;
         let quiet = theme.palette.secondary_text;
+        if let Some(projects) = &view.projects { self.project_editor(ui, projects, actions); }
         ui.text(tr!(flow_text::HINT)).w_fill().text_size(small).text_color(quiet);
         if view.lanes.is_empty() {
             status_readout(ui, theme, ReadoutTone::Info, &flow_text::LOADING.to_string());
