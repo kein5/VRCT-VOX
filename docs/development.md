@@ -154,7 +154,7 @@ python tools/dev.py check --scope integration
 | `lint` | Checks `LINT_PATHS` in `tools/dev.py` (`tests/voice`, `tests/devtools` and the audio, distribution and development tools) with Ruff. No automatic fixes. The voice CI runs the same scope |
 | `voice` | The contract tests without models, run with `tests/voice/pytest.ini`, and the two standalone tests in `tests/platform` |
 | `ui` | Text gates, Biome lint and format |
-| `rust` | First run `cargo check` on `native/app`. Test binaries that require features, including the RVC and VOICEVOX workers, separately with those features enabled. Run `cargo nextest run` and library doctests offline for `native/app-identity`, `native/net-transport`, `native/server-runner`, `native/speech-server`, `native/ops`, `native/audio-routing`, `native/adapters`, `native/translation`, `native/transcription`, `native/openvr-client`, `native/onnx-runtime`, `native/vr-overlay`, `native/voice-conversion`, `native/translate-onnx`, `native/tts`, `native/core`, `native/ocr-runtime`, `native/rvc-runtime`, `native/talk-ai`, `native/error-codes`, `native/model-catalog`, `native/llama-server`, `native/voicevox`, `native/platform`, `native/i18n`, `native/ui`, `native/ui-vr`, `native/overlay`, `native/app` |
+| `rust` | First run `cargo check` on `native/app`. Test binaries that require features, including the RVC and VOICEVOX workers, separately with those features enabled. Run `cargo nextest run` and library doctests offline for `native/app-identity`, `native/net-transport`, `native/server-runner`, `native/speech-server`, `native/ops`, `native/audio-routing`, `native/adapters`, `native/translation`, `native/transcription`, `native/openvr-client`, `native/onnx-runtime`, `native/vr-overlay`, `native/voice-conversion`, `native/translate-onnx`, `native/tts`, `native/core`, `native/ocr-runtime`, `native/rvc-runtime`, `native/talk-ai`, `native/error-codes`, `native/graph-cli`, `native/model-catalog`, `native/llama-server`, `native/voicevox`, `native/platform`, `native/i18n`, `native/ui`, `native/ui-vr`, `native/overlay`, `native/app` |
 | `rustdoc` | Check links across the workspace with the transcription test doubles enabled |
 | `integration` | CPUI settings through the core (`native/app/tests/settings_pages.rs`) |
 | `workflows` | Checks the workflows and our own actions with actionlint (including shellcheck) and zizmor ([repository checks](#repository-checks)) |
@@ -193,6 +193,23 @@ The crates in `native/` and the text checks in `tools/text-gates` are the member
 - The `dev` profile (which `test` inherits) sets `debug = "line-tables-only"` for workspace crates and `debug = false` for external dependencies (#1849). This keeps file names and line numbers in `RUST_BACKTRACE=1` while trimming debug sections in test binaries and CI caches. Local variables are omitted from debug info; build with `CARGO_PROFILE_DEV_DEBUG=2` when you need to inspect them in workspace crates in a debugger (external dependencies still keep `debug = false`, so also pass `--config 'profile.dev.package."*".debug=2'` if you need debug info in them).
 - cargo-nextest reads its settings only from `.config/nextest.toml` at the root.
 - `native/test-fakes` holds the stand-ins that the tests of more than one crate share: outputs and a microphone in memory, downloads served from memory, small archives, and the sources of the stand-in workers in `tests/fixture/`. A crate whose tests start a stand-in worker builds the file as a `[[bin]]` of its own, because its tests find only its own binaries. The crate has no tests of its own, so it is not in `NATIVE_CRATES`. The tests of `native/core` and `native/voice-conversion` build it.
+
+## Editing delivery plans offline
+
+The experimental developer tool `astarot-graph` edits saved copies without starting ASTAROT. Packages omit it. The JSON interface may change. Run this example in a fresh shell on Linux. It creates two copies in a temporary directory and leaves both stopped.
+
+```sh
+cargo build --locked -p astarot-graph
+export ASTAROT_CONFIG_DIR="$(mktemp -d)"
+target/debug/astarot-graph plan save default --name Demo
+target/debug/astarot-graph graph add 1 file.srt --set source=chat
+target/debug/astarot-graph graph set 1 translate.tab=2 route.mic_chatbox.translate=false
+target/debug/astarot-graph graph json 1 | target/debug/astarot-graph graph validate -
+target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
+target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
+```
+
+Use `--config-dir DIR` to override `ASTAROT_CONFIG_DIR`, then `VRCT_CONFIG_DIR`. With neither variable set, the tool looks beside its executable. Run `--help` for the command list. Use `--dry-run` to preview a change and `--expected-rev N` to reject a stale edit. After saving while ASTAROT is running, reopen the plan list and reapply the copy.
 
 ## Repository checks
 
@@ -670,7 +687,7 @@ python tools/dev.py check --scope integration
 | `lint` | `tools/dev.py` の `LINT_PATHS`（`tests/voice`、`tests/devtools`、音声・配布・開発の道具）をRuffで検査。自動修正なし。voice CIも同じスコープを実行する |
 | `voice` | `tests/voice/pytest.ini` を使ったモデルなしの契約試験と、`tests/platform`にある単体の試験2件 |
 | `ui` | 翻訳・文章検査と Biome の lint・整形検査 |
-| `rust` | 最初に`native/app`で`cargo check`を実行します。RVCやVOICEVOXのワーカーなど、機能フラグが必要な実行ファイルは、そのフラグを付けて個別に試験します。次のクレートで `cargo nextest run` とライブラリーの文書テストをオフラインで実行します。`native/app-identity`、`native/net-transport`、`native/server-runner`、`native/speech-server`、`native/ops`、`native/audio-routing`、`native/adapters`、`native/translation`、`native/transcription`、`native/openvr-client`、`native/onnx-runtime`、`native/vr-overlay`、`native/voice-conversion`、`native/translate-onnx`、`native/tts`、`native/core`、`native/ocr-runtime`、`native/rvc-runtime`、`native/talk-ai`、`native/error-codes`、`native/model-catalog`、`native/llama-server`、`native/voicevox`、`native/platform`、`native/i18n`、`native/ui`、`native/ui-vr`、`native/overlay`、`native/app` |
+| `rust` | 最初に`native/app`で`cargo check`を実行します。RVCやVOICEVOXのワーカーなど、機能フラグが必要な実行ファイルは、そのフラグを付けて個別に試験します。次のクレートで `cargo nextest run` とライブラリーの文書テストをオフラインで実行します。`native/app-identity`、`native/net-transport`、`native/server-runner`、`native/speech-server`、`native/ops`、`native/audio-routing`、`native/adapters`、`native/translation`、`native/transcription`、`native/openvr-client`、`native/onnx-runtime`、`native/vr-overlay`、`native/voice-conversion`、`native/translate-onnx`、`native/tts`、`native/core`、`native/ocr-runtime`、`native/rvc-runtime`、`native/talk-ai`、`native/error-codes`、`native/graph-cli`、`native/model-catalog`、`native/llama-server`、`native/voicevox`、`native/platform`、`native/i18n`、`native/ui`、`native/ui-vr`、`native/overlay`、`native/app` |
 | `rustdoc` | 音声認識のテスト用の代替実装を有効にして全クレートの文書リンクを検査 |
 | `integration` | CPUI の設定画面から中核までの試験（`native/app/tests/settings_pages.rs`） |
 | `workflows` | ワークフローと自前のアクションを、actionlint（shellcheckを含む）とzizmorで検査（[リポジトリの検査](#リポジトリの検査)） |
@@ -709,6 +726,23 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 - `dev` プロファイル（`test` が引き継ぎます）は、ワークスペースのクレートを `debug = "line-tables-only"`、外部の依存を `debug = false` にしています（#1849）。`RUST_BACKTRACE=1` にファイル名と行番号を残しつつ、試験の実行ファイルとCIキャッシュのデバッグ情報を減らすためです。デバッガーでワークスペースのクレートのローカル変数を見たいときは、`CARGO_PROFILE_DEV_DEBUG=2` を付けてビルドします（外部の依存には `package."*"` の `debug = false` が残るため、外部の依存も見る場合は `--config 'profile.dev.package."*".debug=2'` を併せて渡します）。
 - cargo-nextestは、設定をルートの `.config/nextest.toml` からだけ読みます。
 - `native/test-fakes` には、2つ以上のクレートの試験が共有する偽物を置きます。メモリの中の出力とマイク、メモリから返すダウンロード、小さなアーカイブ、`tests/fixture/` の偽のworkerのソースです。偽のworkerを起動する試験のクレートは、そのファイルを自分の `[[bin]]` としてビルドします。試験が見つけられるのは自分のパッケージの実行ファイルだけだからです。このクレートには自身の試験がないので、`NATIVE_CRATES` には入れません。`native/core` と `native/voice-conversion` の試験がビルドします。
+
+## アプリを起動せずに計画を編集する
+
+開発用の実験ツール`astarot-graph`で、ASTAROTを起動せずに保存済みの計画の複製を編集できます。配布物には含めません。JSONの形式は変わることがあります。Linuxで新しいシェルを開いて次の例を実行すると、一時フォルダーに複製を2つ作ります。どちらも停止したままです。
+
+```sh
+cargo build --locked -p astarot-graph
+export ASTAROT_CONFIG_DIR="$(mktemp -d)"
+target/debug/astarot-graph plan save default --name Demo
+target/debug/astarot-graph graph add 1 file.srt --set source=chat
+target/debug/astarot-graph graph set 1 translate.tab=2 route.mic_chatbox.translate=false
+target/debug/astarot-graph graph json 1 | target/debug/astarot-graph graph validate -
+target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
+target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
+```
+
+保存先は`--config-dir DIR`、`ASTAROT_CONFIG_DIR`、`VRCT_CONFIG_DIR`の順で決まります。どれも指定しないときは実行ファイルと同じフォルダーを使います。コマンドの一覧は`--help`で表示します。`--dry-run`で保存前に変更内容を確認できます。`--expected-rev N`を付けると、版が異なる場合は保存を中止します。ASTAROTの起動中に保存した場合は、計画の一覧を開き直して複製を再適用してください。
 
 ## リポジトリの検査
 

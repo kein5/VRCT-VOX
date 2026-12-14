@@ -6,10 +6,14 @@ use std::{
     path::Path,
 };
 
-const LIMIT: u64 = 65536;
+pub(super) const LIMIT: u64 = 65536;
 
 /// Check the handle we will read, even if another writer replaces the directory entry.
 fn open_plan(path: &Path) -> io::Result<fs::File> {
+    open_regular(path, LIMIT)
+}
+
+pub(super) fn open_regular(path: &Path, limit: u64) -> io::Result<fs::File> {
     let mut options = fs::File::options();
     options.read(true);
     #[cfg(unix)]
@@ -26,7 +30,7 @@ fn open_plan(path: &Path) -> io::Result<fs::File> {
     }
     let file = options.open(path)?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > LIMIT {
+    if !meta.is_file() || meta.len() > limit {
         return Err(InvalidData.into());
     }
     Ok(file)
@@ -58,8 +62,7 @@ fn member_count(bytes: &[u8]) -> usize {
 }
 
 impl Project {
-    fn portable(&self, core: &Core) -> bool {
-        let engines = core.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST");
+    pub(super) fn portable(&self, engines: &Value) -> bool {
         self.unresolved.is_empty()
             && TABS.contains(&self.tab.as_str())
             && self.valid_files()
@@ -78,7 +81,7 @@ impl Project {
             })
     }
 
-    fn share(&self) -> Value {
+    pub(super) fn share(&self) -> Value {
         json!({"format":"astarot-routes-1","tab":self.tab,"routes":self.routes.to_stored(),
                "own":self.own.to_stored(),"targets":self.targets.to_stored(),"engines":self.engines.to_stored(),"files":self.files})
     }
@@ -86,7 +89,7 @@ impl Project {
 
 impl Core {
     pub fn shared_plan(&self, project: &Project) -> io::Result<String> {
-        if !project.portable(self) {
+        if !project.portable(&self.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST")) {
             return Err(InvalidData.into());
         }
         Ok(serde_json::to_string_pretty(&project.share())?)
@@ -109,30 +112,38 @@ impl Core {
         if bytes.len() as u64 > LIMIT {
             return Err(InvalidData.into());
         }
-        let data: Value = serde_json::from_slice(&bytes)?;
-        // A fixed document cannot have two definitions for the same edge.
-        // Every colon outside strings belongs to exactly one object member.
-        if member_count(&bytes) != fields(&data) {
-            return Err(InvalidData.into());
-        }
-        let project = Project {
-            id: 0,
-            revision: 0,
-            name,
-            tab: data["tab"].as_str().ok_or(InvalidData)?.into(),
-            routes: RouteSwitches::from_stored(&data["routes"]),
-            own: YourLanguages::from_stored(&data["own"]),
-            targets: TargetLanguages::from_stored(&data["targets"]),
-            engines: TabEngines::from_stored(&data["engines"]),
-            files: serde_json::from_value(data["files"].clone())?,
-            unresolved: vec![],
-        };
-        // Reconstruct every edge. No user-defined endpoints, loops or extra fields.
-        if !project.portable(self) || project.share() != data {
-            return Err(InvalidData.into());
-        }
-        self.save_project(project)
+        self.save_project(decode_preset(&parse_json(&bytes)?, name, &self.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST"))?)
     }
+}
+
+pub(super) fn parse_json(bytes: &[u8]) -> io::Result<Value> {
+    let data: Value = serde_json::from_slice(bytes)?;
+    // A fixed document cannot have two definitions for the same edge.
+    // Every colon outside strings belongs to exactly one object member.
+    if member_count(bytes) != fields(&data) {
+        return Err(InvalidData.into());
+    }
+    Ok(data)
+}
+
+pub(super) fn decode_preset(data: &Value, name: String, engines: &Value) -> io::Result<Project> {
+    let project = Project {
+        id: 0,
+        revision: 0,
+        name,
+        tab: data["tab"].as_str().ok_or(InvalidData)?.into(),
+        routes: RouteSwitches::from_stored(&data["routes"]),
+        own: YourLanguages::from_stored(&data["own"]),
+        targets: TargetLanguages::from_stored(&data["targets"]),
+        engines: TabEngines::from_stored(&data["engines"]),
+        files: serde_json::from_value(data["files"].clone())?,
+        unresolved: vec![],
+    };
+    // Reconstruct every edge. No user-defined endpoints, loops or extra fields.
+    if !project.portable(engines) || project.share() != *data {
+        return Err(InvalidData.into());
+    }
+    Ok(project)
 }
 
 #[cfg(test)]

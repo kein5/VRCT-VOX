@@ -5,6 +5,7 @@
 
 pub mod conversation;
 pub mod files;
+pub mod graph;
 mod share;
 
 use super::{CHAT, MIC, OCR, REALTIME_MIC, REALTIME_SPEAKER, SPEAKER, Setting, Snapshot, Source, Spec};

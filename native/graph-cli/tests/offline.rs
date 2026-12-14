@@ -1,0 +1,221 @@
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+};
+
+fn command(dir: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_astarot-graph"));
+    cmd.env("ASTAROT_CONFIG_DIR", dir.join("unused")).arg("--config-dir").arg(dir);
+    cmd
+}
+
+fn run(dir: &Path, args: &[&str], code: i32) -> Value {
+    let out = command(dir).arg("--json").args(args).output().unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["ok"], code == 0);
+    assert!(!dir.join("unused").exists());
+    if code == 0 {
+        assert_eq!(result["schema"], "graph-cli-exp-1");
+        result["data"].clone()
+    } else {
+        result["error"].clone()
+    }
+}
+
+fn validate(dir: &Path, bytes: &[u8], code: i32) {
+    let mut child = command(dir)
+        .args(["graph", "validate", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+}
+
+#[test]
+fn round_trip_preserves_disconnected_routes_and_portable_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let config = br#"{"SELECTED_TAB_NO":"3","AUTH_KEYS":{"key":"never-copy"}}"#;
+    fs::write(d.join("config.json"), config).unwrap();
+    let p = run(d, &["plan", "save", "default", "--name", "会話"], 0);
+    assert_eq!(p["tab"], "3");
+    assert!(!p.to_string().contains("never-copy"));
+    assert_eq!(p["schema"], 1);
+    run(
+        d,
+        &[
+            "graph",
+            "set",
+            "会話",
+            "translate.tab=2",
+            "translate.tab2.engine=DeepL",
+            "route.chat_chatbox.translate=false",
+        ],
+        0,
+    );
+    run(d, &["graph", "disconnect", "1", "chat:text", "chatbox:text"], 0);
+    run(
+        d,
+        &[
+            "graph",
+            "add",
+            "1",
+            "file.wav",
+            "--id",
+            "out.file.chat.wav",
+            "--set",
+            "source=chat",
+        ],
+        0,
+    );
+    let raw = run(d, &["graph", "connect", "1", "mic:text", "file.txt:text"], 0);
+    assert_eq!(raw["files"], json!([1, 4, 0, 0]));
+    assert_eq!(raw["engines"]["2"], "DeepL_API");
+    assert_eq!(raw["schema"], 2);
+    assert_eq!(raw, run(d, &["graph", "json", "1", "--raw"], 0));
+    let graph = command(d).args(["graph", "json", "1"]).output().unwrap().stdout;
+    validate(d, &graph, 0);
+    let mut bad: Value = serde_json::from_slice(&graph).unwrap();
+    bad["edges"][0]["to"] = json!("in.mic:text");
+    validate(d, bad.to_string().as_bytes(), 3);
+    let preset = d.join("preset.json");
+    let path = preset.to_str().unwrap();
+    let shared = run(d, &["plan", "save", "1", "--preset", path], 0);
+    assert_eq!(shared["format"], "astarot-routes-1");
+    assert!(shared.get("name").is_none());
+    run(d, &["plan", "save", "1", "--preset", path], 4);
+    run(d, &["plan", "validate", path], 0);
+    let copy = run(d, &["plan", "apply", "--preset", path, "--name", "copy"], 0);
+    assert_eq!(copy["projectId"], 2);
+    assert_eq!(copy["routes"]["chat_chatbox"], json!({"on":false,"translate":false}));
+    assert_eq!(copy["files"], raw["files"]);
+    run(d, &["graph", "rm", "2", "out.file.chat.wav"], 0);
+    let plain = run(d, &["graph", "disconnect", "2", "in.mic:text", "out.file.mic.txt:text"], 0);
+    assert_eq!(plain["schema"], 1);
+    assert_eq!(fs::read(d.join("config.json")).unwrap(), config);
+    assert!(!d.join("secrets.json").exists());
+}
+
+#[test]
+fn rejected_edits_and_previews_do_not_write() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "draft", "--dry-run"], 0);
+    run(d, &["graph", "set", "default", "plan.name=x"], 3);
+    assert_eq!(fs::read_dir(d).unwrap().count(), 0);
+    run(d, &["plan", "save", "default", "--name", "draft"], 0);
+    let path = d.join("1.astarot-graph.json");
+    let original = fs::read(&path).unwrap();
+    let preview = run(d, &["graph", "set", "1", "plan.name=next", "--dry-run"], 0);
+    assert_eq!(preview["after"]["revision"], 2);
+    run(d, &["graph", "connect", "1", "speaker:text", "file.wav:text"], 3);
+    run(d, &["graph", "connect", "1", "ocr:speech_audio", "file.wav:speech_audio"], 3);
+    run(d, &["graph", "add", "1", "plugin"], 3);
+    run(
+        d,
+        &["graph", "set", "1", "plan.name=next", "translate.tab1.engine=unknown"],
+        3,
+    );
+    run(d, &["graph", "set", "1", "translate.tab1.own.1.language=unknown"], 3);
+    run(d, &["graph", "set", "1", "plan.name=next", "--expected-rev", "2"], 4);
+    run(d, &["plan", "apply", "1"], 5);
+    run(d, &["plan", "apply", "--preset", "missing.json"], 6);
+    run(d, &["plan", "save", "1"], 2);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    run(d, &["graph", "set", "1", "plan.name=next", "--expected-rev", "1"], 0);
+    run(d, &["graph", "set", "1", "plan.name=stale", "--expected-rev", "1"], 4);
+    assert_eq!(run(d, &["plan", "show", "1"], 0)["name"], "next");
+}
+
+#[test]
+fn broken_and_future_files_are_read_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let path = d.join("1.astarot-graph.json");
+    for bytes in [b"{".to_vec(), vec![b' '; 65537], br#"{"schema":1,"schema":2}"#.to_vec()] {
+        fs::write(&path, &bytes).unwrap();
+        run(d, &["plan", "validate", path.to_str().unwrap()], 3);
+        run(d, &["plan", "apply", "--preset", path.to_str().unwrap()], 3);
+        assert_eq!(run(d, &["plan", "list"], 0)[1]["broken"], true);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    let future =
+        br#"{"schema":3,"projectId":1,"revision":4,"name":"future","nodes":[{"kind":"external","secret":"never-print"}]}"#;
+    fs::write(&path, future).unwrap();
+    assert_eq!(run(d, &["plan", "show", "1"], 0)["unresolved"], true);
+    run(d, &["graph", "json", "1", "--raw"], 3);
+    run(d, &["graph", "validate", "1"], 3);
+    run(d, &["graph", "set", "1", "plan.name=new"], 3);
+    assert_eq!(fs::read(path).unwrap(), future);
+}
+
+#[cfg(unix)]
+#[test]
+fn warns_only_while_the_instance_lock_is_held() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let lock = fs::File::create(d.join(".io.github.kein5.astarot.instance.lock")).unwrap();
+    lock.lock().unwrap();
+    let save = || {
+        command(d)
+            .args(["plan", "save", "default", "--name", "copy"])
+            .output()
+            .unwrap()
+    };
+    assert!(String::from_utf8(save().stderr).unwrap().contains("reapply"));
+    drop(lock);
+    assert!(save().stderr.is_empty());
+}
+
+#[test]
+fn rejects_duplicate_and_extra_fields_even_on_otherwise_valid_documents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "one"], 0);
+    let saved = d.join("1.astarot-graph.json");
+    let raw = fs::read_to_string(&saved).unwrap();
+    run(d, &["plan", "validate", saved.to_str().unwrap()], 0);
+    fs::write(&saved, raw.replacen('{', r#"{"revision":1,"#, 1)).unwrap();
+    run(d, &["plan", "validate", "1"], 3);
+    let path = d.join("preset.json");
+    let preset = path.to_str().unwrap();
+    let mut portable = run(d, &["plan", "save", "default", "--preset", preset], 0);
+    portable["api_key"] = json!("never-echo");
+    fs::write(&path, portable.to_string()).unwrap();
+    let error = run(d, &["plan", "apply", "--preset", preset], 3);
+    assert!(!error.to_string().contains("never-echo"));
+    for name in ["config.json", "secrets.json", "2.astarot-graph.json"] {
+        let target = d.join(name);
+        run(d, &["plan", "save", "default", "--preset", target.to_str().unwrap()], 3);
+        assert!(!target.exists());
+    }
+}
+
+#[test]
+fn concurrent_writers_cannot_both_commit_the_same_revision() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "one"], 0);
+    let start = |edit: &str| {
+        command(d)
+            .args(["graph", "set", "1", edit, "--expected-rev", "1"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let mut first = start("plan.name=first");
+    let mut second = start("plan.name=second");
+    let mut codes = [first.wait().unwrap().code().unwrap(), second.wait().unwrap().code().unwrap()];
+    codes.sort();
+    assert_eq!(codes, [0, 4]);
+    assert_eq!(run(d, &["plan", "show", "1"], 0)["revision"], 2);
+}
