@@ -1448,11 +1448,100 @@ fn a_settings_change_moves_on_the_sources_whose_session_it_changes() {
     run.ui.stop();
 }
 
+fn mic_route(planned: bool) -> Run {
+    start_changed(Platform::Linux, json!({}), true, None, None, RealtimeLimits::default(), |services| {
+        if planned {
+            services.transcription.caption_plan = true;
+        }
+    })
+}
+
+#[test]
+fn planned_captions_share_recognition_with_the_chatbox_until_the_last_user_leaves() {
+    fn exercise(planned: bool) -> Vec<Value> {
+        let run = mic_route(planned);
+        run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+        let mark = run.ui.lines().len();
+        assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+        let announce = |n| {
+            *run.asr.behaviour.text.lock().unwrap() = format!("発話{n}");
+            run.asr.behaviour.realtime_announce.fetch_add(1, Ordering::SeqCst);
+        };
+        announce(1);
+        let seen = ["partial", "final"].map(|state| {
+            let row = run.caption(mark, state);
+            json!([row["source"], row["state"], row["text"], row["revision"]])
+        });
+        assert_eq!(run.chatbox_text(Duration::from_secs(5)).as_deref(), Some("発話1"));
+        assert_eq!(run.ui.backend.core().stop_planned_mic_captions(), planned);
+        assert!(!run.ui.backend.core().stop_planned_mic_captions());
+        if planned {
+            let mark = run.ui.lines().len();
+            announce(2);
+            assert_eq!(run.chatbox_text(Duration::from_secs(5)).as_deref(), Some("発話2"));
+            assert_eq!(run.capture.running(Source::Mic), 1);
+            assert!(run.ui.on(mark, "/run/realtime_caption").iter().all(|l| l["result"]["state"] == "outcome"));
+        }
+        assert_eq!(run.capture.opened().len(), 1);
+        assert_eq!(run.ui.ok("/set/disable/transcription_send", None), false);
+        eventually("last lease released", || run.capture.running(Source::Mic) == 0);
+        if planned {
+            // A restart must drain the previous session and both delivery workers.
+            let mark = run.ui.lines().len();
+            assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+            announce(3);
+            assert_eq!(run.caption(mark, "final")["text"], "発話3");
+            assert_eq!(run.capture.opened().len(), 2);
+        }
+        run.ui.stop();
+        seen.into()
+    }
+    assert_eq!(exercise(false), exercise(true));
+}
+
+#[test]
+fn planned_mic_recovers_after_async_rejection_and_a_stop_during_preflight() {
+    let run = mic_route(true);
+    *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::OtherModel;
+    let mark = run.ui.send("/set/enable/transcription_send", None);
+    assert_eq!(switch_failure(&run, mark), "realtime_session_failed");
+    assert!(!run.ui.backend.core().stop_planned_mic_captions());
+    assert!(run.capture.opened().is_empty());
+
+    *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::default();
+    run.asr.behaviour.models_silent.store(true, Ordering::SeqCst);
+    let mark = run.ui.send("/set/enable/transcription_send", None);
+    eventually("model preflight", || run.asr.requested("GET /v1/models") == 2);
+    run.ui.ok("/run/stop_realtime_asr", Some(json!({ "source": "mic" })));
+    assert_eq!(switch_failure(&run, mark), "realtime_stale_start");
+    assert!(run.capture.opened().is_empty());
+
+    run.asr.behaviour.models_silent.store(false, Ordering::SeqCst);
+    let mark = run.ui.lines().len();
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+    run.capture.hear(Source::Mic, &[speech(2000)]);
+    assert_eq!(run.caption(mark, "final")["text"], "こんにちは");
+    assert!(run.ui.backend.core().stop_planned_mic_captions());
+    run.ui.stop();
+}
+
 /// Run alone in a fresh process. RSS includes the test harness and both stand-ins.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "manual ASR to caption baseline, see docs/records/asr-caption-2026-12-14.md"]
 fn realtime_caption_baseline() {
+    measure_route(false);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "manual ASR to caption comparison"]
+fn realtime_caption_planned() {
+    measure_route(true);
+}
+
+#[cfg(target_os = "linux")]
+fn measure_route(planned: bool) {
     fn observe(what: &str, ready: impl Fn() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !ready() {
@@ -1468,7 +1557,7 @@ fn realtime_caption_baseline() {
     }
 
     let started = Instant::now();
-    let run = start(Platform::Linux, json!({}), true);
+    let run = mic_route(planned);
     run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
     let ready = started.elapsed();
     let idle = rss_kib();
@@ -1496,4 +1585,70 @@ fn realtime_caption_baseline() {
     assert_eq!(run.ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"], false);
     println!("ready_us={} stream_us={} idle_kib={idle} active_kib={active} stop_us={} caption_us={samples:?}",
         ready.as_micros(), streaming.as_micros(), stopped.as_micros());
+}
+
+#[test]
+fn stopping_planned_captions_keeps_confirmation_and_only_sends_on_submit() {
+    let run = start_changed(Platform::Linux, json!({"MIC_CONFIRM_BEFORE_SEND": true}), true, None, None,
+        RealtimeLimits::default(), |s| s.transcription.caption_plan = true);
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+    eventually("mic open", || run.capture.running(Source::Mic) == 1);
+    assert!(run.ui.backend.core().stop_planned_mic_captions());
+    let mark = run.ui.lines().len();
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    let line = run.ui.wait_from(mark, "held line for the message box", |l| l["endpoint"] == "/run/transcription_send_mic_message");
+    let held = &line["result"];
+    assert_eq!(held["delivery_reason"], "held");
+    assert_eq!(held["original"]["message"], "こんにちは");
+    assert_eq!(held["translations"], json!([]));
+    assert!(run.ui.on(mark, "/run/realtime_caption").is_empty());
+    assert_eq!(run.chatbox_text(Duration::from_millis(300)), None);
+    run.ui.ok("/run/send_message_box", Some(json!({"id": "confirmed", "message": held["original"]["message"]})));
+    assert_eq!(run.chatbox_text(Duration::from_secs(5)).as_deref(), Some("こんにちは"));
+    run.ui.stop();
+}
+
+#[test]
+fn stopping_planned_captions_clears_the_large_log_partial_while_capture_continues() {
+    check_partial_cleanup(false);
+}
+
+#[test]
+fn stopping_planned_captions_during_upload_still_clears_the_partial() {
+    check_partial_cleanup(true);
+}
+
+fn check_partial_cleanup(during_upload: bool) {
+    let fake = FakeVr::running();
+    let run = start_changed(Platform::Linux, json!({"OVERLAY_LARGE_LOG": true}), true, Some(fake.clone()), None,
+        RealtimeLimits::default(), |s| s.transcription.caption_plan = true);
+    *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::NeverFinish(0);
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    eventually("overlays built", || fake.built());
+    let large = fake.handle("ASTAROT1").unwrap();
+    if during_upload {
+        fake.with(|s| s.slow_pictures = Some(Duration::from_millis(200)));
+    }
+    let empty = || fake.calls_on(large, "raw").last().map(|call| call.ends_with(" 1x1"));
+    let mark = run.ui.lines().len();
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+    eventually("mic open", || run.capture.running(Source::Mic) == 1);
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    run.caption(mark, "partial");
+    if during_upload {
+        // FakeVr records the caption before the slow upload, and the raw
+        // picture after it. The discard must follow that picture.
+        eventually("partial upload started", || fake.with(|s| s.captions.iter().any(|&(handle, _, h)| handle == large && h > 1)));
+    } else {
+        eventually("partial visible", || empty() == Some(false));
+    }
+    let core = run.ui.backend.core();
+    assert!(core.stop_planned_mic_captions());
+    let queued = core.overlay_captions_queued();
+    eventually("caption queue drained", || core.overlay_captions_drawn(queued));
+    assert!(fake.calls_on(large, "raw").iter().any(|call| !call.ends_with(" 1x1")), "partial was never uploaded");
+    assert_eq!(empty(), Some(true), "the partial remained on the large log");
+    assert_eq!(run.capture.running(Source::Mic), 1);
+    run.ui.stop();
 }

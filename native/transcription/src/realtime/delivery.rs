@@ -94,6 +94,7 @@ struct Threads {
 
 #[derive(Clone)]
 pub struct Delivery {
+    hidden_held: Option<Arc<dyn Fn(&Update) + Send + Sync>>,
     inner: Arc<Inner>,
 }
 
@@ -120,6 +121,7 @@ impl Delivery {
         on_stopped: Box<dyn FnOnce() + Send>,
     ) -> Delivery {
         Delivery {
+            hidden_held: None,
             inner: Arc::new(Inner {
                 session,
                 admit,
@@ -134,6 +136,13 @@ impl Delivery {
                 finished: Condvar::new(),
             }),
         }
+    }
+
+    /// A held final with no caption row still needs a destination for confirmation.
+    /// Only the settled reason can distinguish it from expired or revoked speech.
+    pub fn with_hidden_held(mut self, notify: impl Fn(&Update) + Send + Sync + 'static) -> Self {
+        self.hidden_held = Some(Arc::new(notify));
+        self
     }
 
     /// Starts the thread that reads the session's updates and the one that processes its
@@ -249,6 +258,11 @@ impl Delivery {
             // What went out cannot be undone by a later expiry, revocation or failure.
             outcome = "delivered";
             reason = chatbox_off.then(|| "vrchat_off".to_string());
+        }
+        if !shown && reason.as_deref() == Some("held")
+            && let Some(notify) = &self.hidden_held
+        {
+            notify(update);
         }
         if shown {
             (pending.admission.publish)(json!({

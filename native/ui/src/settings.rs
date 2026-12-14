@@ -2974,6 +2974,7 @@ impl SettingsApp {
         // The message box sends through the core, by the saved rules for Enter and the button.
         if let Some(link) = &link {
             self.message.poll(link);
+            self.message.receive_held(link);
         }
         // Both rules as the core has them now: another screen may have changed them since.
         let rules = SendRules::from_settings(&self.config.read(keys::SEND_MESSAGE_BUTTON_TYPE), self.config.read(keys::AUTO_CLEAR_MESSAGE_BOX));

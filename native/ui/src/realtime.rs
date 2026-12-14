@@ -2080,7 +2080,7 @@ fn handle_backend_line(
                 }
             }
             "/run/transcription_send_mic_message" => {
-                if guard.accepting_speech {
+                if guard.accepting_speech && result["delivery_reason"] != "held" {
                     let orig = result
                         .get("original")
                         .and_then(|o| o.get("message"))
@@ -2756,6 +2756,18 @@ mod tests {
     /// Hears one line the core sent by itself.
     fn hear(state: &Arc<Mutex<SharedState>>, overlay: &CaptionOverlaySlot, shutting_down: &AtomicBool, line: Value) {
         handle_backend_line(&line.to_string(), state, overlay, shutting_down, &OnceLock::new());
+    }
+
+    #[test]
+    fn held_mic_input_does_not_reopen_the_caption_overlay() {
+        let shows = Arc::new(Mutex::new(Vec::new()));
+        let (state, overlay, shutting_down) = test_state(true, Arc::clone(&shows));
+        hear(&state, &overlay, &shutting_down, json!({
+            "status": 200, "endpoint": "/run/transcription_send_mic_message",
+            "result": { "original": { "message": "draft" }, "delivery_reason": "held" }
+        }));
+        assert!(state.lock().unwrap().snapshot.latest_caption.is_empty());
+        assert!(shows.lock().unwrap().is_empty());
     }
 
     #[test]

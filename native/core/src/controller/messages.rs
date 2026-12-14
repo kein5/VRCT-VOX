@@ -623,7 +623,7 @@ pub(crate) enum MicLineCheck {
 
 /// The row of a microphone line that waits in the message box for the user to send it (#1622):
 /// its text, no translations, and why it was not sent.
-fn held_line(message: &str, id: Option<&str>) -> Value {
+pub(super) fn held_line(message: &str, id: Option<&str>) -> Value {
     let mut held = json!({
         "original": { "message": message, "transliteration": [] },
         "translations": [],

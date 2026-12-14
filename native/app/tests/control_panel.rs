@@ -990,3 +990,77 @@ fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
     assert!(!requests.iter().any(|e| matches!(e.as_str(), "/set/enable/talk_ai_screen" | "/set/enable/talk_ai_audio")));
     assert!(run.link.shutdown(TIMEOUT));
 }
+
+#[test]
+fn held_mic_lines_append_once_to_the_main_draft_and_wait_for_submit() {
+    let run = Run::start();
+    run.ready();
+    let link = &run.link;
+    let mut message = MessageBox::new();
+    message.text = "draft".into();
+    let core = link.backend().core();
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 2, "namespace": "a", "item_id": "1", "state": "final", "text": "old"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "outcome", "outcome": "not_delivered", "reason": "held"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "final", "text": "first"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "outcome", "outcome": "not_delivered", "reason": "held"
+    }));
+    core.notify("transcription_mic", json!({
+        "original": {"message": "second"}, "translations": [], "delivery_reason": "held"
+    }));
+    eventually("both held lines reach the draft", || {
+        message.receive_held(link);
+        message.text == "draft first second"
+    });
+    message.receive_held(link);
+    assert_eq!(message.text, "draft first second");
+    assert!(!received(&run).iter().any(|name| name == "/run/send_message_box"));
+    message.text.push('!');
+    assert!(message.submit(link, SendRules::default()));
+    eventually("the edited message was accepted", || message.poll(link) == Some(true));
+    assert_eq!(received(&run).iter().filter(|name| *name == "/run/send_message_box").count(), 1);
+}
+
+#[test]
+fn held_input_waits_for_the_send_reply_so_a_failed_message_can_be_restored() {
+    for handled in [false, true] {
+        let run = Run::start();
+        run.ready();
+        let link = &run.link;
+        let core = link.backend().core();
+        let mut message = MessageBox::new();
+        message.text = "A".into();
+        if !handled {
+            // The link is still open, but a shutting-down core answers the send with null.
+            core.shutdown();
+        }
+        assert!(message.submit(link, SendRules::default()));
+        assert!(message.text.is_empty());
+        let before = link.push_seq();
+        core.notify("transcription_mic", json!({
+            "original": {"message": "B"}, "translations": [], "delivery_reason": "held"
+        }));
+        eventually("the link has B", || link.pushes_since(before).iter().any(|p| p.result["delivery_reason"] == "held"));
+
+        // Even if the reply has arrived, the box cannot restore A until poll takes it.
+        assert!(message.is_sending());
+        message.receive_held(link);
+        assert!(message.text.is_empty(), "B took the place reserved for A");
+        let mut reply = None;
+        eventually("the box takes the send reply", || {
+            reply = message.poll(link);
+            reply.is_some()
+        });
+        assert_eq!(reply, Some(handled));
+        message.receive_held(link);
+        message.receive_held(link);
+        assert_eq!(message.text, if handled { "B" } else { "A B" });
+        assert!(link.shutdown(TIMEOUT));
+    }
+}

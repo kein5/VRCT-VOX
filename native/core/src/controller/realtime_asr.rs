@@ -71,6 +71,7 @@ impl Default for RealtimeLimits {
 
 #[derive(Clone)]
 struct Owner {
+    plan: Option<caption_plan::Shared>,
     id: u64,
     session: Session,
     delivery: Delivery,
@@ -189,12 +190,9 @@ impl Drop for VadUser {
     }
 }
 
-#[cfg(test)]
 mod caption_plan;
 
 pub(crate) struct Realtime {
-    #[cfg(test)]
-    route: Mutex<caption_plan::Route>,
     state: Mutex<State>,
     settings_lock: Mutex<()>,
     toggle: Mutex<Toggle>,
@@ -207,8 +205,6 @@ impl Realtime {
     pub(crate) fn new(config: &crate::config::Config) -> Realtime {
         let settings = config.read(SETTINGS_KEY);
         Realtime {
-            #[cfg(test)]
-            route: Mutex::default(),
             state: Mutex::new(State {
                 settings,
                 generation: [0; 2],
@@ -557,7 +553,11 @@ impl Core {
             self.cancel_mic_voice();
         }
         if let Some(owner) = &state.owners[i] {
-            owner.delivery.request_stop();
+            if let Some(plan) = &owner.plan {
+                plan.lock().unwrap_or_else(|e| e.into_inner()).end(&owner.delivery);
+            } else {
+                owner.delivery.request_stop();
+            }
         }
     }
 
@@ -1580,14 +1580,19 @@ impl Core {
             core.run(200, "/get/data/realtime_asr_state", core.realtime_state());
         };
         let session = Session::with_boundary(source, options, endpoint, platform, boundary, replaced);
-        let delivery = self.realtime_delivery(source, generation, &session, detect, language, hint);
+        let plan = (source == Source::Mic && self.services().transcription.caption_plan).then(caption_plan::Shared::default);
+        let delivery = self.realtime_delivery(source, generation, &session, detect, language, hint, plan.clone());
         let id = self.realtime().owners.fetch_add(1, Ordering::SeqCst);
-        state.owners[i] = Some(Owner { id, session: session.clone(), delivery: delivery.clone(), device, endpoint: recorded });
+        state.owners[i] = Some(Owner { plan: plan.clone(), id, session: session.clone(), delivery: delivery.clone(), device, endpoint: recorded });
         state.awaiting[i] = None;
         drop(state);
         drop(registration);
         drop(lifecycle);
-        if session.start().is_err() || delivery.start().is_err() {
+        let started = match plan {
+            Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery),
+            None => session.start().is_ok() && delivery.start().is_ok(),
+        };
+        if !started {
             // A stop that came once the lock was let go stopped both first, and they refuse to
             // start (RR-05, #1999): the start went stale, and the owner, which runs nothing,
             // ends at once at the next drain.
@@ -1602,6 +1607,7 @@ impl Core {
     /// The delivery of a session: captions to the UI and the VR large log, finals through the
     /// message pipeline (`publish`, `process`, `admit`, `clear_overlay`, `error` of
     /// `_startRealtime`).
+    #[allow(clippy::too_many_arguments)]
     fn realtime_delivery(
         self: &Arc<Self>,
         source: Source,
@@ -1610,6 +1616,7 @@ impl Core {
         detect: bool,
         language: Option<String>,
         hint: String,
+        plan: Option<caption_plan::Shared>,
     ) -> Delivery {
         let weak = Arc::downgrade(self);
         let current = {
@@ -1622,6 +1629,7 @@ impl Core {
             })
         };
         let admit = {
+            let plan = plan.clone();
             let (weak, current, session) = (weak.clone(), current.clone(), session.clone());
             Arc::new(move |update: &Update| -> Admission {
                 let core = weak.upgrade();
@@ -1647,19 +1655,10 @@ impl Core {
                 let publish = {
                     let (weak, current, admitted, session, arrival) =
                         (weak.clone(), current.clone(), admitted.clone(), session.clone(), arrival.clone());
-                    #[cfg(test)]
-                    let ticket = core.as_ref().filter(|_| source == Source::Mic)
-                        .and_then(|core| core.realtime().route.lock().unwrap().ticket());
+                    let caption = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::Captions));
                     Arc::new(move |payload: Value| -> bool {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.as_ref()) else { return false };
-                        #[cfg(test)]
-                        if let Some(ticket) = &ticket
-                            && payload["state"] != "outcome"
-                            && (!current() || !admitted() || !ticket.publish(&payload))
-                        {
-                            return false;
-                        }
-                        core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot)
+                        core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot, caption.clone())
                     })
                 };
                 // The voice settings when the final arrived (`snapshot_voice`): its speech is
@@ -1704,10 +1703,11 @@ impl Core {
                 let hint = if source == Source::Speaker && update.is_final { hint.clone() } else { String::new() };
                 let process = {
                     let (weak, current, admitted) = (weak.clone(), current.clone(), admitted.clone());
+                    let ticket = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::FinalText));
                     let voice_snapshot = std::sync::Mutex::new(voice_snapshot);
                     Arc::new(move |update: &Update, valid: astarot_transcription::realtime::delivery::Current, output: astarot_transcription::realtime::delivery::Output| -> Result<Option<Value>, ()> {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.clone()) else { return Ok(None) };
-                        if !(current() && valid() && admitted()) {
+                        if ticket.as_ref().is_some_and(|t| t.strong_count() == 0) || !(current() && valid() && admitted()) {
                             return Ok(None);
                         }
                         if filtered {
@@ -1739,16 +1739,31 @@ impl Core {
             })
         };
         let on_stopped = {
+            let plan = plan.clone();
             let (weak, session) = (weak.clone(), session.clone());
             Box::new(move || {
                 let Some(core) = weak.upgrade() else { return };
                 if let Some(namespace) = session.namespace() {
                     core.discard_overlay_captions(source.as_str(), &namespace);
                 }
+                if let Some(plan) = plan {
+                    plan.lock().unwrap_or_else(|e| e.into_inner()).ended();
+                }
                 core.realtime_ended(source, generation);
             })
         };
-        Delivery::new(session.clone(), admit, on_error, on_stopped)
+        let delivery = Delivery::new(session.clone(), admit, on_error, on_stopped);
+        let Some(plan) = plan else { return delivery };
+        delivery.with_hidden_held(move |update| {
+            let Some(core) = weak.upgrade() else { return };
+            let ticket = plan.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::FinalText);
+            if current() && ticket.strong_count() > 0 {
+                // Without a caption row there is no outcome to attach. Use the
+                // same message-box notification as a held recorder line.
+                let id = format!("{}:{}", update.namespace, update.item_id);
+                core.notify("transcription_mic", super::messages::held_line(&update.text, Some(&id)));
+            }
+        })
     }
 
     /// `publish` of `_startRealtime`: a caption row to the UI and the VR large log, drawn with
@@ -1764,6 +1779,7 @@ impl Core {
         admitted: Arc<dyn Fn() -> bool + Send + Sync>,
         session: &Session,
         snapshot: &Snapshot,
+        caption: Option<std::sync::Weak<()>>,
     ) -> bool {
         let mut shown_payload = payload.clone();
         shown_payload["generation"] = json!(generation);
@@ -1772,7 +1788,7 @@ impl Core {
             self.run(200, "/run/realtime_caption", shown_payload);
             return true;
         }
-        let valid = || current() && admitted();
+        let valid = || caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0) && current() && admitted();
         if !valid() {
             return false;
         }
@@ -1794,6 +1810,7 @@ impl Core {
             let partial_of = (state == "partial").then(|| (source.as_str().to_string(), namespace.clone(), item.clone()));
             let (weak, session) = (Arc::downgrade(self), session.clone());
             let (current, admitted) = (current.clone(), admitted.clone());
+            let caption = caption.clone();
             self.queue_overlay_caption(super::overlay::CaptionJob {
                 partial_of,
                 draw: Box::new(move || {
@@ -1808,8 +1825,12 @@ impl Core {
                     // #1077) before this one was queued. The route is read once, here on the caption
                     // thread, before the drawing starts; turned off after, its discard is queued
                     // behind this drawing and takes the partial away again.
+                    // Check the plan here too, never midway through the upload:
+                    // cancelling after the pixels reached VR would roll back the
+                    // pending row that the queued discard needs to remove.
                     if state == "partial"
-                        && !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on)
+                        && (caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)
+                            || !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on))
                     {
                         return;
                     }
@@ -2466,6 +2487,10 @@ mod tests {
     /// What a start of `source`'s realtime session does under the state's lock, before it lets
     /// the lock go: the session asked for and placed as the source's owner, not started.
     fn place_session(core: &Arc<Core>, source: Source) -> Session {
+        place_with_plan(core, source, None)
+    }
+
+    fn place_with_plan(core: &Arc<Core>, source: Source, plan: Option<caption_plan::Shared>) -> Session {
         let i = index(source);
         let mut state = core.realtime().state();
         let generation = advance(&mut state, i);
@@ -2490,8 +2515,8 @@ mod tests {
         let endpoint = Endpoint { cookie: 1, serial: 1, name: "mic".into(), media_class: "Audio/Source".into() };
         let platform = Arc::new(astarot_test_fakes::transcription_capture::FakeCapture::new());
         let session = Session::new(source, options, endpoint, platform);
-        let delivery = core.realtime_delivery(source, generation, &session, false, None, String::new());
-        let owner = Owner { id: 0, session: session.clone(), delivery, device: "mic".into(), endpoint: "mic".into() };
+        let delivery = core.realtime_delivery(source, generation, &session, false, None, String::new(), plan.clone());
+        let owner = Owner { plan, id: 0, session: session.clone(), delivery, device: "mic".into(), endpoint: "mic".into() };
         state.owners[i] = Some(owner);
         session
     }
@@ -2533,5 +2558,18 @@ mod tests {
         assert!(core.drain_realtime(source), "the source's next start finds its previous owner busy");
         assert!(core.realtime().state().owners[i].is_none(), "the owner that never started is kept");
         assert_eq!(core.realtime_state()[source.as_str()]["state"], "idle");
+    }
+
+    #[test]
+    fn a_stop_before_plan_launch_revokes_the_placed_owner_and_drains_both_workers() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        let plan = caption_plan::Shared::default();
+        let session = place_with_plan(&core, Source::Mic, Some(plan.clone()));
+        let owner = core.realtime().state().owners[index(Source::Mic)].clone().unwrap();
+        core.stop_realtime(Some(RealtimeSource(Source::Mic)));
+        assert!(!plan.lock().unwrap().launch(&session, &owner.delivery));
+        assert!(core.drain_realtime(Source::Mic));
+        assert!(core.realtime().state().owners[index(Source::Mic)].is_none());
     }
 }

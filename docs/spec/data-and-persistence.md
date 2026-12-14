@@ -245,6 +245,8 @@ The shape shared by sent messages, microphone and speaker recognition results, a
 
 ### Realtime captions and delivery outcomes
 
+In the built-in plan, stopping microphone captions clears only that session's partials from the large VR log. With captions off, a line held for confirmation arrives through `/run/transcription_send_mic_message`, as it does from the recorder. The main window appends it to the message box for the user to review and send.
+
 Realtime speech recognition is notified with a 200 `/run/realtime_caption`. A row is identified by the combination of `source` (`mic` or `speaker`), `generation`, `namespace` and `item_id`. `revision` is the update number of the same row.
 
 `partial` means recognition in progress and `final` means recognition finalized; neither means that delivery is complete. They carry the recognized text in `text` and an array of translations in `translations`. `translated` updates `original` (with the readings of the original text) and `translations`, but does not release the wait for delivery. `discarded` retires an empty final result, or a caption whose deadline passed before it was shown.
@@ -852,6 +854,8 @@ HTTPでプライベートLANやリンクローカルのアドレスへ接続す�
 - 「送信」はメッセージが出たことだけを意味し、VRChatは応答しない。メインのウィンドウは、自分の行が`ok`に決まった（`vrchat_off`で止めたものを除く）のを最初に見たときに、そのとき分かっているVRChatの有無（`/get/data/vrchat_osc_presence`。ログに行がある間は5秒ごとに尋ねる）を行に記録する（UIだけの項目`vrchat_presence`）。`not_found`と記録した行は、入力欄でもマイクでも、「送信」の代わりに「VRChatが見つかりません」を警告の色で出す。あとの応答では変えない。有無が`not_found`でログに行がある間は、VRChatでOSCを有効にする手順をログの上に出す（#1515）。VR UIは映した行を同じように出し、自分では尋ねない。VRChatの確認をオフにしている間（`VRCHAT_PRESENCE_CHECK`、#1662）は、メインのウィンドウは尋ねず、出た行には`check_off`と記録するので「送信」と出し、ログの上に手順も出さない。オフにする前に記録した行は、記録をそのまま保つ。
 
 ### リアルタイム字幕と配送結果
+
+組み込みの実行計画でマイクの字幕だけを止めると、VRの大きなログからそのセッションの未確定文だけが消える。字幕停止後の確認待ちの文は、従来の録音と同じく`/run/transcription_send_mic_message`で通知する。メイン画面の入力欄に文が加わり、利用者が送信するまでそこに残る。
 
 リアルタイム音声認識は200の`/run/realtime_caption`で通知する。行は`source`（`mic`・`speaker`）、`generation`、`namespace`、`item_id`の組で識別する。`revision`は同じ行の更新番号である。
 
