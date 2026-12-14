@@ -18,6 +18,9 @@ def _build(base, platform):
         (build / bundle / f"speech{exe}").write_bytes(b"engine")
         (build / bundle / "bundle.json").write_text("{}")
         (build / bundle / "notices/LICENSE.txt").write_text("notice")
+    if platform == "windows":
+        for dll in app_resources.WINDOWS_DLLS:
+            (build / "speechcpp" / dll).write_bytes(b"ggml")
     (build / f"astarot-rvc-worker{exe}").write_bytes(b"worker")
     (build / f"astarot-voicevox-worker{exe}").write_bytes(b"worker")
     (build / "licenses/rust").mkdir(parents=True)

@@ -5,12 +5,11 @@
 # whole workspace (`--workspace`) unifies the features of every member: `ort`'s, for one, gets
 # both the static ONNX Runtime of the crates' own tests and the run-time loading of the app.
 [workspace]
-# The optional checkout for the Segal text and theme checks has its own lock file.
-exclude = ["target/segal"]
 resolver = "3"
 # tests/devtools/test_cargo_workspace.py keeps this list equal to tools/dev.py's crates.
 members = [
     "tools/text-gates",
+    "native/segal-cpui",
     "native/adapters",
     "native/app",
     "native/app-identity",
@@ -56,8 +55,8 @@ license = "MIT"
 # follow the 14-day rule (docs/development.md).
 [workspace.dependencies]
 base64 = "=0.23.1"
-cpui = "=0.2.0"
-segal-cpui = { git = "https://github.com/kein5/segal", rev = "0ad916d69937f0c2c7a8d56dc9629dc8cf12629f", version = "=0.0.0" }
+cpui = "=0.3.0"
+segal-cpui = { path = "native/segal-cpui", version = "=0.0.0" }
 # Gzip: the RVC runtime's archives, and the tar.gz an update of the tar.gz copy unpacks.
 flate2 = "=1.1.11"
 httparse = "=1.10.1"

@@ -1,7 +1,7 @@
 //! Voice activity detection of the recorder on a speech.cpp server (decision 13 in
 //! `docs/internals/core-integration.md`: Silero VAD as the GGUF model speech.cpp fetches).
 //!
-//! speech.cpp (0.11.2 to 0.18.0) runs a detection model only inside transcriptions and Realtime sessions:
+//! speech.cpp (0.11.2 to 0.18.1) runs a detection model only inside transcriptions and Realtime sessions:
 //! its worker refuses detection models, and `speech vad` reads whole files. So a segmenter opens
 //! a Realtime session on the server with no transcription (`transcription: null`) and OpenAI's
 //! `server_vad`, streams the device's audio to it at 24 kHz, and cuts the device's audio where

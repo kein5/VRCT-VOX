@@ -1,16 +1,17 @@
 # speech.cpp binary component
 
 This component contains the unmodified `speech` (Linux) or `speech.exe` (Windows)
-executable extracted from an official speech.cpp 0.18.0 release. `bundle.json` records the selected
+executable extracted from an official speech.cpp 0.18.1 release. On Windows it also
+contains the twelve GGML DLLs from the same archive. `bundle.json` records the selected
 archive, its SHA256, the source commit and the hashes of the files included here.
 No speech model, reference recording, libspeech shared library or VC engine is
 included. This is a VRCT-VOX packaging component, not an upstream release of VRCT.
 
 Upstream source: https://github.com/nyosegawa/speech.cpp
-Commit: 88790e3c3e4b7879bbc090d9d524b5a499ddf9a3
-Release: https://github.com/nyosegawa/speech.cpp/releases/tag/v0.18.0
+Commit: ba2ccb8b096f244771fa3777b868911f595cb5ee
+Release: https://github.com/nyosegawa/speech.cpp/releases/tag/v0.18.1
 
-The executable includes the following code; preserve the accompanying notices:
+The component includes the following code; preserve the accompanying notices:
 
 - speech.cpp: MIT, Copyright (c) 2026 Sakasegawa; `speech.cpp-LICENSE`.
 - GGML: MIT; `ggml-LICENSE`. Submodule commit
@@ -26,13 +27,13 @@ The executable includes the following code; preserve the accompanying notices:
   Ubuntu 11.4.0-1ubuntu1~22.04.3. The license documents are from the GCC 11.4.0
   release: https://github.com/gcc-mirror/gcc/tree/releases/gcc-11.4.0 .
 
-The upstream build links GGML, libstdc++ and libgcc statically; this does not make
+The Linux build links GGML, libstdc++ and libgcc statically; this does not make
 every part of the resulting executable exclusively MIT-licensed. The runtime
 exception covers eligible compilation as specified in its exact text.
 
 The official Windows executable carries an MSVC build header and imports no C
 runtime DLL, so it holds no GCC runtime; the two GCC documents apply to the Linux
-executable only. It requires `vulkan-1.dll`, which GPU drivers install. That
+executable only. Only the Vulkan backend requires `vulkan-1.dll`. That
 library and the drivers are not redistributed in this component.
 
 The Linux executable requires a compatible operating system (upstream states

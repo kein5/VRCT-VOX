@@ -39,3 +39,17 @@ pub use server::{Health, Hooks, Placed, SpeechServer, Stage, State};
 pub use servers::SpeechServers;
 pub use profiles::{Capability, SpeechProfileSpec, WarmUp, PROFILES};
 pub use settings::{Profile, StartOptions};
+
+/// GGML can load an external backend from the environment, bypassing the bundle's pins.
+fn command(binary: &std::path::Path, environment: &devices::Environment) -> std::process::Command {
+    let mut command = astarot_server_runner::command(binary, environment);
+    command.env_remove("GGML_BACKEND_PATH");
+    command
+}
+
+#[test]
+fn an_external_ggml_backend_is_not_passed_to_speech() {
+    let environment = Some(vec![("GGML_BACKEND_PATH".into(), "external.dll".into())]);
+    let child = command(std::path::Path::new("speech"), &environment);
+    assert!(!child.get_envs().any(|(key, value)| key == "GGML_BACKEND_PATH" && value.is_some()));
+}

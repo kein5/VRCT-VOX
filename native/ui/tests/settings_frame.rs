@@ -1590,10 +1590,10 @@ fn platform_that_looks_for_updates() -> Platform {
 type LeadRow = (&'static str, I18nKey, I18nKey, I18nKey);
 
 /// Opens `row` from the search in `language` and checks that its sentence stays on screen under
-/// the row's name, that its details are the hint after that sentence, opening under it, and that
+/// the row's name, that its details are the hint after that sentence, opening clear of it, and that
 /// the switch is described by the sentence, then the details (DESIGN.md: what leaves the PC, and
 /// what a switch changes beyond itself).
-fn a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(language: &str, (setting, name, lead, details): LeadRow) {
+fn check_lead_and_hint(language: &str, height: f32, (setting, name, lead, details): LeadRow) {
     let _language = astarot_i18n::testing::use_language(language);
     let dir = tempfile::tempdir().expect("tempdir");
     let config = open_config(dir.path());
@@ -1602,7 +1602,7 @@ fn a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(languag
     let mut app = SettingsApp::new(Arc::clone(&config), platform_that_looks_for_updates(), FontConfig::default())
         .with_close_config_on_exit(false)
         .with_bench_disabled();
-    let mut target = Offscreen::with_fonts(870.0, 654.0, 1.0, &font_set).expect("offscreen");
+    let mut target = Offscreen::with_fonts(870.0, height, 1.0, &font_set).expect("offscreen");
     let mut ctx = Context::new(app.theme().to_cpui_theme());
     ctx.set_window_focused(true);
     let start = Instant::now();
@@ -1633,7 +1633,7 @@ fn a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(languag
     let holders: Vec<Role> = tree.nodes.iter().filter(|(_, node)| node.description().is_some_and(|told| told.contains(&details))).map(|(_, node)| node.role()).collect();
     assert_eq!(holders, [Role::Switch], "{language}: {setting}");
 
-    // The pointer on the sentence opens the details, under it.
+    // The pointer on the sentence opens the details without covering the sentence.
     let tooltip = |ctx: &Context| {
         let nodes = ctx.accessibility().nodes;
         let (_, tip) = nodes.iter().find(|(_, node)| node.role() == Role::Tooltip)?;
@@ -1647,6 +1647,10 @@ fn a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(languag
     frames(&mut ctx, &mut target, &mut app, 20);
     let (words, bubble) = tooltip(&ctx).unwrap_or_else(|| panic!("{language}: {setting}: the pointer on the sentence opens no bubble"));
     assert_eq!(words, details, "{language}: {setting}");
+    assert!(
+        bubble.x0 >= 0.0 && bubble.x1 <= 870.0 && bubble.y0 >= 0.0 && bubble.y1 <= f64::from(height),
+        "{language}: {setting}: the whole hint fits in the window: {bubble:?}",
+    );
     assert!(bubble.y0 >= sentence.y1 - 0.5, "{language}: {setting}: the bubble opens under the sentence: {bubble:?} {sentence:?}");
 
     config.close();
@@ -1656,10 +1660,12 @@ fn a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(languag
 /// and its details are the hint after that sentence, opening under it (DESIGN.md: what leaves the
 /// PC). The switch is described by the sentence, then the details.
 #[test]
-fn the_usage_data_row_keeps_what_it_sends_on_screen_and_its_details_in_a_hint_under_it() {
+fn the_usage_data_hint_and_sentence_stay_visible_in_short_and_tall_windows() {
     use astarot_i18n::keys::config_page::advanced_settings::telemetry as text;
     for language in ["ja", "en"] {
-        a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(language, ("usage_data.send", text::LABEL, text::LEAD, text::DESC));
+        for height in [654.0, 900.0] {
+            check_lead_and_hint(language, height, ("usage_data.send", text::LABEL, text::LEAD, text::DESC));
+        }
     }
 }
 
@@ -1679,7 +1685,7 @@ fn the_experimental_features_and_the_check_at_start_keep_their_sentence_on_scree
     ];
     for language in ["ja", "en"] {
         for row in rows {
-            a_row_keeps_its_sentence_on_screen_and_its_details_in_a_hint_under_it(language, row);
+            check_lead_and_hint(language, 654.0, row);
         }
     }
 }

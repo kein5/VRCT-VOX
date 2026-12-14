@@ -19,7 +19,7 @@ mise install
 
 From 0.5.0 the backend is the Rust core, which runs inside the app (`astarot.exe` from 0.7.0, `vrct-vox.exe` up to 0.6.x) ([core integration](internals/core-integration.md)). The packages contain no Python. Python is used only to run the build tools and the tests. The Python backend (`src-python/`) and the environment for the app's dependencies (`mise run setup:app`, `npm run setup-python`) were removed in 0.6.0.
 
-The Windows build downloads a pinned version of speech.cpp (the Vulkan build, about 29 MB) from the official release, checks its hash and then bundles it. If `build/speechcpp` already holds the same version, it is not downloaded again; if a different version is left there, it is replaced (`speechcpp_bundle.py --replace`). Nothing else in `build/` is touched. Downloading models and building the app itself are separate operations.
+The Windows build downloads a pinned version of speech.cpp (the Vulkan build, about 21 MB) from the official release, checks its hash and then bundles it. If `build/speechcpp` already holds the same version, it is not downloaded again; if a different version is left there, it is replaced (`speechcpp_bundle.py --replace`). Nothing else in `build/` is touched. Downloading models and building the app itself are separate operations.
 
 ## Launching during development
 
@@ -60,7 +60,7 @@ From 0.7.0 the package names start with `ASTAROT` (section 2.10 of ADR-014). Dur
 | Path | Contents |
 |---|---|
 | `_internal/fonts/` | `NotoSansJP[wght].ttf` with license files in `_internal/licenses/noto-sans-jp/` |
-| `_internal/build/speechcpp/` | The executables of the Vulkan build of speech.cpp, `bundle.json` and the license texts |
+| `_internal/build/speechcpp/` | The speech.cpp executable, the GGML DLLs on Windows, `bundle.json` and the license texts |
 | `_internal/build/speechcpp-cpu/` (Linux) | The executables of the CPU build of speech.cpp, `bundle.json` and the license texts. It runs when "CPU" is chosen in the settings, and when "Automatic" cannot use a GPU |
 | `_internal/build/astarot-rvc-worker.exe` | The voice conversion worker (no `.exe` on Linux) |
 | `_internal/build/astarot-voicevox-worker.exe` | The worker of the in-app VOICEVOX (no `.exe` on Linux; `tools/build_voicevox_worker.py`). The VOICEVOX CORE runtime and the voice models are not shipped; they are downloaded after consent (ADR-019) |
@@ -128,7 +128,7 @@ mise install
 
 0.5.0からバックエンドはアプリ（0.7.0から`astarot.exe`、0.6.xまでは`vrct-vox.exe`）の中で動くRustの中核です（[中核の統合](internals/core-integration.md)）。配布物にPythonは入りません。Pythonはビルドの道具と試験を動かすためだけに使います。Pythonのバックエンド（`src-python/`）とアプリの依存の環境（`mise run setup:app`、`npm run setup-python`）は0.6.0で消しました。
 
-Windowsのビルドは、固定版のspeech.cpp（Vulkan版、約29 MB）を公式リリースから取得し、ハッシュを確かめてから同梱します。`build/speechcpp`に同じ版があれば取り直さず、別の版が残っていれば置き換えます（`speechcpp_bundle.py --replace`）。`build/`のほかのものには触れません。モデルの取得と本体のビルドは別の操作です。
+Windowsのビルドは、固定版のspeech.cpp（Vulkan版、約21 MB）を公式リリースから取得し、ハッシュを確かめてから同梱します。`build/speechcpp`に同じ版があれば取り直さず、別の版が残っていれば置き換えます（`speechcpp_bundle.py --replace`）。`build/`のほかのものには触れません。モデルの取得と本体のビルドは別の操作です。
 
 ## 開発時の起動
 
@@ -169,7 +169,7 @@ Windowsの配布物は1つです。0.5まではCUDA版（`VRCT-VOX_cuda.zip`）�
 | パス | 内容 |
 |---|---|
 | `_internal/fonts/` | `NotoSansJP[wght].ttf`。ライセンスは`_internal/licenses/noto-sans-jp/` |
-| `_internal/build/speechcpp/` | speech.cppのVulkan版の実行ファイル、`bundle.json`、ライセンス文 |
+| `_internal/build/speechcpp/` | speech.cppの実行ファイル、GGMLのDLL（Windowsのみ）、`bundle.json`、ライセンス文 |
 | `_internal/build/speechcpp-cpu/`（Linux） | speech.cppのCPU版の実行ファイル、`bundle.json`、ライセンス文。設定で「CPU」を選んだときと、「自動」でGPUを使えないときに動く |
 | `_internal/build/astarot-rvc-worker.exe` | 声質変換のworker（Linuxでは`.exe`なし） |
 | `_internal/build/astarot-voicevox-worker.exe` | アプリ内のVOICEVOXのworker（Linuxでは`.exe`なし。`tools/build_voicevox_worker.py`）。VOICEVOX COREの実行環境と音声モデルは同梱せず、同意のあとに取得する（ADR-019） |

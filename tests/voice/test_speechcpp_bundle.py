@@ -195,7 +195,7 @@ def test_downloader_verifies_exact_bytes_before_completion(tmp_path, body):
         assert not dest.exists()
     assert (
         calls[0][0]
-        == "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.0/speech-0.18.0-linux-x64-cpu.zip"
+        == "https://github.com/nyosegawa/speech.cpp/releases/download/v0.18.1/speech-0.18.1-linux-x64-cpu.zip"
     )
     assert not list(tmp_path.glob("*.part"))
 
@@ -367,6 +367,10 @@ def _windows_archive(tmp_path, monkeypatch):
     target = tmp_path / "release.zip"
     with zipfile.ZipFile(target, "w") as out:
         out.writestr("speech.exe", b"fake executable")
+        out.writestr("speech.dll", b"unused")
+        for name in m.WINDOWS_DLLS:
+            out.writestr(name, name.encode())
+    monkeypatch.setattr(m, "WINDOWS_DLLS", {name: hashlib.sha256(name.encode()).hexdigest() for name in m.WINDOWS_DLLS})
     asset = copy.deepcopy(m.load_manifest()["assets"]["windows-x64-vulkan"])
     asset["size"] = target.stat().st_size
     asset["sha256"] = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -413,3 +417,21 @@ def test_replace_never_removes_a_folder_that_is_not_a_bundle(tmp_path, monkeypat
     assert exc.value.code == 1
     assert (output / "notes.txt").read_text() == "mine"
     assert not m.replaceable(tmp_path / "absent")
+
+def test_windows_checks_the_backend_even_if_bundle_json_is_rewritten(tmp_path, monkeypatch):
+    m = module()
+    source = _windows_archive(tmp_path, monkeypatch)
+    output = tmp_path / "speechcpp"
+    result = m.stage_bundle(source, output, m.load_manifest()["assets"]["windows-x64-vulkan"])
+    assert not (output / "speech.dll").exists()
+    assert {"ggml.dll", "ggml-base.dll", "ggml-cpu-x64.dll", "ggml-vulkan.dll"} <= set(m.WINDOWS_DLLS)
+    dll = output / "ggml-cpu-x64.dll"
+    dll.write_bytes(b"x" * dll.stat().st_size)
+    row = next(row for row in result["files"] if row["path"] == dll.name)
+    row["sha256"] = hashlib.sha256(dll.read_bytes()).hexdigest()
+    (output / "bundle.json").write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="speech_bundle_hash"):
+        m.verify_bundle(output)
+    dll.unlink()
+    with pytest.raises(ValueError, match="speech_bundle_inventory"):
+        m.verify_bundle(output)
