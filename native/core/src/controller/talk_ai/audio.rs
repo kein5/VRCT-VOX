@@ -183,6 +183,9 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
         core.stop_realtime_for_recorder(Source::Mic);
     }
     if !core.drain_realtime(Source::Mic) {
+        if handover.is_some() {
+            core.cancel_mic_return();
+        }
         return Reply::conflict(super::super::microphone::IN_USE.as_str());
     }
     core.run(200, "/set/disable/transcription_send", json!(false));
@@ -407,7 +410,14 @@ fn run(
             }),
             Box::new(move |_| fault.store(true, Ordering::Release)),
         )
-        .map_err(|_| {
+        .map_err(|error| {
+            // A timed-out WASAPI open requests stop but does not join its
+            // worker. No automatic restart without a confirmed release.
+            if audio.planned_return && error.code() == UiErrorCode::AsrCaptureStartTimeout.as_str()
+                && let Some(app) = core.upgrade()
+            {
+                app.cancel_mic_return();
+            }
             if audio.planned_return && let Some(mut opened) = output.take() {
                 let _ = opened.close(false, &CancelToken::default());
             }

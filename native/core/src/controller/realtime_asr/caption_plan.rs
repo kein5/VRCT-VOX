@@ -291,6 +291,7 @@ impl Resume {
     fn restore(self, core: &Arc<Core>) {
         let source = Source::Mic;
         let expected = self.generation;
+        let owner = self.owner;
         let Ok(ticket) = core.microphone.recognition(source) else { return };
         if !self.current(core) || !core.realtime_start_current(source, expected) {
             return;
@@ -310,7 +311,16 @@ impl Resume {
             });
         core.realtime().toggle().starting -= 1;
         core.finish_server_wait(source, expected);
-        core.publish_realtime_toggle(source, result.err().map(|error| error.code));
+        // The switch went off at handover. Its normal change notification
+        // suppresses a second OFF, including its reason.
+        if let Err(error) = result
+            && error.code != UiErrorCode::RealtimeStaleStart.as_str()
+            && ticket.current() && !core.shutdown_requested()
+            && core.realtime().state().talk_owner == Some(owner)
+        {
+            core.notify_error("/set/enable/transcription_send", error.not_ready(source));
+        }
+        core.publish_realtime_toggle(source, None);
     }
 }
 
@@ -334,6 +344,9 @@ impl Drop for Handover {
                 state.talk_owner = None;
             }
         }
+        // Reconsider the reserved server after both success and cancellation,
+        // including a refusal before preparation took a start hold.
+        core.release_asr_server();
     }
 }
 

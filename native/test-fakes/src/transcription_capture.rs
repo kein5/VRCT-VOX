@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use astarot_audio_routing::graph::Endpoint;
@@ -24,6 +24,27 @@ pub fn speech(millis: u64) -> Sound {
 
 pub fn quiet(millis: u64) -> Sound {
     Sound { level: 0, duration: Duration::from_millis(millis) }
+}
+
+/// A one-shot pause inside a device call. Dropping the test handle also releases it.
+#[derive(Default)]
+struct Gate(Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>);
+
+impl Gate {
+    fn hold(&self) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        let (entered, waiting) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        *self.0.lock().unwrap() = Some((entered, resume));
+        (waiting, release)
+    }
+
+    fn wait(&self) {
+        let gate = self.0.lock().unwrap().take();
+        if let Some((entered, resume)) = gate {
+            let _ = entered.send(());
+            let _ = resume.recv_timeout(Duration::from_secs(10));
+        }
+    }
 }
 
 #[derive(Default)]
@@ -53,6 +74,8 @@ struct Inner {
     /// When set, `Capture::stop` returns `false` (the device could not be confirmed released).
     stop_fails: [AtomicBool; 2],
     endpoints: Mutex<Vec<(Source, Endpoint, String)>>,
+    listing_gate: Gate,
+    stop_gate: Gate,
     /// Why listing a source's endpoints fails, when it does.
     unlisted: Mutex<[Option<CaptureError>; 2]>,
     default: Mutex<[Option<String>; 2]>,
@@ -157,6 +180,16 @@ impl FakeCapture {
         self.0.default.lock().unwrap()[index(source)] = name.map(str::to_string);
     }
 
+    /// Signal entry to the next device listing and wait until the test releases it.
+    pub fn hold_next_listing(&self) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        self.0.listing_gate.hold()
+    }
+
+    /// Delay confirmation that the next capture stopped.
+    pub fn hold_next_stop(&self) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+        self.0.stop_gate.hold()
+    }
+
     /// Listing `source`'s endpoints fails with `error`; `None` lists them again.
     pub fn fail_listing(&self, source: Source, error: Option<CaptureError>) {
         self.0.unlisted.lock().unwrap()[index(source)] = error;
@@ -180,6 +213,7 @@ impl Capture for Running {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        self.stop_fails.stop_gate.wait();
         !self.stop_fails.stop_fails[index(self.source)].load(Ordering::SeqCst)
     }
 }
@@ -263,6 +297,7 @@ impl CapturePlatform for FakeCapture {
     }
 
     fn endpoints(&self, source: Source) -> Result<Vec<(Endpoint, String)>, CaptureError> {
+        self.0.listing_gate.wait();
         if let Some(error) = self.0.unlisted.lock().unwrap()[index(source)].clone() {
             return Err(error);
         }

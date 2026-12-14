@@ -248,6 +248,12 @@ fn advance(state: &mut State, i: usize) -> u64 {
     if i == index(Source::Mic) {
         state.talk_owner = None;
     }
+    next_generation(state, i)
+}
+
+// A returning session needs a new delivery generation too, but its old owner
+// must remain cancellable until registration and launch have finished.
+fn next_generation(state: &mut State, i: usize) -> u64 {
     state.awaiting[i] = None;
     state.generation[i] += 1;
     std::mem::take(&mut state.cancels[i]).cancel();
@@ -619,7 +625,9 @@ impl Core {
                 let source = if endpoint.ends_with("_send") { Source::Mic } else { Source::Speaker };
                 let i = index(source);
                 let mut state = self.realtime().state();
-                if state.awaiting[i].is_some_and(|(generation, _)| generation == state.generation[i]) {
+                if (source == Source::Mic && state.talk_owner.is_some())
+                    || state.awaiting[i].is_some_and(|(generation, _)| generation == state.generation[i])
+                {
                     self.invalidate_locked(&mut state, source);
                 }
                 return;
@@ -762,7 +770,7 @@ impl Core {
     pub(crate) fn cancel_mic_return(&self) {
         let mut state = self.realtime().state();
         if state.talk_owner.is_some() {
-            advance(&mut state, index(Source::Mic));
+            self.invalidate_locked(&mut state, Source::Mic);
         }
     }
 
@@ -816,7 +824,7 @@ impl Core {
     fn refuse_resume_after_asr_stop(&self, profile: Profile) {
         let mut state = self.realtime().state();
         if profile == Profile::Asr && state.settings.bundled() && state.talk_owner.is_some() {
-            advance(&mut state, index(Source::Mic));
+            self.invalidate_locked(&mut state, Source::Mic);
         }
         for i in 0..state.paused.len() {
             state.refused[i][server_slot(profile)] |= state.paused[i];
@@ -902,6 +910,11 @@ impl Core {
             }
             {
                 let state = self.realtime().state();
+                // Only the microphone's bundled profile is reserved. A user stop
+                // invalidates the return even when the switch already shows OFF.
+                if profile == Profile::Asr && state.settings.bundled() && state.talk_owner.is_some() {
+                    continue;
+                }
                 // A source that runs keeps the server its session is on, or the one it starts on.
                 let uses = |source: Source| {
                     state.server_runs[index(source)].map_or(profiles[index(source)], |(_, used, _)| used) == profile
@@ -1547,7 +1560,7 @@ impl Core {
                 self.cancel_mic_voice();
             }
             let waiting = state.awaiting[i].is_some_and(|(run, _)| run == expected);
-            let generation = advance(&mut state, i);
+            let generation = if resume.is_some() { next_generation(&mut state, i) } else { advance(&mut state, i) };
             if waiting {
                 state.awaiting[i] = Some((generation, None));
             }
@@ -1560,7 +1573,12 @@ impl Core {
             let mut state = self.realtime().state();
             if state.generation[i] == generation {
                 self.transcription().revoke(source);
+                let returning = state.talk_owner;
                 self.invalidate_locked(&mut state, source);
+                // A failed return still owes its caller an error unless OFF wins.
+                if resume.is_some() {
+                    state.talk_owner = returning;
+                }
                 state.errors[i] = Some(code.to_string());
             }
             code.to_string()
@@ -1619,7 +1637,7 @@ impl Core {
         drop(registration);
         drop(lifecycle);
         let started = match plan {
-            Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.is_none_or(|r| r.captions)),
+            Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.as_ref().is_none_or(|r| r.captions)),
             None => session.start().is_ok() && delivery.start().is_ok(),
         };
         if !started {
@@ -2443,6 +2461,26 @@ mod tests {
         let _registration = core.begin_realtime_handoff(source, retry, Some(&current)).unwrap();
         assert!(!core.config().read(keys::ENABLE_TRANSCRIPTION_SEND));
         assert!(accepted());
+    }
+
+    #[test]
+    fn a_pending_talk_return_keeps_only_the_mic_server_until_explicit_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        {
+            let mut state = core.realtime().state();
+            state.settings.server = RealtimeServer::Bundled;
+            state.talk_owner = Some(7);
+        }
+        // A switch holds each server's first generation. Neither source is active.
+        core.realtime().toggle().asr_owned = [Some(AsrHold::Switch(0)), Some(AsrHold::Switch(0))];
+        core.release_asr_server();
+        let held = || core.realtime().toggle().asr_owned.map(|hold| hold.is_some());
+        assert_eq!(held(), [true, false]);
+        core.asr_server_ended(Profile::Asr, None, true);
+        assert!(core.realtime().state().talk_owner.is_none());
+        core.release_asr_server();
+        assert_eq!(held(), [false, false]);
     }
 
     #[test]

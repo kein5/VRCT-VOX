@@ -47,6 +47,8 @@ pub struct Behaviour {
     pub models: Mutex<Value>,
     /// `/v1/models` is held without an answer until the client goes or 10 s pass.
     pub models_silent: AtomicBool,
+    /// A silent request ended at the peer, not at the fake's read timeout.
+    pub models_disconnected: AtomicBool,
     /// The next model list of a compatible service (Groq, OpenAI, a custom server) holds its
     /// answer until this receives, or 10 s pass, so a test can change a setting while a key is
     /// checked; the requests after it answer as usual.
@@ -217,7 +219,15 @@ impl FakeAsr {
             ("GET", "/v1/models") => {
                 if self.behaviour.models_silent.load(Ordering::SeqCst) {
                     let mut sink = [0u8; 64];
-                    while matches!(stream.read(&mut sink), Ok(size) if size > 0) {}
+                    loop {
+                        match stream.read(&mut sink) {
+                            Ok(0) => break,
+                            Ok(_) => continue,
+                            Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => break,
+                            Err(_) => return,
+                        }
+                    }
+                    self.behaviour.models_disconnected.store(true, Ordering::SeqCst);
                     return;
                 }
                 let models = self.behaviour.models.lock().unwrap().clone();
