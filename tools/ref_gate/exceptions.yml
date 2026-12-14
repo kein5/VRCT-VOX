@@ -1,0 +1,69 @@
+# One path and an unquoted, single-line reason per entry. End a directory with /.
+paths:
+  - path: CHANGELOG.md
+    reason: Generated history of releases.
+  - path: docs/release-notes/
+    reason: Each release describes the files and commands of that version.
+  - path: docs/records/
+    reason: Dated observations preserve the checkout used for verification.
+  - path: docs/ci/workflow-audit-2026-11-29.md
+    reason: Inventory of the workflows that existed on the audit date.
+  - path: distribution/nsis/licenses/
+    reason: Third-party license texts refer to other repositories.
+  - path: docs/internals/core-integration.md
+    reason: The opening paragraph dates this porting record to 2026-11-16.
+  - path: docs/design/main-layout-audit/
+    reason: The audit scripts explicitly target the v0.5.2 checkout.
+  - path: docs/adr/README.md
+    reference: docs/voice-stack/
+    reason: The relocation table maps historical paths to their replacements.
+  - path: docs/internals/release-candidates.md
+    reference: distribution/nsis/package-hashes.nsh
+    reason: The installer build generates this include outside version control.
+  - path: skills/docs/SKILL.md
+    reference: site/dist/
+    reason: The site build writes this output directory.
+  - path: skills/pull-request/SKILL.md
+    reference: docs/hotfix-release-path
+    reason: Example branch name.
+  - path: docs/internals/appimage.md
+    reference: native/frontend/Rust
+    reason: A list of build stages separated by slashes.
+  - path: NOTICE.md
+    reference: ../nscurl/
+    reason: Relative to the installed copy of NOTICE in the Windows ZIP.
+# These documents use paths relative to a particular crate. Check the target
+# under that directory instead of accepting a match anywhere in the workspace.
+  - path: docs/design/reference-diagrams/README.md
+    relative_to: native/core
+    reason: Diagram source table names the catalog test relative to the core.
+  - path: docs/development.md
+    relative_to: native/test-fakes
+    reason: The worker fixtures are described relative to the test doubles crate.
+  - path: docs/internals/licensing.md
+    relative_to: native/ocr-runtime
+    reason: OCR test attribution uses paths within the OCR crate.
+  - path: docs/internals/pipeline-latency-tracking.md
+    relative_to: native/core
+    reason: The fake servers are core test fixtures.
+  - path: docs/spec/contracts.md
+    relative_to: native/audio-routing
+    reason: The mute contract names private PipeWire tests within the audio routing crate.
+  - path: docs/spec/failure-recovery.md
+    relative_to: native/core/src
+    reason: The settings recovery table uses core source paths.
+  - path: docs/spec/overview.md
+    relative_to: native/core/src
+    reason: The settings row uses core source paths.
+  - path: docs/spec/reference/ipc-endpoints.md
+    relative_to: native/core
+    reason: The catalog and mapping tests run in the core.
+  - path: native/transcription/README.md
+    relative_to: native/core
+    reason: The endpoint tests are explicitly identified as core tests.
+  - path: native/voice-conversion/README.md
+    relative_to: native/core
+    reason: The UI connection tests run in the core.
+  - path: tools/translation_onnx/README.md
+    relative_to: native/translate-onnx
+    reason: The device comparison test runs in the translation crate.

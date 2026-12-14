@@ -50,6 +50,7 @@ jobs:
             while IFS= read -r -d '' path; do
               case "$path" in
                 tools/writing_gate/baseline.json|tools/writing_gate/exceptions.yml|\
+                tools/ref_gate/baseline.json|tools/ref_gate/exceptions.yml|\
                 tools/i18n_gate/baseline.json|tools/i18n_gate/exceptions.yml|\
                 tools/rust_coverage_exclusions.toml|tools/flaky_tests.toml|\
                 .gitleaks.toml|.gitleaksignore|.github/zizmor.yml|osv-scanner.toml|deny.toml|\
@@ -110,6 +111,16 @@ jobs:
             python3 tools/dev.py check --scope vulns --base "$PULL_REQUEST_BASE"
           else
             python3 tools/dev.py check --scope vulns
+          fi
+      - name: References in the documents
+        if: ${{ !cancelled() }}
+        timeout-minutes: 2
+        env:
+          REF_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          python3 tools/dev.py check --scope refs
+          if [ -n "$REF_BASE" ]; then
+            python3 -m tools.ref_gate.check --base-settings "$REF_BASE"
           fi
   # Pull requests, the commits the merge queue builds from them, and pushes to main
   # that did not come through one, so commits made without the local commit-msg hook are checked

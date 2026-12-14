@@ -22,10 +22,10 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 SCOPES = ("quick", "tooling", "text", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
-          "links", "hooks", "vulns", "secrets", "commits", "all")
+          "links", "refs", "hooks", "vulns", "secrets", "commits", "all")
 GROUPS = {"quick": ("tooling", "text", "lint"),
           "all": ("tooling", "text", "ui", "voice", "lint", "rust", "rustdoc", "integration", "workflows", "crates",
-                  "links", "hooks")}
+                  "links", "refs", "hooks")}
 # The native crates with tests of their own, tested one by one (each with its own package selected,
 # so that Cargo turns on only the features it asks for).
 NATIVE_CRATES = ("native/app-identity", "native/net-transport", "native/server-runner", "native/speech-server",
@@ -76,7 +76,7 @@ PLATFORM_UNIT_TESTS = (
     "tests/platform/test_display_power_guard.py",
 )
 LINT_PATHS = [
-    "tests/voice", "tools/private_pipewire.py", "tools/build_voice_gate.py",
+    "tools/ref_gate", "tests/voice", "tools/private_pipewire.py", "tools/build_voice_gate.py",
     "tools/check_voice_distribution.py", "tools/release_candidate.py", "tools/native_acceptance.py",
     "tools/prepare_release.py", "tools/release_automation.py", "tools/changelog.py", "tools/dev.py", "tools/build_linux.py",
     "tools/check_python_lock.py", "tools/rust_licenses.py", "tools/rust_coverage.py", "tools/rust_coverage_ledger.py",
@@ -306,6 +306,8 @@ def checks_plan(args, root):
             # sets them. Offline: a site that is down never fails it; root-relative links ("/...")
             # resolve from the repository's root.
             steps.append(Step("lychee", ["lychee", "--offline", "--no-progress", "--root-dir", str(root.resolve()), "."]))
+        elif scope == "refs":
+            steps.append(Step("Document references", [sys.executable, "-m", "tools.ref_gate.check"]))
         elif scope == "hooks":
             # hk.pkl, the Git hooks' settings, as hk reads them. The first run downloads hk's
             # settings package of the pinned version from its GitHub release.
@@ -619,7 +621,7 @@ def parser():
     for command in ("doctor", "check"):
         sub = commands.add_parser(command, help="Inspect local prerequisites" if command == "doctor" else "Run selected model-free checks")
         sub.add_argument("--scope", choices=(*SCOPES, "browser") if command == "doctor" else SCOPES,
-                         default="quick", help="quick = tooling + text + lint; all also runs ui, voice, Rust, integration, workflows, crates, links and hooks (default: quick)")
+                         default="quick", help="quick = tooling + text + lint; all also runs ui, voice, Rust, integration, workflows, crates, links, refs and hooks (default: quick)")
         sub.add_argument("--python", help="Existing environment's Python executable; never installs packages")
         if command == "doctor":
             sub.add_argument("--json", action="store_true", help="Machine-readable diagnostics; missing prerequisites exit 2")
