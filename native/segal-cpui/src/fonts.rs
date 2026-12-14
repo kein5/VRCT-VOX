@@ -451,23 +451,18 @@ mod tests {
 
     #[test]
     fn discover_bundled_in_finds_packaged_font_or_falls_back_to_os() {
-        let empty = std::env::temp_dir().join("segal-cpui-no-bundled-font-dir");
-        let _ = std::fs::remove_dir_all(&empty);
+        let root = tempfile::tempdir().expect("create font search root");
         assert_eq!(
-            FontStrategy::discover_bundled_in(&[empty.as_path()]),
+            FontStrategy::discover_bundled_in(&[root.path()]),
             FontStrategy::OsJapanese
         );
 
-        let root = std::env::temp_dir().join(format!(
-            "segal-cpui-bundled-font-test-{}",
-            std::process::id()
-        ));
-        let fonts_dir = root.join("fonts");
+        let fonts_dir = root.path().join("fonts");
         std::fs::create_dir_all(&fonts_dir).expect("create fonts dir");
         let bundled = fonts_dir.join("NotoSansJP[wght].ttf");
         std::fs::write(&bundled, b"dummy").expect("write dummy font");
 
-        let strategy = FontStrategy::discover_bundled_in(&[root.as_path()]);
+        let strategy = FontStrategy::discover_bundled_in(&[root.path()]);
         assert_eq!(
             strategy,
             FontStrategy::FontFile {
@@ -475,24 +470,17 @@ mod tests {
                 fallback_os: true,
             }
         );
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn discover_bundled_in_finds_packaged_font_inside_internal_folder() {
-        let root = std::env::temp_dir().join(format!(
-            "segal-cpui-internal-font-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        let fonts_dir = root.join("_internal").join("fonts");
+        let root = tempfile::tempdir().expect("create font search root");
+        let fonts_dir = root.path().join("_internal").join("fonts");
         std::fs::create_dir_all(&fonts_dir).expect("create _internal/fonts");
         let bundled = fonts_dir.join("NotoSansJP[wght].ttf");
         std::fs::write(&bundled, b"dummy").expect("write dummy font");
 
-        let strategy = FontStrategy::discover_bundled_in(&[root.as_path()]);
+        let strategy = FontStrategy::discover_bundled_in(&[root.path()]);
         assert_eq!(strategy.font_file_path(), Some(bundled.as_path()));
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

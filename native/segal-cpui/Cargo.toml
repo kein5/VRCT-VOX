@@ -12,3 +12,6 @@ name = "segal_cpui"
 
 [dependencies]
 cpui.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
