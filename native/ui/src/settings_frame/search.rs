@@ -1269,20 +1269,20 @@ pub const SETTINGS: &[SettingEntry] = &[
         ],
     ),
     entry(
-        "advanced.open_config_filepath",
-        PageId::AdvancedSettings,
-        sections::ADVANCED_CONFIG_FILE,
-        config_page::advanced_settings::open_config_filepath::LABEL,
-        None,
-        &[config_page::advanced_settings::SECTION_LABEL_CONFIG_FILE, config_page::advanced_settings::open_config_filepath::OPEN_FOLDER],
-    ),
-    entry(
         "usage_data.send",
         PageId::AdvancedSettings,
         sections::TELEMETRY,
         config_page::advanced_settings::telemetry::LABEL,
         Some(config_page::advanced_settings::telemetry::LEAD),
         &[config_page::advanced_settings::SECTION_LABEL_TELEMETRY, telemetry_contents::SHOW],
+    ),
+    entry(
+        "advanced.open_config_filepath",
+        PageId::AdvancedSettings,
+        sections::ADVANCED_CONFIG_FILE,
+        config_page::advanced_settings::open_config_filepath::LABEL,
+        None,
+        &[config_page::advanced_settings::SECTION_LABEL_CONFIG_FILE, config_page::advanced_settings::open_config_filepath::OPEN_FOLDER],
     ),
     entry(
         "advanced.gpu_check",

@@ -8,7 +8,7 @@ The record of the checks of these steps on real hardware is in the [Windows voic
 
 ## What you need
 
-- A GPU driver. The bundled speech.cpp is the Vulkan build and uses `vulkan-1.dll`, which the driver installs. Without it the server does not start. There is no CPU-only build of speech.cpp for Windows. On a PC that has `vulkan-1.dll` but where no GPU is found, "Automatic" chooses the CPU. Captions alone also ran on the CPU ([simulated GPU setups](../records/windows-voice-report.md#simulated-gpu-configurations-2026-11-13); the median delay was 2.7 seconds on a Core i7-1255U). When the GPU fails to compute (for example on a PC with no vendor driver and only a translation layer to Direct3D 12), a message suggests updating the driver or choosing another inference device.
+- To use a GPU with speech.cpp, install a driver that provides `vulkan-1.dll`. From speech.cpp 0.18.1, the CPU works without this library. Captions alone also ran on the CPU ([simulated GPU setups](../records/windows-voice-report.md#simulated-gpu-configurations-2026-11-13); the median delay was 2.7 seconds on a Core i7-1255U). When the GPU fails to compute (for example on a PC with no vendor driver and only a translation layer to Direct3D 12), a message suggests updating the driver or choosing another inference device.
 - A virtual cable. Install by hand a product that pairs a playback end with a recording end, such as VB-CABLE. The app does not install it.
 - Models. Download voice models from the download fields in Settings after checking their license and size.
 - RVC runs on an NVIDIA GPU with CUDA support or on a CPU that can convert in real time. From 0.6.0 it can also use a DirectX 12 GPU through DirectML ("Voice changer (RVC)" below).
@@ -137,7 +137,7 @@ Windowsでは、TTS、同梱のspeech.cppサーバー、リアルタイム字幕
 
 ## 必要なもの
 
-- GPUドライバー。同梱のspeech.cppはVulkan版で、ドライバーが入れる`vulkan-1.dll`を使います。ないとサーバーは起動しません。speech.cppのWindows版にCPU専用の配布はありません。`vulkan-1.dll`があってGPUが見つからないPCでは、「自動」はCPUを選びます。字幕だけならCPUでも動きました（[GPUの構成の模擬](../records/windows-voice-report.md#gpuの構成の模擬2026-11-13)。Core i7-1255Uで遅れの中央値は2.7秒）。GPUが計算に失敗するとき（メーカーのドライバーがなく、Direct3D 12への変換層だけがあるPCなど）は、ドライバーの更新か別の推論デバイスを勧める案内が出ます。
+- speech.cppでGPUを使うには、`vulkan-1.dll`を含むドライバーを入れます。speech.cpp 0.18.1からは、このライブラリがなくてもCPUで動きます。字幕だけならCPUでも動きました（[GPUの構成の模擬](../records/windows-voice-report.md#gpuの構成の模擬2026-11-13)。Core i7-1255Uで遅れの中央値は2.7秒）。GPUが計算に失敗するとき（メーカーのドライバーがなく、Direct3D 12への変換層だけがあるPCなど）は、ドライバーの更新か別の推論デバイスを勧める案内が出ます。
 - 仮想ケーブル。VB-CABLEなど、再生側と録音側の組になった製品を手動で入れます。アプリは入れません。
 - モデル。音声モデルは設定画面の取得欄から、ライセンスとサイズを確認して取得します。
 - RVCはCUDA対応のNVIDIAのGPUか、実時間で変換できるCPUで動きます。0.6.0からはDirectMLでDirectX 12対応のGPUも使えます（下の「RVC」）。

@@ -95,7 +95,7 @@ impl EngineCode {
 /// - [`Code::SpeechServerModelUnreadable`]: any other line, as a file that is not GGUF or is cut
 ///   short.
 ///
-/// These are the words of speech.cpp 0.11.4, 0.15.0, 0.16.0 and 0.18.0 (`src/common/model-file.cpp` and
+/// These are the words of speech.cpp 0.11.4, 0.15.0, 0.16.0, 0.18.0 and 0.18.1 (`src/common/model-file.cpp` and
 /// `src/api/speech.cpp`), and each ends its line. Only the end of the line is read: the path comes
 /// before speech.cpp's words in every `model_file` line, so a path that holds the same words does
 /// not change the code. A release that words them otherwise falls back to the last code, as every

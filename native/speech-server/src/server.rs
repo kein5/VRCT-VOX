@@ -11,10 +11,10 @@ use std::time::{Duration, Instant};
 
 use astarot_error_codes::{Detail, DiagnosticCause};
 use astarot_ops::process::OwnedChild;
-use astarot_server_runner::command;
 use astarot_server_runner::http::{request, Body, Cancel};
 use serde_json::Value;
 
+use crate::command;
 use crate::builds::{choose, Builds};
 use crate::bundle::{pinned, Build, Pins};
 use crate::cause::{model_file_code, EngineCode, Failure, BUNDLE, CLEANUP, HOOKS, LAUNCH, OUTPUT, READY};
@@ -37,10 +37,6 @@ const END_CHECK_EVERY: Duration = Duration::from_millis(250);
 /// What a warm-up leaves of the start timeout, so it cannot be what fails the start.
 const WARM_UP_MARGIN: Duration = Duration::from_secs(2);
 const LINE_LIMIT: usize = 65536;
-/// The loader reports a missing import as this NTSTATUS. Only vulkan-1.dll can be
-/// missing: the executable's other imports are all part of Windows.
-#[cfg(windows)]
-const DLL_NOT_FOUND: u32 = 0xC000_0135;
 
 /// The states of a server, the same for every server of the app (#1478).
 pub use astarot_server_runner::State;
@@ -479,7 +475,7 @@ fn unreadable_field(line: &[u8], options: &StartOptions) -> Option<&'static str>
 
 /// The Linux dynamic loader could not find the Vulkan loader the Vulkan build links:
 /// "<path>: error while loading shared libraries: libvulkan.so.1: cannot open shared object
-/// file: ...". The same next step as a missing vulkan-1.dll on Windows.
+/// file: ...".
 fn vulkan_loader_missing(line: &[u8]) -> Option<Code> {
     const MARK: &[u8] = b"error while loading shared libraries: libvulkan.so";
     line.windows(MARK.len()).any(|window| window == MARK).then_some(Code::SpeechServerVulkanMissing)
@@ -720,10 +716,6 @@ impl Inner {
                 // Before or after the server said where it listens.
                 let reason = if warm.is_some() { "warming_up" } else { "not_listening" };
                 return Err(Failure::new(Code::SpeechServerStartTimeout, READY, reason));
-            }
-            #[cfg(windows)]
-            if status.is_some_and(|status| status.code() == Some(DLL_NOT_FOUND as i32)) {
-                exit_error = Code::SpeechServerVulkanMissing;
             }
             if exited {
                 // A fast failure can exit before the first read. Take a bounded amount
@@ -1049,7 +1041,7 @@ mod tests {
         assert_eq!(engine_failure(b"speech: devices: x"), None);
         assert_eq!(engine_failure(b"note speech: device: x"), None);
         assert_eq!(engine_failure(b"speech: model: x"), None);
-        // The lines speech.cpp 0.11.2 to 0.18.0 print for a file that is not GGUF and for one cut short.
+        // The lines speech.cpp 0.11.2 to 0.18.1 print for a file that is not GGUF and for one cut short.
         assert_eq!(
             engine_failure(b"speech: model_file: cannot read /m/asr.gguf as a GGUF file; check that it is a model file and that the download is complete"),
             Some(Code::SpeechServerModelUnreadable)

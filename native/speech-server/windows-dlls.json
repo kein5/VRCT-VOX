@@ -1,0 +1,14 @@
+{
+  "ggml-base.dll": "9e8a04cf184567ec2eeba8742bbd4b908a00521e84e06d29bed5a3269cd4b371",
+  "ggml-cpu-alderlake.dll": "d2770874cb4635cb42811d14609ac2815fa00771036bb7074dc8a796ca7ac888",
+  "ggml-cpu-cannonlake.dll": "0795664960fbd2e71ffa648152c1271ef3474faf408c39c97abc0c9c9e942177",
+  "ggml-cpu-cascadelake.dll": "9aec2716cc2d4b7972fbe82134f3ce51e35cc62334b304694de47dd23994ee7a",
+  "ggml-cpu-haswell.dll": "2daeca18c8f8875f604e0f94dec9148cf88bff9082e8eafcf0b29799d894ad1c",
+  "ggml-cpu-icelake.dll": "1575a6a175a44dfd14575ec7a641cdb455f9746e2b43fb46679a5d0fe74d46b6",
+  "ggml-cpu-sandybridge.dll": "c7a94eca99fa42553d41ee45558c4e10672f5bbca8183dc73546e243008fbeff",
+  "ggml-cpu-skylakex.dll": "aed935724909704ea206eeea2cd284b6b7b6a121104a5e927ec2f9b9a8ebda25",
+  "ggml-cpu-sse42.dll": "db843d808ba7be9279be3259488cf41bb2fb512354aefdfe1c319dc458e62a73",
+  "ggml-cpu-x64.dll": "ea5098ca3320cdb161ec38c0f6f76d105f156880b19300e5ed78a62bb0ad0fa9",
+  "ggml-vulkan.dll": "34de8ca1e9e404db70648adbcc96bd8d6e2856b18a6869df3095ad876cd1436f",
+  "ggml.dll": "640e978f21a6c2be58ab60137a936640d14a647135d36eb39a09bfefc959d28d"
+}

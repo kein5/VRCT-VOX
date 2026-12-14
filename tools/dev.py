@@ -34,7 +34,7 @@ NATIVE_CRATES = ("native/app-identity", "native/net-transport", "native/server-r
                  "native/translate-onnx", "native/tts", "native/core", "native/ocr-runtime", "native/rvc-runtime",
                  "native/talk-ai", "native/error-codes", "native/model-catalog",
                  "native/llama-server", "native/voicevox",
-                 "native/platform", "native/i18n", "native/ui", "native/ui-vr",
+                 "native/platform", "native/i18n", "native/segal-cpui", "native/ui", "native/ui-vr",
                  "native/overlay", "native/app")
 # tests/devtools/test_cargo_workspace.py keeps the root manifest's list equal to this one.
 CARGO_MEMBERS = ("tools/text-gates", *NATIVE_CRATES, "native/test-fakes")

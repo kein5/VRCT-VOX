@@ -8,7 +8,8 @@ removed in 0.2.0 (see below); **fork binary distributions exclude all OCR
 weights** while retaining their attribution documents.
 
 The fork supports external engines and a fixed speech.cpp binary bundle with
-separate third-party notices. Windows builds carry its Vulkan build; Linux builds
+separate third-party notices. Windows builds carry its Vulkan build and the GGML DLLs
+for the CPU and Vulkan. Linux builds
 carry its CPU build and its Vulkan build of the same release side by side, each
 with the same notices. RVC voice conversion is the fork's own
 reimplementation (`native/rvc-runtime`, MIT), shipped as `astarot-rvc-worker`; its
@@ -107,7 +108,8 @@ through 0.8.x did not bundle the font.
 ## Segal for CPUI
 
 The native app uses [segal-cpui](https://github.com/kein5/segal/tree/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f)
-under the MIT License. The crate retains the original ASTAROT copyright
+under the MIT License. ASTAROT includes the source in `native/segal-cpui` and uses
+the workspace CPUI dependency. The crate retains the original ASTAROT copyright
 notices in its [license](https://github.com/kein5/segal/blob/0ad916d69937f0c2c7a8d56dc9629dc8cf12629f/LICENSE).
 
 ## shadcn/ui (component design)

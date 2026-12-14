@@ -2163,7 +2163,7 @@ speech_servers:
     device_integrated: "{{label}}（{{name}}）は内蔵GPUのため選べません"
     device_help: "選べるのはCPUと独立GPUです。内蔵GPUは使いません。「自動」と「GPU」は独立GPUを使い、複数あればメモリの多いほうを選びます。独立GPUがなければ「自動」はCPUで動きます。AMD、Intel、NVIDIAのどれでも同じです。RVCと同じGPUで動かすとRVCが止まりやすくなることがあります。"
     cpu_build_separate: "「CPU」はVulkanを使わないCPU用のspeech.cppで動きます。「自動」もGPUを使えないときはこれで動きます。"
-    cpu_build_shared: "「CPU」は同じspeech.cppをプロセッサーで動かします。このときもGPUドライバーのVulkanライブラリ（vulkan-1.dll）が要ります。"
+    cpu_build_shared: "「CPU」を選ぶと、VulkanがなくてもCPUでspeech.cppを動かせます。"
     gpu_build_unavailable: "GPU用のspeech.cppが起動しません。Vulkanローダー（libvulkan.so.1）がないのかもしれません。「自動」と「CPU」はCPU用のspeech.cppで動きます。GPUを使うにはVulkanローダーのパッケージ（libvulkan1かvulkan-loader）とGPUのVulkanドライバーを入れてから、このページを開き直してください。"
     low_latency: "低遅延待機（Irodori-TTS・GPU）"
     low_latency_help: "サーバーの起動中は、TTSがオフでもGPUで無音の待機計算を続け、最初の読み上げを速くします。消費電力が増え、ゲームとGPUを取り合うことがあります。変更はサーバーが止まっているときだけできるので、先に「テキスト読み上げ（TTS）」をオフにしてください。遅延を保証する設定ではありません。"
