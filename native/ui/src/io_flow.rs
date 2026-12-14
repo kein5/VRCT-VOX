@@ -448,6 +448,7 @@ pub enum FileAction {
 }
 
 struct Switching {
+    _hold: astarot_core::controller::messages::plan::files::FileStartHold,
     candidate: Option<Project>,
     epoch: u64,
     stops: Vec<RequestSlot>,
@@ -485,6 +486,7 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
 }
 
 enum FileResult {
+    Started(bool),
     Imported(Option<Box<Project>>),
     Exported(bool),
     Recovered(std::io::Result<Vec<String>>),
@@ -557,6 +559,7 @@ impl IoFlow {
         }
         self.file_job = None;
         self.file_notice = match result {
+            Ok(FileResult::Started(true)) => None,
             Ok(FileResult::Imported(project)) => {
                 self.library = None;
                 self.file_notice = Some(if project.is_some() { text::IMPORT_OK } else { text::IMPORT_FAILED });
@@ -597,8 +600,10 @@ impl IoFlow {
                 });
             }
             FileAction::Start(p, path, epoch) => {
-                if core.start_files(&p, path.as_ref(), epoch).is_err() {
+                if core.file_status().stopping {
                     self.file_notice = Some(text::FILE_ERROR);
+                } else {
+                    self.background(move || FileResult::Started(core.start_files(&p, path.as_ref(), epoch).is_ok()));
                 }
             }
             FileAction::Stop(id) => core.stop_file_run(id),
@@ -622,8 +627,10 @@ impl IoFlow {
             self.library = None;
             return;
         }
+        let hold = controller.backend().core().hold_file_starts();
         let (epoch, stops) = controller.stop_project();
-        self.switching = Some(Switching { candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
+        self.switching =
+            Some(Switching { _hold: hold, candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
         self.notice = Some(text::STOPPING);
     }
 
@@ -644,7 +651,7 @@ impl IoFlow {
             return true;
         }
         let stopped = !failed && matches!(talk.phase, Phase::Idle | Phase::Failed)
-            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active();
+            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active() && !core.saving_files();
         self.notice = Some(if !stopped { text::STOP_FAILED }
             else if let Some(candidate) = change.candidate.take() {
                 if core.select_project(candidate, change.epoch) { text::APPLIED } else { text::INVALID_PROJECT }
@@ -704,7 +711,7 @@ impl IoFlow {
             saved: self.library.clone().unwrap_or_default(),
             forecast: self.estimates.clone(),
             recording: core.recording_phrase(),
-            busy: self.switching.is_some() || self.files_pending(),
+            busy: status.stopping || self.switching.is_some() || self.files_pending(),
             notice: self.notice.map(|key| key.to_string()),
         }
     }

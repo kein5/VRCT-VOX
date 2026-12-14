@@ -7,17 +7,18 @@ use std::time::{Duration, Instant};
 pub(crate) struct CaptureTimes {
     blocks: VecDeque<(u64, Instant)>,
     pub frames: u64,
+    /// The earliest frame still needed by an outstanding recognition request.
+    pub retain_from: Option<u64>,
 }
 
 impl CaptureTimes {
-    pub fn push(&mut self, count: u64, first: Instant, rate: u32) {
+    pub fn push(&mut self, count: u64, first: Instant, history_frames: u64) {
         if count == 0 {
             return;
         }
         self.blocks.push_back((self.frames, first));
         self.frames += count;
-        // A minute of audio, independent of how long the device was silent.
-        let oldest = self.frames.saturating_sub(u64::from(rate) * 60);
+        let oldest = self.frames.saturating_sub(history_frames).min(self.retain_from.unwrap_or(u64::MAX));
         while self.blocks.get(1).is_some_and(|(at, _)| *at <= oldest) {
             self.blocks.pop_front();
         }
@@ -52,9 +53,9 @@ mod tests {
     fn silence_after_a_playback_gap_does_not_move_the_earlier_phrase() {
         let mut times = CaptureTimes::default();
         let t = Instant::now();
-        times.push(8000, t, 16000);
+        times.push(8000, t, 960000);
         let resumed = t + Duration::from_millis(10500);
-        times.push(16000, resumed, 16000);
+        times.push(16000, resumed, 960000);
         assert_eq!(times.from_end((24000, 16000), 16000), Some((t, t + Duration::from_millis(500))));
         assert_eq!(times.from_end((16000, 0), 16000), Some((resumed, resumed + Duration::from_secs(1))));
         assert_eq!(times.from_end((24000, 0), 16000), Some((t, resumed + Duration::from_secs(1))));

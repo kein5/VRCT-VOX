@@ -1,5 +1,6 @@
 //! Local recording is a separate, explicit grant for the active plan. Producers
 //! never wait for a disk or a worker, including at stop.
+mod destination;
 use super::{Core, Project};
 use astarot_tts::events::AudioFrame;
 use std::{
@@ -28,6 +29,7 @@ pub(super) struct Recorder {
 }
 #[derive(Default)]
 struct State {
+    stops: usize,
     run: Option<Run>,
     sequence: u64,
     batches: Vec<Batch>,
@@ -45,6 +47,7 @@ impl Batch {
 
 #[derive(Default)]
 pub struct FileStatus {
+    pub stopping: bool,
     pub active: Option<u64>,
     pub finalizing: Vec<u64>,
     pub finished: Vec<u64>,
@@ -95,7 +98,23 @@ impl Output {
     }
 }
 
+/// One owner per screen awaiting stop acknowledgements. Dropping the screen
+/// or timing out releases its hold without releasing another screen's hold.
+pub struct FileStartHold(Arc<Core>);
+
+impl Drop for FileStartHold {
+    fn drop(&mut self) {
+        self.0.delivery.files.state.lock().unwrap().stops -= 1;
+    }
+}
+
 impl Core {
+    #[must_use]
+    pub fn hold_file_starts(self: &Arc<Self>) -> FileStartHold {
+        self.delivery.files.state.lock().unwrap().stops += 1;
+        FileStartHold(self.clone())
+    }
+
     pub fn saving_files(&self) -> bool {
         self.delivery
             .files
@@ -108,7 +127,7 @@ impl Core {
     }
     pub fn file_status(&self) -> FileStatus {
         let state = self.delivery.files.state.lock().unwrap();
-        let mut status = FileStatus::default();
+        let mut status = FileStatus { stopping: state.stops != 0, ..Default::default() };
         if state.run.as_ref().is_some_and(|r| r.outputs.iter().any(|o| o.progress.live())) {
             status.active = Some(state.sequence);
         }
@@ -180,12 +199,14 @@ impl Core {
     }
 
     pub fn start_files(&self, project: &Project, folder: &Path, epoch: u64) -> io::Result<()> {
-        if !folder.is_absolute() || !folder.is_dir() || !project.has_files() {
+        if !folder.is_absolute() || !project.has_files() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        let folder = Arc::new(destination::Folder::select(folder)?);
         let selected = self.delivery.selected.read().unwrap();
         let mut state = self.delivery.files.state.lock().unwrap();
-        if selected.as_ref() != Some(project)
+        if state.stops != 0
+            || selected.as_ref() != Some(project)
             || !self.delivery.current(epoch)
             || self.shutdown_requested()
             || state.run.as_ref().is_some_and(|r| r.outputs.iter().any(|o| o.progress.live()))
@@ -208,7 +229,8 @@ impl Core {
                     continue;
                 }
                 let name = format!("astarot-{id}-{source}.{ext}");
-                let path = folder.join(&name);
+                let path = PathBuf::from(&name);
+                let folder = folder.clone();
                 let (tx, rx) = sync_channel(256);
                 let missing = Arc::new(AtomicU64::new(GOOD));
                 batch.results.push((name, missing.clone()));
@@ -218,6 +240,7 @@ impl Core {
                     let mut at = 0;
                     if !matches!(
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write_stream(
+                            &folder,
                             path,
                             kind,
                             rx,
@@ -320,12 +343,18 @@ fn create_part(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Deny replacement and writes while the temporary name is in use.
+        options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
+    }
     options.open(path)
 }
 
 // Keep text on disk. A device handover may let a later translation finish first.
 // Only rebuild an out-of-order SRT, leaving the original part recoverable on failure.
-fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut u64) -> io::Result<()> {
+fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut u64) -> io::Result<File> {
     cues.sort_by_key(|cue| cue.0);
     *at = cues[0].0;
     let mut sorted = create_part(path)?;
@@ -337,21 +366,25 @@ fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut 
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
     }
-    sorted.sync_all()
+    sorted.sync_all()?;
+    Ok(sorted)
 }
 
 // After the link succeeds the final file is complete. A leftover temporary
 // name needs attention but must not stop the next WAV segment or mark a gap.
 fn publish(
     target: &Path,
-    part: &Path,
-    sorted: Option<&Path>,
+    part: (&Path, File),
+    sorted: Option<(&Path, File)>,
     progress: &Progress,
     remove: fn(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    fs::hard_link(sorted.unwrap_or(part), target)?;
-    for path in sorted.into_iter().chain([part]) {
-        if let Err(error) = remove(path)
+    let (source, file) = sorted.as_ref().unwrap_or(&part);
+    destination::link(file, source, target)?;
+    for (path, file) in sorted.into_iter().chain([part]) {
+        let checked = destination::verify(&file, path);
+        drop(file);
+        if let Err(error) = checked.and_then(|_| remove(path))
             && error.kind() != io::ErrorKind::NotFound
         {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -365,6 +398,7 @@ fn publish(
 }
 
 fn write_stream(
+    folder: &destination::Folder,
     path: PathBuf,
     kind: u8,
     rx: Receiver<Packet>,
@@ -376,6 +410,8 @@ fn write_stream(
     let mut packets = rx.into_iter().peekable();
     while packets.peek().is_some() {
         *at = packets.peek().unwrap().at;
+        let directory = folder.open()?;
+        let path = folder.path(&directory).join(&path);
         let target = if segment == 0 { path.clone() } else { path.with_extension(format!("{segment}.wav")) };
         let part = target.with_added_extension("part");
         let mut file = open(&part)?;
@@ -439,15 +475,13 @@ fn write_stream(
         }
         file.sync_all()?;
         let sorted = target.with_added_extension("sorted.part");
-        if unordered {
-            reorder(&mut file, &sorted, &mut cues, at)?;
-        }
-        drop(file);
+        let ordered = if unordered { Some((sorted.as_path(), reorder(&mut file, &sorted, &mut cues, at)?)) } else { None };
         // Publish without replacing another recording, also on Windows.
         if !progress.live() {
             return Ok(());
         }
-        publish(&target, &part, unordered.then_some(sorted.as_path()), progress, |path| fs::remove_file(path))?;
+        let _confirmed = folder.open()?;
+        publish(&target, (&part, file), ordered, progress, |path| fs::remove_file(path))?;
         segment += 1;
     }
     Ok(())
@@ -546,7 +580,8 @@ mod tests {
             let progress =
                 Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
             let source = if reordered { &sorted } else { &part };
-            publish(&target, &part, reordered.then_some(sorted.as_path()), &progress, |_| {
+            let ordered = reordered.then(|| (sorted.as_path(), File::open(&sorted).unwrap()));
+            publish(&target, (&part, File::open(&part).unwrap()), ordered, &progress, |_| {
                 Err(io::ErrorKind::PermissionDenied.into())
             })
             .unwrap();
@@ -570,7 +605,16 @@ mod tests {
         let full = |_: &Path| File::options().write(true).open("/dev/full");
         #[cfg(not(target_os = "linux"))]
         let full = |_: &Path| Err(io::Error::from(io::ErrorKind::StorageFull));
-        let err = write_stream(path.clone(), TXT, rx, &progress, &mut at, full).unwrap_err();
+        let err = write_stream(
+            &destination::Folder::select(dir.path()).unwrap(),
+            "speech.txt".into(),
+            TXT,
+            rx,
+            &progress,
+            &mut at,
+            full,
+        )
+        .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::StorageFull);
         assert_eq!(at, 1234);
         assert!(!path.exists());
@@ -598,6 +642,28 @@ mod tests {
             out.send(packet(5));
             assert_eq!(out.progress.missing.load(Relaxed), 5);
         }
+    }
+
+    #[test]
+    fn neither_screen_can_restart_saving_while_a_stop_is_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let mut p = core.default_project().duplicate("copy".into());
+        p.files[1] = TXT;
+        let p = core.save_project(p).unwrap();
+        assert!(core.select_project(p.clone(), core.delivery_epoch()));
+        core.start_files(&p, dir.path(), core.delivery_epoch()).unwrap();
+        let vr = core.hold_file_starts();
+        let epoch = core.revoke_delivery();
+        assert!(!core.saving_files());
+        assert!(core.start_files(&p, dir.path(), epoch).is_err());
+        let desktop = core.hold_file_starts();
+        drop(vr);
+        assert!(core.file_status().stopping);
+        assert!(core.start_files(&p, dir.path(), epoch).is_err());
+        drop(desktop);
+        core.start_files(&p, dir.path(), epoch).unwrap();
+        core.stop_files();
     }
 
     #[test]

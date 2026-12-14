@@ -512,7 +512,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
         let (current, _, _) = listener.as_mut().expect("made above");
         let count = (samples.len() / channels) as u64;
         let duration = Duration::from_secs_f64(count as f64 / f64::from(rate.max(1)));
-        times.push(count, captured.checked_sub(duration).unwrap_or(captured), rate.max(1));
+        times.push(count, captured.checked_sub(duration).unwrap_or(captured), u64::from(rate.max(1)) * 60);
         let heard = current.feed(&samples);
         if let Some(diagnostics) = &shared.diagnostics {
             noticed(diagnostics, shared.source, &heard.noted);

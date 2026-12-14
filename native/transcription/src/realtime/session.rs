@@ -74,6 +74,16 @@ struct Sent {
 }
 
 impl Sent {
+    fn retain_pending(&mut self, placed: &VecDeque<(String, f64, Option<f64>)>, pending_since: &HashMap<String, Instant>) {
+        // Keep the block containing the earliest pending start until
+        // its final or discard. Timeouts bound the outstanding items.
+        self.times.retain_from = placed
+            .iter()
+            .filter(|(item, _, _)| pending_since.contains_key(item))
+            .map(|(_, start, _)| (*start * f64::from(RATE) / 1000.0).round() as u64)
+            .min();
+    }
+
     fn interval(&self, start: f64, end: f64) -> Option<(Instant, Instant)> {
         if !(start >= 0.0 && end > start) {
             return None;
@@ -85,7 +95,8 @@ impl Sent {
     fn push(&mut self, block: &[i16], heard: Instant) -> u16 {
         let level = u16::try_from(pcm::rms(block)).unwrap_or(u16::MAX);
         self.blocks.push_back((self.times.frames, level));
-        self.times.push(block.len() as u64, heard, RATE);
+        // Also cover the time before the server sends a start event.
+        self.times.push(block.len() as u64, heard, u64::from(RATE) * Limits::default().first_result.as_secs());
         let kept = u64::from(RATE) * KEPT_LEVELS.as_secs();
         while self.blocks.front().is_some_and(|(start, _)| self.times.frames - start > kept) {
             self.blocks.pop_front();
@@ -1003,6 +1014,7 @@ impl Session {
                         (item, since)
                     })
                     .collect();
+                sent.retain_pending(&placed, &pending_since);
                 first_result_seen |= first_result;
             }
             Err(Failure::Stopped)
@@ -1192,6 +1204,26 @@ mod tests {
         sent.push(&[1; 480], first);
         sent.push(&[1; 480], first + Duration::from_millis(20));
         assert_eq!(sent.interval(10.0, 40.0), Some((first + Duration::from_millis(10), first + Duration::from_millis(40))));
+    }
+
+    #[test]
+    fn a_pending_first_result_keeps_both_boundaries_across_a_gap() {
+        let mut sent = Sent::default();
+        let t = Instant::now();
+        let at = |n: u64| t + Duration::from_millis(n * 20 + if n >= 10 { 500 } else { 0 });
+        for n in 0..6000 {
+            sent.push(&[1; 480], at(n));
+        }
+        assert_eq!(sent.interval(0.0, 500.0), Some((t, at(25))));
+        let placed = VecDeque::from([("a".to_string(), 0.0, Some(500.0))]);
+        sent.retain_pending(&placed, &HashMap::from([("a".to_string(), t)]));
+        for n in 6000..6750 {
+            sent.push(&[1; 480], at(n));
+        }
+        assert_eq!(sent.interval(0.0, 500.0), Some((t, at(25))));
+        sent.retain_pending(&placed, &HashMap::new());
+        sent.push(&[1; 480], at(6750));
+        assert_eq!(sent.interval(0.0, 500.0), None);
     }
 
     #[test]
