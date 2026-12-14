@@ -59,6 +59,7 @@ pub struct FileStatus {
     pub active: Option<u64>,
     pub finalizing: Vec<u64>,
     pub finished: Vec<u64>,
+    pub latest: Option<u64>,
     pub gaps: Vec<(String, u64)>,
     pub cleanup: Vec<String>,
     pub relocated: Vec<(u64, PathBuf)>,
@@ -150,6 +151,7 @@ impl Core {
         if state.run.as_ref().is_some_and(|r| r.outputs.iter().any(|o| o.progress.live())) {
             status.active = Some(state.sequence);
         }
+        status.latest = state.batches.last().map(|batch| batch.id);
         for batch in &state.batches {
             let pending = batch.pending();
             let locations = status.relocated.len();
@@ -728,6 +730,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let status = core.file_status();
+            assert_eq!(status.latest, Some(second));
             if status.finished.contains(&second) {
                 break;
             }

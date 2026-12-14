@@ -2,7 +2,7 @@
 use astarot_app::{install_ui_language, start_realtime_controller, startup_log};
 use astarot_core::{
     config::{Environment, keys, schema::FONT_FAMILY_DEFAULT},
-    controller::Services,
+    controller::{Services, messages::plan::files::FileStatus},
     dispatch::VR_PANEL_ORIGIN,
     protocol::{ReplyTo, Request},
     vr_overlay::{layout::VrLayout, surface::PageHandoff},
@@ -92,6 +92,20 @@ fn file_warning(gaps: bool, relocated: bool, saving: bool) -> Option<astarot_i18
     }
 }
 
+fn file_notices(files: &FileStatus) -> (Option<String>, Option<String>) {
+    use astarot_i18n::keys::io_flow as words;
+    let warning = file_warning(!files.gaps.is_empty(), !files.relocated.is_empty(), files.active.is_some())
+        .map(|key| key.to_string());
+    let progress = if let Some(n) = files.finalizing.last() {
+        Some(astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string())
+    } else if let Some(n) = files.latest.filter(|id| files.finished.contains(id)) {
+        Some(astarot_i18n::tr!(words::FILE_FINISHED, n = n).to_string())
+    } else {
+        None
+    };
+    (progress, warning)
+}
+
 fn tick(
     controller: &RealtimeController,
     page: &Arc<PageHandoff>,
@@ -147,12 +161,9 @@ fn tick(
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
     let files = core.file_status();
+    let (progress, warning) = file_notices(&files);
     let project = if let Some(notice) = stops.stop_notice() {
         notice.to_string()
-    } else if let Some(warning) = file_warning(!files.gaps.is_empty(), !files.relocated.is_empty(), files.active.is_some()) {
-        warning.to_string()
-    } else if let Some(n) = files.finalizing.first() {
-        astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string()
     } else if files.active.is_some() {
         words::FILE_LIVE.to_string()
     } else if core.recording_phrase() {
@@ -161,19 +172,14 @@ fn tick(
         if count == 0 { astarot_i18n::tr!(words::IDLE_PLAN, name = name).to_string() }
         else { astarot_i18n::tr!(words::RUNNING_PLAN, name = name, count = count).to_string() }
     } else { astarot_i18n::tr!(words::ACTIVE_PROJECT, name = name).to_string() };
-    let project = if let Some(n) = files.finished.last()
-        && files.active.is_none()
-        && files.finalizing.is_empty()
-        && files.gaps.is_empty()
-        && files.relocated.is_empty()
-        && stops.stop_notice().is_none()
-    {
-        format!("{} · {project}", astarot_i18n::tr!(words::FILE_FINISHED, n = *n))
-    } else {
-        project
+    let project = match progress {
+        Some(message) if stops.stop_notice().is_none() => format!("{message} · {project}"),
+        _ => project,
     };
     host.pump_then_update(|page| {
-        let redraw = page.update(layout, caption, language) || page.project != project || page.saving != files.active;
+        let redraw = page.update(layout, caption, language) || page.project != project || page.saving != files.active
+            || page.file_warning != warning;
+        page.file_warning = warning;
         page.project = project;
         page.saving = files.active;
         redraw
@@ -215,6 +221,26 @@ mod tests {
             assert!(Instant::now() < until, "{what}");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn old_warnings_leave_room_for_the_new_save_status() {
+        use astarot_i18n::keys::io_flow as words;
+        let mut files = FileStatus {
+            latest: Some(2),
+            finalizing: vec![2],
+            gaps: vec![("first".into(), 0)],
+            relocated: vec![(1, "first".into())],
+            ..Default::default()
+        };
+        let warning = Some(words::FILE_GAP_AND_LOCATION.to_string());
+        assert_eq!(file_notices(&files), (Some(astarot_i18n::tr!(words::FILE_FINISHING, n = 2).to_string()), warning.clone()));
+        files.finalizing.clear();
+        files.finished.push(2);
+        assert_eq!(file_notices(&files), (Some(astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string()), warning.clone()));
+        files.latest = Some(3);
+        files.gaps.push(("third".into(), 0));
+        assert_eq!(file_notices(&files), (None, warning));
     }
 
     #[test]

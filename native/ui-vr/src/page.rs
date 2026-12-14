@@ -15,6 +15,7 @@ pub struct VrPage {
     pub stop_files: Option<u64>,
     pub stop_all: bool,
     pub project: String,
+    pub file_warning: Option<String>,
     pub active_count: Option<usize>,
     pub state_read: Option<std::time::Instant>,
     theme: SegalTheme,
@@ -39,6 +40,7 @@ impl VrPage {
             stop_files: None,
             stop_all: false,
             project: String::new(),
+            file_warning: None,
             active_count: None,
             state_read: None,
             theme,
@@ -94,6 +96,9 @@ impl App for VrPage {
                             self.stop_all = true;
                         }
                     });
+                if let Some(warning) = &self.file_warning {
+                    ui.text(warning).w_fill().text_size(20.).text_color(palette.text);
+                }
                 ui.scroll().fill().p(24.).children(|ui| {
                     ui.text(&self.caption)
                         .w_fill()
