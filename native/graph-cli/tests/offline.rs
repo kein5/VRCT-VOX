@@ -219,3 +219,89 @@ fn concurrent_writers_cannot_both_commit_the_same_revision() {
     assert_eq!(codes, [0, 4]);
     assert_eq!(run(d, &["plan", "show", "1"], 0)["revision"], 2);
 }
+
+#[test]
+fn conflicting_selectors_require_an_explicit_id_or_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "2"], 0);
+    run(d, &["plan", "save", "default", "--name", "Other"], 0);
+    run(d, &["plan", "save", "default", "--name", "default"], 0);
+    for selector in ["2", "default"] {
+        let e = run(d, &["graph", "set", selector, "plan.name=wrong"], 3);
+        assert_eq!(e["code"], "ValidationFailed");
+    }
+    for id in ["id:1", "id:2", "id:3"] {
+        assert_eq!(run(d, &["plan", "show", id], 0)["revision"], 1);
+    }
+    assert_eq!(run(d, &["plan", "show", "id:0"], 0)["projectId"], 0);
+    for (selector, id) in [("name:default", 3), ("id:2", 2), ("name:2", 1)] {
+        assert_eq!(run(d, &["graph", "set", selector, "translate.tab=2"], 0)["projectId"], id);
+    }
+}
+
+#[test]
+fn validate_prefers_a_saved_name_and_allows_an_explicit_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "demo.json"], 0);
+    let validate = |s: &str| {
+        command(d)
+            .current_dir(d)
+            .args(["plan", "validate", s])
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    assert_eq!(validate("demo.json"), Some(0));
+    fs::write(d.join("demo.json"), b"{").unwrap();
+    assert_eq!(validate("demo.json"), Some(0));
+    assert_eq!(validate("file:demo.json"), Some(3));
+    assert_eq!(validate("./demo.json"), Some(3));
+    assert_eq!(validate("1.astarot-graph.json"), Some(0));
+}
+
+#[test]
+fn broken_default_does_not_hide_a_saved_plan_or_block_an_edit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "copy"], 0);
+    fs::write(d.join("config.json"), b"{").unwrap();
+    let saved = run(d, &["plan", "show", "1"], 0);
+    assert_eq!(saved["name"], "copy");
+    assert_eq!(saved.get("providerMatches"), Some(&Value::Null));
+    run(d, &["plan", "show", "default"], 3);
+    run(d, &["graph", "set", "1", "plan.name=edited"], 0);
+}
+
+#[test]
+fn option_values_do_not_trigger_help_and_an_engine_mismatch_warns() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    assert_eq!(run(d, &["plan", "save", "default", "--name", "-h"], 0)["name"], "-h");
+    let help = command(d).arg("-h").output().unwrap();
+    assert!(help.status.success());
+    assert!(String::from_utf8(help.stdout).unwrap().contains("translation engine"));
+    let out = command(d)
+        .args(["graph", "set", "name:-h", "translate.tab1.engine=DeepL"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8(out.stderr).unwrap().contains("translation engine"));
+    assert_eq!(run(d, &["plan", "show", "1"], 0)["providerMatches"], false);
+}
+
+#[test]
+fn a_case_alias_cannot_block_all_future_saves() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let alias = d.join("1.ASTAROT-GRAPH.JSON");
+    fs::write(&alias, b"keep").unwrap();
+    let expected = if d.join("1.astarot-graph.json").exists() { 2 } else { 1 };
+    assert_eq!(
+        run(d, &["plan", "save", "default", "--name", "new"], 0)["projectId"],
+        expected
+    );
+    assert_eq!(fs::read(alias).unwrap(), b"keep");
+}

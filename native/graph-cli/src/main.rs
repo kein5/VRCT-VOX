@@ -17,7 +17,10 @@ const HELP: &str = r#"astarot-graph [--config-dir DIR] [--json] [--dry-run] [--e
   graph rm PLAN out.file.SOURCE.FORMAT
   graph connect|disconnect PLAN FROM:PORT TO:PORT
   graph set PLAN KEY=VALUE ...
-PLAN is default, an ID or a unique name. Use - for graph JSON on stdin.
+PLAN is default, an ID or a unique name. Resolve conflicts with id:2, name:2,
+id:0 (the default) or name:default. Use file:PATH to validate a file explicitly.
+Use - for graph JSON on stdin. Before applying a saved plan, match the
+translation engine on its selected tab to the same tab in the app.
 FORMAT is txt, srt, translated_srt or wav. SOURCE defaults to mic.
 Example: graph set 1 translate.tab=2 route.mic_chatbox.translate=false
 Experimental file mode only. No plan is activated."#;
@@ -89,6 +92,7 @@ struct Args {
     words: Vec<String>,
     dir: Option<PathBuf>,
     rev: Option<u64>,
+    help: bool,
     dry: bool,
     raw: bool,
     name: Option<String>,
@@ -114,6 +118,7 @@ impl Args {
                 "--preset" => once(&mut a.preset, value()?.into())?,
                 "--id" => once(&mut a.id, value()?)?,
                 "--set" => a.sets.push(value()?),
+                "--help" | "-h" => a.help = true,
                 "--raw" => a.raw = true,
                 "--dry-run" => a.dry = true,
                 "--json" => (),
@@ -148,12 +153,26 @@ impl Args {
         Ok(match (operation, rest) {
             (("plan", "list"), []) => ListPlans,
             (("plan", "show"), [s]) => GetPlan(resolve(s)?),
-            (("plan", "validate"), [s])
-                if Path::new(s).is_file() || s.ends_with(".json") || s.contains(std::path::is_separator) =>
-            {
-                ValidateDocument {
-                    bytes: graph::read_document(Path::new(s))?,
-                    graph: false,
+            (("plan", "validate"), [s]) => {
+                let file = |path: &str| -> Result<Request> {
+                    Ok(ValidateDocument {
+                        bytes: graph::read_document(Path::new(path))?,
+                        graph: false,
+                    })
+                };
+                if let Some(path) = s.strip_prefix("file:") {
+                    file(path)?
+                } else {
+                    match resolve(s) {
+                        Ok(id) => ValidatePlan(id),
+                        Err(Error::Plan(PlanError::NotFound))
+                            if !s.starts_with("name:")
+                                && (Path::new(s).is_file() || s.ends_with(".json") || s.contains(std::path::is_separator)) =>
+                        {
+                            file(s)?
+                        }
+                        Err(error) => return Err(error),
+                    }
                 }
             }
             (("graph", "validate"), ["-"]) => {
@@ -161,7 +180,7 @@ impl Args {
                 io::stdin().take(65537).read_to_end(&mut bytes).map_err(|_| PlanError::Io)?;
                 ValidateDocument { bytes, graph: true }
             }
-            (("plan" | "graph", "validate"), [s]) => ValidatePlan(resolve(s)?),
+            (("graph", "validate"), [s]) => ValidatePlan(resolve(s)?),
             (("plan", "save"), [s]) => match (&self.name, &self.preset) {
                 (Some(name), None) => SavePlan {
                     id: resolve(s)?,
@@ -220,19 +239,25 @@ impl Args {
 }
 
 fn resolve(library: &Library, s: &str, observed: &mut Option<u64>) -> Result<u64> {
-    if s == "default" {
-        return Ok(0);
+    if let Some(id) = s.strip_prefix("id:") {
+        return id.parse().map_err(|_| Usage);
     }
-    if let Ok(id) = s.parse() {
-        return Ok(id);
-    }
+    let explicit_name = s.strip_prefix("name:");
+    let name = explicit_name.unwrap_or(s);
+    let id = match (explicit_name, s) {
+        (Some(_), _) => None,
+        (_, "default") => Some(0),
+        _ => s.parse::<u64>().ok(),
+    };
     let Response::Plans(plans) = library.execute(Request::ListPlans, None, false)? else {
         unreachable!()
     };
-    let mut matches = plans.iter().filter(|p| p.name.as_deref() == Some(s));
+    let mut matches = plans
+        .iter()
+        .filter(|p| Some(p.id) == id || (p.id != 0 && p.name.as_deref() == Some(name)));
     let plan = matches.next().ok_or(PlanError::NotFound)?;
     if matches.next().is_some() {
-        return Err(PlanError::ValidationFailed(vec!["ambiguous name, use an ID".into()]).into());
+        return Err(PlanError::ValidationFailed(vec!["ambiguous plan, use id:NUMBER or name:NAME".into()]).into());
     }
     // A concurrent rename after the listing must not redirect this edit.
     *observed = plan.revision;
@@ -268,6 +293,10 @@ fn running(_: &Path) -> bool {
 
 fn run(args: Vec<String>, json_mode: bool) -> Result<()> {
     let a = Args::parse(args)?;
+    if a.help {
+        println!("{HELP}");
+        return Ok(());
+    }
     let directory = match a
         .dir
         .clone()
@@ -300,8 +329,19 @@ fn run(args: Vec<String>, json_mode: bool) -> Result<()> {
     if export && let Response::Document(data) = &response {
         graph::write_preset(a.preset.as_deref().ok_or(Usage)?, data, a.dry)?;
     }
-    if update && !a.dry && running(&directory) {
-        eprintln!("ASTAROT is running. Reopen the plan list and reapply the plan in the app.");
+    if update && !a.dry {
+        if let Response::Document(data) = &response
+            && library.saved_provider_matches(data) == Some(false)
+        {
+            eprintln!(
+                "Saved. The translation engine differs. Match it on the selected tab in ASTAROT before applying this plan."
+            );
+        }
+        if running(&directory) {
+            eprintln!(
+                "ASTAROT is running. Reopen the plan list, match the selected tab's translation engine and reapply the plan."
+            );
+        }
     }
     let text = if json_mode {
         json!({"ok":true,"schema":"graph-cli-exp-1","data":response}).to_string()
@@ -341,10 +381,6 @@ fn main() -> ExitCode {
         return Usage.report(false);
     };
     let json_mode = args.iter().any(|s| s == "--json");
-    if args.iter().any(|s| s == "--help" || s == "-h") {
-        println!("{HELP}");
-        return ExitCode::SUCCESS;
-    }
     match run(args, json_mode) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => error.report(json_mode),

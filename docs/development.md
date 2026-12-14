@@ -209,7 +209,9 @@ target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
 target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
 ```
 
-Use `--config-dir DIR` to override `ASTAROT_CONFIG_DIR`, then `VRCT_CONFIG_DIR`. With neither variable set, the tool looks beside its executable. Run `--help` for the command list. Use `--dry-run` to preview a change and `--expected-rev N` to reject a stale edit. After saving while ASTAROT is running, reopen the plan list and reapply the copy.
+Use `--config-dir DIR` to override `ASTAROT_CONFIG_DIR`, then `VRCT_CONFIG_DIR`. With neither variable set, the tool looks beside its executable. Run `--help` for the command list. Use `--dry-run` to preview a change and `--expected-rev N` to reject a stale edit. If ASTAROT is running, reopen the list after saving. To apply the copy, the translation engine on its selected tab must match the engine on the same tab in the app.
+
+If an ID and a name refer to different plans, use `id:2` or `name:2`. Use `id:0` for the default plan and `name:default` for a copy named `default`. The command `plan validate demo.json` looks for a saved plan first. Use `plan validate file:demo.json` to check the file even when a plan has that name.
 
 ## Repository checks
 
@@ -742,7 +744,9 @@ target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
 target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
 ```
 
-保存先は`--config-dir DIR`、`ASTAROT_CONFIG_DIR`、`VRCT_CONFIG_DIR`の順で決まります。どれも指定しないときは実行ファイルと同じフォルダーを使います。コマンドの一覧は`--help`で表示します。`--dry-run`で保存前に変更内容を確認できます。`--expected-rev N`を付けると、版が異なる場合は保存を中止します。ASTAROTの起動中に保存した場合は、計画の一覧を開き直して複製を再適用してください。
+保存先は`--config-dir DIR`、`ASTAROT_CONFIG_DIR`、`VRCT_CONFIG_DIR`の順で決まります。どれも指定しないときは実行ファイルと同じフォルダーを使います。コマンドの一覧は`--help`で表示します。`--dry-run`で保存前に変更内容を確認できます。`--expected-rev N`を付けると、版が異なる場合は保存を中止します。ASTAROTの起動中に保存した場合は、計画の一覧を開き直してください。複製を適用するには、選択したタブの翻訳エンジンをアプリの同じタブの設定に合わせてください。
+
+IDと名前が別の計画を指すときは、`id:2`や`name:2`のように指定します。既定の計画は`id:0`、`default`という名前の複製は`name:default`で選べます。`plan validate demo.json`は保存済みの計画を先に探します。同名の計画があってもファイルを検証するには`plan validate file:demo.json`を使います。
 
 ## リポジトリの検査
 

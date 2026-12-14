@@ -414,6 +414,40 @@ fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::R
     export_to(path, &Destination::prepare(export_parent(path))?, write)
 }
 
+#[cfg(target_os = "linux")]
+fn publish_linux(
+    selected: &Folder,
+    target: &Path,
+    anonymous: io::Result<File>,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    let (mut file, part) = match anonymous {
+        Ok(file) => (file, None),
+        Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {
+            let part = target.with_file_name(format!(".astarot-{}.part", crate::config::random_suffix()));
+            (create_part(&part)?, Some(part))
+        }
+        Err(err) => return Err(err),
+    };
+    // Publish from the open handle only after sync. A competing export
+    // can claim the target, but we never overwrite or unlink that name.
+    let result = (|| {
+        write(&mut file)?;
+        file.sync_all()?;
+        selected.open()?;
+        link_handle(&file, target)?;
+        verify(&file, target)?;
+        if selected.check_location(&file, target).is_some() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(())
+    })();
+    if let Some(part) = part {
+        let _ = cleanup(&file, &part);
+    }
+    result
+}
+
 pub(super) fn export_to(path: &Path, destination: &Destination, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     let parent = export_parent(path);
     let selected = destination.confirm(parent)?;
@@ -426,24 +460,7 @@ pub(super) fn export_to(path: &Path, destination: &Destination, write: impl FnOn
         // name check reports a move, but is never used to choose where to link.
         let target = directory.join(name);
         let anonymous = File::options().write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(&directory);
-        let (mut file, needs_link) = match anonymous {
-            Ok(file) => (file, true),
-            Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {
-                (create_part(&target)?, false)
-            }
-            Err(err) => return Err(err),
-        };
-        write(&mut file)?;
-        file.sync_all()?;
-        selected.open()?;
-        if needs_link {
-            link_handle(&file, &target)?;
-        }
-        verify(&file, &target)?;
-        if selected.check_location(&file, &target).is_some() {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(())
+        publish_linux(&selected, &target, anonymous, write)
     }
     #[cfg(windows)]
     {
@@ -582,6 +599,28 @@ mod tests {
         });
         assert!(!path.exists(), "the replacement directory must stay empty");
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn named_fallback_keeps_the_final_name_free_until_sync() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let selected = Folder::select(root.path()).unwrap();
+        let target = selected.path(&selected._selected).join("plan.json");
+        let unavailable = || Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
+        let error = publish_linux(&selected, &target, unavailable(), |file| {
+            file.write_all(b"partial")?;
+            assert!(!target.exists());
+            Err(io::ErrorKind::StorageFull.into())
+        }).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+        publish_linux(&selected, &target, unavailable(), |file| file.write_all(b"complete")).unwrap();
+        let conflict = publish_linux(&selected, &target, unavailable(), |file| file.write_all(b"other"));
+        assert_eq!(conflict.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&target).unwrap(), b"complete");
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
     }
 
     #[test]

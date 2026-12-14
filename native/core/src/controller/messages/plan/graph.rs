@@ -31,7 +31,7 @@ impl From<io::Error> for PlanError {
         match err.kind() {
             io::ErrorKind::InvalidData => invalid("invalid document or non-regular file"),
             io::ErrorKind::AlreadyExists => RevisionConflict,
-            io::ErrorKind::FileTooLarge => SizeLimitExceeded,
+            // Document limits are checked before writing. OS file limits are I/O failures.
             _ => Io,
         }
     }
@@ -283,10 +283,29 @@ impl Library<'_> {
         summary
     }
 
+    fn next_id_after(&self, mut id: u64) -> Result<u64> {
+        loop {
+            id = id.checked_add(1).ok_or(RevisionConflict)?;
+            // An alias on a case-insensitive volume can be absent from ids().
+            // write_project still compares under the lock after this probe.
+            match fs::symlink_metadata(self.path(id)) {
+                Ok(_) => continue,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(id),
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// Compare the saved snapshot without another read of the numbered file.
+    pub fn saved_provider_matches(&self, data: &Value) -> Option<bool> {
+        let p = Project::decode(data)?;
+        Some(p.provider_matches(&self.default_plan().ok()?))
+    }
+
     fn save(&self, mut p: Project, previous: Option<Value>, dry_run: bool) -> Result<Response> {
         p.name = p.name.trim().into();
         if previous.is_none() {
-            p.id = self.ids()?.last().unwrap().checked_add(1).ok_or(RevisionConflict)?;
+            p.id = self.next_id_after(self.ids()?.last().copied().unwrap_or(0))?;
         }
         p.revision = p.revision.checked_add(1).ok_or(RevisionConflict)?;
         let path = self.path(p.id);
@@ -324,7 +343,11 @@ impl Library<'_> {
                     ));
                 }
                 let p = p.checked()?;
-                data["providerMatches"] = json!(p.provider_matches(&self.default_plan()?));
+                data["providerMatches"] = if id == 0 {
+                    Value::Bool(true)
+                } else {
+                    json!(self.default_plan().ok().map(|default| p.provider_matches(&default)))
+                };
                 data["unresolved"] = json!(false);
                 Ok(Response::Document(data))
             }
@@ -372,5 +395,29 @@ impl Library<'_> {
             ExportPreset(id) => Ok(Response::Document(read(id)?.0.share())),
             ImportPreset { bytes, name } => self.save(share::decode_preset(&parse(&bytes)?, name, &engines())?, None, dry_run),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn os_file_limits_are_not_the_plan_size_limit() {
+        let error = io::Error::from(io::ErrorKind::FileTooLarge);
+        assert!(matches!(PlanError::from(error), Io));
+        assert!(matches!(parse(&vec![0; share::LIMIT as usize + 1]), Err(SizeLimitExceeded)));
+    }
+
+    #[test]
+    fn allocation_skips_entries_missing_from_the_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library { directory: dir.path() };
+        let last_seen = *library.ids().unwrap().last().unwrap();
+        for id in [1, 2] {
+            fs::write(library.path(id), b"occupied").unwrap();
+        }
+        assert_eq!(library.next_id_after(last_seen).unwrap(), 3);
+        assert!(matches!(library.next_id_after(u64::MAX), Err(RevisionConflict)));
     }
 }
