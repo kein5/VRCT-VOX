@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use astarot_audio_routing::graph::{Endpoint, SourceId};
 use astarot_audio_routing::identity::Device;
+use astarot_audio_routing::selection::{self, Saved};
 use astarot_audio_routing::snapshot::LOOPBACK_SUFFIX;
 use astarot_transcription::capture::{CaptureError, CapturePlatform, Code as CaptureCode};
 use astarot_speech_server::{Code as SpeechCode, Profile};
@@ -1113,13 +1114,23 @@ impl Core {
     /// settings. It asks the system for its lists: never called under the state's lock. A failure
     /// is the start's reason (`details.reason`): the capture's own code, or the core's.
     fn capture_endpoint(&self, input: &RealtimeInput, source: Source, platform: &dyn CapturePlatform) -> Result<Endpoint, String> {
+        let choice = input.follow_devices.then(|| self.audio_devices().saved(source));
+        self.capture_endpoint_for(input, source, platform, choice.as_ref())
+    }
+
+    fn capture_endpoint_for(
+        &self,
+        input: &RealtimeInput,
+        source: Source,
+        platform: &dyn CapturePlatform,
+        choice: Option<&Saved>,
+    ) -> Result<Endpoint, String> {
         let reason = |error: CaptureError| error.code().to_owned();
-        if input.follow_devices {
-            let devices = self.audio_devices();
-            if devices.saved(source).auto {
+        if let Some(saved) = choice {
+            if saved.auto {
                 return platform.default_endpoint(source).map_err(reason);
             }
-            return match devices.target(source, true) {
+            return match selection::target(&self.audio_devices().snapshot(), source, saved, true) {
                 Some(device) if !device.is_no_device() => endpoint_of_device(&platform.endpoints(source).map_err(reason)?, &device)
                     .ok_or_else(|| UiErrorCode::RealtimeDeviceMissing.to_string()),
                 _ => platform.default_endpoint(source).map_err(reason),
@@ -1168,26 +1179,20 @@ impl Core {
         // Fail before loading a model for a missing device.
         // No owner exists yet for the device observer to restart. A stale lookup
         // (even a missing endpoint) must not decide the start for a newer choice.
-        // Retry once under the same source lock used for final placement below.
+        // The recorder and Talk AI need the source lock to hand off the microphone.
+        // Never hold it across a preflight OS call. Resolve and compare the same saved choice.
         let selected_input = input(&settings, source);
         let devices = self.audio_devices();
-        let choice = selected_input.follow_devices.then(|| devices.saved(source));
-        let lookup = || self.capture_endpoint(selected_input, source, platform.as_ref());
-        let found = lookup();
-        let endpoint = if choice.is_some_and(|before| before != devices.saved(source)) {
-            let _guard = devices.lock_source(source);
+        let endpoint = loop {
+            let choice = selected_input.follow_devices.then(|| devices.saved(source));
+            let found = self.capture_endpoint_for(selected_input, source, platform.as_ref(), choice.as_ref());
             if !self.realtime_start_current(source, expected) {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
-            lookup()
-        } else {
-            found
+            if choice.is_none_or(|before| before == devices.saved(source)) {
+                break found?;
+            }
         };
-        // Stop can invalidate the start even while the retry holds the device lock.
-        if !self.realtime_start_current(source, expected) {
-            return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
-        }
-        let endpoint = endpoint?;
         if self.carries_own_voice(&endpoint.name) {
             return Err(UiErrorCode::RealtimeEndpointFeedback.as_str().into());
         }

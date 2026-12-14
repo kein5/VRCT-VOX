@@ -1731,6 +1731,15 @@ fn a_device_saved_during_caption_preflight_replaces_the_missing_input() {
 
 #[test]
 fn a_stop_during_the_second_device_lookup_takes_precedence_over_a_missing_input() {
+    check_second_device_lookup(true);
+}
+
+#[test]
+fn another_device_save_can_finish_while_the_second_lookup_waits() {
+    check_second_device_lookup(false);
+}
+
+fn check_second_device_lookup(stop: bool) {
     let fake = FakeAudio::with(windows(&[("USB Mic", "{u}"), ("Desk Mic", "{d}")], Some("{u}"), &[], None));
     let saved = json!({ "AUTO_MIC_SELECT": false, "SELECTED_MIC_HOST": "Windows WASAPI", "SELECTED_MIC_DEVICE": "USB Mic",
         "SELECTED_MIC_DEVICE_ID": "mic:Windows WASAPI:{u}" });
@@ -1742,10 +1751,23 @@ fn a_stop_during_the_second_device_lookup_takes_precedence_over_a_missing_input(
     let (retrying, finish) = run.capture.hold_next_listing();
     resume.send(()).unwrap();
     retrying.recv_timeout(Duration::from_secs(5)).expect("checking the missing desk microphone");
-    run.ui.ok("/run/stop_realtime_asr", Some(json!({"source":"mic"})));
+    if stop {
+        run.ui.ok("/run/stop_realtime_asr", Some(json!({"source":"mic"})));
+    } else {
+        let save = "/set/data/selected_mic_device";
+        let saving = run.ui.send(save, Some(json!("USB Mic")));
+        eventually("a save without waiting for the listing", || !run.ui.on(saving, save).is_empty());
+        assert_eq!(run.ui.wait_endpoint(saving, save)["status"], 200);
+    }
     finish.send(()).unwrap();
     let answer = run.ui.wait_endpoint(mark, "/set/enable/transcription_send");
-    assert_eq!(answer["result"]["details"]["reason"], "realtime_stale_start", "{answer}");
-    assert!(run.capture.opened().is_empty());
+    if stop {
+        assert_eq!(answer["result"]["details"]["reason"], "realtime_stale_start", "{answer}");
+        assert!(run.capture.opened().is_empty());
+    } else {
+        assert_eq!(answer["result"], true, "{answer}");
+        eventually("the latest microphone opened", || run.capture.opened() == vec![(Source::Mic, "alsa.mic".into())]);
+        run.ui.ok("/set/disable/transcription_send", None);
+    }
     run.ui.stop();
 }
