@@ -1,5 +1,5 @@
 //! Terminal adapter for the experimental file-only plan operations.
-use astarot_core::controller::messages::plan::graph::{self, Edit, Library, PlanError, Request, Response};
+use astarot_core::controller::messages::plan::graph::{self, Edit, Library, PlanError, Request, Response, Summary};
 use serde_json::{Value, json};
 use std::{
     env,
@@ -252,16 +252,29 @@ fn resolve(library: &Library, s: &str, observed: &mut Option<u64>) -> Result<u64
     let Response::Plans(plans) = library.execute(Request::ListPlans, None, false)? else {
         unreachable!()
     };
-    let mut matches = plans
-        .iter()
-        .filter(|p| Some(p.id) == id || (p.id != 0 && p.name.as_deref() == Some(name)));
-    let plan = matches.next().ok_or(PlanError::NotFound)?;
-    if matches.next().is_some() {
+    resolve_candidates(library, &plans, id, name, observed)
+}
+
+fn resolve_candidates(
+    library: &Library,
+    plans: &[Summary],
+    id: Option<u64>,
+    name: &str,
+    observed: &mut Option<u64>,
+) -> Result<u64> {
+    let mut matches = plans.iter().filter(|p| p.id != 0 && p.name.as_deref() == Some(name));
+    let named = matches.next();
+    let numbered = match id {
+        Some(id) if library.contains_id(id)? => Some(id),
+        _ => None,
+    };
+    if matches.next().is_some() || matches!((numbered, named), (Some(id), Some(plan)) if id != plan.id) {
         return Err(PlanError::ValidationFailed(vec!["ambiguous plan, use id:NUMBER or name:NAME".into()]).into());
     }
+    let selected = numbered.or_else(|| named.map(|p| p.id)).ok_or(PlanError::NotFound)?;
     // A concurrent rename after the listing must not redirect this edit.
-    *observed = plan.revision;
-    Ok(plan.id)
+    *observed = plans.iter().find(|p| p.id == selected).and_then(|p| p.revision);
+    Ok(selected)
 }
 
 #[cfg(unix)]
@@ -384,5 +397,40 @@ fn main() -> ExitCode {
     match run(args, json_mode) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => error.report(json_mode),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_openable_id_missing_from_the_listing_still_conflicts() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library { directory: dir.path() };
+        for name in ["one", "1"] {
+            library
+                .execute(
+                    Request::SavePlan {
+                        id: 0,
+                        name: name.into(),
+                    },
+                    None,
+                    false,
+                )
+                .unwrap();
+        }
+        let Response::Plans(mut plans) = library.execute(Request::ListPlans, None, false).unwrap() else {
+            unreachable!()
+        };
+        plans.retain(|plan| plan.id != 1);
+        let mut observed = None;
+        assert!(matches!(
+            resolve_candidates(&library, &plans, Some(1), "1", &mut observed),
+            Err(Error::Plan(PlanError::ValidationFailed(_)))
+        ));
+        assert_eq!(resolve_candidates(&library, &plans, Some(1), "01", &mut observed).unwrap(), 1);
+        assert_eq!(resolve_candidates(&library, &plans, None, "1", &mut observed).unwrap(), 2);
+        assert_eq!(observed, Some(1));
     }
 }

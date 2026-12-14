@@ -199,14 +199,19 @@ The crates in `native/` and the text checks in `tools/text-gates` are the member
 The experimental developer tool `astarot-graph` edits saved copies without starting ASTAROT. Packages omit it. The JSON interface may change. Run this example in a fresh shell on Linux. It creates two copies in a temporary directory and leaves both stopped.
 
 ```sh
+(
+set -e
 cargo build --locked -p astarot-graph
-export ASTAROT_CONFIG_DIR="$(mktemp -d)"
+ASTAROT_CONFIG_DIR=$(mktemp -d) || exit 1
+[ -n "$ASTAROT_CONFIG_DIR" ] || exit 1
+export ASTAROT_CONFIG_DIR
 target/debug/astarot-graph plan save default --name Demo
 target/debug/astarot-graph graph add 1 file.srt --set source=chat
 target/debug/astarot-graph graph set 1 translate.tab=2 route.mic_chatbox.translate=false
 target/debug/astarot-graph graph json 1 | target/debug/astarot-graph graph validate -
 target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
 target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
+)
 ```
 
 Use `--config-dir DIR` to override `ASTAROT_CONFIG_DIR`, then `VRCT_CONFIG_DIR`. With neither variable set, the tool looks beside its executable. Run `--help` for the command list. Use `--dry-run` to preview a change and `--expected-rev N` to reject a stale edit. If ASTAROT is running, reopen the list after saving. To apply the copy, the translation engine on its selected tab must match the engine on the same tab in the app.
@@ -734,14 +739,19 @@ Pythonは専用venvを優先し、次に既存の `.venv` を探します。`--p
 開発用の実験ツール`astarot-graph`で、ASTAROTを起動せずに保存済みの計画の複製を編集できます。配布物には含めません。JSONの形式は変わることがあります。Linuxで新しいシェルを開いて次の例を実行すると、一時フォルダーに複製を2つ作ります。どちらも停止したままです。
 
 ```sh
+(
+set -e
 cargo build --locked -p astarot-graph
-export ASTAROT_CONFIG_DIR="$(mktemp -d)"
+ASTAROT_CONFIG_DIR=$(mktemp -d) || exit 1
+[ -n "$ASTAROT_CONFIG_DIR" ] || exit 1
+export ASTAROT_CONFIG_DIR
 target/debug/astarot-graph plan save default --name Demo
 target/debug/astarot-graph graph add 1 file.srt --set source=chat
 target/debug/astarot-graph graph set 1 translate.tab=2 route.mic_chatbox.translate=false
 target/debug/astarot-graph graph json 1 | target/debug/astarot-graph graph validate -
 target/debug/astarot-graph plan save 1 --preset "$ASTAROT_CONFIG_DIR/demo.json"
 target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
+)
 ```
 
 保存先は`--config-dir DIR`、`ASTAROT_CONFIG_DIR`、`VRCT_CONFIG_DIR`の順で決まります。どれも指定しないときは実行ファイルと同じフォルダーを使います。コマンドの一覧は`--help`で表示します。`--dry-run`で保存前に変更内容を確認できます。`--expected-rev N`を付けると、版が異なる場合は保存を中止します。ASTAROTの起動中に保存した場合は、計画の一覧を開き直してください。複製を適用するには、選択したタブの翻訳エンジンをアプリの同じタブの設定に合わせてください。

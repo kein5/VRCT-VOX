@@ -305,3 +305,21 @@ fn a_case_alias_cannot_block_all_future_saves() {
     );
     assert_eq!(fs::read(alias).unwrap(), b"keep");
 }
+
+#[test]
+fn a_number_can_select_a_name_only_when_the_id_path_is_absent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    run(d, &["plan", "save", "default", "--name", "one"], 0);
+    run(d, &["plan", "save", "default", "--name", "1"], 0);
+    let path = d.join("1.astarot-graph.json");
+    let alias = d.join("1.ASTAROT-GRAPH.JSON");
+    fs::rename(&path, &alias).unwrap();
+    if path.exists() {
+        run(d, &["graph", "set", "1", "plan.name=wrong"], 3);
+        assert_eq!(run(d, &["plan", "show", "id:1"], 0)["name"], "one");
+        assert_eq!(run(d, &["plan", "show", "name:1"], 0)["revision"], 1);
+    } else {
+        assert_eq!(run(d, &["plan", "show", "1"], 0)["projectId"], 2);
+    }
+}

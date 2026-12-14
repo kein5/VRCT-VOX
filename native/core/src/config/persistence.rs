@@ -1266,11 +1266,8 @@ pub(crate) fn write_config(path: &Path, value: &Value) -> io::Result<()> {
 /// Compare and replace under the same cross-process lock as the temporary file.
 pub(crate) fn write_project(path: &Path, expected: Option<&Value>, value: &Value) -> io::Result<()> {
     let _lock = lock::FileLock::for_save(&path.with_file_name("config.json.lock"))?;
-    if fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file() || meta.len() > 65536) {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let actual = match fs::read(path) {
-        Ok(bytes) => Some(serde_json::from_slice::<Value>(&bytes)?),
+    let actual = match super::project_file::read(path) {
+        Ok(data) => Some(data),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
@@ -1483,6 +1480,29 @@ mod persistence_api_tests {
     use super::*;
     use crate::config::{Environment, Platform, secrets::MemoryStore};
     use std::sync::Mutex;
+
+    #[test]
+    fn locked_project_comparison_rejects_duplicate_keys_and_oversized_equivalents() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("1.astarot-graph.json");
+        let expected = json!({"revision":1,"route":{"on":true}});
+        let next = json!({"revision":2});
+        let mut oversized = expected.to_string().into_bytes();
+        oversized.resize(65537, b' ');
+        for changed in [
+            br#"{"revision":1,"revision":1,"route":{"on":true}}"#.to_vec(),
+            br#"{"revision":1,"route":{"on":true,"on":true}}"#.to_vec(),
+            oversized,
+        ] {
+            fs::write(&path, &changed).unwrap();
+            let error = write_project(&path, Some(&expected), &next).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert_eq!(fs::read(&path).unwrap(), changed);
+        }
+        fs::write(&path, expected.to_string()).unwrap();
+        write_project(&path, Some(&expected), &next).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(), next);
+    }
 
     fn test_env(dir: &Path) -> Environment {
         Environment {

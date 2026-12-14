@@ -414,6 +414,24 @@ fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::R
     export_to(path, &Destination::prepare(export_parent(path))?, write)
 }
 
+/// Named fallback for filesystems without anonymous files or hard links.
+/// Both names are relative to the same pinned directory.
+#[cfg(target_os = "linux")]
+fn rename_preset(parent: &File, part: &Path, target: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::{fd::AsRawFd, unix::ffi::OsStrExt}};
+    let name = |path: &Path| -> io::Result<CString> {
+        Ok(CString::new(path.file_name().ok_or(io::ErrorKind::InvalidInput)?.as_bytes())?)
+    };
+    let from = name(part)?;
+    let to = name(target)?;
+    let fd = parent.as_raw_fd();
+    // SAFETY: the directory handle and both NUL-terminated names outlive the syscall.
+    let result = unsafe {
+        libc::syscall(libc::SYS_renameat2, fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_NOREPLACE)
+    };
+    if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
 #[cfg(target_os = "linux")]
 fn publish_linux(
     selected: &Folder,
@@ -429,20 +447,25 @@ fn publish_linux(
         }
         Err(err) => return Err(err),
     };
-    // Publish from the open handle only after sync. A competing export
+    // Publish only after sync. A competing export
     // can claim the target, but we never overwrite or unlink that name.
     let result = (|| {
         write(&mut file)?;
         file.sync_all()?;
         selected.open()?;
-        link_handle(&file, target)?;
+        if let Some(part) = &part {
+            verify(&file, part)?;
+            rename_preset(&selected._selected, part, target)?;
+        } else {
+            link_handle(&file, target)?;
+        }
         verify(&file, target)?;
         if selected.check_location(&file, target).is_some() {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(())
     })();
-    if let Some(part) = part {
+    if result.is_err() && let Some(part) = part {
         let _ = cleanup(&file, &part);
     }
     result
@@ -603,7 +626,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn named_fallback_keeps_the_final_name_free_until_sync() {
+    fn named_fallback_renames_only_after_sync_without_overwriting() {
         use std::io::Write;
         let root = tempfile::tempdir().unwrap();
         let selected = Folder::select(root.path()).unwrap();
@@ -616,6 +639,14 @@ mod tests {
         }).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::StorageFull);
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+        // A competing creator can take the final name while we are writing.
+        let raced = publish_linux(&selected, &target, unavailable(), |file| {
+            file.write_all(b"ours")?;
+            fs::write(&target, b"theirs")
+        });
+        assert_eq!(raced.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&target).unwrap(), b"theirs");
+        fs::remove_file(&target).unwrap();
         publish_linux(&selected, &target, unavailable(), |file| file.write_all(b"complete")).unwrap();
         let conflict = publish_linux(&selected, &target, unavailable(), |file| file.write_all(b"other"));
         assert_eq!(conflict.unwrap_err().kind(), io::ErrorKind::AlreadyExists);

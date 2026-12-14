@@ -1,13 +1,13 @@
 //! Experimental offline operations. No Core, settings saver, device or key store is started.
 mod projection;
 use super::{Project, RouteSwitches, SettingValue, TABS, TabEngines, TargetLanguages, YourLanguages, files, share};
+use crate::config::project_file;
 use PlanError::*;
 pub use projection::{Edge, Graph};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    fs,
-    io::{self, Read},
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -118,10 +118,10 @@ impl Project {
 }
 
 fn parse(bytes: &[u8]) -> Result<Value> {
-    if bytes.len() as u64 > share::LIMIT {
+    if bytes.len() as u64 > project_file::LIMIT {
         return Err(SizeLimitExceeded);
     }
-    share::parse_json(bytes).map_err(|_| invalid("invalid JSON or duplicate key"))
+    project_file::parse_json(bytes).map_err(|_| invalid("invalid JSON or duplicate key"))
 }
 
 fn check_document_path(path: &Path, export: bool) -> Result<()> {
@@ -140,17 +140,10 @@ fn check_document_path(path: &Path, export: bool) -> Result<()> {
 
 pub fn read_document(path: &Path) -> Result<Vec<u8>> {
     check_document_path(path, false)?;
-    let mut bytes = Vec::new();
-    if fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() > share::LIMIT) {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() > project_file::LIMIT) {
         return Err(SizeLimitExceeded);
     }
-    share::open_regular(path, share::LIMIT)?
-        .take(share::LIMIT + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > share::LIMIT {
-        return Err(SizeLimitExceeded);
-    }
-    Ok(bytes)
+    Ok(project_file::read_bytes(path)?)
 }
 
 pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<()> {
@@ -162,7 +155,7 @@ pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<()> {
         return Err(OutputExists);
     }
     let bytes = serde_json::to_vec_pretty(preset).map_err(|_| Io)?;
-    if bytes.len() as u64 > share::LIMIT {
+    if bytes.len() as u64 > project_file::LIMIT {
         return Err(SizeLimitExceeded);
     }
     share::decode_preset(preset, String::new(), &engines())?;
@@ -206,7 +199,7 @@ impl Library<'_> {
 
     fn default_plan(&self) -> Result<Project> {
         let path = self.directory.join("config.json");
-        let s: Settings = match share::open_regular(&path, u64::MAX) {
+        let s: Settings = match project_file::open_regular(&path, u64::MAX) {
             Ok(file) => serde_json::from_reader(io::BufReader::new(file)).map_err(|_| invalid("invalid config.json"))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Settings::default(),
             Err(e) => return Err(e.into()),
@@ -247,17 +240,29 @@ impl Library<'_> {
         Ok(ids)
     }
 
+    /// A case-insensitive filesystem may resolve the canonical path even
+    /// when the directory listing did not match the exact suffix.
+    pub fn contains_id(&self, id: u64) -> Result<bool> {
+        if id == 0 {
+            return Ok(true);
+        }
+        match fs::symlink_metadata(self.path(id)) {
+            Ok(_) => Ok(true),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     fn load(&self, id: u64) -> Result<(Project, Value)> {
         if id == 0 {
             let p = self.default_plan()?;
             let data = p.encode();
             return Ok((p, data));
         }
-        let path = self.path(id);
-        if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+        if !self.contains_id(id)? {
             return Err(NotFound);
         }
-        let data = parse(&read_document(&path)?)?;
+        let data = parse(&read_document(&self.path(id))?)?;
         let p = Project::decode(&data)
             .filter(|p| p.id == id && p.revision > 0 && p.valid_name())
             .ok_or_else(|| invalid("invalid plan identity"))?;
@@ -288,10 +293,8 @@ impl Library<'_> {
             id = id.checked_add(1).ok_or(RevisionConflict)?;
             // An alias on a case-insensitive volume can be absent from ids().
             // write_project still compares under the lock after this probe.
-            match fs::symlink_metadata(self.path(id)) {
-                Ok(_) => continue,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(id),
-                Err(e) => return Err(e.into()),
+            if !self.contains_id(id)? {
+                return Ok(id);
             }
         }
     }
@@ -310,7 +313,7 @@ impl Library<'_> {
         p.revision = p.revision.checked_add(1).ok_or(RevisionConflict)?;
         let path = self.path(p.id);
         let data = p.checked()?.encode();
-        if crate::config::to_python_json(&data).len() as u64 > share::LIMIT {
+        if crate::config::to_python_json(&data).len() as u64 > project_file::LIMIT {
             return Err(SizeLimitExceeded);
         }
         if !dry_run {
@@ -406,7 +409,10 @@ mod tests {
     fn os_file_limits_are_not_the_plan_size_limit() {
         let error = io::Error::from(io::ErrorKind::FileTooLarge);
         assert!(matches!(PlanError::from(error), Io));
-        assert!(matches!(parse(&vec![0; share::LIMIT as usize + 1]), Err(SizeLimitExceeded)));
+        assert!(matches!(
+            parse(&vec![0; project_file::LIMIT as usize + 1]),
+            Err(SizeLimitExceeded)
+        ));
     }
 
     #[test]
