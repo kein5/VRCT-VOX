@@ -747,11 +747,17 @@ impl Core {
         let direction = if source == "mic" { Direction::Send } else { Direction::Receive };
         let subtitle = message.subtitle();
         let upload_failed = std::cell::Cell::new(false);
-        let result = vr.subtitles.publish_caption(id, state, revision, direction, subtitle, &mut |picture| {
-            self.try_publish_large(vr, picture, current).unwrap_or_else(|()| {
-                upload_failed.set(true);
-                false
-            })
+        let result = vr.subtitles.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
+            let token = vr.engine.publication_token(Surface::Large);
+            let canvas = &picture.canvas;
+            let sent = vr.engine.upload_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, current)
+                .map_err(|_| {
+                    self.step("overlay: showing the large log failed");
+                    upload_failed.set(true);
+                })?;
+            // The queued route cleanup needs the pending entry for any partial
+            // that reached SteamVR, even if the route is already off.
+            Ok(sent.is_some_and(|still_current| state == CaptionState::Partial || still_current))
         });
         if result.is_err() {
             self.step("overlay: a caption update was refused");

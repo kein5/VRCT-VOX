@@ -1727,15 +1727,20 @@ fn stopping_planned_captions_keeps_confirmation_and_only_sends_on_submit() {
 
 #[test]
 fn stopping_planned_captions_clears_the_large_log_partial_while_capture_continues() {
-    check_partial_cleanup(false);
+    check_partial_cleanup(Source::Mic, false);
 }
 
 #[test]
 fn stopping_planned_captions_during_upload_still_clears_the_partial() {
-    check_partial_cleanup(true);
+    check_partial_cleanup(Source::Mic, true);
 }
 
-fn check_partial_cleanup(during_upload: bool) {
+#[test]
+fn disabling_the_speaker_route_during_upload_clears_the_partial() {
+    check_partial_cleanup(Source::Speaker, true);
+}
+
+fn check_partial_cleanup(source: Source, during_upload: bool) {
     let fake = FakeVr::running();
     let run = start_changed(Platform::Linux, json!({"OVERLAY_LARGE_LOG": true}), true, Some(fake.clone()), None,
         RealtimeLimits::default(), |s| s.transcription.caption_plan = true);
@@ -1748,8 +1753,9 @@ fn check_partial_cleanup(during_upload: bool) {
     }
     let empty = || fake.calls_on(large, "raw").last().map(|call| call.ends_with(" 1x1"));
     let mark = run.ui.lines().len();
-    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
-    eventually("mic open", || run.capture.running(Source::Mic) == 1);
+    let enable = if source == Source::Mic { "/set/enable/transcription_send" } else { "/set/enable/transcription_receive" };
+    assert_eq!(run.ui.ok(enable, None), true);
+    eventually("capture open", || run.capture.running(source) == 1);
     run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
     run.caption(mark, "partial");
     if during_upload {
@@ -1760,12 +1766,16 @@ fn check_partial_cleanup(during_upload: bool) {
         eventually("partial visible", || empty() == Some(false));
     }
     let core = run.ui.backend.core();
-    assert!(core.stop_planned_mic_captions());
+    if source == Source::Mic {
+        assert!(core.stop_planned_mic_captions());
+    } else {
+        run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": false}})));
+    }
     let queued = core.overlay_captions_queued();
     eventually("caption queue drained", || core.overlay_captions_drawn(queued));
     assert!(fake.calls_on(large, "raw").iter().any(|call| !call.ends_with(" 1x1")), "partial was never uploaded");
     assert_eq!(empty(), Some(true), "the partial remained on the large log");
-    assert_eq!(run.capture.running(Source::Mic), 1);
+    assert_eq!(run.capture.running(source), 1);
     run.ui.stop();
 }
 

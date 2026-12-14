@@ -269,6 +269,25 @@ pub struct OverlayMessage {
 }
 
 impl OverlayMessage {
+    fn for_route(mut self, route: crate::config::RouteSwitch, translation_enabled: bool) -> Option<Self> {
+        if !route.on {
+            return None;
+        }
+        if translation_enabled && !route.translate {
+            self.only_translated = false;
+            self.translations.clear();
+            self.transliteration_translations = Value::Array(Vec::new());
+        } else if self.only_translated {
+            if self.translations.is_empty() {
+                return None;
+            }
+            self.message = None;
+            self.source_language = None;
+        }
+        Some(self)
+    }
+
+
     /// What the VR overlay area draws (`createOverlayImage*` reads the enabled destination
     /// languages as a list, in slot order).
     pub(crate) fn for_overlay(&self) -> super::overlay::OverlayMessage {
@@ -1129,34 +1148,24 @@ impl Core {
                 if !applies || !config.read(switch) || !current() {
                     continue;
                 }
-                let live = self.output_route(route);
-                let translated = !snapshot.translation_enabled || live.translate;
-                let only_translated = snapshot.overlay_only_translated && translated;
-                if !live.on || (only_translated && translations.is_empty()) {
-                    continue;
-                }
+                // A queued final needs both texts until the worker knows the route.
+                let translation_enabled = snapshot.translation_enabled;
                 let event = OverlayMessage {
                     log,
                     kind: spec.kind,
                     direction: spec.overlay_direction,
-                    message: (!only_translated).then(|| message.to_string()),
-                    source_language: if only_translated {
-                        None
-                    } else {
-                        snapshot.source_language.clone()
-                    },
-                    translations: if translated { translations.clone() } else { Vec::new() },
+                    message: Some(message.to_owned()),
+                    source_language: snapshot.source_language.clone(),
+                    translations: translations.clone(),
                     languages: language_payload(snapshot.destinations()),
                     transliteration_message: readings_message.clone(),
-                    transliteration_translations: Value::Array(if translated { readings_translations.clone() } else { Vec::new() }),
-                    only_translated,
+                    transliteration_translations: Value::Array(readings_translations.clone()),
+                    only_translated: snapshot.overlay_only_translated,
                     speakers: voices.map(|v| v.speakers.clone()).unwrap_or_default(),
                     session: voices.map(|v| v.session.clone()),
                 };
-                // Check again after drawing and on the caption worker. The realtime
-                // guard follows the original session through stop and restart.
                 let current = current.clone();
-                let output_current = move |core: &Core| {
+                let output_current = move |core: &Core, live| {
                     current() && core.config().read(switch) && core.output_route(route) == live
                 };
                 let show = |core: &Core, event: &OverlayMessage, hook: Option<&Hook<OverlayMessage>>, still: &dyn Fn() -> bool| {
@@ -1174,14 +1183,18 @@ impl Core {
                     let (custom, spec, id) = (custom.clone(), *spec, id.clone());
                     self.draw_after_captions(Box::new(move || {
                         let Some(core) = core.upgrade() else { return };
-                        let running = || output_current(&core);
+                        let live = core.output_route(route);
+                        let Some(event) = event.for_route(live, translation_enabled) else { return };
+                        let running = || output_current(&core, live);
                         if show(&core, &event, custom.as_ref(), &running).is_err() {
                             core.output_failed(output, &spec, id.as_ref(), &running, &mut Vec::new());
                         }
                     }));
                     continue;
                 }
-                let still = || output_current(self);
+                let live = self.output_route(route);
+                let Some(event) = event.for_route(live, translation_enabled) else { continue };
+                let still = || output_current(self, live);
                 if show(self, &event, custom.as_ref(), &still).is_err() {
                     self.output_failed(output, spec, id.as_ref(), &still, &mut failures);
                 }

@@ -648,8 +648,7 @@ static GAME_AUDIO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[test]
 fn the_game_audio_s_captions_stay_off_the_large_log_while_their_route_is_off() {
     // #1077: with the others' voice route to the subtitles off, a realtime utterance draws no
-    // caption on the large log: its partials are not drawn, and its final discards a partial a
-    // drawing might have left from before the route went off.
+    // caption on the large log. Turning the route off clears earlier partials separately.
     let _turn = GAME_AUDIO.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     use common::fake_asr::{FakeAsr, recognition_model};
     use common::fake_capture::{FakeCapture, speech};

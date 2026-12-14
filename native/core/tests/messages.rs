@@ -1324,3 +1324,43 @@ fn disabling_only_translation_while_osc_waits_sends_the_original() {
     assert_eq!(run.chatbox_text(Duration::from_secs(2)).as_deref(), Some("朝"));
     run.ui.stop();
 }
+
+#[test]
+fn queued_small_log_uses_the_translation_switch_at_draw_time() {
+    use astarot_core::controller::messages::REALTIME_SPEAKER;
+    let run = start(json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_SHOW_ONLY_TRANSLATED_MESSAGES": true}), None);
+    let core = run.ui.backend.core();
+    core.config().set("ENABLE_TRANSCRIPTION_RECEIVE", json!(true)).unwrap();
+    run.translate_with_deepl();
+    let route = |translate: bool| {
+        run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"translate": translate}})));
+    };
+    for translate in [false, true] {
+        route(!translate);
+        let (entered, waiting) = channel();
+        let (resume, held) = channel();
+        let held = Mutex::new(held);
+        core.set_message_hooks(Some(Arc::new(move |_| {
+            entered.send(()).unwrap();
+            let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(10));
+            Ok(())
+        })), None);
+        core.process_message(&REALTIME_SPEAKER, "block", Some("English"), None, None, None).unwrap();
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (shown, pictures) = channel();
+        core.set_message_hooks(Some(Arc::new(move |event| {
+            shown.send(event.clone()).unwrap();
+            Ok(())
+        })), None);
+        core.process_message(&REALTIME_SPEAKER, "hello", Some("English"), None, None, None).unwrap();
+        route(translate);
+        resume.send(()).unwrap();
+        let queued = core.overlay_captions_queued();
+        eventually("small log processed", || core.overlay_captions_drawn(queued));
+        let event = pictures.try_recv().expect("the queued final was dropped");
+        assert_eq!(event.message.as_deref(), (!translate).then_some("hello"));
+        assert_eq!(event.translations.len(), usize::from(translate));
+        assert_eq!(event.only_translated, translate);
+    }
+    run.ui.stop();
+}

@@ -839,6 +839,22 @@ impl Subtitles {
         subtitle: Subtitle,
         publish: Publish,
     ) -> Result<Option<bool>, InvalidCaption> {
+        self.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
+            if publish(picture) { Ok(true) } else { Err(()) }
+        })
+    }
+
+    /// A cancelled drawing (Ok(false)) restores the previous revision. Only an
+    /// actual rendering or upload failure (Err) ends the utterance.
+    pub fn try_publish_caption(
+        &self,
+        id: CaptionId,
+        state: CaptionState,
+        revision: u64,
+        direction: Direction,
+        subtitle: Subtitle,
+        publish: impl FnOnce(&LargePicture) -> Result<bool, ()>,
+    ) -> Result<Option<bool>, InvalidCaption> {
         if !matches!(id.0.as_str(), "mic" | "speaker") || id.1.is_empty() || id.2.is_empty() || revision < 1 {
             return Err(InvalidCaption);
         }
@@ -881,19 +897,19 @@ impl Subtitles {
             }
         }
         trim(&mut log.entries);
-        let shown = match self.render(log, counter) {
-            Ok(picture) => publish(&picture),
-            Err(_) => false,
-        };
-        if !shown {
+        let shown = self.render(log, counter).map_err(|_| ()).and_then(|picture| publish(&picture));
+        if shown != Ok(true) {
             guard.0 = checkpoint;
             guard.1 += 1;
+            if shown == Ok(false) {
+                return Ok(Some(false));
+            }
             let (log, _) = &mut *guard;
             log.pending.retain(|(k, _)| *k != id);
             let last = log.latest(&id).map_or(0, |v| v.0);
             log.remember(id, revision.max(last), CaptionState::Discarded);
         }
-        Ok(Some(shown))
+        Ok(Some(shown.is_ok()))
     }
 
     /// Drops the pending captions of a source's namespace and offers the picture
@@ -1204,6 +1220,18 @@ mod tests {
         };
         assert_eq!(subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, translated, &mut show), Ok(None));
         assert_eq!(held(&subtitles).0, strings(&["m0", "m1", "m2", "m3", "m4"]));
+    }
+
+    #[test]
+    fn cancelling_a_final_during_render_keeps_its_translation_eligible() {
+        let subtitles = renderer();
+        let id = caption("speaker", "n", "f");
+        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Final, 1, Direction::Receive, said("original"), |_| Ok(false));
+        assert_eq!(result, Ok(Some(false)));
+        assert_eq!(held(&subtitles), (vec![], vec![]));
+        let translated = subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, said("translated"), &mut |_| true);
+        assert_eq!(translated, Ok(Some(true)));
+        assert_eq!(held(&subtitles).0, strings(&["translated"]));
     }
 
     #[test]
