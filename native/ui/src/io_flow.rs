@@ -13,7 +13,7 @@
 //!
 //! The project editor shares these readings. Only Apply and Stop interrupt a running project.
 
-use astarot_core::controller::messages::plan::Project;
+use astarot_core::controller::messages::plan::{Project, files};
 use astarot_core::controller::resource_budget::{CpuLoad, Outlook};
 use crate::realtime::RealtimeController;
 use std::time::{Duration, Instant};
@@ -489,7 +489,7 @@ enum FileResult {
     Started(bool),
     Imported(Option<Box<Project>>),
     Exported(bool),
-    Recovered(std::io::Result<Vec<String>>),
+    Recovered(std::io::Result<files::Recovery>),
 }
 
 /// The flow over a [`CoreLink`]: reads the route map and the GPUs' memory while its section is
@@ -551,10 +551,11 @@ impl IoFlow {
                 return project.map(|p| *p);
             }
             Ok(FileResult::Exported(ok)) => Some(if ok { text::SHARE_OK } else { text::SHARE_FAILED }),
-            Ok(FileResult::Recovered(Ok(names))) => {
+            Ok(FileResult::Recovered(Ok(files::Recovery { names, incomplete }))) => {
                 self.recovery = names.into_iter().map(|name| tr!(text::FILE_PART, name = name).to_string()).collect();
-                self.recovery.is_empty().then_some(text::FILE_NONE)
+                if incomplete { Some(text::RECOVERY_FAILED) } else { self.recovery.is_empty().then_some(text::FILE_NONE) }
             }
+            Ok(FileResult::Recovered(Err(_))) => Some(text::RECOVERY_FAILED),
             _ => Some(text::FILE_ERROR),
         };
         None
@@ -595,7 +596,7 @@ impl IoFlow {
             FileAction::Recover(path) => {
                 self.recovery.clear();
                 self.background(move || {
-                    FileResult::Recovered(astarot_core::controller::messages::plan::files::unfinished(path.as_ref()))
+                    FileResult::Recovered(files::unfinished(path.as_ref()))
                 });
             }
         }
@@ -797,6 +798,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn recovery_shows_legacy_candidates_alongside_a_private_folder_error() {
+        let _language = astarot_i18n::testing::use_language("en");
+        let mut flow = IoFlow::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        flow.file_job = Some(rx);
+        let recovery = files::Recovery { names: vec!["astarot-old.txt.part".into()], incomplete: true };
+        assert!(tx.send(FileResult::Recovered(Ok(recovery))).is_ok());
+        flow.poll_files();
+        assert!(flow.file_notice == Some(text::RECOVERY_FAILED));
+        assert!(flow.recovery[0].contains("astarot-old.txt.part"));
+    }
 
     #[test]
     fn pending_io_never_waits_on_the_worker_or_replaces_stop_status() {

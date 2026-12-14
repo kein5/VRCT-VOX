@@ -2,7 +2,7 @@
 use super::*;
 use std::{
     fs,
-    io::{self, ErrorKind::InvalidData, Read, Write},
+    io::{self, ErrorKind::InvalidData, Read},
     path::Path,
 };
 
@@ -72,13 +72,7 @@ impl Core {
         if self.shared_plan(project)? != preview || path.extension().is_none_or(|s| s != "json") {
             return Err(InvalidData.into());
         }
-        let mut file = fs::File::create_new(path)?;
-        if let Err(err) = file.write_all(preview.as_bytes()).and_then(|_| file.sync_all()) {
-            drop(file);
-            let _ = fs::remove_file(path);
-            return Err(err);
-        }
-        Ok(())
+        files::export_json(path, preview.as_bytes())
     }
 
     pub fn import_plan(&self, path: &Path, name: String) -> io::Result<Project> {

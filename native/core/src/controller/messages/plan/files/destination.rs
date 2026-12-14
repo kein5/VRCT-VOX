@@ -126,7 +126,12 @@ impl Folder {
     }
 }
 
-pub(super) fn unfinished(folder: &Path) -> io::Result<Vec<String>> {
+pub struct Recovery {
+    pub names: Vec<String>,
+    pub incomplete: bool,
+}
+
+pub fn unfinished(folder: &Path) -> io::Result<Recovery> {
     let mut names = Vec::new();
     fn scan(names: &mut Vec<String>, path: &Path, prefix: &Path) -> io::Result<()> {
         for entry in fs::read_dir(path)? {
@@ -145,24 +150,30 @@ pub(super) fn unfinished(folder: &Path) -> io::Result<Vec<String>> {
     {
         let selected = Folder::select(folder)?;
         let parent = selected.path(&selected._selected);
-        match private_parts(&parent, false) {
-            Ok((handle, name)) => scan(&mut names, &selected.path(&handle), Path::new(&name))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+        let private = match private_parts(&parent, false) {
+            Ok((handle, name)) => scan(&mut names, &selected.path(&handle), Path::new(&name)).map(|_| true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        };
+        // A rejected private directory must not hide readable legacy files.
+        // With a successful private scan the old layout is optional, even if
+        // there were no unfinished files.
+        let legacy = if names.len() < 64 { scan(&mut names, &parent, Path::new("")) } else { Ok(()) };
+        let result = private.and_then(|scanned| match legacy {
+            Err(error) if scanned && error.kind() == io::ErrorKind::PermissionDenied => Ok(()),
+            other => other,
+        });
+        if names.is_empty() {
+            result?;
+            return Ok(Recovery { names, incomplete: false });
         }
-        if names.len() == 64 {
-            return Ok(names);
-        }
-        // Older versions put temporary files alongside finished files.
-        if let Err(error) = scan(&mut names, &parent, Path::new(""))
-            && (error.kind() != io::ErrorKind::PermissionDenied || names.is_empty())
-        {
-            return Err(error);
-        }
+        Ok(Recovery { names, incomplete: result.is_err() })
     }
     #[cfg(not(target_os = "linux"))]
-    scan(&mut names, folder, Path::new(""))?;
-    Ok(names)
+    {
+        scan(&mut names, folder, Path::new(""))?;
+        Ok(Recovery { names, incomplete: false })
+    }
 }
 
 pub(super) fn verify(file: &File, path: &Path) -> io::Result<()> {
@@ -184,30 +195,145 @@ pub(super) fn verify(file: &File, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+fn link_handle(file: &File, target: &Path) -> io::Result<()> {
+    use std::{
+        ffi::CString,
+        os::{fd::AsRawFd, unix::ffi::OsStrExt},
+    };
+    let from = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+    let to = CString::new(target.as_os_str().as_bytes())?;
+    // SAFETY: both terminated paths and the source handle outlive linkat.
+    // Follow our descriptor, never a replacement for the temporary name.
+    if unsafe { libc::linkat(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::AT_SYMLINK_FOLLOW) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 pub(super) fn link(file: &File, source: &Path, target: &Path) -> io::Result<()> {
     verify(file, source)?;
     #[cfg(target_os = "linux")]
-    {
-        use std::{
-            ffi::CString,
-            os::{fd::AsRawFd, unix::ffi::OsStrExt},
-        };
-        let from = CString::new(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
-        let to = CString::new(target.as_os_str().as_bytes())?;
-        // SAFETY: both terminated paths and the source handle outlive linkat.
-        // Follow our descriptor, never a replacement for the temporary name.
-        if unsafe { libc::linkat(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::AT_SYMLINK_FOLLOW) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
+    link_handle(file, target)?;
     #[cfg(not(target_os = "linux"))]
     fs::hard_link(source, target)?;
     verify(file, target)
 }
 
+pub(super) fn create_part(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::{
+            Foundation::{GENERIC_READ, GENERIC_WRITE},
+            Storage::FileSystem::{DELETE, FILE_SHARE_READ},
+        };
+        options.access_mode(GENERIC_READ | GENERIC_WRITE | DELETE).share_mode(FILE_SHARE_READ);
+    }
+    options.open(path)
+}
+
+#[cfg(windows)]
+fn delete_on_close(file: &File) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_DISPOSITION_INFO, FileDispositionInfo, SetFileInformationByHandle};
+    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: the borrowed handle and its disposition buffer remain valid during the call.
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileDispositionInfo,
+            std::ptr::from_ref(&info).cast(),
+            size_of::<FILE_DISPOSITION_INFO>() as u32,
+        )
+    };
+    if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
+pub(super) fn cleanup(file: &File, path: &Path) -> io::Result<()> {
+    verify(file, path)?;
+    #[cfg(windows)]
+    return delete_on_close(file);
+    #[cfg(not(windows))]
+    fs::remove_file(path)
+}
+
+pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        match File::options().write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(parent) {
+            Ok(mut file) => {
+                write(&mut file)?;
+                file.sync_all()?;
+                return link_handle(&file, path);
+            }
+            Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    // Filesystems without anonymous files can still export. Never unlink
+    // a public path on failure when there is no handle-based deletion.
+    let mut file = create_part(path)?;
+    let result = write(&mut file).and_then(|_| file.sync_all());
+    #[cfg(windows)]
+    if result.is_err() {
+        let _ = delete_on_close(&file);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_export_does_not_delete_a_replacement() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("plan.json");
+        let error = export(&path, |file| {
+            file.write_all(b"partial")?;
+            #[cfg(unix)]
+            {
+                if path.exists() {
+                    fs::rename(&path, root.path().join("original"))?;
+                }
+                fs::write(&path, b"other")?;
+            }
+            #[cfg(windows)]
+            assert!(fs::rename(&path, root.path().join("original")).is_err());
+            Err(io::ErrorKind::StorageFull.into())
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+        #[cfg(unix)]
+        assert_eq!(fs::read(path).unwrap(), b"other");
+        #[cfg(windows)]
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn removing_the_temporary_link_keeps_the_finished_recording() {
+        let root = tempfile::tempdir().unwrap();
+        let part = root.path().join("file.part");
+        let target = root.path().join("file");
+        let file = create_part(&part).unwrap();
+        file.sync_all().unwrap();
+        link(&file, &part, &target).unwrap();
+        cleanup(&file, &part).unwrap();
+        drop(file);
+        assert!(!part.exists());
+        assert!(target.is_file());
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
@@ -225,10 +351,14 @@ mod tests {
         let target = folder.path(&parent).join("astarot-test.txt");
         link(&file, &part, &target).unwrap();
         assert_eq!(link(&file, &part, &target).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(unfinished(path).unwrap().len(), 1);
+        assert_eq!(unfinished(path).unwrap().names.len(), 1);
+        fs::remove_file(&part).unwrap();
+        let empty = unfinished(path).unwrap();
+        assert!(empty.names.is_empty() && !empty.incomplete);
+        fs::write(&part, b"new").unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
         fs::write(path.join("astarot-old.txt.part"), b"old").unwrap();
-        assert_eq!(unfinished(path).unwrap().len(), 2);
+        assert_eq!(unfinished(path).unwrap().names.len(), 2);
     }
 
     #[cfg(target_os = "linux")]
@@ -248,6 +378,9 @@ mod tests {
         fs::write(&other, b"other").unwrap();
         symlink(parent, parent.join(&name)).unwrap();
         assert!(private_parts(parent, true).is_err());
+        let recovery = unfinished(parent).unwrap();
+        assert!(recovery.incomplete);
+        assert_eq!(recovery.names, ["astarot-test.txt.part"]);
         fs::remove_file(&part).unwrap();
         assert_eq!(fs::read(other).unwrap(), b"other");
         assert!(!original.join("astarot-test.txt.part").exists());

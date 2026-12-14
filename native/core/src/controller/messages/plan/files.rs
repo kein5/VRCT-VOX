@@ -2,15 +2,17 @@
 //! never wait for a disk or a worker, including at stop.
 mod destination;
 
-/// Locate unfinished recordings, including the previous flat layout.
-pub fn unfinished(folder: &Path) -> io::Result<Vec<String>> {
-    destination::unfinished(folder)
+use destination::create_part;
+pub use destination::{Recovery, unfinished};
+
+pub(super) fn export_json(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    destination::export(path, |file| file.write_all(bytes))
 }
 
 use super::{Core, Project};
 use astarot_tts::events::AudioFrame;
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
@@ -341,23 +343,6 @@ fn time(ms: u64) -> String {
     format!("{:02}:{:02}:{:02},{:03}", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
 }
 
-fn create_part(path: &Path) -> io::Result<File> {
-    let mut options = File::options();
-    options.read(true).write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        // Deny replacement and writes while the temporary name is in use.
-        options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
-    }
-    options.open(path)
-}
-
 // Keep text on disk. A device handover may let a later translation finish first.
 // Only rebuild an out-of-order SRT, leaving the original part recoverable on failure.
 fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut u64) -> io::Result<File> {
@@ -383,14 +368,12 @@ fn publish(
     part: (&Path, File),
     sorted: Option<(&Path, File)>,
     progress: &Progress,
-    remove: fn(&Path) -> io::Result<()>,
+    remove: fn(&File, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let (source, file) = sorted.as_ref().unwrap_or(&part);
     destination::link(file, source, target)?;
     for (path, file) in sorted.into_iter().chain([part]) {
-        let checked = destination::verify(&file, path);
-        drop(file);
-        if let Err(error) = checked.and_then(|_| remove(path))
+        if let Err(error) = remove(&file, path)
             && error.kind() != io::ErrorKind::NotFound
         {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -489,7 +472,7 @@ fn write_stream(
             return Ok(());
         }
         let _confirmed = folder.open()?;
-        publish(&target, (&part, file), ordered, progress, |path| fs::remove_file(path))?;
+        publish(&target, (&part, file), ordered, progress, destination::cleanup)?;
         segment += 1;
     }
     Ok(())
@@ -499,7 +482,7 @@ fn write_stream(
 mod tests {
     use super::*;
     use crate::controller::{Services, test_support::core};
-    use std::time::Duration;
+    use std::{fs, time::Duration};
 
     fn wait_for(folder: &Path, suffix: &str) -> Vec<u8> {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -589,7 +572,7 @@ mod tests {
                 Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
             let source = if reordered { &sorted } else { &part };
             let ordered = reordered.then(|| (sorted.as_path(), File::open(&sorted).unwrap()));
-            publish(&target, (&part, File::open(&part).unwrap()), ordered, &progress, |_| {
+            publish(&target, (&part, File::open(&part).unwrap()), ordered, &progress, |_, _| {
                 Err(io::ErrorKind::PermissionDenied.into())
             })
             .unwrap();

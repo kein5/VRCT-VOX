@@ -20,11 +20,11 @@ Choose a drive that supports hard links. Otherwise, files keep their .part suffi
 
 Before adding file outputs to a plan you use with an older version, duplicate it and edit the copy. If you already changed the original, clear all file outputs and save the plan again in this version. This restores the format older versions can read.
 
-If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. On Linux, the app keeps temporary files in a private subfolder named `.astarot-parts-<UID>`, where `<UID>` is your user number. It also looks for older files directly in the selected folder if it can list that folder. Keep a copy of the .part file before trying to recover it.
+If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. On Linux, the app keeps temporary files in a private subfolder named `.astarot-parts-<UID>`, where `<UID>` is your user number. It also looks for older files directly in the selected folder if it can list that folder. If the app cannot check the private subfolder, it warns you and still lists any older files it finds. Keep a copy of the .part file before trying to recover it.
 
 ## Share a plan
 
-Enter the full path to a new .json file. Choose **Preview shared settings**, review the contents and press **Save as a new JSON file**. The file leaves out the plan name, device names, folder, keys and conversations.
+Enter the full path to a new .json file. Choose **Preview shared settings**, review the contents and press **Save as a new JSON file**. The file leaves out the plan name, device names, folder, keys and conversations. If export fails, a partial file may remain. Choose a new file name and export again before sharing.
 
 To receive a plan, enter the path to the shared file and choose **Import as a stopped copy**. Check the devices and models on this computer before applying the copy. Importing starts nothing.
 
