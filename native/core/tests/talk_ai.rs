@@ -1483,13 +1483,30 @@ mod handover {
 fn planned_answers_reach_only_the_confirmed_outputs() {
     use astarot_transcription::capture::Source;
     use common::{fake_capture::FakeCapture, fake_voice::FakeVoice};
-    const STREAM: &str = "astarot.managed.tts";
-    for (game, stream) in [(true, false), (false, true), (true, true)] {
+    const CABLE: &str = "astarot.managed.tts";
+    const SECOND: &str = "CABLE Input (VB-Audio Virtual Cable)";
+    for (game, stream, confirmed, expected) in [
+        (Some(""), None, vec![], vec!["monitor:"]),
+        (Some(CABLE), None, vec![CABLE], vec![CABLE]),
+        (None, Some("Speakers"), vec![], vec!["monitor:Speakers"]),
+        (None, Some(CABLE), vec![CABLE], vec![CABLE]),
+        (Some(""), Some(CABLE), vec![CABLE], vec!["monitor:", CABLE]),
+        (Some(CABLE), Some("Speakers"), vec![CABLE], vec![CABLE, "monitor:Speakers"]),
+        (Some("A"), Some("B"), vec![], vec!["monitor:A", "monitor:B"]),
+        (Some(CABLE), Some(SECOND), vec![CABLE, SECOND], vec![CABLE, SECOND]),
+        (Some(CABLE), Some(CABLE), vec![CABLE, CABLE], vec![CABLE]),
+        (Some("A"), Some("A"), vec![], vec!["monitor:A"]),
+        (Some(""), Some("A"), vec![], vec!["monitor:A"]),
+    ] {
+        let shared = !confirmed.is_empty();
         let (address, answer, server) = answering_server();
         let capture = FakeCapture::new();
         capture.add_endpoint(Source::Mic, "talk-mic", "Microphone");
         capture.set_default(Source::Mic, Some("talk-mic"));
         let voice = FakeVoice::new();
+        if stream == Some("A") {
+            voice.set_default_monitor("A");
+        }
         let mut setup = Setup::default();
         setup.services.transcription.capture = capture.factory();
         setup.services.voice = voice.platform();
@@ -1500,33 +1517,34 @@ fn planned_answers_reach_only_the_confirmed_outputs() {
         ui.ok("/set/enable/talk_ai_local_vision", None);
         let start = ui.ok("/set/enable/talk_ai", Some(json!({
             "provider":"vllm_omni", "destination":address, "indicator_visible":true,
-            "consent":{"audio":true, "answers":{"game":game, "stream":stream.then_some(STREAM), "share_output":stream, "epoch":0}}
+            "consent":{"audio":true, "answers":{"game":game, "stream":stream, "confirmed":confirmed, "epoch":0}}
         })));
         let id = &start["session_id"];
         common::net::eventually("ready", || ui.ok("/get/data/talk_ai_status", None)["phase"] == "ready");
         let redirect = ui.request("/set/enable/talk_ai_audio", Some(json!({
-            "session_id":id, "indicator_visible":true, "output":STREAM, "share_output":true
+            "session_id":id, "indicator_visible":true, "output":CABLE, "share_output":true
         })));
         assert_eq!(common::error_code(&redirect), "talk_output_consent_required");
-        if stream {
+        if shared {
             let screen = ui.request("/set/enable/talk_ai_screen", Some(json!({
                 "session_id":id, "destination":address, "indicator_visible":true, "source":"monitor", "consent":{"screen":true}
             })));
             assert_eq!(common::error_code(&screen), "talk_vision_unavailable");
         }
         let state = ui.ok("/set/enable/talk_ai_audio", Some(json!({"session_id":id, "indicator_visible":true})));
-        assert_eq!(state["share_output"], stream);
-        assert_eq!(state["game_output"], game);
-        assert_eq!(state["stream_output"], stream);
+        assert_eq!(state["share_output"], shared);
+        assert_eq!(state["game_output"], game.is_some());
+        assert_eq!(state["game_shared"], game.is_some_and(|id| confirmed.contains(&id)));
+        assert_eq!(state["stream_output"], stream.is_some());
+        assert_eq!(state["stream_shared"], stream.is_some_and(|id| confirmed.contains(&id)));
         common::net::eventually("single capture", || capture.running(Source::Mic) == 1);
         answer.send("one").unwrap();
         let bytes = |name: &str| voice.played().into_iter().filter(|p| p.device == name).flat_map(|p| p.bytes).collect::<Vec<_>>();
-        common::net::eventually("all selected outputs", || {
-            (!game || !bytes("monitor:").is_empty()) && (!stream || !bytes(STREAM).is_empty())
-        });
-        assert_eq!(bytes("monitor:"), [1, 0, 2, 0].repeat(usize::from(game)));
-        assert_eq!(bytes(STREAM), [1, 0, 2, 0].repeat(usize::from(stream)));
-        assert_eq!(voice.played().len(), usize::from(game) + usize::from(stream));
+        common::net::eventually("all selected outputs", || expected.iter().all(|id| !bytes(id).is_empty()));
+        assert_eq!(voice.played().len(), expected.len());
+        for device in expected {
+            assert_eq!(bytes(device), [1, 0, 2, 0], "{game:?} {stream:?} {device}");
+        }
         ui.ok("/set/disable/talk_ai", None);
         drop(answer);
         server.join().unwrap();
@@ -1541,19 +1559,49 @@ fn invalid_answer_plans_are_refused_before_connecting() {
     ui.ready();
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     let address = ui.ok("/get/data/talk_ai_local_url", None);
-    let private = json!({"game":true, "stream":null, "share_output":false, "epoch":0});
+    let private = json!({"game":"", "stream":null, "epoch":0});
     for (field, value) in [
-        ("stream", json!("astarot.managed.tts")), ("game", json!(false)), ("obs", json!(true)),
+        ("game", json!("astarot.managed.tts")), ("stream", json!("astarot.managed.tts")), ("game", json!(null)), ("obs", json!(true)),
         ("chat", json!("post")), ("plugin", json!("third-party")), ("epoch", json!(1)), ("share_output", json!(true)),
     ] {
         let mut plan = private.clone();
-        plan[field] = value;
+        plan[field] = value.clone();
         let refused = ui.request("/set/enable/talk_ai", Some(json!({
             "provider":"vllm_omni", "destination":address, "indicator_visible":true, "consent":{"audio":true, "answers":plan}
         })));
         assert_eq!(refused["status"], 400, "{field}: {refused}");
-        assert!(matches!(common::error_code(&refused), "talk_output_invalid" | "talk_output_consent_required"));
+        if value == "astarot.managed.tts" {
+            assert_eq!(common::error_code(&refused), "talk_output_consent_required");
+        } else {
+            assert!(matches!(common::error_code(&refused), "talk_output_invalid" | "talk_output_consent_required"));
+        }
     }
     assert_eq!(ui.ok("/get/data/talk_ai_status", None)["phase"], "idle");
+    ui.stop();
+}
+
+// AC-09: a local choice must never follow an OS default into a virtual microphone.
+#[test]
+fn virtual_default_refuses_local_playback_before_capture() {
+    use astarot_transcription::capture::Source;
+    use common::{fake_capture::FakeCapture, fake_voice::FakeVoice};
+    let (address, answer, server) = answering_server();
+    let capture = FakeCapture::new();
+    capture.add_endpoint(Source::Mic, "talk-mic", "Microphone");
+    capture.set_default(Source::Mic, Some("talk-mic"));
+    let voice = FakeVoice::new();
+    let mut setup = Setup::default();
+    setup.services.transcription.capture = capture.factory();
+    setup.services.voice = voice.platform();
+    let (ui, id) = open_conversation(setup, &address);
+    voice.set_default_monitor("astarot.managed.tts");
+    ui.ok("/set/enable/talk_ai_audio", Some(json!({"session_id":id, "indicator_visible":true})));
+    common::net::eventually("unsafe default refused", || {
+        ui.ok("/get/data/talk_ai_status", None)["error"] == "talk_output_consent_required"
+    });
+    assert!(voice.played().is_empty());
+    assert_eq!(capture.running(Source::Mic), 0);
+    drop(answer);
+    server.join().unwrap();
     ui.stop();
 }

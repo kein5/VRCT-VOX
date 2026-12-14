@@ -215,7 +215,7 @@ The CPUI control panel keeps the selected plan and Stop all beside the speech co
 
 The file controls list each input and format. Only the active copy offers to start saving. The desktop panel and the VR log show when saving is on and keep Stop saving beside Stop all. The sharing controls show the JSON before export.
 
-Only builds with `astarot-ui/talk-preview` show the Talk AI settings page. Game plays the answer on the system output. Stream plays it through a virtual microphone. Both sends the same answer to both devices. Each start shows the service address and where the answer will play. Stream also requires a device choice and a separate acknowledgement. Cancelling, leaving the page or starting a conversation resets the choice to Game.
+Only builds with `astarot-ui/talk-preview` show the Talk AI settings page. Game and Stream are uses. Each has its own device picker with the same options. Both start on the local system output. The review lists the service address and each use with its device. A virtual microphone requires an extra acknowledgement, even for Game. Local playback needs only the usual consent to send microphone audio to the service. Changing either device clears the acknowledgement. Cancelling, leaving the page or starting a conversation resets the choices.
 
 In CPUI the main view and settings share a window. During a Talk AI session a band above the scrolling content shows the service, microphone audio, screen source and virtual microphone output. The end button stays available while connecting. When the window is hidden or minimized, a small window offers the same controls at the top right of the work area where the desktop allows placement. If it cannot display the controls, ASTAROT brings back the main window and asks the core to end the conversation if neither window can show them.
 
@@ -469,7 +469,7 @@ CPUIのコントロールパネルでは、音声の操作欄に適用中の計�
 
 ファイルの保存欄には入力元と形式を並べます。保存を開始できるのは適用中のコピーだけです。保存中はデスクトップのパネルとVRのログに「保存中」と表示し、「すべて停止」の横に「保存を停止」を置きます。共有欄では書き出す前にJSONの内容を表示します。
 
-`astarot-ui/talk-preview`を有効にしたビルドでのみ、おしゃべりAIの設定ページを表示します。「ゲーム」ではシステムの出力先で応答を再生します。「配信」では仮想マイクに流します。「ゲームと配信」では両方に同じ応答を流します。開始するたびに接続先のアドレスと応答の出力先を示します。配信するときは仮想マイクを選び、応答を流すことに別途同意します。取り消したとき、ページを離れたとき、対話を始めたときに選択を「ゲーム」に戻します。
+`astarot-ui/talk-preview`を有効にしたビルドでのみ、おしゃべりAIの設定ページを表示します。用途はゲームと配信です。用途ごとに同じ機器の一覧から出力先を選べます。初期値はどちらも手元のシステム出力です。開始前に接続先のアドレスと用途ごとの機器を示します。ゲームでも仮想マイクを選ぶと、応答を流すための同意が別に必要です。手元の再生にはマイク音声をサービスに送る通常の同意だけが必要です。どちらかの機器を変えたら共有の同意を取り直します。取り消したとき、ページを離れたとき、対話を始めたときに選択を初期値に戻します。
 
 CPUIでは主画面と設定を同じウィンドウに表示します。おしゃべりAIとの対話中はスクロール範囲の上に帯を置き、接続先、マイク音声の送信、画面の共有元、仮想マイクへの出力を示します。接続中も対話を終了できます。ウィンドウを隠したときや最小化したときは、小窓で同じ操作ができます。位置を指定できる環境では作業領域の右上に置きます。小窓に終了ボタンを表示できないときは主画面を戻します。どちらにも表示できないときは中核に対話の終了を求めます。
 

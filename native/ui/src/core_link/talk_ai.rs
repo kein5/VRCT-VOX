@@ -39,8 +39,8 @@ pub struct Snapshot {
     pub sending_screen: bool,
     pub screen_source: Option<String>,
     pub share_output: bool,
-    pub game_output: bool,
-    pub stream_output: bool,
+    pub game_shared: bool,
+    pub stream_shared: bool,
     pub manual_turns: bool,
     pub error: Option<String>,
     /// Refusal of the latest control, independent of session status and stop errors.
@@ -73,8 +73,8 @@ impl Snapshot {
             sending_audio: value["sending_audio"] == true,
             sending_screen: value["sending_screen"] == true,
             screen_source: string("screen_source"),
-            game_output: value["game_output"] == true,
-            stream_output: value["stream_output"] == true,
+            game_shared: value["game_shared"] == true,
+            stream_shared: value["stream_shared"] == true,
             share_output: value["share_output"] == true,
             manual_turns: value["manual_turns"] == true,
             error: string("error"),
@@ -110,9 +110,9 @@ pub enum Consent<'a> {
     Planned {
         provider: &'a str,
         destination: &'a str,
-        game: bool,
+        game: Option<&'a str>,
         stream: Option<&'a str>,
-        share_output: bool,
+        confirmed: Vec<&'a str>,
         epoch: u64,
     },
     Audio {
@@ -302,13 +302,15 @@ impl State {
             return false;
         }
         let (mode, provider, endpoint, data) = match consent {
-            Consent::Planned { provider, destination, game, stream, share_output, epoch }
-                if (game || stream.is_some()) && stream.is_some() == share_output => (
+            Consent::Planned { provider, destination, game, stream, confirmed, epoch }
+                if (game.is_some() || stream.is_some()) && game.into_iter().chain(stream)
+                    .filter(|id| astarot_core::controller::messages::plan::conversation::shared_device(id))
+                    .eq(confirmed.iter().copied()) => (
                 Mode::Direct,
                 provider,
                 "/set/enable/talk_ai",
                 json!({"provider": provider, "destination": destination, "consent": {"audio": true,
-                    "answers": {"game": game, "stream": stream, "share_output": share_output, "epoch": epoch}}}),
+                    "answers": {"game": game, "stream": stream, "confirmed": confirmed, "epoch": epoch}}}),
             ),
             Consent::Audio { provider, destination } => (
                 Mode::Direct,

@@ -147,7 +147,7 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
         return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
     }
     // An answer could reveal the contents of a private screen.
-    if !current.vision || current.answers.as_ref().is_some_and(|plan| plan.stream.is_some()) {
+    if !current.vision || current.answers.as_ref().is_some_and(|plan| plan.shared()) {
         return Reply::conflict(UiErrorCode::TalkVisionUnavailable.as_str());
     }
     if current.screen.is_some() {

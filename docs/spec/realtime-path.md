@@ -181,7 +181,7 @@ With VRChat mute sync on, realtime microphone capture sends silence during mute.
 
 ### Talk AI's audio
 
-The preview resolves a separate answer branch at admission. Only the AI's answer audio enters the playback queue. The game and stream outputs share one worker, cancellation token and generation. The worker writes each chunk to the local output first when selected. It checks cancellation and mute before writing to the virtual microphone. An interrupt closes both outputs without draining them. The worker reports progress once per chunk.
+The preview resolves a separate answer branch at admission. Only the AI's answer audio enters the playback queue. The game and stream outputs share one worker, cancellation token and generation. The worker resolves the system default once when opening the devices. It refuses a virtual microphone as a local default and opens each distinct output once. It checks cancellation before each write and mute before each virtual microphone. An interrupt closes all outputs without draining them. The worker reports progress once per chunk.
 
 The pure state of a conversation is in [Talk AI conversation](reference/state-machines.md#talk-ai-conversation). This diagram is the core's side: the session in `Core::talk_ai` (lock level `TalkSession`), its `phase`, and the audio that `/set/enable/talk_ai_audio` places. `AudioPlaced` and `Sending` both have the phase `ready`; they differ in `sending_audio`.
 
@@ -526,7 +526,7 @@ VRChatのミュート同期がオンのとき、リアルタイム認識はミ�
 
 ### おしゃべりAIの音声
 
-検証用のビルドでは対話の開始時に応答の経路を別に決める。再生待ちの列にはAIの応答音声だけが入る。ゲームと配信は再生スレッド、取り消しの通知、世代を共有する。手元の出力先を選んでいれば、まずそこへ音声の断片を書き込む。仮想マイクに書き込む前に取り消しとミュートを確認する。割り込みを受けると、残りを再生せずに両方の出力先を閉じる。再生位置は断片ごとに1回だけ報告する。
+検証用のビルドでは対話の開始時に応答の経路を別に決める。再生待ちの列にはAIの応答音声だけが入る。ゲームと配信は再生スレッド、取り消しの通知、世代を共有する。機器を開く際にシステムの既定の出力先を一度だけ調べる。仮想マイクは手元の既定の出力先として使えない。同じ機器を両方の用途で選んでも一度だけ開く。書き込みのたびに取り消しを確認し、仮想マイクではミュートも確認する。割り込みを受けると、残りを再生せずにすべての出力先を閉じる。再生位置は断片ごとに1回だけ報告する。
 
 会話そのものの純粋な状態は[おしゃべりAIの会話](reference/state-machines.md#おしゃべりaiの会話)にある。この図は中核の側である。`Core::talk_ai`（ロックの段は`TalkSession`）にあるセッション、その`phase`、`/set/enable/talk_ai_audio`が置く音声を表す。`AudioPlaced`と`Sending`はどちらもphaseが`ready`で、違いは`sending_audio`である。
 

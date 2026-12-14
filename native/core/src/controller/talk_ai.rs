@@ -196,8 +196,10 @@ impl State {
             "sending_screen": self.screen.as_ref().is_some_and(|screen| screen.sending()),
             "screen_source": self.screen.as_ref().map(|screen| screen.source()),
             // The answer goes into the virtual microphone, where others hear it.
-            "game_output": self.answers.as_ref().is_some_and(|plan| plan.game),
+            "game_output": self.answers.as_ref().is_some_and(|plan| plan.game.is_some()),
             "stream_output": self.answers.as_ref().is_some_and(|plan| plan.stream.is_some()),
+            "game_shared": self.answers.as_ref().and_then(|p| p.game.as_deref()).is_some_and(super::messages::plan::conversation::shared_device),
+            "stream_shared": self.answers.as_ref().and_then(|p| p.stream.as_deref()).is_some_and(super::messages::plan::conversation::shared_device),
             "share_output": self.audio.as_ref().is_some_and(|audio| audio.shares_output()),
             // The user ends each turn (/set/data/talk_ai_end_turn): the local server waits for it.
             "manual_turns": self.local

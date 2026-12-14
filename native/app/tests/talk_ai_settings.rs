@@ -78,12 +78,12 @@ fn changing_partner_clears_the_voice_and_never_starts_a_session() {
     stage.key(Key::Enter);
     stage.frames_until("model", |_| config.read(keys::TALK_AI_GEMINI_MODEL) == "models/test-live");
     for name in
-        ["Where the answer plays", "Screen to show", "Time between screenshots", "Screenshot size", "Image detail for OpenAI Realtime"]
+        ["Conversation use", "Screen to show", "Time between screenshots", "Screenshot size", "Image detail for OpenAI Realtime"]
     {
         stage.tab_to(Role::ComboBox, name);
         stage.key(Key::Down);
     }
-    assert!(stage.says("Stream (virtual mic)"));
+    assert!(stage.says("Stream"));
     assert!(stage.says("Headset view"));
     stage.frames_until("image options", |_| {
         config.read(keys::TALK_AI_SCREEN_INTERVAL_MS) == 2000
@@ -213,7 +213,7 @@ fn review_cancel_and_consent_wait_for_a_painted_band() {
     stage.tab_to(Role::Button, "Start conversation");
     stage.key(Key::Enter);
     stage.frames_until("review", |s| s.find(Role::Button, "Agree and start").is_some());
-    assert!(stage.says("Game (headphones)"));
+    assert!(stage.says("Game"));
     stage.click(Role::Button, "Cancel");
     assert_eq!(run.link.talk_ai().phase, Phase::Idle);
     stage.click(Role::Button, "Start conversation");
@@ -223,7 +223,7 @@ fn review_cancel_and_consent_wait_for_a_painted_band() {
 }
 
 #[test]
-fn a_stream_requires_a_device_and_fresh_acknowledgement() {
+fn sharing_depends_on_the_selected_devices_for_each_use() {
     use astarot_audio_routing::{Result, graph::OutputOption, manager::DeviceBackend, platform::AudioPlatform,
         report::Reporter, virtual_mic::CableDevices};
     struct WithCable;
@@ -244,25 +244,35 @@ fn a_stream_requires_a_device_and_fresh_acknowledgement() {
         services.audio = Arc::new(WithCable);
     });
     let mut stage = mount(&run, 720.);
-    for both in [false, true] {
-        stage.tab_to(Role::ComboBox, "Where the answer plays");
-        stage.key(Key::Down);
-        if both { stage.key(Key::Down); }
-        assert!(stage.node(Role::Button, "Start conversation").is_disabled());
-        let device = "Virtual mic for the stream";
-        stage.frames_until("virtual mic list", |s| !s.node(Role::ComboBox, device).is_disabled());
+    let agree = "Agree and start";
+    let share = "Share answers through the selected virtual mics";
+    for (down, device) in [(0, "Game output"), (1, "Stream output"), (2, "Game output")] {
+        stage.tab_to(Role::ComboBox, "Conversation use");
+        for _ in 0..down { stage.key(Key::Down); }
+        stage.frames_until("devices", |s| !s.node(Role::ComboBox, device).is_disabled());
         stage.tab_to(Role::ComboBox, device);
         stage.key(Key::Down);
-        assert!(stage.says("astarot.managed.tts"));
         stage.click(Role::Button, "Start conversation");
-        assert!(stage.find(Role::Button, "Agree and start").is_none());
-        stage.click(Role::Button, "Share answers with this virtual mic");
+        assert!(stage.find(Role::Button, share).is_none());
+        assert!(stage.find(Role::Button, agree).is_some());
+        stage.tab_to(Role::ComboBox, device);
+        stage.key(Key::Down);
+        assert!(stage.find(Role::Button, agree).is_none());
+        assert!(stage.says("Virtual mic · astarot.managed.tts"));
+        stage.click(Role::Button, "Start conversation");
+        assert!(stage.find(Role::Button, agree).is_none());
+        stage.click(Role::Button, share);
         assert_eq!(run.link.talk_ai().phase, Phase::Idle);
-        if both {
-            stage.click(Role::Button, "Agree and start");
+        if down == 2 {
+            stage.tab_to(Role::ComboBox, "Stream output");
+            stage.key(Key::Down);
+            assert!(stage.find(Role::Button, agree).is_none());
+            stage.click(Role::Button, "Start conversation");
+            stage.click(Role::Button, share);
+            stage.click(Role::Button, agree);
         } else {
             stage.click(Role::Button, "Cancel");
-            assert!(stage.says("Game (headphones)"));
+            assert!(stage.says("Game"));
         }
     }
     assert_eq!(run.link.talk_ai().phase, Phase::Starting);

@@ -65,7 +65,8 @@ pub struct TalkAiPage {
     check: Read,
     devices: Read,
     route: Route,
-    device: String,
+    game: String,
+    stream: String,
     review: Option<Review>,
     acknowledged: bool,
     source: Option<String>,
@@ -94,7 +95,8 @@ struct Review {
     provider: String,
     destination: String,
     route: Route,
-    device: String,
+    game: Option<String>,
+    stream: Option<String>,
     epoch: u64,
     instructions: String,
     voice: String,
@@ -104,8 +106,8 @@ struct Review {
 impl TalkAiPage {
     fn reset_answers(&mut self) {
         self.route = Route::Game;
-        self.device.clear();
-        self.devices = Read::default();
+        self.game.clear();
+        self.stream.clear();
         self.review = None;
         self.acknowledged = false;
     }
@@ -138,7 +140,7 @@ impl TalkAiPage {
             page,
             ChoiceRow {
                 id: "talk_ai_output",
-                label: output::LABEL,
+                label: output::PURPOSE,
                 description: Some(output::ROUTES),
                 value: self.route.choice().0,
                 options: &options,
@@ -146,54 +148,49 @@ impl TalkAiPage {
                 refusal: None,
             },
         ) {
-            self.reset_answers();
             self.route = match next.as_str() {
                 "both" => Route::Both,
                 "stream" => Route::Stream,
                 _ => Route::Game,
             };
-            if self.route != Route::Game {
-                self.devices.request(link, "/get/data/voice_output_devices");
+            self.review = None;
+            self.acknowledged = false;
+            if self.route == Route::Game { self.stream.clear(); }
+            if self.route == Route::Stream { self.game.clear(); }
+        }
+        use astarot_core::controller::messages::plan::conversation::{selectable, shared_device};
+        let mut devices = vec![(String::new(), output::LOCAL.to_string())];
+        for item in self.devices.value["devices"].as_array().into_iter().flatten() {
+            if let Some(id) = item["id"].as_str().filter(|id| !id.is_empty() && selectable(id)) {
+                let name = item["label"].as_str().unwrap_or(id);
+                let label = if shared_device(id) { format!("{} · {name}", output::SHARED) } else { name.to_owned() };
+                devices.push((id.to_owned(), label));
             }
         }
-        let public = self.route != Route::Game;
+        for (active, id, label, selected) in [
+            (self.route != Route::Stream, "talk_ai_game_device", output::GAME_DEVICE, &mut self.game),
+            (self.route != Route::Game, "talk_ai_stream_device", output::STREAM_DEVICE, &mut self.stream),
+        ] {
+            if active && let Some(next) = choice_row(ui, theme, page, ChoiceRow {
+                id, label, description: None, value: selected, options: &devices,
+                disabled: devices.len() == 1, refusal: self.devices.error.as_deref(),
+            }) {
+                *selected = next;
+            }
+        }
+        let game = (self.route != Route::Stream).then_some(self.game.as_str());
+        let stream = (self.route != Route::Game).then_some(self.stream.as_str());
+        let shared: Vec<_> = game.into_iter().chain(stream).filter(|id| shared_device(id)).collect();
+        let public = !shared.is_empty();
         if public {
-            self.devices.poll(link);
-            let mut devices = vec![(String::new(), output::CHOOSE.to_string())];
-            for item in self.devices.value["devices"].as_array().into_iter().flatten() {
-                if let Some(id) = item["id"]
-                    .as_str()
-                    .filter(|id| astarot_core::controller::messages::plan::conversation::stream_device(id))
-                {
-                    devices.push((id.to_owned(), item["label"].as_str().unwrap_or(id).to_owned()));
-                }
-            }
-            if devices.len() == 1 && !self.devices.slot.is_pending() {
-                status_readout(ui, theme, ReadoutTone::Warning, &output::MISSING.to_string());
-            }
-            if let Some(next) = choice_row(
-                ui,
-                theme,
-                page,
-                ChoiceRow {
-                    id: "talk_ai_stream_device",
-                    label: output::DEVICE,
-                    description: None,
-                    value: &self.device,
-                    options: &devices,
-                    disabled: devices.len() == 1,
-                    refusal: self.devices.error.as_deref(),
-                },
-            ) {
-                self.device = next;
-            }
             status_readout(ui, theme, ReadoutTone::Warning, &output::WARNING.to_string());
         }
         let review = Review {
             provider,
             destination,
             route: self.route,
-            device: self.device.clone(),
+            game: game.map(str::to_owned),
+            stream: stream.map(str::to_owned),
             epoch: link.backend().core().delivery_epoch(),
             instructions: config.read(keys::TALK_AI_INSTRUCTIONS),
             voice: config.read(keys::TALK_AI_VOICE),
@@ -209,7 +206,6 @@ impl TalkAiPage {
             status_readout(ui, theme, ReadoutTone::Info, &reason.to_string());
         }
         let blocked = missing.is_some() || self.writes.has_pending()
-            || (public && self.device.is_empty())
             || review.destination.is_empty()
             || (review.provider == "vllm_omni" && self.fields.text(URL) != Some(&review.destination))
             || [INSTRUCTIONS, VOICE, MODEL, PROVIDER, OPENAI_KEY, GEMINI_KEY]
@@ -237,7 +233,12 @@ impl TalkAiPage {
         if entry["cloud"] == true {
             ui.text(consent::CLOUD.to_string()).w_fill();
         }
-        ui.text(format!("{} {}", self.route.choice().1, self.device)).w_fill();
+        for (purpose, device) in [(output::GAME, game), (output::STREAM, stream)] {
+            if let Some(id) = device {
+                let label = devices.iter().find(|(key, _)| key == id).map_or(id, |(_, name)| name.as_str());
+                ui.text(format!("{purpose} · {label}")).w_fill();
+            }
+        }
         let cancel = ui.button(consent::CANCEL.to_string()).outline().response();
         page.tab_stop(&cancel);
         if cancel.clicked() {
@@ -256,9 +257,7 @@ impl TalkAiPage {
             link.start_talk_ai(Consent::Planned {
                 provider: &review.provider,
                 destination: &review.destination,
-                game: self.route != Route::Stream,
-                stream: public.then_some(self.device.as_str()),
-                share_output: self.acknowledged,
+                game, stream, confirmed: shared,
                 epoch: review.epoch,
             });
             self.reset_answers();
@@ -287,9 +286,11 @@ impl TalkAiPage {
     fn poll(&mut self, link: &CoreLink) {
         self.writes.poll(link);
         if !self.open {
+            self.devices.request(link, "/get/data/voice_output_devices");
             self.catalog.request(link, "/get/data/talk_ai_catalog");
             self.sources.request(link, "/get/data/talk_ai_screen_sources");
         }
+        self.devices.poll(link);
         self.catalog.poll(link);
         self.sources.poll(link);
         for (id, read) in [(OPENAI_KEY, &mut self.openai), (GEMINI_KEY, &mut self.gemini)] {
