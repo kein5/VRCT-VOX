@@ -25,10 +25,10 @@ pub struct FakeOsc {
     pub mute: Mutex<Option<bool>>,
     pub mute_queries: AtomicUsize,
     targets: Mutex<Vec<(String, Target)>>,
-    /// An avatar parameter's send waits while this is true, as the real handler's waits while it
+    /// A parameter or chatbox send waits while this is true, as the real handler's waits while it
     /// changes its destination ([`FakeOsc::hold_sends`]).
     held: (Mutex<bool>, Condvar),
-    /// How many sends of an avatar parameter are waiting.
+    /// How many sends are waiting.
     pub sends_waiting: AtomicUsize,
 }
 
@@ -51,10 +51,21 @@ impl FakeOsc {
         })
     }
 
-    /// Holds the avatar parameters' sends until called again with false.
+    /// Holds parameter and chatbox sends until called again with false.
     pub fn hold_sends(&self, hold: bool) {
         *self.held.0.lock().unwrap() = hold;
         self.held.1.notify_all();
+    }
+
+    fn wait_for_send(&self) {
+        let mut held = self.held.0.lock().unwrap();
+        if *held {
+            self.sends_waiting.fetch_add(1, Ordering::SeqCst);
+            while *held {
+                held = self.held.1.wait(held).unwrap();
+            }
+            self.sends_waiting.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 
     pub fn ip(&self) -> String {
@@ -117,20 +128,13 @@ impl Osc for FakeOsc {
     }
 
     fn send_parameter(&self, address: &str, value: OscArg) -> io::Result<()> {
-        let mut held = self.held.0.lock().unwrap();
-        if *held {
-            self.sends_waiting.fetch_add(1, Ordering::SeqCst);
-            while *held {
-                held = self.held.1.wait(held).unwrap();
-            }
-            self.sends_waiting.fetch_sub(1, Ordering::SeqCst);
-        }
-        drop(held);
+        self.wait_for_send();
         self.sender.lock().unwrap().2.send_parameter(address, value)
     }
 
-    fn send_message(&self, text: &str, notification: bool, current: Option<&dyn Fn() -> bool>) -> io::Result<bool> {
-        self.sender.lock().unwrap().2.send_message(text, notification, current)
+    fn send_message_with(&self, notification: bool, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
+        self.wait_for_send();
+        self.sender.lock().unwrap().2.send_message_with(notification, message)
     }
 
     fn receive(&self, targets: Vec<(String, Target)>) -> Result<(), OscError> {

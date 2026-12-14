@@ -364,6 +364,95 @@ fn captions_are_drawn_on_the_large_vr_log_and_one_it_cannot_show_is_told() {
     run.ui.stop();
 }
 
+#[test]
+fn a_queued_speaker_final_skipped_while_off_can_show_its_translation_later() {
+    check_queued_speaker_final(false);
+}
+
+#[test]
+fn a_queued_speaker_final_cannot_appear_after_stop_when_the_route_returns() {
+    check_queued_speaker_final(true);
+}
+
+fn check_queued_speaker_final(stop: bool) {
+    let fake = FakeVr::running();
+    let providers = FakeProviders::start();
+    let key = format!("{}:fx", "d".repeat(36));
+    providers.key("/deepl-free", &key);
+    let run = start_with(Platform::Linux, json!({
+        "OVERLAY_SMALL_LOG": true, "OVERLAY_LARGE_LOG": true, "AUTH_KEYS": {"DeepL_API": key}
+    }), true, Some(fake.clone()), Some(&providers), RealtimeLimits::default());
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    eventually("overlays built", || fake.built());
+    let large = fake.handle("ASTAROT1").unwrap();
+    let visible = || fake.calls_on(large, "raw").iter().any(|call| !call.ends_with(" 1x1"));
+    let core = run.ui.backend.core();
+    let drain = || {
+        let queued = core.overlay_captions_queued();
+        eventually("caption queue drained", || core.overlay_captions_drawn(queued));
+    };
+    let route = |on: bool| {
+        run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": on}})));
+    };
+    run.ui.ok("/set/enable/transcription_receive", None);
+    eventually("speaker open", || run.capture.running(Source::Speaker) == 1);
+
+    // A small log update holds the same worker that draws the large captions.
+    let (entered, waiting) = channel();
+    let (resume, held) = channel();
+    let held = Mutex::new(Some(held));
+    core.set_message_hooks(Some(Arc::new(move |_| {
+        if let Some(wait) = held.lock().unwrap().take() {
+            entered.send(()).unwrap();
+            let _ = wait.recv_timeout(Duration::from_secs(10));
+        }
+        Ok(())
+    })), None);
+    core.process_message(&astarot_core::controller::messages::REALTIME_SPEAKER, "block", None, None, None, None).unwrap();
+    waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+    core.set_message_hooks(None, None);
+
+    let release = hold(&providers, "こんにちは");
+    if stop {
+        route(false);
+    } else {
+        let mut targets = run.ui.ok("/get/data/selected_target_languages", None);
+        targets["1"]["1"]["language"] = json!("German");
+        targets["1"]["1"]["country"] = json!("Germany");
+        run.ui.ok("/set/data/selected_target_languages", Some(targets));
+        let mut your = run.ui.ok("/get/data/selected_your_languages", None);
+        your["1"]["1"]["language"] = json!("English");
+        your["1"]["1"]["country"] = json!("United States");
+        run.ui.ok("/set/data/selected_your_languages", Some(your));
+        let mut engines = run.ui.ok("/get/data/selected_translation_engines", None);
+        engines["1"] = json!("DeepL_API");
+        run.ui.ok("/set/data/selected_translation_engines", Some(engines));
+        run.ui.ok("/set/enable/translation", None);
+    }
+    let mark = run.ui.lines().len();
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    run.capture.hear(Source::Speaker, &[speech(2000)]);
+    let item = run.caption(mark, "final");
+    if stop {
+        run.ui.ok("/set/disable/transcription_receive", None);
+        route(true);
+    } else {
+        eventually("translation held", || !providers.seen_under(TRANSLATE).is_empty());
+        route(false);
+    }
+    resume.send(()).unwrap();
+    drain();
+    assert!(!visible(), "a stopped or disabled caption was drawn");
+    if !stop {
+        route(true);
+        release.send(()).unwrap();
+        assert_eq!(run.caption(mark, "translated")["item_id"], item["item_id"]);
+        drain();
+        assert!(visible(), "the translation should still be drawable");
+    }
+    run.ui.stop();
+}
+
 /// Holds the translations of `text` until the returned sender sends; drop it then, so that
 /// later ones go through at once. Other texts are translated at once.
 fn hold(providers: &FakeProviders, text: &'static str) -> Sender<()> {

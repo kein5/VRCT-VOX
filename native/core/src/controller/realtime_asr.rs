@@ -1866,9 +1866,8 @@ impl Core {
         if source == Source::Mic && payload["state"] == "partial" {
             self.proxy_user_spoke();
         }
-        // The other party's subtitles follow their route's switch (#1077). While it is off, a
-        // partial is not drawn, and any other update of the utterance discards it, so that a
-        // partial drawn before the switch went off does not stay.
+        // Switching the route off clears pending partials separately (#1077). Skipping a
+        // final here must leave its translation eligible if the route comes back on.
         let route = spec(source).caption_route();
         let state = payload["state"].as_str().unwrap_or("").to_string();
         if self.config().read(keys::OVERLAY_LARGE_LOG) {
@@ -1885,20 +1884,20 @@ impl Core {
                 partial_of,
                 draw: Box::new(move || {
                     let Some(core) = weak.upgrade() else { return };
-                    if state != "discarded" && epoch != core.delivery_epoch() { return; }
+                    let state = state.as_str();
                     let live = core.output_route(route);
-                    if state == "partial" && (!live.on || caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)) {
+                    if state != "discarded" && !live.on {
                         return;
                     }
-                    let state = if live.on { state.as_str() } else { "discarded" };
-                    let message = caption_message(source, &payload, &snapshot, live.translate);
                     let still = || {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
-                            && (state == "discarded" || (epoch == core.delivery_epoch() && core.output_route(route) == live))
-                            && (state != "partial" || (current() && admitted() && session.is_current(&namespace)))
-                            && (state == "discarded"
-                                || astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires)
+                            && (state == "discarded" || (epoch == core.delivery_epoch()
+                                && core.output_route(route) == live
+                                && caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0)
+                                && current() && admitted() && session.is_current(&namespace)
+                                && astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires))
                     };
+                    let message = caption_message(source, &payload, &snapshot, live.translate);
                     let shown = core.show_overlay_caption(source.as_str(), &namespace, &item, state, revision, &message, &still);
                     // A failed caption is told like a failed output of a message (`_runMessageSink`
                     // "overlay_large"); the caption still reaches the UI and the final goes on.

@@ -58,6 +58,7 @@ impl LocalTranslation for NoModel {
 struct Run {
     ui: Ui,
     fake: FakeProviders,
+    osc: common::fake_osc::Opened,
     chatbox: UdpSocket,
     websocket_port: u16,
     clipboard: Arc<Mutex<Vec<String>>>,
@@ -90,9 +91,10 @@ fn start_route(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<
     object.entry("AUTH_KEYS").or_insert(json!({ "DeepL_API": deepl_key() }));
     let clipboard = Arc::new(Mutex::new(Vec::new()));
     let copied = Arc::clone(&clipboard);
+    let (factory, osc) = common::fake_osc::factory(false);
     let mut services = Services::default().with(|s| {
         if let Some(planned) = planned { s.transcription.caption_plan = planned; }
-        s.adapters.osc = common::fake_osc::factory(false).0;
+        s.adapters.osc = factory;
         s.translation.transport = http::loopback_only();
         s.translation.endpoints = Endpoints::all_at(&fake.url());
         s.translation.local = Arc::new(|_| Arc::new(NoModel) as Arc<dyn LocalTranslation>);
@@ -107,7 +109,7 @@ fn start_route(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<
     }
     let ui = Ui::with(Setup { saved: Some(saved), services, dir, ..Setup::default() });
     ui.ready();
-    Run { ui, fake, chatbox, websocket_port, clipboard }
+    Run { ui, fake, osc, chatbox, websocket_port, clipboard }
 }
 
 impl Run {
@@ -1304,4 +1306,21 @@ fn output_routes_are_read_after_translation_and_between_logs() {
         assert_eq!(*logs.lock().unwrap(), [("mic", OverlayLog::Large), ("speaker", OverlayLog::Small)]);
         run.ui.stop();
     }
+}
+
+#[test]
+fn disabling_only_translation_while_osc_waits_sends_the_original() {
+    let run = start(json!({"SEND_ONLY_TRANSLATED_MESSAGES": true}), None);
+    run.translate_with_deepl();
+    let osc = run.osc.last();
+    osc.hold_sends(true);
+    let mark = run.ui.send("/run/send_message_box", Some(json!({"id": "held", "message": "朝"})));
+    eventually("the translated chat waiting for OSC", || osc.sends_waiting.load(std::sync::atomic::Ordering::SeqCst) == 1);
+    run.ui.backend.core().config().set("ROUTE_SWITCHES", json!({"chat_chatbox":{"translate":false}})).unwrap();
+    osc.hold_sends(false);
+    let answer = run.ui.wait_endpoint(mark, "/run/send_message_box");
+    assert_eq!(answer["result"]["translations"][0]["message"], "deepl-free:EN-US:朝");
+    assert_ne!(answer["result"]["delivery_reason"], "vrchat_off");
+    assert_eq!(run.chatbox_text(Duration::from_secs(2)).as_deref(), Some("朝"));
+    run.ui.stop();
 }

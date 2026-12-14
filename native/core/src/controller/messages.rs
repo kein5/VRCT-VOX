@@ -1019,29 +1019,30 @@ impl Core {
                         payload.insert("delivery_reason".into(), json!("vrchat_off"));
                     }
                 } else if current() {
-                    let translated = snapshot.translation_enabled && route.translate;
-                    let original = if snapshot.send_only_translated && translated { "" } else { message };
-                    let sent: &[String] = if translated { &translations } else { &[] };
-                    let text = format_message(&snapshot.format_parts, sent, original);
-                    // Read again as it is sent, as sending to VRChat is: a route turned off while
-                    // the message was translated does not send it.
                     let switched_off = std::cell::Cell::new(false);
-                    let chatbox_current = || {
+                    let live_route = || {
                         if !current() {
-                            return false;
+                            return None;
                         }
                         let live = self.output_route(spec.chatbox_route());
-                        let enabled = self.config().read(gate) && live.on && (!translated || live.translate);
+                        let enabled = self.config().read(gate) && live.on;
                         if !enabled {
                             switched_off.set(true);
                         }
-                        enabled
+                        enabled.then_some(live)
                     };
                     let send = || self.messages().chatbox.lock().unwrap().send(sequence, || {
-                        if !chatbox_current() {
+                        if live_route().is_none() {
                             return Ok(false);
                         }
-                        self.chatbox_send(&text, &chatbox_current)
+                        // Translation may have been switched off while waiting for the OSC lock.
+                        self.chatbox_send(&|| {
+                            let live = live_route()?;
+                            let translated = snapshot.translation_enabled && live.translate;
+                            let original = if snapshot.send_only_translated && translated { "" } else { message };
+                            let sent: &[String] = if translated { &translations } else { &[] };
+                            Some(format_message(&snapshot.format_parts, sent, original))
+                        })
                     });
                     // A realtime final that reached the chatbox is delivered even if it expires
                     // after (`output_progress`, decision 15).
