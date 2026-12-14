@@ -1,6 +1,12 @@
 //! Local recording is a separate, explicit grant for the active plan. Producers
 //! never wait for a disk or a worker, including at stop.
 mod destination;
+
+/// Locate unfinished recordings, including the previous flat layout.
+pub fn unfinished(folder: &Path) -> io::Result<Vec<String>> {
+    destination::unfinished(folder)
+}
+
 use super::{Core, Project};
 use astarot_tts::events::AudioFrame;
 use std::{
@@ -413,7 +419,9 @@ fn write_stream(
         let directory = folder.open()?;
         let path = folder.path(&directory).join(&path);
         let target = if segment == 0 { path.clone() } else { path.with_extension(format!("{segment}.wav")) };
-        let part = target.with_added_extension("part");
+        let parts = folder.parts(&directory)?;
+        let temporary = folder.path(&parts).join(target.file_name().unwrap());
+        let part = temporary.with_added_extension("part");
         let mut file = open(&part)?;
         let mut size = 0u32;
         let mut format = None;
@@ -474,7 +482,7 @@ fn write_stream(
             file.write_all(&header)?;
         }
         file.sync_all()?;
-        let sorted = target.with_added_extension("sorted.part");
+        let sorted = temporary.with_added_extension("sorted.part");
         let ordered = if unordered { Some((sorted.as_path(), reorder(&mut file, &sorted, &mut cues, at)?)) } else { None };
         // Publish without replacing another recording, also on Windows.
         if !progress.live() {

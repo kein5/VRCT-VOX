@@ -964,8 +964,9 @@ impl Session {
                 if boundary % 2 == 1 {
                     continue;
                 }
-                place(&mut placed, &event);
-                let updates = events.accept(&event).map_err(|_| Failure::session("invalid_event"))?;
+                let updates = events
+                    .accept_with(&event, |event| place(&mut placed, event))
+                    .map_err(|_| Failure::session("invalid_event"))?;
                 let mut first_result = false;
                 for mut update in updates {
                     update.text = terms.corrected(&update.text);
@@ -1204,6 +1205,25 @@ mod tests {
         sent.push(&[1; 480], first);
         sent.push(&[1; 480], first + Duration::from_millis(20));
         assert_eq!(sent.interval(10.0, 40.0), Some((first + Duration::from_millis(10), first + Duration::from_millis(40))));
+    }
+
+    #[test]
+    fn replaying_a_start_after_the_end_preserves_the_final_interval() {
+        use serde_json::json;
+        let mut events = Events::new("mic", "ns".into());
+        let mut placed = VecDeque::new();
+        let start = json!({"event_id":"1", "item_id":"a", "type":"input_audio_buffer.speech_started", "audio_start_ms":120});
+        let stop = json!({"event_id":"2", "item_id":"a", "type":"input_audio_buffer.speech_stopped", "audio_end_ms":900});
+        let done = json!({"event_id":"3", "item_id":"a", "type":"conversation.item.input_audio_transcription.completed",
+                          "transcript":"hello", "stop":"complete"});
+        let mut accept = |e: &Value| events.accept_with(e, |event| place(&mut placed, event)).unwrap();
+        for event in [&start, &stop, &start] {
+            assert!(accept(event).is_empty());
+        }
+        let updates = accept(&done);
+        assert_eq!(updates.len(), 1);
+        assert!(updates[0].is_final);
+        assert_eq!(placed.pop_front(), Some((updates[0].item_id.clone(), 120.0, Some(900.0))));
     }
 
     #[test]

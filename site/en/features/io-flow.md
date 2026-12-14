@@ -20,7 +20,7 @@ Choose a drive that supports hard links. Otherwise, files keep their .part suffi
 
 Before adding file outputs to a plan you use with an older version, duplicate it and edit the copy. If you already changed the original, clear all file outputs and save the plan again in this version. This restores the format older versions can read.
 
-If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. Keep a copy of the .part file before trying to recover it.
+If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. On Linux, the app keeps temporary files in a private subfolder named `.astarot-parts-<UID>`, where `<UID>` is your user number. It also looks for older files directly in the selected folder if it can list that folder. Keep a copy of the .part file before trying to recover it.
 
 ## Share a plan
 

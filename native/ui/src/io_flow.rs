@@ -492,21 +492,6 @@ enum FileResult {
     Recovered(std::io::Result<Vec<String>>),
 }
 
-fn unfinished(path: String) -> std::io::Result<Vec<String>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(path)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("astarot-") && name.ends_with(".part") && entry.file_type()?.is_file() {
-            names.push(name);
-            if names.len() == 64 {
-                break;
-            }
-        }
-    }
-    Ok(names)
-}
-
 /// The flow over a [`CoreLink`]: reads the route map and the GPUs' memory while its section is
 /// open, and keeps the traces the core sends.
 #[derive(Default)]
@@ -609,7 +594,9 @@ impl IoFlow {
             FileAction::Stop(id) => core.stop_file_run(id),
             FileAction::Recover(path) => {
                 self.recovery.clear();
-                self.background(move || FileResult::Recovered(unfinished(path)));
+                self.background(move || {
+                    FileResult::Recovered(astarot_core::controller::messages::plan::files::unfinished(path.as_ref()))
+                });
             }
         }
     }

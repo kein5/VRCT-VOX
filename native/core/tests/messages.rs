@@ -1261,7 +1261,8 @@ fn imported_outputs_do_not_grant_public_delivery_or_record_unconfirmed_lines() {
     core.stop_files();
     assert_eq!(run.chatbox_text(Duration::from_millis(100)), None);
     run.ui.stop();
-    let mut names: Vec<_> = std::fs::read_dir(folder.path()).unwrap().map(|e| e.unwrap().path()).collect();
+    let mut names: Vec<_> =
+        std::fs::read_dir(folder.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()).collect();
     names.sort();
     assert_eq!(names.len(), 2, "{names:?}");
     assert_eq!(std::fs::read_to_string(&names[0]).unwrap(), "local\n");
