@@ -546,21 +546,14 @@ impl AdvancedPage {
         self.texts.sent(rows::LOG_FOLDER);
     }
 
-    /// Draws the head of the page: the message logs, and where the settings are kept.
+    /// Draws the head of the page: the message logs and their folder.
     pub fn show_head(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>, dialogs: &dyn DialogService) {
         let ready = link.is_some_and(CoreLink::is_ready);
         let saved_folder = log_folder_in_use(config);
         self.folder_in_use = saved_folder.clone();
         let log_pending = self.log_folder_is_pending();
-        let (mut choose, mut reset, mut open_logs, mut open_config) = (false, false, false, false);
+        let (mut choose, mut reset, mut open_logs) = (false, false, false);
         let mut folder_to_save = None;
-        let opened = self.opened;
-        let said_opened = |ui: &mut Ui<'_>, row: &str| {
-            if opened == Some(row) {
-                status_readout(ui, theme, ReadoutTone::Info, &OPENED_FOLDER.to_string());
-            }
-        };
-
         page.section(ui, sections::ADVANCED_LOGS, |ui, page| {
             setting_group(ui, theme, &tr!(text::SECTION_LABEL_LOGS).to_string(), |ui| {
                 switch_row(
@@ -607,36 +600,12 @@ impl AdvancedPage {
                         let problem = self.texts.problem(rows::LOG_FOLDER).or(self.log_problem.as_deref()).or(interrupted.as_deref()).or(self.writes.refusal(OPEN_LOG_FOLDER));
                         said_under(ui, theme, None, problem);
                         // Building a clipped row does not acknowledge the warning.
-                        said_opened(ui, OPEN_LOG_FOLDER);
+                        self.show_opened(ui, theme, OPEN_LOG_FOLDER);
                     });
                     focused
                 });
                 // Enter, or the keyboard left the field and its buttons.
                 folder_to_save = self.texts.settle(rows::LOG_FOLDER, &saved_folder, focused, submitted);
-            });
-        });
-
-        let config_path: String = config.read(keys::PATH_CONFIG);
-        page.section(ui, sections::ADVANCED_CONFIG_FILE, |ui, page| {
-            setting_group(ui, theme, &tr!(text::SECTION_LABEL_CONFIG_FILE).to_string(), |ui| {
-                let label = text::open_config_filepath::LABEL.to_string();
-                setting_row_with_focus(ui, theme, &label, None, |ui| {
-                    let mut focused = false;
-                    ui.column().w_fill().gap(theme.spacing.xsmall).children(|ui| {
-                        if !config_path.is_empty() {
-                            // i18n-exempt: a path of this PC
-                            ui.text(&config_path).mono().w_fill().text_size(theme.typography.description).truncate().tooltip(&config_path).selectable();
-                        }
-                        let disabled = !ready || self.writes.is_pending(rows::CONFIG_FILE);
-                        let response = ui.button(tr!(text::open_config_filepath::OPEN_FOLDER)).small().outline().disabled(disabled).response();
-                        land(ui, page, rows::CONFIG_FILE, &response, disabled);
-                        open_config = response.clicked() && !disabled;
-                        focused = response.focused();
-                        said_under(ui, theme, None, self.writes.refusal(rows::CONFIG_FILE));
-                        said_opened(ui, rows::CONFIG_FILE);
-                    });
-                    focused
-                });
             });
         });
 
@@ -665,25 +634,55 @@ impl AdvancedPage {
             }
             ui.request_repaint();
         }
-        if let Some(link) = link {
-            if open_logs {
-                self.opened = None;
-                self.writes.send(link, OPEN_LOG_FOLDER, &endpoint::run("open_filepath_logs"), None);
-                ui.request_repaint();
-            }
-            if open_config {
-                self.opened = None;
-                self.writes.send(link, rows::CONFIG_FILE, &endpoint::run("open_filepath_config_file"), None);
-                ui.request_repaint();
-            }
+        if open_logs && let Some(link) = link {
+            self.opened = None;
+            self.writes.send(link, OPEN_LOG_FOLDER, &endpoint::run("open_filepath_logs"), None);
+            ui.request_repaint();
         }
     }
 
-    /// Draws the rest of the page: the GPU report, where OSC is sent, the WebSocket server, the
+    fn show_opened(&self, ui: &mut Ui<'_>, theme: &SegalTheme, row: &str) {
+        if self.opened == Some(row) {
+            status_readout(ui, theme, ReadoutTone::Info, &OPENED_FOLDER.to_string());
+        }
+    }
+
+    /// Draws the rest of the page: the settings folder, the GPU report, where OSC is sent, the WebSocket server, the
     /// OBS Browser Source, and the voice changer's block length.
     #[allow(clippy::too_many_arguments)]
     pub fn show_rest(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>, urls: &dyn UrlOpener, dialogs: &dyn DialogService) {
         let ready = link.is_some_and(CoreLink::is_ready);
+        let mut open_config = false;
+        let config_path: String = config.read(keys::PATH_CONFIG);
+        page.section(ui, sections::ADVANCED_CONFIG_FILE, |ui, page| {
+            setting_group(ui, theme, &tr!(text::SECTION_LABEL_CONFIG_FILE).to_string(), |ui| {
+                let label = text::open_config_filepath::LABEL.to_string();
+                setting_row_with_focus(ui, theme, &label, None, |ui| {
+                    let mut focused = false;
+                    ui.column().w_fill().gap(theme.spacing.xsmall).children(|ui| {
+                        if !config_path.is_empty() {
+                            // i18n-exempt: a path of this PC
+                            ui.text(&config_path).mono().w_fill().text_size(theme.typography.description).truncate().tooltip(&config_path).selectable();
+                        }
+                        let disabled = !ready || self.writes.is_pending(rows::CONFIG_FILE);
+                        let response = ui.button(tr!(text::open_config_filepath::OPEN_FOLDER)).small().outline().disabled(disabled).response();
+                        land(ui, page, rows::CONFIG_FILE, &response, disabled);
+                        open_config = response.clicked() && !disabled;
+                        focused = response.focused();
+                        said_under(ui, theme, None, self.writes.refusal(rows::CONFIG_FILE));
+                        self.show_opened(ui, theme, rows::CONFIG_FILE);
+                    });
+                    focused
+                });
+            });
+        });
+
+        if open_config && let Some(link) = link {
+            self.opened = None;
+            self.writes.send(link, rows::CONFIG_FILE, &endpoint::run("open_filepath_config_file"), None);
+            ui.request_repaint();
+        }
+
         page.section(ui, sections::ADVANCED_GPU_CHECK, |ui, page| {
             setting_group(ui, theme, &tr!(text::SECTION_LABEL_GPU_CHECK).to_string(), |ui| {
                 self.gpu.show(ui, theme, page, link, urls);

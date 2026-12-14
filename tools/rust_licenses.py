@@ -131,7 +131,7 @@ def collect(target, *, app='cpui', offline=False, cargo='cargo', load=shipped):
             key = (package['name'], package['version'])
             entry = crates.get(key)
             if entry is None:
-                local = package['source'] is None
+                local = package['source'] is None and package['name'] != 'segal-cpui'
                 entry = {'name': package['name'], 'version': package['version'], 'license': package['license'],
                          'repository': package.get('repository'), 'local': local, 'binaries': [], 'files': {}}
                 if not local:
@@ -184,7 +184,7 @@ def readme(rows, target):
         'The source code of every other crate is published on crates.io at the version listed',
         '(https://crates.io/crates/<crate>/<version>). That includes the crates under the',
         'Mozilla Public License 2.0, whose source code form is available there. A crate taken from',
-        'a Git repository instead (`sudachi`, `segal-cpui` or the TRIMASEL crates) has its repository URL in `crates.json`.', '',
+        'a Git repository instead (`sudachi` or the TRIMASEL crates) and the vendored `segal-cpui` have their repository URLs in `crates.json`.', '',
         '| Crate | Version | License | Executables |', '|---|---|---|---|']
     for row in rows:
         license_text = 'ASTAROT' if row['local'] else (row['license'] or 'see the folder')

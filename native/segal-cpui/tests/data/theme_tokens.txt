@@ -1,0 +1,1045 @@
+# Written by src-ui/logics/theme/themes.test.ts. Do not edit by hand.
+preset dark_plum #261633 #a47af5
+preset midnight #14203a #6ea8fe
+preset lagoon #10272b #3fc8c2
+preset forest #15261c #62c98c
+preset rose #2a1523 #ec7fc0
+preset graphite #1f1f22 #9aa8f0
+table --sent_400_color #6197b4 kept
+table --received_300_color #c084cc kept
+table --vox_speaker_a #cf86e6 kept
+table --vox_speaker_b #e6a84a kept
+table --vox_speaker_c #5fcf8c kept
+table --vox_speaker_d #ee7f95 kept
+table --primary_100_color #eee8fe accent
+table --primary_150_color #e2d9fe accent
+table --primary_200_color #d9c8fc accent
+table --primary_250_color #c8b0fa accent
+table --primary_300_color #b797f8 accent
+table --primary_350_color #ad88f6 accent
+table --primary_400_color #a47af5 accent
+table --primary_450_color #ac85f6 accent
+table --primary_500_color #b08bf6 accent
+table --primary_550_color #b897f7 accent
+table --primary_600_color #a47af5 accent
+table --primary_650_color #9f75ef accent
+table --primary_700_color #9a70ea accent
+table --primary_750_color #7551be accent
+table --primary_800_color #6644ad accent
+table --primary_900_color #4e2888 accent
+table --primary_600_color_44 #a47af544 accent
+table --vox_on_primary #261633 base
+table --vox_focus #d9c8fc accent
+table --dark_basic_text_color #fafafc base
+table --dark_100_color #fafafc base
+table --dark_200_color #eeebf1 base
+table --dark_300_color #e0dbe6 base
+table --dark_350_color #dad4e2 base
+table --dark_400_color #d4ccdc base
+table --dark_450_color #cfc4d6 base
+table --dark_500_color #bcb2c6 base
+table --dark_550_color #aba0b5 base
+table --dark_600_color #988ba5 base
+table --dark_650_color #787081 base
+table --dark_700_color #746284 base
+table --dark_725_color #6a597b base
+table --dark_750_color #614f70 base
+table --dark_775_color #584767 base
+table --dark_800_color #4e3d5d base
+table --dark_825_color #463655 base
+table --dark_850_color #3f2f4e base
+table --dark_863_color #3b2b49 base
+table --dark_875_color #382745 base
+table --dark_888_color #332341 base
+table --dark_900_color #2f1f3c base
+table --dark_925_color #261633 base
+table --dark_950_color #1c0f27 base
+table --dark_975_color #170b20 base
+table --dark_1000_color #12081a base
+table --dark_550_color_22 #aba0b522 base
+table --dark_825_color_cc #463655cc base
+table --dark_1000_color_66 #12081a66 base
+table --dark_1000_color_aa #12081aaa base
+table --dark_1000_color_dd #12081add base
+table --vox_canvas #261633 base
+table --vox_rail #1c0f27 base
+table --vox_surface #332341 base
+table --vox_border #4e3d5d base
+table --vox_field_border #877a94 base
+table --vox_secondary_text #cfc4d6 base
+table --vox_description_text #aba0b5 base
+table --vox_state_active #b797f8 accent
+table --vox_readout_rule #a47af5 accent
+table --vox_highlight_tint #a47af529 accent
+theme #261633 #a47af5
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #eee9fd
+token --primary_150_color #e3dafd
+token --primary_200_color #d7c9fd
+token --primary_250_color #c6b1fa
+token --primary_300_color #b698f9
+token --primary_350_color #ac89f5
+token --primary_400_color #a47af5
+token --primary_450_color #ab86f7
+token --primary_500_color #ae8cf6
+token --primary_550_color #b698f9
+token --primary_600_color #a47af5
+token --primary_650_color #9f76ee
+token --primary_700_color #9a70e9
+token --primary_750_color #7851bd
+token --primary_800_color #6a44ab
+token --primary_900_color #4f2988
+token --primary_600_color_44 #a47af544
+token --vox_on_primary #261633
+token --vox_focus #d7c9fd
+token --dark_basic_text_color #fbfafc
+token --dark_100_color #fbfafc
+token --dark_200_color #eeebf1
+token --dark_300_color #e0dbe5
+token --dark_350_color #dbd4e2
+token --dark_400_color #d4ccdc
+token --dark_450_color #cdc4d6
+token --dark_500_color #bcb3c5
+token --dark_550_color #aba1b5
+token --dark_600_color #988ca4
+token --dark_650_color #787080
+token --dark_700_color #746384
+token --dark_725_color #6a597a
+token --dark_750_color #60506f
+token --dark_775_color #584867
+token --dark_800_color #4e3d5d
+token --dark_825_color #463654
+token --dark_850_color #3f2f4d
+token --dark_863_color #3b2b49
+token --dark_875_color #372844
+token --dark_888_color #332440
+token --dark_900_color #2f203c
+token --dark_925_color #261633
+token --dark_950_color #1c1026
+token --dark_975_color #170c20
+token --dark_1000_color #12081a
+token --dark_550_color_22 #aba1b522
+token --dark_825_color_cc #463654cc
+token --dark_1000_color_66 #12081a66
+token --dark_1000_color_aa #12081aaa
+token --dark_1000_color_dd #12081add
+token --vox_canvas #261633
+token --vox_rail #1c1026
+token --vox_surface #332440
+token --vox_border #4e3d5d
+token --vox_field_border #877b93
+token --vox_secondary_text #cdc4d6
+token --vox_description_text #aba1b5
+token --vox_state_active #b698f9
+token --vox_readout_rule #a47af5
+token --vox_highlight_tint #a47af529
+theme #14203a #6ea8fe
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #e3edfc
+token --primary_150_color #cfe0f9
+token --primary_200_color #bbd4f9
+token --primary_250_color #9ec1f5
+token --primary_300_color #80aef2
+token --primary_350_color #6fa2ee
+token --primary_400_color #5f97ea
+token --primary_450_color #6ca0ed
+token --primary_500_color #72a4ee
+token --primary_550_color #80adf0
+token --primary_600_color #5f97ea
+token --primary_650_color #5a92e5
+token --primary_700_color #558de0
+token --primary_750_color #396bb5
+token --primary_800_color #2c5ca2
+token --primary_900_color #144181
+token --primary_600_color_44 #5f97ea44
+token --vox_on_primary #111d37
+token --vox_focus #bbd4f9
+token --dark_basic_text_color #f9fafc
+token --dark_100_color #f9fafc
+token --dark_200_color #e9ecf2
+token --dark_300_color #d8dde7
+token --dark_350_color #d1d7e3
+token --dark_400_color #c9d0de
+token --dark_450_color #c1c9d9
+token --dark_500_color #aeb7c9
+token --dark_550_color #9ca5b7
+token --dark_600_color #8692aa
+token --dark_650_color #6d7482
+token --dark_700_color #5c6b89
+token --dark_725_color #52617f
+token --dark_750_color #495774
+token --dark_775_color #414f6c
+token --dark_800_color #374562
+token --dark_825_color #313e59
+token --dark_850_color #2a3752
+token --dark_863_color #27334c
+token --dark_875_color #222f4a
+token --dark_888_color #1f2b44
+token --dark_900_color #1a2640
+token --dark_925_color #111d37
+token --dark_950_color #0c1529
+token --dark_975_color #081022
+token --dark_1000_color #060d1d
+token --dark_550_color_22 #9ca5b722
+token --dark_825_color_cc #313e59cc
+token --dark_1000_color_66 #060d1d66
+token --dark_1000_color_aa #060d1daa
+token --dark_1000_color_dd #060d1ddd
+token --vox_canvas #111d37
+token --vox_rail #0c1529
+token --vox_surface #1f2b44
+token --vox_border #374562
+token --vox_field_border #768197
+token --vox_secondary_text #c1c9d9
+token --vox_description_text #9ca5b7
+token --vox_state_active #80aef2
+token --vox_readout_rule #5f97ea
+token --vox_highlight_tint #5f97ea29
+theme #10272b #3fc8c2
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #def1ef
+token --primary_150_color #c9e6e4
+token --primary_200_color #b0dcd9
+token --primary_250_color #8bcdc9
+token --primary_300_color #60bdb8
+token --primary_350_color #41b4af
+token --primary_400_color #08aea8
+token --primary_450_color #39b2ad
+token --primary_500_color #49b6b1
+token --primary_550_color #61bdb8
+token --primary_600_color #08aea8
+token --primary_650_color #01a6a1
+token --primary_700_color #01a19c
+token --primary_750_color #017b77
+token --primary_800_color #006d69
+token --primary_900_color #004f4c
+token --primary_600_color_44 #08aea844
+token --vox_on_primary #0a2226
+token --vox_focus #b0dcd9
+token --dark_basic_text_color #f9fafb
+token --dark_100_color #f9fafb
+token --dark_200_color #e9edee
+token --dark_300_color #d9dedf
+token --dark_350_color #d0dadc
+token --dark_400_color #c7d2d4
+token --dark_450_color #c0cbcd
+token --dark_500_color #adb9bb
+token --dark_550_color #9aa9ac
+token --dark_600_color #849497
+token --dark_650_color #6b7678
+token --dark_700_color #586f73
+token --dark_725_color #4f666a
+token --dark_750_color #465c60
+token --dark_775_color #3d5357
+token --dark_800_color #344a4e
+token --dark_825_color #2c4246
+token --dark_850_color #263c40
+token --dark_863_color #21373b
+token --dark_875_color #1e3438
+token --dark_888_color #192f33
+token --dark_900_color #142b2f
+token --dark_925_color #0a2226
+token --dark_950_color #07191c
+token --dark_975_color #041417
+token --dark_1000_color #040f11
+token --dark_550_color_22 #9aa9ac22
+token --dark_825_color_cc #2c4246cc
+token --dark_1000_color_66 #040f1166
+token --dark_1000_color_aa #040f11aa
+token --dark_1000_color_dd #040f11dd
+token --vox_canvas #0a2226
+token --vox_rail #07191c
+token --vox_surface #192f33
+token --vox_border #344a4e
+token --vox_field_border #768689
+token --vox_secondary_text #c0cbcd
+token --vox_description_text #9aa9ac
+token --vox_state_active #60bdb8
+token --vox_readout_rule #08aea8
+token --vox_highlight_tint #08aea829
+theme #15261c #62c98c
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #e1f1e6
+token --primary_150_color #cde7d5
+token --primary_200_color #b7dcc3
+token --primary_250_color #96cda9
+token --primary_300_color #73be8f
+token --primary_350_color #5eb681
+token --primary_400_color #46ae73
+token --primary_450_color #58b57e
+token --primary_500_color #63b784
+token --primary_550_color #74bf90
+token --primary_600_color #46ae73
+token --primary_650_color #3fa96e
+token --primary_700_color #3aa369
+token --primary_750_color #17804c
+token --primary_800_color #00703f
+token --primary_900_color #00512c
+token --primary_600_color_44 #46ae7344
+token --vox_on_primary #122319
+token --vox_focus #b7dcc3
+token --dark_basic_text_color #f9fbfb
+token --dark_100_color #f9fbfb
+token --dark_200_color #eaedeb
+token --dark_300_color #d9dfdb
+token --dark_350_color #d3d9d5
+token --dark_400_color #cbd1cd
+token --dark_450_color #c3ccc6
+token --dark_500_color #afbab3
+token --dark_550_color #9da8a1
+token --dark_600_color #87958c
+token --dark_650_color #6e7771
+token --dark_700_color #5d7064
+token --dark_725_color #54675b
+token --dark_750_color #4a5d51
+token --dark_775_color #435349
+token --dark_800_color #39493f
+token --dark_825_color #314338
+token --dark_850_color #2a3c31
+token --dark_863_color #28382e
+token --dark_875_color #24332a
+token --dark_888_color #202f26
+token --dark_900_color #1c2b22
+token --dark_925_color #122319
+token --dark_950_color #0d1912
+token --dark_975_color #08140d
+token --dark_1000_color #070f0a
+token --dark_550_color_22 #9da8a122
+token --dark_825_color_cc #314338cc
+token --dark_1000_color_66 #070f0a66
+token --dark_1000_color_aa #070f0aaa
+token --dark_1000_color_dd #070f0add
+token --vox_canvas #122319
+token --vox_rail #0d1912
+token --vox_surface #202f26
+token --vox_border #39493f
+token --vox_field_border #77857c
+token --vox_secondary_text #c3ccc6
+token --vox_description_text #9da8a1
+token --vox_state_active #73be8f
+token --vox_readout_rule #46ae73
+token --vox_highlight_tint #46ae7329
+theme #2a1523 #ec7fc0
+token --sent_400_color #6197b4
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #f9e6f0
+token --primary_150_color #f6d4e6
+token --primary_200_color #f2c2dc
+token --primary_250_color #eaa9cd
+token --primary_300_color #e28dbe
+token --primary_350_color #db7cb4
+token --primary_400_color #d66cac
+token --primary_450_color #db79b3
+token --primary_500_color #dc80b6
+token --primary_550_color #e18cbd
+token --primary_600_color #d66cac
+token --primary_650_color #d068a7
+token --primary_700_color #cb62a2
+token --primary_750_color #a1457e
+token --primary_800_color #90376f
+token --primary_900_color #6f1e53
+token --primary_600_color_44 #d66cac44
+token --vox_on_primary #2b1624
+token --vox_focus #f2c2dc
+token --dark_basic_text_color #fbfafb
+token --dark_100_color #fbfafb
+token --dark_200_color #f0eced
+token --dark_300_color #e3dce0
+token --dark_350_color #ded4da
+token --dark_400_color #d7cdd3
+token --dark_450_color #d3c4cd
+token --dark_500_color #c1b2bb
+token --dark_550_color #b0a1aa
+token --dark_600_color #9e8c97
+token --dark_650_color #7d7078
+token --dark_700_color #7b6372
+token --dark_725_color #725a69
+token --dark_750_color #68505f
+token --dark_775_color #5e4856
+token --dark_800_color #543e4c
+token --dark_825_color #4d3745
+token --dark_850_color #46303e
+token --dark_863_color #402c39
+token --dark_875_color #3e2836
+token --dark_888_color #382431
+token --dark_900_color #34202d
+token --dark_925_color #2b1624
+token --dark_950_color #21101b
+token --dark_975_color #1a0b15
+token --dark_1000_color #140810
+token --dark_550_color_22 #b0a1aa22
+token --dark_825_color_cc #4d3745cc
+token --dark_1000_color_66 #14081066
+token --dark_1000_color_aa #140810aa
+token --dark_1000_color_dd #140810dd
+token --vox_canvas #2b1624
+token --vox_rail #21101b
+token --vox_surface #382431
+token --vox_border #543e4c
+token --vox_field_border #8d7b86
+token --vox_secondary_text #d3c4cd
+token --vox_description_text #b0a1aa
+token --vox_state_active #e28dbe
+token --vox_readout_rule #d66cac
+token --vox_highlight_tint #d66cac29
+theme #1f1f22 #9aa8f0
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #e9ecf8
+token --primary_150_color #dadff4
+token --primary_200_color #cad1ef
+token --primary_250_color #b3bde9
+token --primary_300_color #9ca8e1
+token --primary_350_color #8f9cdc
+token --primary_400_color #8491d6
+token --primary_450_color #8d9adb
+token --primary_500_color #939fdb
+token --primary_550_color #9da9e1
+token --primary_600_color #8491d6
+token --primary_650_color #7f8cd2
+token --primary_700_color #7a87cd
+token --primary_750_color #5b66a3
+token --primary_800_color #4f5994
+token --primary_900_color #363e73
+token --primary_600_color_44 #8491d644
+token --vox_on_primary #1e1e20
+token --vox_focus #cad1ef
+token --dark_basic_text_color #fafafa
+token --dark_100_color #fafafa
+token --dark_200_color #ececed
+token --dark_300_color #ddddde
+token --dark_350_color #d7d7d8
+token --dark_400_color #cfcfd1
+token --dark_450_color #c8c8ca
+token --dark_500_color #b6b6b8
+token --dark_550_color #a5a5a7
+token --dark_600_color #919194
+token --dark_650_color #747475
+token --dark_700_color #6a6a6d
+token --dark_725_color #616164
+token --dark_750_color #57575a
+token --dark_775_color #4f4f52
+token --dark_800_color #454547
+token --dark_825_color #3e3e40
+token --dark_850_color #373739
+token --dark_863_color #333335
+token --dark_875_color #2f2f31
+token --dark_888_color #2b2b2d
+token --dark_900_color #272729
+token --dark_925_color #1e1e20
+token --dark_950_color #161618
+token --dark_975_color #111113
+token --dark_1000_color #0d0d0f
+token --dark_550_color_22 #a5a5a722
+token --dark_825_color_cc #3e3e40cc
+token --dark_1000_color_66 #0d0d0f66
+token --dark_1000_color_aa #0d0d0faa
+token --dark_1000_color_dd #0d0d0fdd
+token --vox_canvas #1e1e20
+token --vox_rail #161618
+token --vox_surface #2b2b2d
+token --vox_border #454547
+token --vox_field_border #808083
+token --vox_secondary_text #c8c8ca
+token --vox_description_text #a5a5a7
+token --vox_state_active #9ca8e1
+token --vox_readout_rule #8491d6
+token --vox_highlight_tint #8491d629
+theme #000000 #ffffff
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #ececec
+token --primary_150_color #dfdfdf
+token --primary_200_color #d2d2d2
+token --primary_250_color #bfbfbf
+token --primary_300_color #acacac
+token --primary_350_color #a0a0a0
+token --primary_400_color #969696
+token --primary_450_color #9f9f9f
+token --primary_500_color #a3a3a3
+token --primary_550_color #acacac
+token --primary_600_color #969696
+token --primary_650_color #919191
+token --primary_700_color #8d8d8d
+token --primary_750_color #6b6b6b
+token --primary_800_color #5e5e5e
+token --primary_900_color #434343
+token --primary_600_color_44 #96969644
+token --vox_on_primary #1e1e1e
+token --vox_focus #d2d2d2
+token --dark_basic_text_color #fafafa
+token --dark_100_color #fafafa
+token --dark_200_color #ececec
+token --dark_300_color #dddddd
+token --dark_350_color #d7d7d7
+token --dark_400_color #d0d0d0
+token --dark_450_color #c9c9c9
+token --dark_500_color #b7b7b7
+token --dark_550_color #a5a5a5
+token --dark_600_color #919191
+token --dark_650_color #747474
+token --dark_700_color #6b6b6b
+token --dark_725_color #616161
+token --dark_750_color #585858
+token --dark_775_color #4f4f4f
+token --dark_800_color #454545
+token --dark_825_color #3e3e3e
+token --dark_850_color #373737
+token --dark_863_color #333333
+token --dark_875_color #2f2f2f
+token --dark_888_color #2b2b2b
+token --dark_900_color #272727
+token --dark_925_color #1e1e1e
+token --dark_950_color #161616
+token --dark_975_color #111111
+token --dark_1000_color #0d0d0d
+token --dark_550_color_22 #a5a5a522
+token --dark_825_color_cc #3e3e3ecc
+token --dark_1000_color_66 #0d0d0d66
+token --dark_1000_color_aa #0d0d0daa
+token --dark_1000_color_dd #0d0d0ddd
+token --vox_canvas #1e1e1e
+token --vox_rail #161616
+token --vox_surface #2b2b2b
+token --vox_border #454545
+token --vox_field_border #808080
+token --vox_secondary_text #c9c9c9
+token --vox_description_text #a5a5a5
+token --vox_state_active #acacac
+token --vox_readout_rule #969696
+token --vox_highlight_tint #96969629
+theme #ffffff #000000
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #ececec
+token --primary_150_color #dfdfdf
+token --primary_200_color #d2d2d2
+token --primary_250_color #bfbfbf
+token --primary_300_color #acacac
+token --primary_350_color #a0a0a0
+token --primary_400_color #969696
+token --primary_450_color #9f9f9f
+token --primary_500_color #a3a3a3
+token --primary_550_color #acacac
+token --primary_600_color #969696
+token --primary_650_color #919191
+token --primary_700_color #8d8d8d
+token --primary_750_color #6b6b6b
+token --primary_800_color #5e5e5e
+token --primary_900_color #434343
+token --primary_600_color_44 #96969644
+token --vox_on_primary #1e1e1e
+token --vox_focus #d2d2d2
+token --dark_basic_text_color #fafafa
+token --dark_100_color #fafafa
+token --dark_200_color #ececec
+token --dark_300_color #dddddd
+token --dark_350_color #d7d7d7
+token --dark_400_color #d0d0d0
+token --dark_450_color #c9c9c9
+token --dark_500_color #b7b7b7
+token --dark_550_color #a5a5a5
+token --dark_600_color #919191
+token --dark_650_color #747474
+token --dark_700_color #6b6b6b
+token --dark_725_color #616161
+token --dark_750_color #585858
+token --dark_775_color #4f4f4f
+token --dark_800_color #454545
+token --dark_825_color #3e3e3e
+token --dark_850_color #373737
+token --dark_863_color #333333
+token --dark_875_color #2f2f2f
+token --dark_888_color #2b2b2b
+token --dark_900_color #272727
+token --dark_925_color #1e1e1e
+token --dark_950_color #161616
+token --dark_975_color #111111
+token --dark_1000_color #0d0d0d
+token --dark_550_color_22 #a5a5a522
+token --dark_825_color_cc #3e3e3ecc
+token --dark_1000_color_66 #0d0d0d66
+token --dark_1000_color_aa #0d0d0daa
+token --dark_1000_color_dd #0d0d0ddd
+token --vox_canvas #1e1e1e
+token --vox_rail #161616
+token --vox_surface #2b2b2b
+token --vox_border #454545
+token --vox_field_border #808080
+token --vox_secondary_text #c9c9c9
+token --vox_description_text #a5a5a5
+token --vox_state_active #acacac
+token --vox_readout_rule #969696
+token --vox_highlight_tint #96969629
+theme #808080 #808080
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #ececec
+token --primary_150_color #dfdfdf
+token --primary_200_color #d2d2d2
+token --primary_250_color #bfbfbf
+token --primary_300_color #acacac
+token --primary_350_color #a0a0a0
+token --primary_400_color #969696
+token --primary_450_color #9f9f9f
+token --primary_500_color #a3a3a3
+token --primary_550_color #acacac
+token --primary_600_color #969696
+token --primary_650_color #919191
+token --primary_700_color #8d8d8d
+token --primary_750_color #6b6b6b
+token --primary_800_color #5e5e5e
+token --primary_900_color #434343
+token --primary_600_color_44 #96969644
+token --vox_on_primary #1e1e1e
+token --vox_focus #d2d2d2
+token --dark_basic_text_color #fafafa
+token --dark_100_color #fafafa
+token --dark_200_color #ececec
+token --dark_300_color #dddddd
+token --dark_350_color #d7d7d7
+token --dark_400_color #d0d0d0
+token --dark_450_color #c9c9c9
+token --dark_500_color #b7b7b7
+token --dark_550_color #a5a5a5
+token --dark_600_color #919191
+token --dark_650_color #747474
+token --dark_700_color #6b6b6b
+token --dark_725_color #616161
+token --dark_750_color #585858
+token --dark_775_color #4f4f4f
+token --dark_800_color #454545
+token --dark_825_color #3e3e3e
+token --dark_850_color #373737
+token --dark_863_color #333333
+token --dark_875_color #2f2f2f
+token --dark_888_color #2b2b2b
+token --dark_900_color #272727
+token --dark_925_color #1e1e1e
+token --dark_950_color #161616
+token --dark_975_color #111111
+token --dark_1000_color #0d0d0d
+token --dark_550_color_22 #a5a5a522
+token --dark_825_color_cc #3e3e3ecc
+token --dark_1000_color_66 #0d0d0d66
+token --dark_1000_color_aa #0d0d0daa
+token --dark_1000_color_dd #0d0d0ddd
+token --vox_canvas #1e1e1e
+token --vox_rail #161616
+token --vox_surface #2b2b2b
+token --vox_border #454545
+token --vox_field_border #808080
+token --vox_secondary_text #c9c9c9
+token --vox_description_text #a5a5a5
+token --vox_state_active #acacac
+token --vox_readout_rule #969696
+token --vox_highlight_tint #96969629
+theme #ff0000 #00ff00
+token --sent_400_color #6197b4
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #d9f5d6
+token --primary_150_color #c0efbb
+token --primary_200_color #a3e69d
+token --primary_250_color #76db6f
+token --primary_300_color #33cd2e
+token --primary_350_color #00c300
+token --primary_400_color #00b700
+token --primary_450_color #00c000
+token --primary_500_color #00c600
+token --primary_550_color #34cc2f
+token --primary_600_color #00b700
+token --primary_650_color #00b100
+token --primary_700_color #00ab00
+token --primary_750_color #008300
+token --primary_800_color #007300
+token --primary_900_color #005300
+token --primary_600_color_44 #00b70044
+token --vox_on_primary #410000
+token --vox_focus #a3e69d
+token --dark_basic_text_color #fefaf9
+token --dark_100_color #fefaf9
+token --dark_200_color #fee7e3
+token --dark_300_color #ffd0c8
+token --dark_350_color #ffc9c0
+token --dark_400_color #ffbcb1
+token --dark_450_color #feb3a7
+token --dark_500_color #fe9687
+token --dark_550_color #f37f6f
+token --dark_600_color #eb5949
+token --dark_650_color #b05549
+token --dark_700_color #ca0000
+token --dark_725_color #b90000
+token --dark_750_color #a80000
+token --dark_775_color #990000
+token --dark_800_color #870000
+token --dark_825_color #7a0000
+token --dark_850_color #6e0000
+token --dark_863_color #660000
+token --dark_875_color #600000
+token --dark_888_color #580000
+token --dark_900_color #510000
+token --dark_925_color #410000
+token --dark_950_color #320000
+token --dark_975_color #2a0000
+token --dark_1000_color #230000
+token --dark_550_color_22 #f37f6f22
+token --dark_825_color_cc #7a0000cc
+token --dark_1000_color_66 #23000066
+token --dark_1000_color_aa #230000aa
+token --dark_1000_color_dd #230000dd
+token --vox_canvas #410000
+token --vox_rail #320000
+token --vox_surface #580000
+token --vox_border #870000
+token --vox_field_border #dd4739
+token --vox_secondary_text #feb3a7
+token --vox_description_text #f37f6f
+token --vox_state_active #33cd2e
+token --vox_readout_rule #00b700
+token --vox_highlight_tint #00b70029
+theme #0000ff #ffff00
+token --sent_400_color #6197b4
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #edefd4
+token --primary_150_color #e0e2b6
+token --primary_200_color #d5d794
+token --primary_250_color #c3c561
+token --primary_300_color #b3b300
+token --primary_350_color #a8a800
+token --primary_400_color #9d9d00
+token --primary_450_color #a6a600
+token --primary_500_color #aaaa00
+token --primary_550_color #b3b300
+token --primary_600_color #9d9d00
+token --primary_650_color #989800
+token --primary_700_color #939300
+token --primary_750_color #707000
+token --primary_800_color #626200
+token --primary_900_color #474700
+token --primary_600_color_44 #9d9d0044
+token --vox_on_primary #000e5f
+token --vox_focus #d5d794
+token --dark_basic_text_color #f9fbfe
+token --dark_100_color #f9fbfe
+token --dark_200_color #e4edff
+token --dark_300_color #ccddff
+token --dark_350_color #c3d7ff
+token --dark_400_color #b9d0fe
+token --dark_450_color #aec9ff
+token --dark_500_color #91b5ff
+token --dark_550_color #78a3fe
+token --dark_600_color #568aff
+token --dark_650_color #456eca
+token --dark_700_color #124fff
+token --dark_725_color #013aff
+token --dark_750_color #0032eb
+token --dark_775_color #002dd7
+token --dark_800_color #0026bc
+token --dark_825_color #0022ac
+token --dark_850_color #001d9a
+token --dark_863_color #001b91
+token --dark_875_color #001989
+token --dark_888_color #00167e
+token --dark_900_color #001373
+token --dark_925_color #000e5f
+token --dark_950_color #00094b
+token --dark_975_color #00063d
+token --dark_1000_color #000433
+token --dark_550_color_22 #78a3fe22
+token --dark_825_color_cc #0022accc
+token --dark_1000_color_66 #00043366
+token --dark_1000_color_aa #000433aa
+token --dark_1000_color_dd #000433dd
+token --vox_canvas #000e5f
+token --vox_rail #00094b
+token --vox_surface #00167e
+token --vox_border #0026bc
+token --vox_field_border #3b74fe
+token --vox_secondary_text #aec9ff
+token --vox_description_text #78a3fe
+token --vox_state_active #b3b300
+token --vox_readout_rule #9d9d00
+token --vox_highlight_tint #9d9d0029
+theme #ffff00 #0000ff
+token --sent_400_color #649ab7
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #e3ecfe
+token --primary_150_color #cfdfff
+token --primary_200_color #bcd2fe
+token --primary_250_color #9ebeff
+token --primary_300_color #80a9ff
+token --primary_350_color #6e9cff
+token --primary_400_color #5e90ff
+token --primary_450_color #6d9bfe
+token --primary_500_color #74a0fe
+token --primary_550_color #80a9ff
+token --primary_600_color #5e90ff
+token --primary_650_color #568aff
+token --primary_700_color #5085fe
+token --primary_750_color #1350ff
+token --primary_800_color #0035f7
+token --primary_900_color #0025b8
+token --primary_600_color_44 #5e90ff44
+token --vox_on_primary #202000
+token --vox_focus #bcd2fe
+token --dark_basic_text_color #fbfcf4
+token --dark_100_color #fbfcf4
+token --dark_200_color #edeed8
+token --dark_300_color #dfe1b6
+token --dark_350_color #d9dba4
+token --dark_400_color #d2d493
+token --dark_450_color #ccce80
+token --dark_500_color #bbbd67
+token --dark_550_color #aaab4a
+token --dark_600_color #989800
+token --dark_650_color #78792a
+token --dark_700_color #707000
+token --dark_725_color #666600
+token --dark_750_color #5c5c00
+token --dark_775_color #535300
+token --dark_800_color #494900
+token --dark_825_color #414100
+token --dark_850_color #3a3a00
+token --dark_863_color #363600
+token --dark_875_color #323200
+token --dark_888_color #2e2e00
+token --dark_900_color #292900
+token --dark_925_color #202000
+token --dark_950_color #171700
+token --dark_975_color #131300
+token --dark_1000_color #0e0e00
+token --dark_550_color_22 #aaab4a22
+token --dark_825_color_cc #414100cc
+token --dark_1000_color_66 #0e0e0066
+token --dark_1000_color_aa #0e0e00aa
+token --dark_1000_color_dd #0e0e00dd
+token --vox_canvas #202000
+token --vox_rail #171700
+token --vox_surface #2e2e00
+token --vox_border #494900
+token --vox_field_border #868600
+token --vox_secondary_text #ccce80
+token --vox_description_text #aaab4a
+token --vox_state_active #80a9ff
+token --vox_readout_rule #5e90ff
+token --vox_highlight_tint #5e90ff29
+theme #123456 #fedcba
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #f1ebe5
+token --primary_150_color #e7ddd3
+token --primary_200_color #ddcfc1
+token --primary_250_color #cfbba7
+token --primary_300_color #bfa68d
+token --primary_350_color #b79b7f
+token --primary_400_color #af9071
+token --primary_450_color #b6997c
+token --primary_500_color #b89d82
+token --primary_550_color #c0a78e
+token --primary_600_color #af9071
+token --primary_650_color #a98b6d
+token --primary_700_color #a58666
+token --primary_750_color #806549
+token --primary_800_color #72583d
+token --primary_900_color #543e27
+token --primary_600_color_44 #af907144
+token --vox_on_primary #001f3e
+token --vox_focus #ddcfc1
+token --dark_basic_text_color #f9fafd
+token --dark_100_color #f9fafd
+token --dark_200_color #e7edf4
+token --dark_300_color #d5dfea
+token --dark_350_color #ccd9e8
+token --dark_400_color #c2d2e4
+token --dark_450_color #bacbde
+token --dark_500_color #a6b9ce
+token --dark_550_color #94a8be
+token --dark_600_color #7a94b1
+token --dark_650_color #657689
+token --dark_700_color #4b6e94
+token --dark_725_color #426489
+token --dark_750_color #385a7e
+token --dark_775_color #315275
+token --dark_800_color #26476a
+token --dark_825_color #1f4062
+token --dark_850_color #18395b
+token --dark_863_color #143556
+token --dark_875_color #103152
+token --dark_888_color #0b2c4c
+token --dark_900_color #062848
+token --dark_925_color #001f3e
+token --dark_950_color #00162f
+token --dark_975_color #001228
+token --dark_1000_color #000e21
+token --dark_550_color_22 #94a8be22
+token --dark_825_color_cc #1f4062cc
+token --dark_1000_color_66 #000e2166
+token --dark_1000_color_aa #000e21aa
+token --dark_1000_color_dd #000e21dd
+token --vox_canvas #001f3e
+token --vox_rail #00162f
+token --vox_surface #0b2c4c
+token --vox_border #26476a
+token --vox_field_border #6983a0
+token --vox_secondary_text #bacbde
+token --vox_description_text #94a8be
+token --vox_state_active #bfa68d
+token --vox_readout_rule #af9071
+token --vox_highlight_tint #af907129
+theme #2b1d0e #e0a040
+token --sent_400_color #6399b6
+token --received_300_color #c084cc
+token --vox_speaker_a #cf86e6
+token --vox_speaker_b #e6a84a
+token --vox_speaker_c #5fcf8c
+token --vox_speaker_d #ee7f95
+token --primary_100_color #f5eadc
+token --primary_150_color #efdcc4
+token --primary_200_color #e7cdac
+token --primary_250_color #deb886
+token --primary_300_color #d3a15c
+token --primary_350_color #cc9442
+token --primary_400_color #c68822
+token --primary_450_color #cc923c
+token --primary_500_color #ce9748
+token --primary_550_color #d3a25f
+token --primary_600_color #c68822
+token --primary_650_color #c18319
+token --primary_700_color #bc7e0d
+token --primary_750_color #926000
+token --primary_800_color #7f5300
+token --primary_900_color #5c3b00
+token --primary_600_color_44 #c6882244
+token --vox_on_primary #291b0c
+token --vox_focus #e7cdac
+token --dark_basic_text_color #fbfaf9
+token --dark_100_color #fbfaf9
+token --dark_200_color #efecea
+token --dark_300_color #e1dcd7
+token --dark_350_color #ddd6cf
+token --dark_400_color #d6cec6
+token --dark_450_color #d0c7be
+token --dark_500_color #bfb5ab
+token --dark_550_color #ada399
+token --dark_600_color #9c8f82
+token --dark_650_color #7a726a
+token --dark_700_color #786858
+token --dark_725_color #6e5e4e
+token --dark_750_color #655545
+token --dark_775_color #5b4c3d
+token --dark_800_color #514233
+token --dark_825_color #493b2d
+token --dark_850_color #423426
+token --dark_863_color #3e3022
+token --dark_875_color #3a2c1e
+token --dark_888_color #362819
+token --dark_900_color #322415
+token --dark_925_color #291b0c
+token --dark_950_color #1f1408
+token --dark_975_color #180f06
+token --dark_1000_color #130b04
+token --dark_550_color_22 #ada39922
+token --dark_825_color_cc #493b2dcc
+token --dark_1000_color_66 #130b0466
+token --dark_1000_color_aa #130b04aa
+token --dark_1000_color_dd #130b04dd
+token --vox_canvas #291b0c
+token --vox_rail #1f1408
+token --vox_surface #362819
+token --vox_border #514233
+token --vox_field_border #8b7e71
+token --vox_secondary_text #d0c7be
+token --vox_description_text #ada399
+token --vox_state_active #d3a15c
+token --vox_readout_rule #c68822
+token --vox_highlight_tint #c6882229
+seed #000000
+seed #ffffff
+seed #ff0000
+seed #00ff00
+seed #0000ff
+seed #ffff00
+seed #00ffff
+seed #ff00ff
+seed #808080
+seed #300014
+seed #b4065f
+seed #ffb6cb
+seed #2a0b00
+seed #a24100
+seed #ffbc9e
+seed #1d1500
+seed #7a6000
+seed #fac700
+seed #091b00
+seed #3a7400
+seed #91e956
+seed #001b17
+seed #007465
+seed #00eed2
+seed #001923
+seed #006e8c
+seed #81dcff
+seed #080050
+seed #3b51d3
+seed #bbccff
+seed #260033
+seed #8c2faf
+seed #e9b8ff
+sweep 7b74bf5c
