@@ -762,6 +762,11 @@ fn avatar_parameters() -> Check {
     })
 }
 
+fn hotkey_chord(value: &Value) -> Option<astarot_platform::Chord> {
+    let names = value.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+    astarot_platform::Chord::from_keys(&names).ok()
+}
+
 fn hotkeys() -> Check {
     validated(|value, ctx| {
         let value = value.as_object()?;
@@ -775,15 +780,14 @@ fn hotkeys() -> Check {
                 new.insert(key.clone(), v.clone());
             }
         }
-        // Config holds the write lock across this merge and the store. The first
-        // writer keeps the chord. Check the final table so a move can clear its
-        // previous owner in the same request. Keep old files readable.
+        // Under the settings lock the first writer keeps the chord. Check new
+        // assignments against the final table so a move can also clear the old
+        // owner. Existing collisions can be repaired one action at a time.
         if !ctx.loading {
-            let mut taken = std::collections::HashSet::new();
-            for keys in new.values().filter_map(Value::as_array) {
-                let Some(names) = keys.iter().map(Value::as_str).collect::<Option<Vec<_>>>() else { continue };
-                if let Ok(chord) = astarot_platform::Chord::from_keys(&names)
-                    && !taken.insert(chord)
+            for action in value.keys() {
+                let Some(chord) = hotkey_chord(&new[action]) else { continue };
+                if hotkey_chord(&current[action]) != Some(chord)
+                    && new.iter().any(|(other, keys)| other != action && hotkey_chord(keys) == Some(chord))
                 {
                     return None;
                 }
