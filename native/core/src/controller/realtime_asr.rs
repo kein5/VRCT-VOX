@@ -1628,6 +1628,13 @@ impl Core {
             core.run(200, "/get/data/realtime_asr_state", core.realtime_state());
         };
         let session = Session::with_boundary(source, options, endpoint, platform, boundary, replaced);
+        let session = if let Some(returning) = &resume {
+            let core = Arc::downgrade(self);
+            let losses = returning.losses;
+            session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, losses)))
+        } else {
+            session
+        };
         let plan = (source == Source::Mic && self.services().transcription.caption_plan).then(caption_plan::Shared::default);
         let delivery = self.realtime_delivery(source, generation, &session, detect, language, hint, plan.clone());
         let id = self.realtime().owners.fetch_add(1, Ordering::SeqCst);
@@ -1640,6 +1647,11 @@ impl Core {
             Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.as_ref().is_none_or(|r| r.captions)),
             None => session.start().is_ok() && delivery.start().is_ok(),
         };
+        // A loss can race registration and launch. The worker checks again
+        // around the asynchronous device open, before sending any audio.
+        if resume.as_ref().is_some_and(|r| !self.check_mic_return(generation, r.losses)) {
+            return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
+        }
         if !started {
             // A stop that came once the lock was let go stopped both first, and they refuse to
             // start (RR-05, #1999): the start went stale, and the owner, which runs nothing,
@@ -2473,9 +2485,17 @@ mod tests {
             state.talk_owner = Some(7);
         }
         // A switch holds each server's first generation. Neither source is active.
-        core.realtime().toggle().asr_owned = [Some(AsrHold::Switch(0)), Some(AsrHold::Switch(0))];
-        core.release_asr_server();
+        {
+            let mut toggle = core.realtime().toggle();
+            toggle.asr_owned = [Some(AsrHold::Switch(0)), Some(AsrHold::Switch(0))];
+            toggle.shown[index(Source::Mic)] = true;
+        }
+        // The handover tells the switch OFF, then the old delivery can end later.
+        core.publish_realtime_toggle(Source::Mic, None);
+        assert!(!core.realtime().toggle().shown[index(Source::Mic)]);
         let held = || core.realtime().toggle().asr_owned.map(|hold| hold.is_some());
+        assert_eq!(held(), [true, false]);
+        core.release_asr_server();
         assert_eq!(held(), [true, false]);
         core.asr_server_ended(Profile::Asr, None, true);
         assert!(core.realtime().state().talk_owner.is_none());
@@ -2626,6 +2646,23 @@ mod tests {
         assert!(core.drain_realtime(source), "the source's next start finds its previous owner busy");
         assert!(core.realtime().state().owners[i].is_none(), "the owner that never started is kept");
         assert_eq!(core.realtime_state()[source.as_str()]["state"], "idle");
+    }
+
+    #[test]
+    fn a_late_return_check_cannot_cancel_a_newer_microphone_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        let source = Source::Mic;
+        let losses = core.transcription().mute_sync_losses();
+        place_with_plan(&core, source, Some(caption_plan::Shared::default()));
+        let generation = core.realtime().state().generation[index(source)];
+        assert!(core.check_mic_return(generation, losses));
+        core.stop_realtime(Some(RealtimeSource(source)));
+        assert!(core.drain_realtime(source));
+        place_with_plan(&core, source, Some(caption_plan::Shared::default()));
+        assert!(!core.check_mic_return(generation, losses + 1));
+        assert!(core.realtime_requested(source));
+        assert!(core.close_realtime());
     }
 
     #[test]

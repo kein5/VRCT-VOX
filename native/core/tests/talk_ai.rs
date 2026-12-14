@@ -1184,14 +1184,16 @@ mod handover {
         platform: astarot_core::config::Platform,
         configure: impl FnOnce(&mut astarot_core::controller::RealtimeLimits),
     ) -> (Ui, FakeCapture, FakeAsr, FakeVoice, std::net::UdpSocket) {
-        let chatbox = std::net::UdpSocket::bind(("127.0.0.2", 0)).unwrap();
+        // OSCQuery for VRChat mute sync runs on the local address.
+        let ip = if platform == astarot_core::config::Platform::Windows { "127.0.0.1" } else { "127.0.0.2" };
+        let chatbox = std::net::UdpSocket::bind((ip, 0)).unwrap();
         let asr = FakeAsr::start();
         let capture = FakeCapture::new();
         capture.add_endpoint(Source::Mic, "mic", "Microphone");
         capture.set_default(Source::Mic, Some("mic"));
         let mut setup = Setup {
             platform,
-            saved: Some(json!({"SELECTED_TRANSCRIPTION_ENGINE": "Groq_Whisper", "OSC_IP_ADDRESS": "127.0.0.2", "OSC_PORT": chatbox.local_addr().unwrap().port(), "REALTIME_ASR_SETTINGS": {
+            saved: Some(json!({"SELECTED_TRANSCRIPTION_ENGINE": "Groq_Whisper", "OSC_IP_ADDRESS": ip, "OSC_PORT": chatbox.local_addr().unwrap().port(), "REALTIME_ASR_SETTINGS": {
                 "version": 1, "server": "external", "base_url": asr.base(), "model": "haas-ja",
                 "mic": {"language": "ja", "follow_default": true}
             }})),
@@ -1385,6 +1387,40 @@ mod handover {
         server.join().unwrap();
         assert_eq!(capture.opened().len(), 2);
         assert_eq!(state()["requested"], false);
+        ui.stop();
+    }
+
+    #[test]
+    fn windows_mute_sync_loss_while_the_return_opens_capture_cancels_only_that_session() {
+        let (ui, capture, _asr, _, _chatbox) = setup_on(true, astarot_core::config::Platform::Windows, |_| {});
+        assert_eq!(ui.ok("/get/data/selected_transcription_engine", None), "Groq_Whisper");
+        assert_eq!(ui.wait_endpoint(0, "/run/enable_osc_query")["result"]["data"], true);
+        assert_eq!(ui.ok("/set/enable/vrc_mic_mute_sync", None), true);
+        let page_start = || ui.ok("/run/start_realtime_asr", Some(json!({"source": "mic"})));
+        page_start();
+        eventually("page session", || ready(&ui));
+        let (id, server) = connect_local(&ui);
+        audio(&ui, id);
+        eventually("Talk AI owns capture", || capture.running(Source::Mic) == 1 && !ready(&ui));
+
+        // The returning worker is past registration and launch, but not yet ready.
+        capture.hold("mic");
+        ui.ok("/set/disable/talk_ai", None);
+        eventually("return opening the device", || capture.waiting("mic"));
+        let mark = ui.lines().len();
+        ui.ok("/set/data/osc_ip_address", Some(json!("127.0.0.3")));
+        assert_eq!(ui.wait_endpoint(mark, "/run/enable_osc_query")["result"]["microphone_stopped"], true);
+        capture.let_go("mic");
+        server.join().unwrap();
+        eventually("stale return releases the microphone", || {
+            !capture.waiting("mic") && capture.running(Source::Mic) == 0
+                && ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"] == false
+        });
+        assert!(!ui.backend.core().stop_planned_mic_captions());
+
+        // A fresh page start has no dependency on the old loss count.
+        page_start();
+        eventually("explicit start", || ready(&ui));
         ui.stop();
     }
 

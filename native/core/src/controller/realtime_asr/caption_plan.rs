@@ -276,7 +276,7 @@ impl Core {
 pub(super) struct Resume {
     owner: u64,
     generation: u64,
-    losses: u64,
+    pub(super) losses: u64,
     starter: Starter,
     pub(super) endpoint: String,
     pub(super) bundled: Option<AsrSelection>,
@@ -351,6 +351,21 @@ impl Drop for Handover {
 }
 
 impl Core {
+    /// A page session can run independently of the Windows recorder switch.
+    /// A loss during its return must stop this generation even on that path.
+    pub(super) fn check_mic_return(&self, generation: u64, losses: u64) -> bool {
+        let mut state = self.realtime().state();
+        let i = index(Source::Mic);
+        if state.closed || state.generation[i] != generation || !state.requested[i] {
+            return false;
+        }
+        if self.shutdown_requested() || self.transcription().mute_sync_losses() != losses {
+            self.invalidate_locked(&mut state, Source::Mic);
+            return false;
+        }
+        true
+    }
+
     pub(crate) fn pause_planned_mic(self: &Arc<Self>, lease: &mut Option<TalkLease>) -> Option<Arc<Handover>> {
         if !self.services().transcription.caption_plan {
             return None;
