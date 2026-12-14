@@ -10,7 +10,7 @@ serde_json.workspace = true
 indexmap = { version = "=2.14.2", features = ["serde"] }
 yaml-rust2.workspace = true
 regex = "=1.13.2"
-fancy-regex = "=0.17.0"
+fancy-regex = "=0.20.2"
 tree-sitter = "=0.27.2"
 tree-sitter-rust = "=0.24.2"
 
