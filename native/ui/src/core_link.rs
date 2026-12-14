@@ -349,6 +349,8 @@ struct State {
     /// The lines the core sent by itself, newest last, each with its number. Only the last
     /// [`PUSHES_KEPT`] are kept.
     pushes: VecDeque<Push>,
+    /// Pending input belongs to the main draft, even if other pushes age out.
+    held_mic: String,
     /// The number of the last line kept.
     push_seq: u64,
     /// The newest line of each of [`STATE_LINES`], kept apart from the lines above: a screen
@@ -367,6 +369,31 @@ impl State {
         let id = RequestId(self.next_request);
         self.next_request += 1;
         id
+    }
+
+    // A visible final settles as held immediately after its row. Without a
+    // caption, the microphone notification carries the text itself.
+    fn held_text<'a>(rows: &'a VecDeque<Push>, push: &'a Push) -> Option<&'a str> {
+        if push.status != 200 {
+            return None;
+        }
+        let result = &push.result;
+        match push.endpoint.as_str() {
+            "/run/transcription_send_mic_message" if result["delivery_reason"] == "held" => result["original"]["message"].as_str(),
+            "/run/realtime_caption" if result["source"] == "mic" && result["state"] == "outcome"
+                && result["outcome"] == "not_delivered" && result["reason"] == "held" => {
+                let namespace = result["namespace"].as_str()?;
+                let item = result["item_id"].as_str()?;
+                let row = rows.iter().rev().find(|row| {
+                    row.endpoint == push.endpoint && row.status == 200 && row.result["source"] == "mic"
+                        && row.result["generation"] == result["generation"]
+                        && row.result["namespace"] == namespace && row.result["item_id"] == item
+                        && row.result["state"] == "final"
+                })?;
+                row.result["text"].as_str()
+            }
+            _ => None,
+        }
     }
 
     /// Keeps `line` when the core sent it by itself: a notification (`/run/…`) or a refusal,
@@ -399,6 +426,12 @@ impl State {
         }
         if endpoint == "/run/talk_ai_status" && line.status == 200 {
             self.talk_notification(&push.result);
+        }
+        if let Some(text) = Self::held_text(&self.pushes, &push).filter(|s| !s.is_empty()) {
+            if !self.held_mic.is_empty() {
+                self.held_mic.push(' ');
+            }
+            self.held_mic.push_str(text);
         }
         self.pushes.push_back(push);
         true
@@ -487,6 +520,7 @@ impl Shared {
                 exit_code: None,
                 waker: None,
                 pushes: VecDeque::new(),
+                held_mic: String::new(),
                 push_seq: 0,
                 latest: HashMap::new(),
                 newest_seq: 0,
@@ -921,6 +955,10 @@ impl CoreLink {
     /// too; their lines are numbered among themselves, apart from the lines kept in order.
     pub fn latest_push(&self, endpoint: &str) -> Option<Push> {
         self.shared.lock().latest.get(endpoint).cloned()
+    }
+
+    pub(crate) fn take_held_mic(&self) -> String {
+        std::mem::take(&mut self.shared.lock().held_mic)
     }
 
     /// The number of the last line the core sent by itself, for a screen that wants only what

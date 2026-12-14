@@ -984,3 +984,39 @@ fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
     assert!(!requests.iter().any(|e| matches!(e.as_str(), "/set/enable/talk_ai_screen" | "/set/enable/talk_ai_audio")));
     assert!(run.link.shutdown(TIMEOUT));
 }
+
+#[test]
+fn held_mic_lines_append_once_to_the_main_draft_and_wait_for_submit() {
+    let run = Run::start();
+    run.ready();
+    let link = &run.link;
+    let mut message = MessageBox::new();
+    message.text = "draft".into();
+    let core = link.backend().core();
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 2, "namespace": "a", "item_id": "1", "state": "final", "text": "old"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "outcome", "outcome": "not_delivered", "reason": "held"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "final", "text": "first"
+    }));
+    core.run(200, "/run/realtime_caption", json!({
+        "source": "mic", "generation": 3, "namespace": "a", "item_id": "1", "state": "outcome", "outcome": "not_delivered", "reason": "held"
+    }));
+    core.notify("transcription_mic", json!({
+        "original": {"message": "second"}, "translations": [], "delivery_reason": "held"
+    }));
+    eventually("both held lines reach the draft", || {
+        message.receive_held(link);
+        message.text == "draft first second"
+    });
+    message.receive_held(link);
+    assert_eq!(message.text, "draft first second");
+    assert!(!received(&run).iter().any(|name| name == "/run/send_message_box"));
+    message.text.push('!');
+    assert!(message.submit(link, SendRules::default()));
+    eventually("the edited message was accepted", || message.poll(link) == Some(true));
+    assert_eq!(received(&run).iter().filter(|name| *name == "/run/send_message_box").count(), 1);
+}

@@ -1655,16 +1655,10 @@ impl Core {
                 let publish = {
                     let (weak, current, admitted, session, arrival) =
                         (weak.clone(), current.clone(), admitted.clone(), session.clone(), arrival.clone());
-                    let admitted: Arc<dyn Fn() -> bool + Send + Sync> = match &plan {
-                        None => admitted,
-                        Some(plan) => {
-                            let ticket = plan.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::Captions);
-                            Arc::new(move || ticket.strong_count() > 0 && admitted())
-                        }
-                    };
+                    let caption = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::Captions));
                     Arc::new(move |payload: Value| -> bool {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.as_ref()) else { return false };
-                        core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot)
+                        core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot, caption.clone())
                     })
                 };
                 // The voice settings when the final arrived (`snapshot_voice`): its speech is
@@ -1745,6 +1739,7 @@ impl Core {
             })
         };
         let on_stopped = {
+            let plan = plan.clone();
             let (weak, session) = (weak.clone(), session.clone());
             Box::new(move || {
                 let Some(core) = weak.upgrade() else { return };
@@ -1757,7 +1752,18 @@ impl Core {
                 core.realtime_ended(source, generation);
             })
         };
-        Delivery::new(session.clone(), admit, on_error, on_stopped)
+        let delivery = Delivery::new(session.clone(), admit, on_error, on_stopped);
+        let Some(plan) = plan else { return delivery };
+        delivery.with_hidden_held(move |update| {
+            let Some(core) = weak.upgrade() else { return };
+            let ticket = plan.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::FinalText);
+            if current() && ticket.strong_count() > 0 {
+                // Without a caption row there is no outcome to attach. Use the
+                // same message-box notification as a held recorder line.
+                let id = format!("{}:{}", update.namespace, update.item_id);
+                core.notify("transcription_mic", super::messages::held_line(&update.text, Some(&id)));
+            }
+        })
     }
 
     /// `publish` of `_startRealtime`: a caption row to the UI and the VR large log, drawn with
@@ -1773,6 +1779,7 @@ impl Core {
         admitted: Arc<dyn Fn() -> bool + Send + Sync>,
         session: &Session,
         snapshot: &Snapshot,
+        caption: Option<std::sync::Weak<()>>,
     ) -> bool {
         let mut shown_payload = payload.clone();
         shown_payload["generation"] = json!(generation);
@@ -1781,7 +1788,7 @@ impl Core {
             self.run(200, "/run/realtime_caption", shown_payload);
             return true;
         }
-        let valid = || current() && admitted();
+        let valid = || caption.as_ref().is_none_or(|ticket| ticket.strong_count() > 0) && current() && admitted();
         if !valid() {
             return false;
         }
@@ -1803,6 +1810,7 @@ impl Core {
             let partial_of = (state == "partial").then(|| (source.as_str().to_string(), namespace.clone(), item.clone()));
             let (weak, session) = (Arc::downgrade(self), session.clone());
             let (current, admitted) = (current.clone(), admitted.clone());
+            let caption = caption.clone();
             self.queue_overlay_caption(super::overlay::CaptionJob {
                 partial_of,
                 draw: Box::new(move || {
@@ -1817,8 +1825,12 @@ impl Core {
                     // #1077) before this one was queued. The route is read once, here on the caption
                     // thread, before the drawing starts; turned off after, its discard is queued
                     // behind this drawing and takes the partial away again.
+                    // Check the plan here too, never midway through the upload:
+                    // cancelling after the pixels reached VR would roll back the
+                    // pending row that the queued discard needs to remove.
                     if state == "partial"
-                        && !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on)
+                        && (caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)
+                            || !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on))
                     {
                         return;
                     }

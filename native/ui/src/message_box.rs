@@ -99,6 +99,18 @@ impl MessageBox {
         Self::default()
     }
 
+    /// Append recognized lines without taking focus, signalling typing or submitting.
+    /// Only the main panel receives these, never Quick Chat.
+    pub fn receive_held(&mut self, link: &CoreLink) {
+        let held = link.take_held_mic();
+        if !held.is_empty() {
+            if !self.text.is_empty() {
+                self.text.push(' ');
+            }
+            self.text.push_str(&held);
+        }
+    }
+
     /// Whether a message waits for the core's answer.
     pub fn is_sending(&self) -> bool {
         self.send.is_pending()

@@ -246,7 +246,7 @@ fn disconnect(delivery: &Delivery, resource: Resource) {
 impl Core {
     /// Withdraw the caption provider for this planned session only. The
     /// microphone switch continues to own the ordinary final-message sink.
-    pub fn stop_planned_mic_captions(&self) -> bool {
+    pub fn stop_planned_mic_captions(self: &Arc<Self>) -> bool {
         let state = self.realtime().state();
         let Some(owner) = &state.owners[index(Source::Mic)] else { return false };
         let Some(plan) = &owner.plan else { return false };
@@ -255,6 +255,17 @@ impl Core {
             return false;
         }
         runtime.revoke(CaptionView, |resource| disconnect(&owner.delivery, resource));
+        drop(runtime);
+        let namespace = owner.session.namespace();
+        drop(state);
+        if let Some(namespace) = namespace {
+            let weak = Arc::downgrade(self);
+            self.draw_after_captions(Box::new(move || {
+                if let Some(core) = weak.upgrade() {
+                    core.discard_overlay_captions(Source::Mic.as_str(), &namespace);
+                }
+            }));
+        }
         true
     }
 }
