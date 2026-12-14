@@ -1267,3 +1267,41 @@ fn imported_outputs_do_not_grant_public_delivery_or_record_unconfirmed_lines() {
     assert_eq!(names.len(), 2, "{names:?}");
     assert_eq!(std::fs::read_to_string(&names[0]).unwrap(), "local\n");
 }
+
+#[test]
+fn output_routes_are_read_after_translation_and_between_logs() {
+    for planned in [false, true] {
+        let run = start_route(json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_LARGE_LOG": true}), None, None, Some(planned));
+        run.translate_with_deepl();
+        let core = run.ui.backend.core().clone();
+        let config = core.config();
+        config.set("ENABLE_TRANSCRIPTION_SEND", json!(true)).unwrap();
+        config.set("ENABLE_TRANSCRIPTION_RECEIVE", json!(true)).unwrap();
+        config.set("ENABLE_OCR_CAPTURE", json!(true)).unwrap();
+        let logs = Arc::new(Mutex::new(Vec::new()));
+        let seen = logs.clone();
+        let settings = config.clone();
+        core.set_message_hooks(Some(Arc::new(move |event: &OverlayMessage| {
+            if event.kind == "speaker" {
+                settings.set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":false}})).unwrap();
+            }
+            seen.lock().unwrap().push((event.kind, event.log));
+            Ok(())
+        })), None);
+        for (source, text, route, on) in [(Source::Mic, "朝", "mic_chatbox", true), (Source::Ocr, "morning", "ocr_caption", false)] {
+            config.set("ROUTE_SWITCHES", json!({(route):{"on":!on}})).unwrap();
+            let before = run.fake.seen_under(TRANSLATE).len();
+            let release = hold_translation(&run.fake, text);
+            let worker = core.clone();
+            let delivery = std::thread::spawn(move || worker.deliver_transcription(source, heard(text, if on { "Japanese" } else { "English" }), None));
+            eventually("translating", || run.fake.seen_under(TRANSLATE).len() > before);
+            config.set("ROUTE_SWITCHES", json!({(route):{"on":on}})).unwrap();
+            release.send(()).unwrap();
+            assert!(delivery.join().unwrap());
+        }
+        assert!(run.chatbox_text(Duration::from_secs(2)).unwrap().contains('朝'));
+        core.deliver_transcription(Source::Speaker, heard("evening", "English"), None);
+        assert_eq!(*logs.lock().unwrap(), [("mic", OverlayLog::Large), ("speaker", OverlayLog::Small)]);
+        run.ui.stop();
+    }
+}

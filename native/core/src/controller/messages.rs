@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Instant;
 use astarot_transcription::diagnostics::{Event as Diagnosed, Stage};
 use astarot_translation::transliteration::Tokenizer;
-use crate::config::{MessageFormat, RouteSwitches, Setting, TabSlots, keys};
+use crate::config::{MessageFormat, Setting, TabSlots, keys};
 
 // ------------------------------------------------------------------------- readings
 
@@ -477,8 +477,6 @@ pub(crate) struct Snapshot {
     pub format_parts: MessageFormat,
     pub multi_target: bool,
     pub history_generation: u64,
-    /// The route switches (#1077) as the message was admitted.
-    pub routes: RouteSwitches,
 }
 
 impl Snapshot {
@@ -486,7 +484,7 @@ impl Snapshot {
         let _guard = core.language_lock.lock().unwrap();
         let config = core.config();
         let generation = config.history_generation();
-        let plan::DeliveryInputs { epoch: delivery_epoch, routes, tab, your, target, engine, available } = core.delivery_inputs();
+        let plan::DeliveryInputs { epoch: delivery_epoch, tab, your, target, engine, available, .. } = core.delivery_inputs();
         let source = if spec.multi_target { &your } else { &target };
         let pushed_recognition = matches!(spec.kind, "mic" | "speaker") && spec.push.is_some();
         let source_language = if pushed_recognition {
@@ -513,28 +511,7 @@ impl Snapshot {
             format_parts: config.read(format_key),
             multi_target: spec.multi_target,
             history_generation: generation,
-            routes,
         }
-    }
-
-    /// Whether the output of route `route` takes the message (#1077); an output with no route
-    /// switch always does.
-    pub(crate) fn route_on(&self, route: Option<&str>) -> bool {
-        route.is_none_or(|id| self.routes.get(id).on)
-    }
-
-    /// Whether the output of route `route` takes the translation as well as the original (#1077):
-    /// translation is on, and the route's own translation switch is on.
-    pub(crate) fn route_translates(&self, route: Option<&str>) -> bool {
-        self.translation_enabled && route.is_none_or(|id| self.routes.get(id).translate)
-    }
-
-    /// Whether the route's own translation switch leaves out a translation that translation as a
-    /// whole gives (#1077): only then does an output show the original instead of the translation
-    /// alone. With translation off there is none to leave out, and "only the translations" keeps
-    /// hiding a message without one, as before.
-    pub(crate) fn route_drops_translation(&self, route: Option<&str>) -> bool {
-        self.translation_enabled && route.is_some_and(|id| !self.routes.get(id).translate)
     }
 
     fn destinations(&self) -> &TabSlots {
@@ -765,7 +742,7 @@ impl Core {
         } else {
             None
         };
-        let gate = plan.map_or(spec.chatbox, |p| p.chatbox.map(|(gate, _)| gate));
+        let gate = plan.map_or(spec.chatbox, |p| p.chatbox);
         let sequence = gate.filter(|_| chatbox).map(|_| {
             // Admission never waits for an OSC write. Only sends serialize with each other.
             self.messages().admitted.fetch_add(1, Ordering::Relaxed) + 1
@@ -1031,20 +1008,18 @@ impl Core {
 
         if feature_enabled {
             // The chatbox
-            let destination = plan.map_or_else(
-                || spec.chatbox.map(|gate| (gate, plan::Chatbox::resolve(spec, &snapshot))),
-                |p| p.chatbox,
-            );
-            if let (Some((gate, content)), Some(sequence)) = (destination, sequence) {
+            let destination = plan.map_or(spec.chatbox, |p| p.chatbox);
+            if let (Some(gate), Some(sequence)) = (destination, sequence) {
+                let route = self.output_route(spec.chatbox_route());
                 // The route's own switch (#1077) turns its chatbox off as the setting does, and
                 // its translation switch sends the original alone.
-                if !config.read(gate) || matches!(content, plan::Chatbox::Off) {
+                if !config.read(gate) || !route.on {
                     Self::io_trace_chatbox(trace.as_ref(), None);
                     if spec.format == "SEND" {
                         payload.insert("delivery_reason".into(), json!("vrchat_off"));
                     }
                 } else if current() {
-                    let translated = matches!(content, plan::Chatbox::WithTranslation);
+                    let translated = snapshot.translation_enabled && route.translate;
                     let original = if snapshot.send_only_translated && translated { "" } else { message };
                     let sent: &[String] = if translated { &translations } else { &[] };
                     let text = format_message(&snapshot.format_parts, sent, original);
@@ -1055,8 +1030,8 @@ impl Core {
                         if !current() {
                             return false;
                         }
-                        let enabled = self.config().read(gate)
-                            && spec.chatbox_route().is_none_or(|id| self.config().read(keys::ROUTE_SWITCHES).get(id).on);
+                        let live = self.output_route(spec.chatbox_route());
+                        let enabled = self.config().read(gate) && live.on && (!translated || live.translate);
                         if !enabled {
                             switched_off.set(true);
                         }
@@ -1145,33 +1120,18 @@ impl Core {
             // The VR overlay
             // The VR overlay area shows it unless a hook replaces it.
             let custom = self.messages().hooks.read().unwrap().overlay.clone();
-            let hook: Hook<OverlayMessage> = custom.clone().unwrap_or_else(|| {
-                let core = Arc::downgrade(self);
-                let current = current.clone();
-                Arc::new(move |event: &OverlayMessage| {
-                    match core.upgrade() {
-                        Some(core) => core.show_overlay_log(event.log == OverlayLog::Small, &event.for_overlay(), &|| current()),
-                        None => Ok(()),
-                    }
-                })
-            });
-            // The other party's subtitles follow their route's switches (#1077): off, neither log
-            // shows them; without its translation, the logs show the original alone.
             let route = spec.caption_route();
-            let route_on = snapshot.route_on(route);
-            let translated = !snapshot.route_drops_translation(route);
-            let only_translated = snapshot.overlay_only_translated && translated;
-            let (shown, shown_readings) = if translated {
-                (translations.clone(), readings_translations.clone())
-            } else {
-                (Vec::new(), Vec::new())
-            };
-            let skip = !route_on || (only_translated && shown.is_empty());
-            for (log, on) in [
-                (OverlayLog::Small, spec.small_log && config.read(keys::OVERLAY_SMALL_LOG)),
-                (OverlayLog::Large, spec.large_log && config.read(keys::OVERLAY_LARGE_LOG)),
+            for (log, applies, switch) in [
+                (OverlayLog::Small, spec.small_log, keys::OVERLAY_SMALL_LOG),
+                (OverlayLog::Large, spec.large_log, keys::OVERLAY_LARGE_LOG),
             ] {
-                if !on || skip || !current() {
+                if !applies || !config.read(switch) || !current() {
+                    continue;
+                }
+                let live = self.output_route(route);
+                let translated = !snapshot.translation_enabled || live.translate;
+                let only_translated = snapshot.overlay_only_translated && translated;
+                if !live.on || (only_translated && translations.is_empty()) {
                     continue;
                 }
                 let event = OverlayMessage {
@@ -1184,42 +1144,45 @@ impl Core {
                     } else {
                         snapshot.source_language.clone()
                     },
-                    translations: shown.clone(),
+                    translations: if translated { translations.clone() } else { Vec::new() },
                     languages: language_payload(snapshot.destinations()),
                     transliteration_message: readings_message.clone(),
-                    transliteration_translations: Value::Array(shown_readings.clone()),
+                    transliteration_translations: Value::Array(if translated { readings_translations.clone() } else { Vec::new() }),
                     only_translated,
                     speakers: voices.map(|v| v.speakers.clone()).unwrap_or_default(),
                     session: voices.map(|v| v.session.clone()),
                 };
+                // Check again after drawing and on the caption worker. The realtime
+                // guard follows the original session through stop and restart.
+                let current = current.clone();
+                let output_current = move |core: &Core| {
+                    current() && core.config().read(switch) && core.output_route(route) == live
+                };
+                let show = |core: &Core, event: &OverlayMessage, hook: Option<&Hook<OverlayMessage>>, still: &dyn Fn() -> bool| {
+                    if !still() {
+                        return Ok(());
+                    }
+                    match hook {
+                        Some(hook) => hook(event),
+                        None => core.show_overlay_log(event.log == OverlayLog::Small, &event.for_overlay(), still),
+                    }
+                };
+                let output = if log == OverlayLog::Small { "overlay_small" } else { "overlay_large" };
                 if spec.realtime {
-                    // A realtime final's picture is drawn on the overlay's caption thread, after its
-                    // captions, as the large log's are: a slow picture (the fonts read for the first
-                    // time take seconds on a cold PC) would otherwise keep the final here past its
-                    // expiry, and it would not be delivered (#447). It is drawn though the final was
-                    // delivered meanwhile, unless Stop all or a plan change revoked it.
                     let core = Arc::downgrade(self);
                     let (custom, spec, id) = (custom.clone(), *spec, id.clone());
                     self.draw_after_captions(Box::new(move || {
                         let Some(core) = core.upgrade() else { return };
-                        let running = || !core.shutdown_requested() && core.delivery.current(epoch);
-                        if !running() {
-                            return;
-                        }
-                        let shown = match &custom {
-                            Some(hook) => hook(&event),
-                            None => core.show_overlay_log(event.log == OverlayLog::Small, &event.for_overlay(), &running),
-                        };
-                        if shown.is_err() {
-                            let output = if event.log == OverlayLog::Small { "overlay_small" } else { "overlay_large" };
+                        let running = || output_current(&core);
+                        if show(&core, &event, custom.as_ref(), &running).is_err() {
                             core.output_failed(output, &spec, id.as_ref(), &running, &mut Vec::new());
                         }
                     }));
                     continue;
                 }
-                if hook(&event).is_err() {
-                    let output = if log == OverlayLog::Small { "overlay_small" } else { "overlay_large" };
-                    self.output_failed(output, spec, id.as_ref(), &current, &mut failures);
+                let still = || output_current(self);
+                if show(self, &event, custom.as_ref(), &still).is_err() {
+                    self.output_failed(output, spec, id.as_ref(), &still, &mut failures);
                 }
             }
 
@@ -1711,6 +1674,39 @@ mod tests {
         assert_eq!((REALTIME_SPEAKER.chatbox, REALTIME_MIC.chatbox), (None, Some(keys::SEND_MESSAGE_TO_VRC)));
         let readings = [SPEAKER, MIC, REALTIME_MIC].map(|spec| spec.readings_by_own_language);
         assert_eq!(readings, [false, true, false]);
+    }
+
+    #[test]
+    fn a_queued_small_log_rechecks_listening_and_the_caption_route() {
+        use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), super::super::Services::default());
+        let _ = super::super::routes(&core);
+        core.config().write(keys::OVERLAY_SMALL_LOG, true).unwrap();
+        let (shown, pictures) = mpsc::channel();
+        core.set_message_hooks(Some(Arc::new(move |_| {
+            shown.send(()).unwrap();
+            Ok(())
+        })), None);
+        for (listening, route) in [(false, true), (true, false), (true, true)] {
+            core.config().set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":true}})).unwrap();
+            let (release, wait) = mpsc::channel();
+            core.draw_after_captions(Box::new(move || wait.recv_timeout(Duration::from_secs(10)).unwrap()));
+            let active = Arc::new(AtomicBool::new(true));
+            let allowed = active.clone();
+            let guard: Guard = Arc::new(move || allowed.load(Ordering::SeqCst));
+            let before = core.overlay_captions_queued();
+            core.process_message(&REALTIME_SPEAKER, "hello", None, None, None, Some(guard)).unwrap();
+            assert!(core.overlay_captions_queued() > before);
+            active.store(listening, Ordering::SeqCst);
+            core.config().set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":route}})).unwrap();
+            let (done, finished) = mpsc::channel();
+            core.draw_after_captions(Box::new(move || done.send(()).unwrap()));
+            release.send(()).unwrap();
+            finished.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(pictures.try_recv().is_ok(), listening && route);
+        }
     }
 
     #[test]

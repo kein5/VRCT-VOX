@@ -1869,15 +1869,14 @@ impl Core {
         // The other party's subtitles follow their route's switch (#1077). While it is off, a
         // partial is not drawn, and any other update of the utterance discards it, so that a
         // partial drawn before the switch went off does not stay.
-        let route_on = snapshot.route_on(spec(source).caption_route());
+        let route = spec(source).caption_route();
         let state = payload["state"].as_str().unwrap_or("").to_string();
-        if self.config().read(keys::OVERLAY_LARGE_LOG) && (route_on || state != "partial") {
-            let state = if route_on { state } else { "discarded".to_string() };
+        if self.config().read(keys::OVERLAY_LARGE_LOG) {
             let namespace = payload["namespace"].as_str().unwrap_or("").to_string();
             let item = payload["item_id"].as_str().unwrap_or("").to_string();
             let expires = payload["expires_ns"].as_u64().unwrap_or(0);
             let revision = payload["revision"].as_u64().unwrap_or(0);
-            let message = caption_message(source, &payload, snapshot);
+            let snapshot = snapshot.clone();
             let partial_of = (state == "partial").then(|| (source.as_str().to_string(), namespace.clone(), item.clone()));
             let (weak, session) = (Arc::downgrade(self), session.clone());
             let (current, admitted) = (current.clone(), admitted.clone());
@@ -1886,33 +1885,21 @@ impl Core {
                 partial_of,
                 draw: Box::new(move || {
                     let Some(core) = weak.upgrade() else { return };
-                    // The caption was current and admitted when it was published. A partial
-                    // still needs its session: drawn after the session ended, it would stay, as
-                    // the end discarded the partials already. A final, a translation or a
-                    // discard is drawn as it would have been at once, even when listening stopped
-                    // meanwhile (the captions shown stay).
-                    // A partial whose route is off by the time its turn comes is not drawn: the
-                    // route's switch may have discarded the partials (`discard_overlay_source_captions`,
-                    // #1077) before this one was queued. The route is read once, here on the caption
-                    // thread, before the drawing starts; turned off after, its discard is queued
-                    // behind this drawing and takes the partial away again.
-                    // Check the plan here too, never midway through the upload:
-                    // cancelling after the pixels reached VR would roll back the
-                    // pending row that the queued discard needs to remove.
                     if state != "discarded" && epoch != core.delivery_epoch() { return; }
-                    if state == "partial"
-                        && (caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)
-                            || !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on))
-                    {
+                    let live = core.output_route(route);
+                    if state == "partial" && (!live.on || caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)) {
                         return;
                     }
+                    let state = if live.on { state.as_str() } else { "discarded" };
+                    let message = caption_message(source, &payload, &snapshot, live.translate);
                     let still = || {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
+                            && (state == "discarded" || (epoch == core.delivery_epoch() && core.output_route(route) == live))
                             && (state != "partial" || (current() && admitted() && session.is_current(&namespace)))
                             && (state == "discarded"
                                 || astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires)
                     };
-                    let shown = core.show_overlay_caption(source.as_str(), &namespace, &item, &state, revision, &message, &still);
+                    let shown = core.show_overlay_caption(source.as_str(), &namespace, &item, state, revision, &message, &still);
                     // A failed caption is told like a failed output of a message (`_runMessageSink`
                     // "overlay_large"); the caption still reaches the UI and the final goes on.
                     if shown.is_err() {
@@ -2054,10 +2041,9 @@ pub(crate) fn add(b: &mut Builder<'_>) {
 /// language, the names of the translations and "only the translations" come from the snapshot
 /// the caption's update arrived with, not from the settings when it is drawn (decision 80).
 /// The destinations are the targets for the microphone and the own languages for the speaker.
-fn caption_message(source: Source, payload: &Value, snapshot: &Snapshot) -> super::overlay::OverlayMessage {
+fn caption_message(source: Source, payload: &Value, snapshot: &Snapshot, translate: bool) -> super::overlay::OverlayMessage {
     // The other party's subtitles without their route's translation show the original alone (#1077).
-    let route = spec(source).caption_route();
-    let translated = !snapshot.route_drops_translation(route);
+    let translated = !snapshot.translation_enabled || translate;
     let rows = if translated { payload["translations"].as_array().cloned().unwrap_or_default() } else { Vec::new() };
     let original = payload.get("original").cloned().unwrap_or_else(|| json!({ "message": payload["text"], "transliteration": [] }));
     super::overlay::OverlayMessage {
@@ -2409,7 +2395,6 @@ mod tests {
             format_parts: crate::config::SettingValue::from_stored(&Value::Null),
             multi_target,
             history_generation: 0,
-            routes: crate::config::RouteSwitches::default(),
         }
     }
 
@@ -2423,20 +2408,20 @@ mod tests {
             "translations": [{ "message": "Hello", "transliteration": [] }, { "message": "Hallo", "transliteration": [] }],
             "speakers": [],
         });
-        let mic = caption_message(Source::Mic, &translated, &arrived_with(true, false));
+        let mic = caption_message(Source::Mic, &translated, &arrived_with(true, false), true);
         assert_eq!(mic.target_languages, ["English", "German"]);
         assert_eq!((mic.source_language.as_deref(), mic.only_translated, mic.received), (Some("Japanese"), false, false));
         assert_eq!(mic.translations, ["Hello", "Hallo"]);
 
         // The speaker's destinations are the own languages; "only the translations" is the one
         // the utterance arrived with.
-        let speaker = caption_message(Source::Speaker, &translated, &arrived_with(false, true));
+        let speaker = caption_message(Source::Speaker, &translated, &arrived_with(false, true), true);
         assert_eq!(speaker.target_languages, ["Japanese", "French"]);
         assert!(speaker.only_translated && speaker.received);
 
         // A final shown before its translation has the recognised text only.
         let final_ = json!({ "state": "final", "text": "こんにちは", "translations": [] });
-        let shown = caption_message(Source::Mic, &final_, &arrived_with(true, false));
+        let shown = caption_message(Source::Mic, &final_, &arrived_with(true, false), true);
         assert_eq!((shown.message.as_str(), shown.translations.len()), ("こんにちは", 0));
     }
 
