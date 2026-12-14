@@ -32,6 +32,7 @@ pub use astarot_test_fakes::output::{MonitorFault, Played};
 struct Inner {
     sources: Mutex<Option<Vec<Source>>>,
     default_mic: Mutex<Option<String>>,
+    default_monitor: Mutex<String>,
     outputs: Mutex<Vec<String>>,
     played: Mutex<Vec<Arc<Mutex<Played>>>>,
     output_fails: AtomicBool,
@@ -86,6 +87,10 @@ impl FakeVoice {
 
     pub fn set_default_mic(&self, name: Option<&str>) {
         *self.0.default_mic.lock().unwrap() = name.map(wasapi);
+    }
+
+    pub fn set_default_monitor(&self, device: &str) {
+        *self.0.default_monitor.lock().unwrap() = device.to_owned();
     }
 
     /// The outputs the device route sees.
@@ -299,6 +304,9 @@ impl VoicePlatform for FakeVoice {
             return Err(Error::new(astarot_audio_routing::Code::OutputNotSelected));
         }
         self.open(device, rate, channels)
+    }
+    fn default_monitor(&self) -> Result<String> {
+        Ok(self.0.default_monitor.lock().unwrap().clone())
     }
     fn monitor_output(&self) -> MonitorFactory {
         let fake = self.clone();

@@ -146,7 +146,8 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     if current.phase != "ready" || data["session_id"].as_u64() != Some(current.id) {
         return Reply::conflict(UiErrorCode::TalkNotReady.as_str());
     }
-    if !current.vision {
+    // An answer could reveal the contents of a private screen.
+    if !current.vision || current.answers.as_ref().is_some_and(|plan| plan.shared()) {
         return Reply::conflict(UiErrorCode::TalkVisionUnavailable.as_str());
     }
     if current.screen.is_some() {

@@ -1,7 +1,9 @@
-//! Built-in routes for a final. Partials have no route past the caption view.
+//! Built-in routes for final messages and session-scoped Talk AI answers.
+//! Partials have no route past the caption view.
 //! Resolve from the admission snapshot, without opening devices or reading settings
 //! again. The executors still check revocation and live output switches at each sink.
 
+pub mod conversation;
 pub mod files;
 mod share;
 

@@ -24,6 +24,10 @@ pub trait VoicePlatform: Send + Sync {
     fn default_microphone(&self) -> Option<String>;
     /// The output speech plays to: a device, or `astarot.managed.tts` on the managed route.
     fn speech_output(&self, device: &str, rate: u32, channels: u16) -> Result<Box<dyn Output>>;
+    /// Resolve the default once so two purposes cannot open the same monitor twice.
+    fn default_monitor(&self) -> Result<String> {
+        Ok(String::new())
+    }
     /// How a monitor (a local copy of the speech) opens its device.
     fn monitor_output(&self) -> MonitorFactory;
     /// The managed route's OS gate (Linux).
@@ -117,6 +121,15 @@ impl VoicePlatform for NativeVoice {
 
     fn speech_output(&self, device: &str, rate: u32, channels: u16) -> Result<Box<dyn Output>> {
         astarot_audio_routing::router::open_output(device, rate, channels)
+    }
+
+    fn default_monitor(&self) -> Result<String> {
+        #[cfg(windows)]
+        { astarot_audio_routing::wasapi::output::default_output() }
+        #[cfg(all(target_os = "linux", feature = "pipewire"))]
+        { astarot_audio_routing::pipewire::output::default_output() }
+        #[cfg(not(any(windows, all(target_os = "linux", feature = "pipewire"))))]
+        { Err(Error::new(Code::UnsupportedPlatform)) }
     }
 
     fn monitor_output(&self) -> MonitorFactory {

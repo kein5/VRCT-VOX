@@ -1724,11 +1724,11 @@ fn settings_top_bar_shows_stop_mute_and_applies_now_and_hides_diagnostic_footer_
     let nodes = ctx.accessibility().nodes;
     assert!(!nodes.iter().any(|(_, n)| n.value() == Some("このページの変更はすぐに反映されます")));
 
-    // Attempting to open the hidden Talk AI page falls back to the default page.
+    // Only preview builds allow navigation to Talk AI.
     app.settings_frame_mut().open_page(PageId::TalkAi);
     let _ = ctx.frame(&mut target, &mut app);
     let _ = ctx.frame(&mut target, &mut app);
-    assert_eq!(app.settings_frame().page(), PageId::Translation);
+    assert_eq!(app.settings_frame().page(), if cfg!(feature = "talk-preview") { PageId::TalkAi } else { PageId::Translation });
 
     // When a save/load error exists, the footer appears with the failure readout.
     let err_dir = tempfile::tempdir().expect("err tempdir");

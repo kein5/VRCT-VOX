@@ -129,6 +129,7 @@ pub(super) struct Session {
 struct State {
     id: u64,
     provider: Provider,
+    answers: Option<super::messages::plan::conversation::Conversation>,
     /// The address the user consented to: the screen's consent names it again.
     destination: String,
     local: bool,
@@ -195,6 +196,10 @@ impl State {
             "sending_screen": self.screen.as_ref().is_some_and(|screen| screen.sending()),
             "screen_source": self.screen.as_ref().map(|screen| screen.source()),
             // The answer goes into the virtual microphone, where others hear it.
+            "game_output": self.answers.as_ref().is_some_and(|plan| plan.game.is_some()),
+            "stream_output": self.answers.as_ref().is_some_and(|plan| plan.stream.is_some()),
+            "game_shared": self.answers.as_ref().and_then(|p| p.game.as_deref()).is_some_and(super::messages::plan::conversation::shared_device),
+            "stream_shared": self.answers.as_ref().and_then(|p| p.stream.as_deref()).is_some_and(super::messages::plan::conversation::shared_device),
             "share_output": self.audio.as_ref().is_some_and(|audio| audio.shares_output()),
             // The user ends each turn (/set/data/talk_ai_end_turn): the local server waits for it.
             "manual_turns": self.local
@@ -267,6 +272,10 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     if data["indicator_visible"] != true {
         return invalid(UiErrorCode::TalkIndicatorRequired.as_str());
     }
+    let answers = match super::messages::plan::conversation::Conversation::resolve(data, core.delivery_epoch()) {
+        Ok(plan) => plan,
+        Err(code) => return invalid(code.as_str()),
+    };
     let model = core.config().read(keys::TALK_AI_GEMINI_MODEL);
     if is_gemini && model.is_empty() {
         return Reply::conflict(UiErrorCode::TalkModelRequired.as_str());
@@ -285,6 +294,7 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let cues = Arc::new(avatar_cues::Cues::new(id, Arc::downgrade(core)));
     let state = Arc::new(Mutex::new(State {
         id,
+        answers,
         provider: if local { VLLM_OMNI } else if is_gemini { GEMINI } else { OPENAI },
         destination: url.as_str().unwrap_or_default().to_owned(),
         local,
