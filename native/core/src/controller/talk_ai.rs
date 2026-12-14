@@ -234,6 +234,7 @@ fn invalid(code: &str) -> Reply {
 }
 
 fn start(core: &Arc<Core>, data: &Value) -> Reply {
+    let _admission = core.delivery.begin_start();
     let mut session = core.talk_ai.lock().unwrap();
     // Talk AI graduated from the experimental features (#388): no switch gates it any more. What
     // still gates a conversation is the user's consent to the destination below, every time. While

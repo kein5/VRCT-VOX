@@ -94,7 +94,7 @@ use crate::config::{RouteSwitches, SettingValue, TABS, TabEngines, TabSlots, Tar
 use crate::controller::Core;
 use serde_json::{Value, json};
 use std::sync::{
-    RwLock,
+    Mutex, RwLock,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -211,9 +211,35 @@ pub(crate) struct DeliveryInputs {
 pub(crate) struct Delivery {
     selected: RwLock<Option<Project>>,
     epoch: AtomicU64,
+    lifecycle: Mutex<Lifecycle>,
+}
+
+// Start admission and the plan commit take this lock last. No device, model,
+// session or settings lock is taken while holding it.
+#[derive(Default)]
+struct Lifecycle {
+    generation: u64,
+    starting: usize,
+}
+
+pub(in crate::controller) struct FeatureStart<'a>(&'a Mutex<Lifecycle>);
+
+impl Drop for FeatureStart<'_> {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().starting -= 1;
+    }
 }
 
 impl Delivery {
+    /// Count the attempt until its running state is visible or the start fails.
+    /// Even a start that finishes during the stop check invalidates that check.
+    pub(in crate::controller) fn begin_start(&self) -> FeatureStart<'_> {
+        let mut state = self.lifecycle.lock().unwrap();
+        state.generation = state.generation.wrapping_add(1);
+        state.starting += 1;
+        FeatureStart(&self.lifecycle)
+    }
+
     pub(super) fn current(&self, epoch: u64) -> bool {
         self.epoch.load(Ordering::Acquire) == epoch
     }
@@ -306,10 +332,18 @@ impl Core {
     /// Called after the existing controls have acknowledged the stops.
     /// A concurrent stop, edit or start invalidates the switch.
     pub fn select_project(&self, candidate: Project, epoch: u64) -> bool {
+        let generation = {
+            let state = self.delivery.lifecycle.lock().unwrap();
+            if state.starting != 0 {
+                return false;
+            }
+            state.generation
+        };
         if self.shutdown_requested()
             || self.recording_phrase()
             || !self.can_select_project(&candidate)
             || self.active_features().contains(&true)
+            || !self.voice_target_idle("rvc")
             || self.talk_ai_active()
         {
             return false;
@@ -317,7 +351,10 @@ impl Core {
         let _languages = self.language_lock.lock().unwrap();
         let mut selected = self.delivery.selected.write().unwrap();
         let default = self.default_project();
-        if !candidate.provider_matches(&default)
+        // A start admitted after this point can only read the newly selected plan.
+        let state = self.delivery.lifecycle.lock().unwrap();
+        if state.generation != generation
+            || !candidate.provider_matches(&default)
             || (candidate.id == 0 && candidate != default)
             || self.delivery.epoch.compare_exchange(epoch, epoch.wrapping_add(1), Ordering::AcqRel, Ordering::Acquire).is_err()
         {
@@ -352,6 +389,21 @@ impl Core {
 mod tests {
     use super::*;
     use crate::controller::{Services, test_support::core};
+
+    #[test]
+    fn a_plan_waits_for_every_start_even_before_a_switch_reports_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let epoch = core.delivery_epoch();
+        let first = core.delivery.begin_start();
+        let second = core.delivery.begin_start();
+        assert!(!core.active_features().contains(&true));
+        assert!(!core.select_project(core.default_project(), epoch));
+        drop(first);
+        assert!(!core.select_project(core.default_project(), epoch));
+        drop(second);
+        assert!(core.select_project(core.default_project(), epoch));
+    }
 
     #[test]
     fn a_saved_plan_only_changes_admission_after_apply_and_rejects_stale_writers() {

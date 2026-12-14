@@ -2093,6 +2093,47 @@ mod tests {
     }
 
     #[test]
+    fn a_cloud_start_between_the_stop_check_and_commit_rejects_the_local_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), Default::default());
+        let config = core.config();
+        let cloud = Provider::OpenAiCompatible.engine();
+        let mut engines = config.read(keys::SELECTED_TRANSLATION_ENGINES);
+        engines.set("1", cloud);
+        engines.set("2", LOCAL_ENGINE);
+        config.store_computed(keys::SELECTED_TRANSLATION_ENGINES, engines);
+        core.set_engine_status(cloud, true);
+        core.set_engine_status(LOCAL_ENGINE, false);
+        let mut plan = core.default_project().duplicate("Local".into());
+        plan.tab = "2".into();
+        let saved = core.save_project(plan).unwrap();
+        let epoch = core.delivery_epoch();
+
+        // Hold the commit after its stop check until the old tab has started.
+        let languages = core.language_lock.lock().unwrap();
+        let applying = Arc::clone(&core);
+        let candidate = saved.clone();
+        let switch = std::thread::spawn(move || applying.select_project(candidate, epoch));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while core.language_lock.waiting() == 0 {
+            assert!(!switch.is_finished() && Instant::now() < deadline, "plan did not reach the commit");
+            std::thread::yield_now();
+        }
+        core.enable_translation();
+        assert!(config.read(keys::ENABLE_TRANSLATION));
+        drop(languages);
+        assert!(!switch.join().unwrap(), "the old tab started during the switch");
+        assert_eq!(core.active_project(), None);
+        assert_eq!(core.delivery_epoch(), epoch);
+
+        // In the other order the start must check the new tab's missing model.
+        config.write(keys::ENABLE_TRANSLATION, false).unwrap();
+        assert!(core.select_project(saved, epoch));
+        core.enable_translation();
+        assert!(!config.read(keys::ENABLE_TRANSLATION));
+    }
+
+    #[test]
     fn applying_a_cloud_tab_bypasses_the_missing_local_model_without_changing_defaults() {
         use super::super::readiness::LocalTranslation as Readiness;
         let dir = tempfile::tempdir().unwrap();

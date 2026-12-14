@@ -676,6 +676,7 @@ pub(crate) struct Starts {
 /// A start of a main switch under way ([`Core::budget_start`]), or of a realtime session
 /// ([`Core::budget_realtime_start`]); dropped, it ends.
 pub(crate) struct StartUnderWay<'a> {
+    _admission: super::messages::plan::FeatureStart<'a>,
     core: &'a Core,
     index: usize,
     realtime: Option<usize>,
@@ -708,13 +709,14 @@ impl Core {
     }
 
     fn start_under_way(&self, feature: Feature, realtime: Option<usize>) -> StartUnderWay<'_> {
+        let admission = self.delivery.begin_start();
         let index = Budget::index(feature);
         self.budget_starts.features[index].fetch_add(1, Ordering::SeqCst);
         if let Some(realtime) = realtime {
             self.budget_starts.realtime[realtime].fetch_add(1, Ordering::SeqCst);
         }
         self.readiness_watch().poke();
-        StartUnderWay { core: self, index, realtime }
+        StartUnderWay { _admission: admission, core: self, index, realtime }
     }
 
     /// Whether a start of `feature` is under way ([`Core::budget_start`]).

@@ -823,6 +823,7 @@ impl Voice {
     /// was refused there.
     fn enable_tts(&self, core: &Core, on: Option<TtsOn>) -> Reply {
         let Some(TtsOn { generation }) = on else { return refused(400, UiErrorCode::InvalidTtsToggle.as_str()) };
+        let _admission = core.delivery.begin_start();
         let attempt = Arc::new(AtomicBool::new(false));
         self.owner.lock().unwrap().attempts.push(attempt.clone());
         // Safe mode counts a start under way (#1971): the switches' answer is worked out again
@@ -1558,6 +1559,7 @@ impl Voice {
     /// voice is the one TTS reads with, from a server that runs. When TTS goes through the voice
     /// changer, the worker is checked first ([`Voice::recording_worker`]).
     pub(crate) fn start_saved_phrase_recording(&self, core: &Core, slot: &'static str, text: String, language: Option<String>) -> Reply {
+        let _admission = core.delivery.begin_start();
         let status = self.bus.status();
         if status.closed || !status.tts_enabled {
             return refused(409, UiErrorCode::SavedPhraseRecordingSpeechOff.as_str());
@@ -1794,6 +1796,7 @@ impl Voice {
         let converted = mode == DirectMode::Converted;
         // Safe mode counts a conversion as on while its worker is made (#1971).
         let _start = converted.then(|| core.budget_start(super::readiness::Feature::Rvc));
+        let _passthrough = (!converted).then(|| core.delivery.begin_start());
         let _settings = self.settings_lock.lock().unwrap();
         let outcome = (|| -> astarot_voice_conversion::Result<()> {
             if self.direct_closed.load(Ordering::SeqCst) {
