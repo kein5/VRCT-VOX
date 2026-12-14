@@ -61,11 +61,16 @@ pub struct Route {
     pub handler: Handler,
 }
 
+// A switch can change on another lock key after its handler returns. Let its
+// owner publish the current value under the same lock as its notifications.
+type Publish = Arc<dyn Fn(&Value, &Value, &dyn Fn(&Value)) + Send + Sync>;
+
 /// The endpoints, in the order they were added (the order of `mapping` in Python).
 #[derive(Clone, Default)]
 pub struct Routes {
     order: Vec<String>,
     routes: HashMap<String, Route>,
+    publishers: HashMap<String, Publish>,
 }
 
 impl Routes {
@@ -78,6 +83,19 @@ impl Routes {
         assert!(!self.routes.contains_key(endpoint), "{endpoint} is routed twice");
         self.order.push(endpoint.to_string());
         self.routes.insert(endpoint.to_string(), Route { wait_for_init, handler: Arc::new(handler) });
+    }
+
+    pub(crate) fn on_success(&mut self, endpoint: &str, publish: Publish) {
+        assert!(self.contains(endpoint));
+        self.publishers.insert(endpoint.into(), publish);
+    }
+
+    pub(crate) fn publish(&self, endpoint: Option<&str>, status: u16, data: &Value, result: &Value, send: impl Fn(&Value)) {
+        if status == 200 && let Some(publish) = endpoint.and_then(|name| self.publishers.get(name)) {
+            publish(data, result, &send);
+        } else {
+            send(result);
+        }
     }
 
     pub fn get(&self, endpoint: &str) -> Option<&Route> {
@@ -490,7 +508,9 @@ impl Dispatcher {
                 continue;
             }
             let result = request_error_result(endpoint.as_deref(), &request.data, reply.result, reply.status);
-            self.output.answer_for(reply.status, endpoint.as_deref(), &result, &request.reply_to);
+            self.routes.publish(endpoint.as_deref(), reply.status, &request.data, &result, |value| {
+                self.output.answer_for(reply.status, endpoint.as_deref(), value, &request.reply_to);
+            });
             self.finish(request, lock, false);
         }
     }

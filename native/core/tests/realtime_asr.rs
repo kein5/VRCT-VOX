@@ -1450,9 +1450,7 @@ fn a_settings_change_moves_on_the_sources_whose_session_it_changes() {
 
 fn mic_route(planned: bool) -> Run {
     start_changed(Platform::Linux, json!({}), true, None, None, RealtimeLimits::default(), |services| {
-        if planned {
-            services.transcription.caption_plan = true;
-        }
+        services.transcription.caption_plan = planned;
     })
 }
 
@@ -1501,7 +1499,7 @@ fn planned_captions_share_recognition_with_the_chatbox_until_the_last_user_leave
 
 #[test]
 fn planned_mic_recovers_after_async_rejection_and_a_stop_during_preflight() {
-    let run = mic_route(true);
+    let run = start(Platform::Linux, json!({}), true);
     *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::OtherModel;
     let mark = run.ui.send("/set/enable/transcription_send", None);
     assert_eq!(switch_failure(&run, mark), "realtime_session_failed");
@@ -1651,4 +1649,35 @@ fn check_partial_cleanup(during_upload: bool) {
     assert_eq!(empty(), Some(true), "the partial remained on the large log");
     assert_eq!(run.capture.running(Source::Mic), 1);
     run.ui.stop();
+}
+
+#[test]
+fn a_failed_model_switch_leaves_both_routes_off_until_an_explicit_retry() {
+    for planned in [false, true] {
+        let run = mic_route(planned);
+        let state = || run.ui.ok("/get/data/realtime_asr_state", None)["mic"].clone();
+        let enable = "/set/enable/transcription_send";
+        let save = "/set/data/realtime_asr_settings";
+        let selected = || run.ui.ok("/get/data/realtime_asr_settings", None);
+        let original = selected();
+        assert_eq!(run.ui.ok(enable, None), true);
+        eventually("first capture", || run.capture.running(Source::Mic) == 1);
+        let mut unavailable = original.clone();
+        unavailable["model"] = json!("other-model");
+        run.ui.ok(save, Some(unavailable));
+        eventually("previous capture released", || run.capture.running(Source::Mic) == 0);
+        let mark = run.ui.send(enable, None);
+        assert_eq!(switch_failure(&run, mark), "realtime_model_unavailable");
+        assert_eq!(selected()["model"], "other-model");
+        assert_eq!(state()["requested"], false);
+        assert_eq!(run.capture.opened().len(), 1);
+        run.ui.ok(save, Some(original.clone()));
+        assert_eq!(selected(), original);
+        assert_eq!(state()["requested"], false);
+        assert_eq!(run.capture.opened().len(), 1);
+        assert_eq!(run.ui.ok(enable, None), true);
+        eventually("the restored model captures", || run.capture.running(Source::Mic) == 1);
+        assert_eq!(run.capture.opened().len(), 2);
+        run.ui.stop();
+    }
 }

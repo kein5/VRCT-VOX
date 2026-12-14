@@ -164,6 +164,9 @@ pub struct AudioDevices {
     platform: Arc<dyn AudioPlatform>,
     manager: OnceLock<Arc<DeviceManager>>,
     mic: SourceState,
+    // The source generation also advances for meter and recorder operations.
+    // Only a change of microphone should cancel a pending Talk AI return.
+    mic_choice_revision: AtomicU64,
     speaker: SourceState,
     capture: Mutex<Option<Arc<dyn CaptureOwner>>>,
     /// Told after the choice of a source is saved, whatever saved it (#1510): see
@@ -192,6 +195,7 @@ impl AudioDevices {
             platform,
             manager: OnceLock::new(),
             mic: SourceState::default(),
+            mic_choice_revision: AtomicU64::new(0),
             speaker: SourceState::default(),
             capture: Mutex::new(None),
             choice_observers: Mutex::new(Vec::new()),
@@ -228,6 +232,10 @@ impl AudioDevices {
     /// The generation of a source's intent; a change of choice or of Auto Select advances it.
     pub fn generation(&self, source: Source) -> u64 {
         self.state(source).generation.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn mic_choice_revision(&self) -> u64 {
+        self.mic_choice_revision.load(Ordering::SeqCst)
     }
 
     fn advance(&self, source: Source) -> u64 {
@@ -356,6 +364,9 @@ impl AudioDevices {
         let name = device.map_or_else(|| NO_DEVICE.to_owned(), |d| d.name.clone());
         let identity = device_id(device).to_owned();
         let ambiguous = selection::ambiguous(&snapshot, source, device, &saved);
+        if source == Source::Mic && (saved.id != identity || (!ambiguous && saved.name != name)) {
+            self.mic_choice_revision.fetch_add(1, Ordering::SeqCst);
+        }
         if source == Source::Mic && !ambiguous {
             let host = selection::host_of(&snapshot, device);
             self.config.store_json(keys::SELECTED_MIC_HOST, json!(host));

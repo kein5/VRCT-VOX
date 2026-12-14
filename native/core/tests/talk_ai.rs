@@ -1299,7 +1299,7 @@ mod handover {
     }
 
     #[test]
-    fn a_later_off_an_idle_input_and_the_default_route_stay_off() {
+    fn a_later_off_an_idle_input_and_the_legacy_route_stay_off() {
         for (planned, active) in [(true, true), (true, false), (false, true)] {
             let (ui, capture, _asr, _, _chatbox) = setup(planned);
             if active {

@@ -19,6 +19,8 @@
 //!
 //! [`controller.py`]: https://github.com/kein5/astarot/blob/v0.5.2/src-python/controller.py
 
+mod plan;
+
 use super::routes::{Builder, WAIT};
 use super::{ok, Core};
 use crate::errors::{ErrorReply, UiErrorCode};
@@ -560,7 +562,8 @@ impl Snapshot {
 /// `docs/internals/core-integration.md`); other messages when the pipeline takes them.
 #[derive(Clone, Debug)]
 pub(crate) struct Admitted {
-    pub snapshot: Snapshot,
+    pub snapshot: Arc<Snapshot>,
+    plan: Option<plan::Plan>,
     /// `None` for a direction that never sends to the chatbox.
     pub sequence: Option<u64>,
 }
@@ -669,10 +672,14 @@ impl Core {
         recognized: Recognized,
         guard: Option<Guard>,
     ) -> bool {
-        let spec = match source {
-            Source::Mic => MIC,
-            Source::Speaker => SPEAKER,
-            Source::Ocr => OCR,
+        let spec = if self.services().transcription.caption_plan {
+            plan::Input::recognized(source).spec()
+        } else {
+            match source {
+                Source::Mic => MIC,
+                Source::Speaker => SPEAKER,
+                Source::Ocr => OCR,
+            }
         };
         if recognized.text.is_empty() {
             return false;
@@ -733,11 +740,17 @@ impl Core {
     /// leaves the order alone (a realtime partial, which is only shown).
     pub(crate) fn admit_message(&self, spec: &Spec, language: Option<&str>, chatbox: bool) -> Admitted {
         let snapshot = Snapshot::capture(self, spec, language);
-        let sequence = spec.chatbox.filter(|_| chatbox).map(|_| {
+        let plan = if chatbox && self.services().transcription.caption_plan {
+            plan::Plan::resolve(spec, &snapshot)
+        } else {
+            None
+        };
+        let gate = plan.map_or(spec.chatbox, |p| p.chatbox.map(|(gate, _)| gate));
+        let sequence = gate.filter(|_| chatbox).map(|_| {
             // Admission never waits for an OSC write. Only sends serialize with each other.
             self.messages().admitted.fetch_add(1, Ordering::Relaxed) + 1
         });
-        Admitted { snapshot, sequence }
+        Admitted { snapshot: Arc::new(snapshot), sequence, plan }
     }
 
     /// A realtime final with what it was admitted with when it arrived (`settings_snapshot` and
@@ -814,7 +827,7 @@ impl Core {
         }
         let config = self.config();
         let feature_enabled = spec.feature.is_none_or(|key| config.read(key));
-        let Admitted { snapshot, sequence } = admitted.unwrap_or_else(|| self.admit_message(spec, language, true));
+        let Admitted { snapshot, sequence, plan } = admitted.unwrap_or_else(|| self.admit_message(spec, language, true));
         let voice_generation = voice_generation.or_else(|| self.voice_generation());
         let mut failures: Vec<Value> = Vec::new();
 
@@ -827,7 +840,8 @@ impl Core {
         // The recorder's microphone line waits in the message box while the user checks each line
         // before it is sent (#1622): its row says so, and nothing else is done with it here. A
         // realtime final was held or filtered when it arrived (`Core::mic_line_check`).
-        if mic && spec.push.is_some() && config.read(keys::MIC_CONFIRM_BEFORE_SEND) {
+        let check_line = plan.map_or(mic && spec.push.is_some(), |p| p.confirm);
+        if check_line && config.read(keys::MIC_CONFIRM_BEFORE_SEND) {
             if let Some(name) = spec.push.filter(|_| current()) {
                 self.notify(name, held_line(message, id.as_deref()));
             }
@@ -848,11 +862,12 @@ impl Core {
         let trace = self.io_trace_begin(spec.kind, message, id.as_deref(), started_ns, asr_ms, received_ns);
         let voice = (voice_generation, started_ns);
         let slots = snapshot.target_slots();
-        let speaks = matches!(spec.kind, "chat" | "mic");
+        let speaks = plan.map_or_else(|| matches!(spec.kind, "chat" | "mic"), |p| p.speech);
+        let translate = plan.map_or(snapshot.translation_enabled, |p| p.translate);
         let mic_original = mic_voice.filter(|mic| mic.snapshot.speaks_original());
         // The speech server gets ready while the text is translated, so that the translation's
         // speech starts sooner (#556).
-        if mic_original.is_none() && snapshot.translation_enabled && (speaks || mic_voice.is_some()) {
+        if mic_original.is_none() && translate && (speaks || mic_voice.is_some()) {
             self.warm_speech(mic_voice.is_some(), snapshot.destinations());
         }
         if let Some(mic) = mic_original {
@@ -876,7 +891,7 @@ impl Core {
         let mut translations: Vec<String> = Vec::new();
         let mut outcomes: Vec<super::translation::Translated> = Vec::new();
         let mut translate_ms = 0;
-        if snapshot.translation_enabled {
+        if translate {
             let translate_started = Instant::now();
             let result = self.translate_message(spec, &snapshot, message, voices);
             translate_ms = translate_started.elapsed().as_millis();
@@ -973,17 +988,20 @@ impl Core {
 
         if feature_enabled {
             // The chatbox
-            if let (Some(gate), Some(sequence)) = (spec.chatbox, sequence) {
+            let destination = plan.map_or_else(
+                || spec.chatbox.map(|gate| (gate, plan::Chatbox::resolve(spec, &snapshot))),
+                |p| p.chatbox,
+            );
+            if let (Some((gate, content)), Some(sequence)) = (destination, sequence) {
                 // The route's own switch (#1077) turns its chatbox off as the setting does, and
                 // its translation switch sends the original alone.
-                let route = spec.chatbox_route();
-                if !config.read(gate) || !snapshot.route_on(route) {
+                if !config.read(gate) || matches!(content, plan::Chatbox::Off) {
                     Self::io_trace_chatbox(trace.as_ref(), None);
                     if spec.format == "SEND" {
                         payload.insert("delivery_reason".into(), json!("vrchat_off"));
                     }
                 } else if current() {
-                    let translated = snapshot.route_translates(route);
+                    let translated = matches!(content, plan::Chatbox::WithTranslation);
                     let original = if snapshot.send_only_translated && translated { "" } else { message };
                     let sent: &[String] = if translated { &translations } else { &[] };
                     let text = format_message(&snapshot.format_parts, sent, original);
@@ -995,7 +1013,7 @@ impl Core {
                             return false;
                         }
                         let enabled = self.config().read(gate)
-                            && route.is_none_or(|id| self.config().read(keys::ROUTE_SWITCHES).get(id).on);
+                            && spec.chatbox_route().is_none_or(|id| self.config().read(keys::ROUTE_SWITCHES).get(id).on);
                         if !enabled {
                             switched_off.set(true);
                         }
@@ -1212,7 +1230,8 @@ impl Core {
         if !current() {
             return None;
         }
-        self.add_history(spec.kind, message, voices, &snapshot);
+        let history_source = plan.map_or(spec.kind, |p| p.history_source);
+        self.add_history(history_source, message, voices, &snapshot);
 
         if !failures.is_empty() {
             payload.insert("output_failures".into(), Value::Array(failures));

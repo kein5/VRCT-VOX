@@ -271,12 +271,35 @@ impl Core {
     }
 }
 
+// The endpoint alone cannot tell that the user chose another microphone
+// and then switched back while Talk AI held the lease.
+#[derive(Clone, Copy)]
+pub(super) struct ReturnGuard {
+    pub(super) losses: u64,
+    pub(super) mic_choice: u64,
+}
+
+impl ReturnGuard {
+    pub(super) fn capture(core: &Core) -> Self {
+        Self {
+            mic_choice: core.audio_devices().mic_choice_revision(),
+            losses: core.transcription().mute_sync_losses(),
+        }
+    }
+
+    pub(super) fn current(self, core: &Core) -> bool {
+        !core.shutdown_requested()
+            && core.transcription().mute_sync_losses() == self.losses
+            && core.audio_devices().mic_choice_revision() == self.mic_choice
+    }
+}
+
 /// Only a live owner can create this one-shot request. The generation after
 /// invalidation is the stop revision: even another OFF while idle supersedes it.
 pub(super) struct Resume {
     owner: u64,
     generation: u64,
-    pub(super) losses: u64,
+    pub(super) guard: ReturnGuard,
     starter: Starter,
     pub(super) endpoint: String,
     pub(super) bundled: Option<AsrSelection>,
@@ -284,16 +307,12 @@ pub(super) struct Resume {
 }
 
 impl Resume {
-    pub(super) fn current(&self, core: &Core) -> bool {
-        !core.shutdown_requested() && core.transcription().mute_sync_losses() == self.losses
-    }
-
     fn restore(self, core: &Arc<Core>) {
         let source = Source::Mic;
         let expected = self.generation;
         let owner = self.owner;
         let Ok(ticket) = core.microphone.recognition(source) else { return };
-        if !self.current(core) || !core.realtime_start_current(source, expected) {
+        if !self.guard.current(core) || !core.realtime_start_current(source, expected) {
             return;
         }
         if self.bundled.as_ref().is_some_and(|saved| core.asr_selection(source) != *saved) {
@@ -353,13 +372,13 @@ impl Drop for Handover {
 impl Core {
     /// A page session can run independently of the Windows recorder switch.
     /// A loss during its return must stop this generation even on that path.
-    pub(super) fn check_mic_return(&self, generation: u64, losses: u64) -> bool {
+    pub(super) fn check_mic_return(&self, generation: u64, guard: ReturnGuard) -> bool {
         let mut state = self.realtime().state();
         let i = index(Source::Mic);
         if state.closed || state.generation[i] != generation || !state.requested[i] {
             return false;
         }
-        if self.shutdown_requested() || self.transcription().mute_sync_losses() != losses {
+        if !guard.current(self) {
             self.invalidate_locked(&mut state, Source::Mic);
             return false;
         }
@@ -372,13 +391,13 @@ impl Core {
         }
         let i = index(Source::Mic);
         let mut state = self.realtime().state();
+        let guard = ReturnGuard::capture(self);
         let owner = state.owners[i].as_ref()?;
         let plan = owner.plan.as_ref()?;
         if state.closed || !state.requested[i] || owner.session.state() != "ready" {
             return None;
         }
-        let losses = self.transcription().mute_sync_losses();
-        if self.transcription().resume_declined(Source::Mic, true, losses) {
+        if self.transcription().resume_declined(Source::Mic, true, guard.losses) {
             return None;
         }
         let runtime = plan.lock().unwrap_or_else(|e| e.into_inner());
@@ -388,7 +407,7 @@ impl Core {
         let mut resume = Resume {
             owner: owner.id,
             generation: 0,
-            losses,
+            guard,
             captions,
             starter: owner.starter,
             endpoint: owner.endpoint.clone(),

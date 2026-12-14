@@ -1703,6 +1703,29 @@ impl Voice {
 
 // ---------------------------------------------------------------- direct voice
 
+// Direct audio has its own lifetime. Only the conversion branch can
+// connect the monitor or take the worker away from an audition.
+enum DirectPlan {
+    Passthrough,
+    Rvc { monitor: Option<MonitorSpec>, engine: Option<String> },
+}
+
+impl DirectPlan {
+    fn resolve(mode: DirectMode, options: &Value, settings: &VoiceSettings) -> Self {
+        match mode {
+            DirectMode::Passthrough => Self::Passthrough,
+            DirectMode::Converted => Self::Rvc {
+                monitor: conversion_monitor(settings),
+                engine: options.get("engine").and_then(Value::as_str).map(str::to_owned),
+            },
+        }
+    }
+}
+
+fn conversion_monitor(settings: &VoiceSettings) -> Option<MonitorSpec> {
+    settings.monitor_choice().map(|(device, volume)| MonitorSpec { device: device.to_owned(), volume })
+}
+
 impl Voice {
     fn sources(&self, core: &Core) -> Reply {
         let (sources, error) = match self.platform.direct_sources() {
@@ -1778,17 +1801,29 @@ impl Voice {
             if self.direct_closed.load(Ordering::SeqCst) {
                 return Err(VcCode::SourceBridgeClosed.into());
             }
-            let output = self.direct_output()?;
-            if converted {
-                // The live conversion's worker comes first: an RVC audition ends (#415), and so
-                // does a saved phrase's recording, which may be converting (#1746).
-                self.audition.stop_rvc();
-                self.recorder.stop();
-            }
-            // One monitor setting covers TTS and converted voice; passthrough is never monitored.
-            let monitor = if converted { self.bus.settings().monitor_choice().map(|(device, volume)| MonitorSpec { device: device.to_owned(), volume }) } else { None };
-            self.direct.start(source, generation, mode.as_str(), options.clone(), monitor, output.as_deref())?;
-            *self.direct_engine.lock().unwrap() = if converted { options.get("engine").and_then(Value::as_str).map(str::to_owned) } else { None };
+            let (output, monitor, engine) = if core.services().transcription.caption_plan {
+                // Resolve the main output and monitor from one settings snapshot
+                // before displacing an audition or a recording.
+                let settings = self.bus.settings();
+                let output = self.direct_output(&settings)?;
+                match DirectPlan::resolve(mode, &options, &settings) {
+                    DirectPlan::Passthrough => (output, None, None),
+                    DirectPlan::Rvc { monitor, engine } => {
+                        self.yield_to_conversion();
+                        (output, monitor, engine)
+                    }
+                }
+            } else {
+                let output = self.direct_output(&self.bus.settings())?;
+                if converted {
+                    self.yield_to_conversion();
+                }
+                let monitor = if converted { conversion_monitor(&self.bus.settings()) } else { None };
+                let engine = if converted { options.get("engine").and_then(Value::as_str).map(str::to_owned) } else { None };
+                (output, monitor, engine)
+            };
+            self.direct.start(source, generation, mode.as_str(), options, monitor, output.as_deref())?;
+            *self.direct_engine.lock().unwrap() = engine;
             Ok(())
         })();
         match outcome {
@@ -1797,9 +1832,15 @@ impl Voice {
         }
     }
 
+    fn yield_to_conversion(&self) {
+        // A live conversion takes precedence over an RVC audition (#415)
+        // and a saved phrase that may be recording through RVC (#1746).
+        self.audition.stop_rvc();
+        self.recorder.stop();
+    }
+
     /// The device of a Windows start; `None` on Linux, where the managed route decides.
-    fn direct_output(&self) -> astarot_voice_conversion::Result<Option<String>> {
-        let settings = self.bus.settings();
+    fn direct_output(&self, settings: &VoiceSettings) -> astarot_voice_conversion::Result<Option<String>> {
         if !self.windows {
             if !self.linux {
                 return Err(astarot_audio_routing::Code::SourceBridgeLinuxOnly.into());

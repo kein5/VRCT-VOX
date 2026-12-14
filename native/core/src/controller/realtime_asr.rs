@@ -1500,7 +1500,7 @@ impl Core {
         let Prepared { starter, resume, options: prepared, bundled } = prepared;
         let lifecycle = self.audio_devices().lock_source(source);
         let precheck = |state: &State| -> Result<(), String> {
-            if state.closed || expected != state.generation[i] || resume.as_ref().is_some_and(|r| !r.current(self)) {
+            if state.closed || expected != state.generation[i] || resume.as_ref().is_some_and(|r| !r.guard.current(self)) {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
             if state.requested[i] && state.owners[i].as_ref().is_none_or(|o| !matches!(o.session.state(), "closed" | "failed")) {
@@ -1602,7 +1602,7 @@ impl Core {
         }
         // Under the lock Talk AI's stop takes after its claim: a claim since the start began is
         // seen here, and a later one stops the session placed now.
-        if resume.as_ref().is_some_and(|r| !r.current(self)) {
+        if resume.as_ref().is_some_and(|r| !r.guard.current(self)) {
             drop(state);
             return Err(fail_start(UiErrorCode::RealtimeStaleStart.as_str()));
         }
@@ -1630,8 +1630,8 @@ impl Core {
         let session = Session::with_boundary(source, options, endpoint, platform, boundary, replaced);
         let session = if let Some(returning) = &resume {
             let core = Arc::downgrade(self);
-            let losses = returning.losses;
-            session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, losses)))
+            let guard = returning.guard;
+            session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, guard)))
         } else {
             session
         };
@@ -1647,9 +1647,9 @@ impl Core {
             Some(plan) => plan.lock().unwrap_or_else(|e| e.into_inner()).launch(&session, &delivery, resume.as_ref().is_none_or(|r| r.captions)),
             None => session.start().is_ok() && delivery.start().is_ok(),
         };
-        // A loss can race registration and launch. The worker checks again
+        // A mute sync loss or mic change can race launch. The worker checks again
         // around the asynchronous device open, before sending any audio.
-        if resume.as_ref().is_some_and(|r| !self.check_mic_return(generation, r.losses)) {
+        if resume.as_ref().is_some_and(|r| !self.check_mic_return(generation, r.guard)) {
             return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
         }
         if !started {
@@ -1712,10 +1712,14 @@ impl Core {
                 // a final's place in the chatbox order: its caption rows, its translation and its
                 // outputs all use them, whatever changes while it waits (decision 80).
                 let arrival = core.as_ref().map(|core| core.admit_message(spec(source), spoken.as_deref(), update.is_final));
+                // Both sinks must belong to the same admission. Take the lock only once.
+                let (caption, ticket) = plan.as_ref().map_or((None, None), |p| {
+                    let runtime = p.lock().unwrap_or_else(|e| e.into_inner());
+                    (Some(runtime.ticket(caption_plan::Node::Captions)), Some(runtime.ticket(caption_plan::Node::FinalText)))
+                });
                 let publish = {
                     let (weak, current, admitted, session, arrival) =
                         (weak.clone(), current.clone(), admitted.clone(), session.clone(), arrival.clone());
-                    let caption = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::Captions));
                     Arc::new(move |payload: Value| -> bool {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.as_ref()) else { return false };
                         core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot, caption.clone())
@@ -1763,7 +1767,6 @@ impl Core {
                 let hint = if source == Source::Speaker && update.is_final { hint.clone() } else { String::new() };
                 let process = {
                     let (weak, current, admitted) = (weak.clone(), current.clone(), admitted.clone());
-                    let ticket = plan.as_ref().map(|p| p.lock().unwrap_or_else(|e| e.into_inner()).ticket(caption_plan::Node::FinalText));
                     let voice_snapshot = std::sync::Mutex::new(voice_snapshot);
                     Arc::new(move |update: &Update, valid: astarot_transcription::realtime::delivery::Current, output: astarot_transcription::realtime::delivery::Output| -> Result<Option<Value>, ()> {
                         let (Some(core), Some(arrival)) = (weak.upgrade(), arrival.clone()) else { return Ok(None) };
@@ -1775,7 +1778,10 @@ impl Core {
                             return Ok(None);
                         }
                         let (current, admitted) = (current.clone(), admitted.clone());
-                        let guard: super::messages::Guard = Arc::new(move || current() && valid() && admitted());
+                        let ticket = ticket.clone();
+                        let guard: super::messages::Guard = Arc::new(move || {
+                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && valid() && admitted()
+                        });
                         let id = format!("{}:{}", update.namespace, update.item_id);
                         let arrived = speech_update(update);
                         let received_ns = arrived.received_ns;
@@ -1996,6 +2002,19 @@ fn start_status(code: &str) -> u16 {
 }
 
 pub(crate) fn add(b: &mut Builder<'_>) {
+    if b.core.services().transcription.caption_plan {
+        let core = Arc::clone(b.core);
+        b.routes.on_success("/set/enable/transcription_send", Arc::new(move |data, result, send| {
+            // Settings can start or lose its session between a resume's handler
+            // and its reply (RO-27). Serialize the reply with the switch notices.
+            if data.get("reason").and_then(Value::as_str) == Some("settings_resume") && core.realtime_toggles() {
+                let toggle = core.realtime().toggle();
+                send(&json!(toggle.shown[index(Source::Mic)]));
+            } else {
+                send(result);
+            }
+        }));
+    }
     // A session that follows the Device page starts again on its new choice (#1510).
     let following = Arc::downgrade(b.core);
     b.core.audio_devices().on_choice(Arc::new(move |source| {
@@ -2088,6 +2107,32 @@ fn given_hint(options: &Options) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_settings_resume_cannot_reverse_the_pages_newer_notice() {
+        for planned in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let services = super::super::Services::default().with(|s| s.transcription.caption_plan = planned);
+            let core = super::super::test_support::core(dir.path(), services);
+            let routes = super::super::routes(&core);
+            core.config().write(keys::SELECTED_TRANSCRIPTION_ENGINE, Some(crate::languages::LOCAL_SPEECH_ENGINE.to_string())).unwrap();
+            let resume = TranscriptionOn { settings_resume: true, generation: RealtimeGeneration::Unstamped, mute_sync_losses: Some(1) };
+            for running in [true, false] {
+                let stale = core.set_enable_transcription(Source::Mic, resume);
+                assert_eq!(stale.result, json!(!running));
+                // Pause the worker between the handler and the answer. The page
+                // starts (then fails) on its own key and publishes first.
+                core.realtime().state().requested[0] = running;
+                core.publish_realtime_toggle(Source::Mic, None);
+                let replies = std::cell::RefCell::new(Vec::new());
+                routes.publish(Some("/set/enable/transcription_send"), stale.status,
+                    &json!({"reason":"settings_resume"}), &stale.result,
+                    |value| replies.borrow_mut().push(value.clone()));
+                assert_eq!(replies.into_inner(), [json!(if planned { running } else { !running })]);
+                assert_eq!(core.realtime().state().requested[0], running);
+            }
+        }
+    }
 
     // #1999: a start on Settings' page turns its session on (`requested`) before it counts as Mic
     // input's start (`mic_started`), so Settings' resume that comes between, on its own lock key,
@@ -2653,14 +2698,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let core = core(dir.path());
         let source = Source::Mic;
-        let losses = core.transcription().mute_sync_losses();
         place_with_plan(&core, source, Some(caption_plan::Shared::default()));
         let generation = core.realtime().state().generation[index(source)];
-        assert!(core.check_mic_return(generation, losses));
+        let guard = caption_plan::ReturnGuard::capture(&core);
+        assert!(core.check_mic_return(generation, guard));
         core.stop_realtime(Some(RealtimeSource(source)));
         assert!(core.drain_realtime(source));
         place_with_plan(&core, source, Some(caption_plan::Shared::default()));
-        assert!(!core.check_mic_return(generation, losses + 1));
+        assert!(!core.check_mic_return(generation, caption_plan::ReturnGuard { losses: guard.losses + 1, ..guard }));
         assert!(core.realtime_requested(source));
         assert!(core.close_realtime());
     }
