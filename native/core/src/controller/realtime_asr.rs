@@ -1996,6 +1996,19 @@ fn start_status(code: &str) -> u16 {
 }
 
 pub(crate) fn add(b: &mut Builder<'_>) {
+    if b.core.services().transcription.caption_plan {
+        let core = Arc::clone(b.core);
+        b.routes.on_success("/set/enable/transcription_send", Arc::new(move |data, result, send| {
+            // Settings can start or lose its session between a resume's handler
+            // and its reply (RO-27). Serialize the reply with the switch notices.
+            if data.get("reason").and_then(Value::as_str) == Some("settings_resume") && core.realtime_toggles() {
+                let toggle = core.realtime().toggle();
+                send(&json!(toggle.shown[index(Source::Mic)]));
+            } else {
+                send(result);
+            }
+        }));
+    }
     // A session that follows the Device page starts again on its new choice (#1510).
     let following = Arc::downgrade(b.core);
     b.core.audio_devices().on_choice(Arc::new(move |source| {
@@ -2088,6 +2101,32 @@ fn given_hint(options: &Options) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_settings_resume_cannot_reverse_the_pages_newer_notice() {
+        for planned in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let services = super::super::Services::default().with(|s| s.transcription.caption_plan = planned);
+            let core = super::super::test_support::core(dir.path(), services);
+            let routes = super::super::routes(&core);
+            core.config().write(keys::SELECTED_TRANSCRIPTION_ENGINE, Some(crate::languages::LOCAL_SPEECH_ENGINE.to_string())).unwrap();
+            let resume = TranscriptionOn { settings_resume: true, generation: RealtimeGeneration::Unstamped, mute_sync_losses: Some(1) };
+            for running in [true, false] {
+                let stale = core.set_enable_transcription(Source::Mic, resume);
+                assert_eq!(stale.result, json!(!running));
+                // Pause the worker between the handler and the answer. The page
+                // starts (then fails) on its own key and publishes first.
+                core.realtime().state().requested[0] = running;
+                core.publish_realtime_toggle(Source::Mic, None);
+                let replies = std::cell::RefCell::new(Vec::new());
+                routes.publish(Some("/set/enable/transcription_send"), stale.status,
+                    &json!({"reason":"settings_resume"}), &stale.result,
+                    |value| replies.borrow_mut().push(value.clone()));
+                assert_eq!(replies.into_inner(), [json!(if planned { running } else { !running })]);
+                assert_eq!(core.realtime().state().requested[0], running);
+            }
+        }
+    }
 
     // #1999: a start on Settings' page turns its session on (`requested`) before it counts as Mic
     // input's start (`mic_started`), so Settings' resume that comes between, on its own lock key,
