@@ -1,9 +1,9 @@
-//! A test-only plan for one microphone session. The real session owns capture and ASR
+//! A built-in plan for one microphone session. The real session owns capture and ASR
 //! together. The plan must never start a second recorder for a second consumer.
 
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Weak, mpsc};
+use std::sync::Weak;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum Node {
@@ -72,7 +72,7 @@ struct Plan {
     inputs: BTreeMap<Node, Option<Node>>,
     providers: BTreeMap<Node, Plugin>,
     dependencies: BTreeMap<Plugin, Option<Plugin>>,
-    // Local test capabilities only. Nothing here is serialized or negotiated.
+    // Local capabilities only. Nothing here is serialized or negotiated.
     required_revision: u8,
     registered_revision: u8,
     mic_allowed: bool,
@@ -129,56 +129,15 @@ impl Plan {
     }
 }
 
-// Capture the exact subscriptions at admission. Reopening a branch cannot revive
-// a ticket held by a previous utterance.
+// A ticket belongs to one admission. Replacing a lease cannot revive old updates.
 #[derive(Default)]
-pub(super) enum Route {
-    #[default]
-    Existing,
-    Planned(BTreeMap<Node, Arc<Subscription>>),
-}
-
-pub(super) struct Subscription {
-    active: std::sync::atomic::AtomicBool,
-    finals: Option<mpsc::Sender<String>>,
-}
-
-pub(super) struct Ticket(Vec<Weak<Subscription>>);
-
-impl Route {
-    pub(super) fn ticket(&self) -> Option<Ticket> {
-        match self {
-            Self::Existing => None,
-            Self::Planned(active) => Some(Ticket(active.values().map(Arc::downgrade).collect())),
-        }
-    }
-}
-
-impl Ticket {
-    pub(super) fn publish(&self, row: &Value) -> bool {
-        let mut caption = false;
-        for target in self.0.iter().filter_map(Weak::upgrade) {
-            if !target.active.load(Ordering::Acquire) {
-                continue;
-            }
-            if let Some(tx) = &target.finals {
-                if row["state"] == "final" {
-                    let _ = tx.send(row["text"].as_str().unwrap().to_owned());
-                }
-            } else {
-                caption = true;
-            }
-        }
-        caption
-    }
-}
-
-#[derive(Default)]
-struct Runtime {
+pub(super) struct Runtime {
     plan: Plan,
-    leases: BTreeMap<Node, Vec<Resource>>,
+    leases: BTreeMap<Node, (Vec<Resource>, Arc<()>)>,
     users: BTreeMap<Resource, usize>,
 }
+
+pub(super) type Shared = Arc<Mutex<Runtime>>;
 
 impl Runtime {
     fn start(
@@ -201,7 +160,7 @@ impl Runtime {
             *self.users.entry(resource).or_default() += 1;
             acquired.push(resource);
         }
-        self.leases.insert(sink, acquired);
+        self.leases.insert(sink, (acquired, Arc::new(())));
         Ok(())
     }
 
@@ -217,70 +176,88 @@ impl Runtime {
     }
 
     fn stop(&mut self, sink: Node, close: impl FnMut(Resource)) {
-        if let Some(acquired) = self.leases.remove(&sink) {
+        if let Some((acquired, _)) = self.leases.remove(&sink) {
             self.release(acquired, close);
         }
     }
-}
 
-// Only the Mic connection crosses into the existing session lifecycle. No route
-// lock may be held when starting or joining the delivery threads.
-fn enable(core: &Arc<Core>) -> Result<(), Failure> {
-    let request = TranscriptionOn { settings_resume: false, generation: RealtimeGeneration::Unstamped, mute_sync_losses: None };
-    let reply = core.set_enable_transcription(Source::Mic, request);
-    if reply.result == true { Ok(()) } else { Err(Failure::Start(Mic)) }
-}
-
-fn disconnect(core: &Arc<Core>, resource: Resource) {
-    match resource {
-        Connect(Mic) => {
-            core.stop_realtime(Some(RealtimeSource(Source::Mic)));
-            assert!(core.drain_realtime(Source::Mic));
-        }
-        Connect(node @ (Captions | FinalText)) => {
-            let mut route = core.realtime().route.lock().unwrap();
-            let Route::Planned(active) = &mut *route else { unreachable!() };
-            active.remove(&node).unwrap().active.store(false, Ordering::Release);
-        }
-        _ => {}
+    pub(super) fn ticket(&self, sink: Node) -> Weak<()> {
+        self.leases.get(&sink).map(|(_, live)| Arc::downgrade(live)).unwrap_or_default()
     }
-}
 
-impl Runtime {
-    fn attach(&mut self, core: &Arc<Core>, finals: Option<mpsc::Sender<String>>) -> Result<(), Failure> {
-        let sink = if finals.is_some() { FinalText } else { Captions };
-        self.start(
-            sink,
-            |resource| {
-                match resource {
-                    Connect(Mic) => return enable(core),
-                    Connect(node @ (Captions | FinalText)) => {
-                        let mut route = core.realtime().route.lock().unwrap();
-                        let Route::Planned(active) = &mut *route else { return Err(Failure::Busy) };
-                        active.insert(node, Arc::new(Subscription { active: true.into(), finals: finals.clone() }));
-                    }
-                    _ => {}
+    // Called once per owner. Neither worker is joined here. Admission waits on
+    // the runtime lock until both branches have been installed.
+    pub(super) fn launch(&mut self, session: &Session, delivery: &Delivery) -> bool {
+        if self.plan.resolve(FinalText).is_err() {
+            return false;
+        }
+        let open = |resource| {
+            // The session owns both recognition and capture. Only the final
+            // input connection activates it, after the sinks are wired.
+            if resource == Connect(Mic) {
+                session.start().map_err(|_| Failure::Start(Mic))?;
+                if delivery.start().is_err() {
+                    delivery.request_stop();
+                    return Err(Failure::Start(Recognize));
                 }
-                Ok(())
-            },
-            |resource| disconnect(core, resource),
-        )
+            }
+            Ok(())
+        };
+        let close = |resource| disconnect(delivery, resource);
+        if self.start(Captions, open, close).is_err() {
+            return false;
+        }
+        if self.start(FinalText, open, close).is_err() {
+            self.stop(Captions, close);
+            return false;
+        }
+        true
     }
 
-    // Remove the registration first. Only consumers of that exact provider lose
-    // their leases. An unrelated branch keeps its original input.
-    fn revoke(&mut self, core: &Arc<Core>, plugin: Plugin) {
+    fn revoke(&mut self, plugin: Plugin, mut close: impl FnMut(Resource)) {
         self.plan.dependencies.remove(&plugin);
-        let affected: Vec<_> =
-            self.leases.iter().filter_map(|(&sink, held)| held.contains(&Prepare(plugin)).then_some(sink)).collect();
-        for sink in affected {
-            self.detach(core, sink);
+        for sink in [FinalText, Captions] {
+            if self.leases.get(&sink).is_some_and(|(held, _)| held.contains(&Prepare(plugin))) {
+                self.stop(sink, &mut close);
+            }
         }
     }
 
-    fn detach(&mut self, core: &Arc<Core>, sink: Node) {
-        self.stop(sink, |resource| disconnect(core, resource));
+    pub(super) fn end(&mut self, delivery: &Delivery) {
+        // A stop can win between placing the owner and acquiring the input.
+        if !self.users.contains_key(&Connect(Mic)) {
+            delivery.request_stop();
+        }
+        self.revoke(SpeechCpp, |resource| disconnect(delivery, resource));
+    }
+
+    pub(super) fn ended(&mut self) {
+        // The delivery worker has already stopped its session.
+        self.revoke(SpeechCpp, |_| {});
     }
 }
 
+fn disconnect(delivery: &Delivery, resource: Resource) {
+    if resource == Connect(Mic) {
+        delivery.request_stop();
+    }
+}
+
+impl Core {
+    /// Withdraw the caption provider for this planned session only. The
+    /// microphone switch continues to own the ordinary final-message sink.
+    pub fn stop_planned_mic_captions(&self) -> bool {
+        let state = self.realtime().state();
+        let Some(owner) = &state.owners[index(Source::Mic)] else { return false };
+        let Some(plan) = &owner.plan else { return false };
+        let mut runtime = plan.lock().unwrap_or_else(|e| e.into_inner());
+        if !runtime.leases.contains_key(&Captions) {
+            return false;
+        }
+        runtime.revoke(CaptionView, |resource| disconnect(&owner.delivery, resource));
+        true
+    }
+}
+
+#[cfg(test)]
 mod tests;

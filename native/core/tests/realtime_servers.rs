@@ -51,6 +51,10 @@ impl Run {
     }
 
     fn with(mic: &str, listening: &str, start_timeout: Duration, start_server: bool, at_launch: bool) -> Run {
+        Self::configured(mic, listening, start_timeout, start_server, at_launch, false)
+    }
+
+    fn configured(mic: &str, listening: &str, start_timeout: Duration, start_server: bool, at_launch: bool, planned: bool) -> Run {
         let models = tempfile::tempdir().unwrap();
         let gguf = |name: &str| {
             if name.is_empty() {
@@ -82,6 +86,7 @@ impl Run {
         capture.set_default(Source::Speaker, Some("alsa.out"));
         let fake = env!("CARGO_BIN_EXE_fake-speech-core");
         let services = Setup::default().services.with(|s| {
+            s.transcription.caption_plan = planned;
             s.transcription.capture = capture.factory();
             s.speech_server_launch = Arc::new(move |_| {
                 let mut launch = astarot_speech_server::server::Launch::fixed(fake);
@@ -705,5 +710,20 @@ fn changing_listenings_model_while_the_shared_server_loads_cancels_the_resume() 
     assert!(!run.ran("listening"));
     run.turn_on(LISTENING);
     assert!(run.ran("listening"));
+    run.ui.stop();
+}
+
+#[test]
+fn planned_mic_reuses_the_launch_server_and_releases_it_after_session_failure() {
+    let run = Run::configured("asr_mic", "", Duration::from_secs(10), true, true, true);
+    common::net::eventually("launch server ready", || run.state()["asr"]["state"] == "ready");
+    let process = run.process("asr_mic");
+    assert!(!process.is_empty());
+    assert!(run.ui.backend.core().recognition_models_busy());
+    // The stand-in cannot accept the realtime handshake.
+    run.turn_on(MIC);
+    common::net::eventually("failed session releases server", || run.state()["asr"]["state"] == "stopped");
+    assert_eq!(run.process("asr_mic"), process);
+    assert!(!run.ui.backend.core().recognition_models_busy());
     run.ui.stop();
 }

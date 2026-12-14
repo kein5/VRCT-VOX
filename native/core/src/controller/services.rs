@@ -113,6 +113,8 @@ pub struct TranslationPorts {
 /// Speech recognition: the captures, the cloud engines and the waits ([`super::transcription`]).
 #[derive(Clone)]
 pub struct TranscriptionPorts {
+    /// Opt in to the built-in plan for realtime microphone sessions. This never starts capture.
+    pub caption_plan: bool,
     /// The microphone and speaker captures (WASAPI, or the PipeWire capture of
     /// `astarot-audio-routing` on Linux); tests feed PCM of their own. Talk AI's microphone opens
     /// through it too.
@@ -248,6 +250,7 @@ impl Default for Services {
                 local_stop_wait: translation::LOCAL_STOP_WAIT,
             },
             transcription: TranscriptionPorts {
+                caption_plan: false,
                 capture: Arc::new(default_transcription_capture),
                 transport: astarot_translation::http::system_proxy(),
                 endpoints: astarot_transcription::providers::Endpoints::default(),
