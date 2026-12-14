@@ -684,6 +684,9 @@ impl IoFlow {
         for n in status.finished.into_iter().rev() {
             file_updates.push(tr!(text::FILE_FINISHED, n = n).to_string());
         }
+        for file in status.cleanup {
+            problems.push(tr!(text::FILE_CLEANUP, file = file).to_string());
+        }
         let gaps = status.gaps;
         let incomplete = !gaps.is_empty();
         for (name, ms) in gaps {

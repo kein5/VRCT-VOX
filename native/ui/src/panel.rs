@@ -220,13 +220,13 @@ impl ControlPanel {
                         let name = view.active.as_ref().map_or_else(|| flow_text::PROJECT_DEFAULT.to_string(), |p| p.name.clone());
                         if let Some(run) = view.saving {
                             ui.text(tr!(flow_text::FILE_LIVE));
-                            let stop = ui.button(tr!(flow_text::FILE_STOP)).small().outline().response();
+                            let stop = ui.key(("stop-files", run), |ui| ui.button(tr!(flow_text::FILE_STOP)).small().outline().response());
                             self.stops.add(&stop);
                             if stop.clicked() { actions.push(PanelAction::Files(FileAction::Stop(run))); }
                         }
                         if view.recording { ui.text(tr!(flow_text::RECORDING_NOW)); }
                         ui.text(tr!(flow_text::ACTIVE_PROJECT, name = name)).w_fill().truncate();
-                        let stop = ui.button(tr!(flow_text::STOP_ALL)).small().outline().response();
+                        let stop = ui.key("stop-all", |ui| ui.button(tr!(flow_text::STOP_ALL)).small().outline().response());
                         self.stops.add(&stop);
                         if stop.clicked() { actions.push(PanelAction::StopAll); }
                     });

@@ -137,7 +137,6 @@ fn tick(
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
     let files = core.file_status();
-    host.app_mut().saving = files.active;
     let project = if let Some(notice) = stops.stop_notice() {
         notice.to_string()
     } else if !files.gaps.is_empty() {
@@ -162,11 +161,12 @@ fn tick(
     } else {
         project
     };
-    let redraw = host.app_mut().update(layout, caption, language) || host.app().project != project;
-    host.app_mut().project = project;
-    if !host.pump_and_render()? && redraw {
-        host.render_and_publish();
-    }
+    host.pump_then_update(|page| {
+        let redraw = page.update(layout, caption, language) || page.project != project || page.saving != files.active;
+        page.project = project;
+        page.saving = files.active;
+        redraw
+    })?;
     if host.size() == layout.atlas && (changed || awaiting_resize) {
         request(controller, "/run/vr_panel_layout_rendered", json!([w, h]));
     }

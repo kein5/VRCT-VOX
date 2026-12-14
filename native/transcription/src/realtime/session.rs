@@ -69,25 +69,25 @@ const KEPT_LEVELS: Duration = Duration::from_secs(60);
 /// audio (#1516), so that the blocks of an utterance the server places can be found again.
 #[derive(Default)]
 struct Sent {
-    origin: Option<Instant>,
+    times: crate::capture_times::CaptureTimes,
     blocks: VecDeque<(u64, u16)>,
-    samples: u64,
 }
 
 impl Sent {
     fn interval(&self, start: f64, end: f64) -> Option<(Instant, Instant)> {
-        let origin = self.origin?;
-        (start >= 0.0 && end > start && end <= origin.elapsed().as_secs_f64() * 1000.0 + 1000.0)
-            .then(|| (origin + Duration::from_secs_f64(start / 1000.0), origin + Duration::from_secs_f64(end / 1000.0)))
+        if !(start >= 0.0 && end > start) {
+            return None;
+        }
+        let position = |ms: f64| (ms * f64::from(RATE) / 1000.0).round() as u64;
+        self.times.interval(position(start), position(end), RATE)
     }
 
     fn push(&mut self, block: &[i16], heard: Instant) -> u16 {
-        self.origin.get_or_insert(heard);
         let level = u16::try_from(pcm::rms(block)).unwrap_or(u16::MAX);
-        self.blocks.push_back((self.samples, level));
-        self.samples += block.len() as u64;
+        self.blocks.push_back((self.times.frames, level));
+        self.times.push(block.len() as u64, heard, RATE);
         let kept = u64::from(RATE) * KEPT_LEVELS.as_secs();
-        while self.blocks.front().is_some_and(|(start, _)| self.samples - start > kept) {
+        while self.blocks.front().is_some_and(|(start, _)| self.times.frames - start > kept) {
             self.blocks.pop_front();
         }
         level
@@ -1192,6 +1192,20 @@ mod tests {
         sent.push(&[1; 480], first);
         sent.push(&[1; 480], first + Duration::from_millis(20));
         assert_eq!(sent.interval(10.0, 40.0), Some((first + Duration::from_millis(10), first + Duration::from_millis(40))));
+    }
+
+    #[test]
+    fn server_positions_follow_each_capture_gap() {
+        let mut sent = Sent::default();
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        for ms in [0, 520, 1540] {
+            sent.push(&[1; 480], at(ms));
+        }
+        assert_eq!(sent.interval(0.0, 20.0), Some((t, at(20))));
+        assert_eq!(sent.interval(20.0, 40.0), Some((at(520), at(540))));
+        assert_eq!(sent.interval(45.0, 60.0), Some((at(1545), at(1560))));
+        assert_eq!(sent.interval(15.0, 50.0), Some((at(15), at(1550))));
     }
 
     // #1516: the blocks sent are found again where the server placed an utterance, by the time

@@ -3512,6 +3512,7 @@ io_flow:
     file_finished: "Save {{n}} finished."
     file_live: "Saving"
     file_error: "Could not start saving. Check the folder and active plan."
+    file_cleanup: "File saved. Could not remove the temporary file {{file}}."
     file_gap: "Incomplete file {{file}}. Data missing at {{ms}} ms."
     file_recover: "Find unfinished files in this folder"
     file_none: "No unfinished files found."

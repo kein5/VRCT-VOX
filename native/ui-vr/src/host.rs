@@ -107,6 +107,15 @@ impl<A: App> VrPanelHost<A> {
         (self.width, self.height)
     }
 
+    /// Apply queued gestures to the last published controls before changing their targets.
+    pub fn pump_then_update(&mut self, update: impl FnOnce(&mut A) -> bool) -> Result<(), cpui::Error> {
+        self.pump_and_render()?;
+        if update(&mut self.app) {
+            self.render_and_publish();
+        }
+        Ok(())
+    }
+
     /// Processes all queued [`PageCommand`]s from OpenVR/controller laser input and publishes the
     /// newest BGRA frame to [`PageHandoff`].
     ///

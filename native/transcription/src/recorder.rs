@@ -311,11 +311,15 @@ impl Recorder {
         for candidate in candidates {
             let (sender, receiver): (SyncSender<Chunk>, Receiver<Chunk>) = sync_channel(256);
             let feeding = Arc::clone(&shared);
-            let on_audio = Box::new(move |samples: &[i16], rate: u32, channels: u16, _captured_ago: Option<Duration>| {
+            let on_audio = Box::new(move |samples: &[i16], rate: u32, channels: u16, captured_ago: Option<Duration>| {
                 if !feeding.running() {
                     return false;
                 }
-                match sender.try_send(feeding.chunk(samples, rate, channels)) {
+                let mut chunk = feeding.chunk(samples, rate, channels);
+                if let Some(at) = captured_ago.and_then(|age| chunk.captured.checked_sub(age)) {
+                    chunk.captured = at;
+                }
+                match sender.try_send(chunk) {
                     Ok(()) | Err(TrySendError::Full(_)) => true,
                     Err(TrySendError::Disconnected(_)) => false,
                 }
@@ -446,6 +450,7 @@ impl Drop for Recorder {
 fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, energy: bool, transcribing: bool) {
     let mut listener: Option<(Box<dyn Segmenter>, u32, usize)> = None;
     let mut was_paused = false;
+    let mut times = crate::capture_times::CaptureTimes::default();
     // The delivery epoch of what the segmenter holds and the queue keeps.
     let mut heard_in = shared.clips.lock().unwrap_or_else(|e| e.into_inner()).epoch;
     while shared.running() {
@@ -463,6 +468,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
             heard_in = epoch;
             if let Some((listener, _, _)) = listener.as_mut() {
                 listener.reset();
+                times = Default::default();
             }
             let mut queue = shared.clips.lock().unwrap_or_else(|e| e.into_inner());
             queue.clips.clear();
@@ -480,6 +486,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
         if came_paused || shared.hold.paused.load(Ordering::SeqCst) {
             if let Some((listener, _, _)) = listener.as_mut() {
                 listener.reset();
+                times = Default::default();
             }
             was_paused = true;
             continue;
@@ -499,9 +506,13 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
                 None => energy,
             };
             listener = Some((created, rate, channels));
+            times = Default::default();
             shared.clips.lock().unwrap_or_else(|e| e.into_inner()).format = Some((rate, channels));
         }
         let (current, _, _) = listener.as_mut().expect("made above");
+        let count = (samples.len() / channels) as u64;
+        let duration = Duration::from_secs_f64(count as f64 / f64::from(rate.max(1)));
+        times.push(count, captured.checked_sub(duration).unwrap_or(captured), rate.max(1));
         let heard = current.feed(&samples);
         if let Some(diagnostics) = &shared.diagnostics {
             noticed(diagnostics, shared.source, &heard.noted);
@@ -522,9 +533,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
                 if queue.clips.len() >= AUDIO_QUEUE {
                     queue.clips.pop_front();
                 }
-                let boundary =
-                    |frames: u64| captured.checked_sub(Duration::from_secs_f64(frames as f64 / f64::from(rate.max(1))));
-                let speech = boundary(segment.speech.0).zip(boundary(segment.speech.1));
+                let speech = times.from_end(segment.speech, rate.max(1));
                 queue.clips.push_back(Clip { samples: segment.samples, ended: Instant::now(), speech, cut: segment.cut });
             }
             drop(queue);

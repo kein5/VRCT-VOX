@@ -49,6 +49,7 @@ pub struct FileStatus {
     pub finalizing: Vec<u64>,
     pub finished: Vec<u64>,
     pub gaps: Vec<(String, u64)>,
+    pub cleanup: Vec<String>,
 }
 
 struct Run {
@@ -63,6 +64,7 @@ struct Output {
     progress: Arc<Progress>,
 }
 struct Progress {
+    cleanup: Mutex<Vec<String>>,
     missing: Arc<AtomicU64>,
     audio_us: AtomicU64,
 }
@@ -112,6 +114,9 @@ impl Core {
         }
         for batch in &state.batches {
             let pending = batch.pending();
+            for (_, progress) in &batch.workers {
+                status.cleanup.extend(progress.cleanup.lock().unwrap().iter().cloned());
+            }
             let before = status.gaps.len();
             for (name, at) in &batch.results {
                 let at = at.load(Relaxed);
@@ -207,7 +212,7 @@ impl Core {
                 let (tx, rx) = sync_channel(256);
                 let missing = Arc::new(AtomicU64::new(GOOD));
                 batch.results.push((name, missing.clone()));
-                let progress = Arc::new(Progress { missing, audio_us: AtomicU64::new(0) });
+                let progress = Arc::new(Progress { cleanup: Mutex::default(), missing, audio_us: AtomicU64::new(0) });
                 let worker = progress.clone();
                 match std::thread::Builder::new().name("plan-file".into()).spawn(move || {
                     let mut at = 0;
@@ -320,10 +325,12 @@ fn create_part(path: &Path) -> io::Result<File> {
 
 // Keep text on disk. A device handover may let a later translation finish first.
 // Only rebuild an out-of-order SRT, leaving the original part recoverable on failure.
-fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)]) -> io::Result<()> {
+fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut u64) -> io::Result<()> {
     cues.sort_by_key(|cue| cue.0);
+    *at = cues[0].0;
     let mut sorted = create_part(path)?;
-    for (i, &(_, offset, length)) in cues.iter().enumerate() {
+    for (i, &(start, offset, length)) in cues.iter().enumerate() {
+        *at = start;
         writeln!(sorted, "{}", i + 1)?;
         file.seek(SeekFrom::Start(offset))?;
         if io::copy(&mut Read::by_ref(file).take(length), &mut sorted)? != length {
@@ -331,6 +338,30 @@ fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)]) -> io::Re
         }
     }
     sorted.sync_all()
+}
+
+// After the link succeeds the final file is complete. A leftover temporary
+// name needs attention but must not stop the next WAV segment or mark a gap.
+fn publish(
+    target: &Path,
+    part: &Path,
+    sorted: Option<&Path>,
+    progress: &Progress,
+    remove: fn(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    fs::hard_link(sorted.unwrap_or(part), target)?;
+    for path in sorted.into_iter().chain([part]) {
+        if let Err(error) = remove(path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let mut leftovers = progress.cleanup.lock().unwrap();
+            if leftovers.len() < 64 {
+                leftovers.push(name);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn write_stream(
@@ -409,20 +440,14 @@ fn write_stream(
         file.sync_all()?;
         let sorted = target.with_added_extension("sorted.part");
         if unordered {
-            reorder(&mut file, &sorted, &mut cues)?;
+            reorder(&mut file, &sorted, &mut cues, at)?;
         }
         drop(file);
         // Publish without replacing another recording, also on Windows.
         if !progress.live() {
             return Ok(());
         }
-        if unordered {
-            fs::hard_link(&sorted, &target)?;
-            fs::remove_file(sorted)?;
-        } else {
-            fs::hard_link(&part, &target)?;
-        }
-        fs::remove_file(part)?;
+        publish(&target, &part, unordered.then_some(sorted.as_path()), progress, |path| fs::remove_file(path))?;
         segment += 1;
     }
     Ok(())
@@ -496,10 +521,47 @@ mod tests {
     }
 
     #[test]
+    fn reorder_failure_reports_the_cue_being_copied_and_keeps_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("captions.srt.part");
+        fs::write(&original, b"original").unwrap();
+        let mut input = File::open(&original).unwrap();
+        let mut at = 5000;
+        let mut cues = [(3000, 0, 1), (1000, 10, 1), (5000, 1, 1)];
+        let err = reorder(&mut input, &dir.path().join("sorted.part"), &mut cues, &mut at).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(at, 1000);
+        assert_eq!(fs::read(original).unwrap(), b"original");
+    }
+
+    #[test]
+    fn cleanup_failure_after_link_keeps_the_output_complete() {
+        for reordered in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let target = dir.path().join("captions.srt");
+            let part = target.with_added_extension("part");
+            let sorted = target.with_added_extension("sorted.part");
+            fs::write(&part, b"original").unwrap();
+            fs::write(&sorted, b"sorted").unwrap();
+            let progress =
+                Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
+            let source = if reordered { &sorted } else { &part };
+            publish(&target, &part, reordered.then_some(sorted.as_path()), &progress, |_| {
+                Err(io::ErrorKind::PermissionDenied.into())
+            })
+            .unwrap();
+            assert_eq!(fs::read(target).unwrap(), fs::read(source).unwrap());
+            assert!(progress.live());
+            assert_eq!(progress.cleanup.lock().unwrap().len(), if reordered { 2 } else { 1 });
+        }
+    }
+
+    #[test]
     fn disk_full_reports_the_first_missing_time_and_never_publishes_a_complete_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("speech.txt");
-        let progress = Progress { missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
+        let progress =
+            Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
         let (tx, rx) = sync_channel(1);
         tx.send(Packet { at: 1234, end: 2345, data: Data::Text("a".into()) }).unwrap();
         drop(tx);
@@ -522,7 +584,11 @@ mod tests {
                 source: "mic",
                 kind: TXT,
                 tx,
-                progress: Arc::new(Progress { missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) }),
+                progress: Arc::new(Progress {
+                    cleanup: Mutex::default(),
+                    missing: Arc::new(AtomicU64::new(GOOD)),
+                    audio_us: AtomicU64::new(0),
+                }),
             };
             let packet = |at| Packet { at, end: at + 1, data: Data::Text("line".into()) };
             out.send(packet(1));
