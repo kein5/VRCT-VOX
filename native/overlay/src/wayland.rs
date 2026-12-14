@@ -28,10 +28,7 @@ use smithay_client_toolkit::shell::wlr_layer::{
 };
 use smithay_client_toolkit::shm::slot::{Buffer, SlotPool};
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
-use smithay_client_toolkit::{
-    delegate_compositor, delegate_layer, delegate_output, delegate_registry, delegate_shm,
-    registry_handlers,
-};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_output, wl_shm, wl_surface};
 use wayland_client::{Connection, Proxy, QueueHandle};
@@ -661,10 +658,7 @@ impl LayerShellHandler for WaylandWorkerState {
     }
 }
 
-delegate_compositor!(WaylandWorkerState);
-delegate_output!(WaylandWorkerState);
-delegate_shm!(WaylandWorkerState);
-delegate_layer!(WaylandWorkerState);
+delegate_dispatch2!(WaylandWorkerState);
 delegate_registry!(WaylandWorkerState);
 
 impl ProvidesRegistryState for WaylandWorkerState {
