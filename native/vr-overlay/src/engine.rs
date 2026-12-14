@@ -952,7 +952,15 @@ impl Overlay {
                         state.fade[index] = 1.0;
                         let (opacity, fadeout) = (state.settings[index].opacity, state.settings[index].fadeout_duration);
                         let _ = if fadeout != 0.0 { self.update_alpha(&mut state, surface, Instant::now()) } else { self.set_alpha(&mut state, surface, opacity) };
-                        return Ok(Some(valid(&state)));
+                        let still_current = valid(&state);
+                        if !still_current && surface == Surface::Small {
+                            // Small logs have no history. Blank this upload before
+                            // another publisher can replace it under the same lock.
+                            let result = self.blank_image(&mut state, surface);
+                            self.flush(state);
+                            result?;
+                        }
+                        return Ok(Some(still_current));
                     }
                     Err(error) => {
                         self.log(&format!("overlay: uploading {} subtitle {width}x{height} failed: {error}", surface.key()));
@@ -989,16 +997,21 @@ impl Overlay {
     pub fn clear_image(&self, surface: Surface) {
         let mut state = self.lock();
         state.output_generations[surface.index()] += 1;
-        input::forget_image(&mut state, surface);
+        let _ = self.blank_image(&mut state, surface);
+        self.flush(state);
+    }
+
+    fn blank_image(&self, state: &mut State, surface: Surface) -> Result<(), VrError> {
+        input::forget_image(state, surface);
         if state.initialized {
             let handle = state.handles[&surface];
-            let cleared = state.session.as_mut().expect("initialized").set_caption(handle, &[0; 4], 1, 1);
-            if let Err(error) = cleared {
+            if let Err(error) = state.session.as_mut().expect("initialized").set_caption(handle, &[0; 4], 1, 1) {
                 self.log(&format!("overlay: clearing {} subtitle failed: {error}", surface.key()));
-                self.report_failure(&mut state, "runtime");
+                self.report_failure(state, "runtime");
+                return Err(error);
             }
         }
-        self.flush(state);
+        Ok(())
     }
 
     // ---- settings --------------------------------------------------------------------

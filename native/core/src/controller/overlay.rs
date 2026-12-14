@@ -613,24 +613,27 @@ impl Core {
     }
 
     fn publish_large(&self, vr: &VrOverlay, picture: &LargePicture, current: &dyn Fn() -> bool) -> bool {
-        self.try_publish_large(vr, picture, current).unwrap_or(false)
+        let token = vr.engine.publication_token(Surface::Large);
+        self.upload_large(vr, picture, token, current) == Ok(Some(true))
     }
 
-    /// [`Self::publish_large`] that says when the upload failed (`Err`), not only cancelled.
-    fn try_publish_large(&self, vr: &VrOverlay, picture: &LargePicture, current: &dyn Fn() -> bool) -> Result<bool, ()> {
-        let token = vr.engine.publication_token(Surface::Large);
-        let current = || current() && self.config().read(keys::OVERLAY_LARGE_LOG);
-        if !current() {
-            return Ok(false);
-        }
+    fn upload_large(&self, vr: &VrOverlay, picture: &LargePicture, token: engine::Token, current: &dyn Fn() -> bool)
+    -> Result<Option<bool>, ()> {
         let canvas = &picture.canvas;
-        match vr.engine.update_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, &current) {
-            Ok(shown) => Ok(shown),
-            Err(_) => {
-                self.step("overlay: showing the large log failed");
-                Err(())
-            }
-        }
+        let still = || current() && self.config().read(keys::OVERLAY_LARGE_LOG);
+        vr.engine.upload_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, &still)
+            .map_err(|_| self.step("overlay: showing the large log failed"))
+    }
+
+    // After the store rolls back a cancelled upload, redraw its latest history.
+    // Reuse the upload token so a newer clear always wins.
+    fn restore_large(&self, vr: &VrOverlay, token: engine::Token) -> Result<(), ()> {
+        let mut result = Ok(None);
+        vr.subtitles.redraw_large(&mut |picture| {
+            result = self.upload_large(vr, picture, token, &|| true);
+            result == Ok(Some(true))
+        }).map_err(|_| ())?;
+        result.map(|_| ())
     }
 
     /// Shows a sent, received or read message on the logs that are on (the message pipeline's
@@ -676,18 +679,24 @@ impl Core {
         }
         if large && config.read(keys::OVERLAY_LARGE_LOG) && vr.engine.initialized() && current() {
             let direction = if message.received { Direction::Receive } else { Direction::Send };
-            let upload_failed = std::cell::Cell::new(false);
+            let mut restore = None;
             let published = vr.subtitles.publish_message(direction, subtitle, &mut |picture| {
-                self.try_publish_large(vr, picture, current).unwrap_or_else(|()| {
-                    upload_failed.set(true);
-                    false
-                })
+                let token = vr.engine.publication_token(Surface::Large);
+                match self.upload_large(vr, picture, token, current) {
+                    Ok(Some(true)) => return true,
+                    Ok(Some(false)) => restore = Some(token),
+                    Ok(None) => (),
+                    Err(()) => failed = true,
+                }
+                false
             });
+            if let Some(token) = restore {
+                self.restore_large(vr, token)?;
+            }
             if published.is_err() {
                 self.step("overlay: the large log's picture is too large");
                 failed = true;
             }
-            failed |= upload_failed.get();
         }
         if failed { Err(()) } else { Ok(()) }
     }
@@ -758,12 +767,7 @@ impl Core {
         let mut restore = None;
         let result = vr.subtitles.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
             let token = vr.engine.publication_token(Surface::Large);
-            let canvas = &picture.canvas;
-            let sent = vr.engine.upload_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, current)
-                .map_err(|_| {
-                    self.step("overlay: showing the large log failed");
-                    upload_failed = true;
-                })?;
+            let sent = self.upload_large(vr, picture, token, current).map_err(|()| upload_failed = true)?;
             // The queued route cleanup needs the pending entry for any partial
             // that reached SteamVR, even if the route is already off.
             if sent == Some(false) && state != CaptionState::Partial {
@@ -776,19 +780,7 @@ impl Core {
             return Err(());
         }
         if let Some(token) = restore {
-            // Route cleanup only removes partials. A cancelled final can be the
-            // first row, so put the restored history back on screen explicitly.
-            vr.subtitles.redraw_large(&mut |picture| {
-                if !config.read(keys::OVERLAY_LARGE_LOG) {
-                    return false;
-                }
-                let canvas = &picture.canvas;
-                vr.engine.update_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token,
-                    &|| config.read(keys::OVERLAY_LARGE_LOG)).unwrap_or_else(|_| {
-                        upload_failed = true;
-                        false
-                    })
-            }).map_err(|_| ())?;
+            self.restore_large(vr, token)?;
         }
         if upload_failed { Err(()) } else { Ok(()) }
     }
@@ -991,24 +983,42 @@ mod tests {
 
     #[test]
     fn a_cancelled_final_without_a_partial_restores_the_picture_after_upload() {
+        check_cancelled_upload(false, true);
+    }
+
+    #[test]
+    fn a_cancelled_small_log_upload_clears_the_picture() {
+        check_cancelled_upload(true, false);
+    }
+
+    #[test]
+    fn a_cancelled_message_restores_the_large_log_after_upload() {
+        check_cancelled_upload(false, false);
+    }
+
+    fn check_cancelled_upload(small: bool, caption: bool) {
         use astarot_vr_overlay::runtime::fake::FakeVr;
         let fake = FakeVr::running();
         let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
         let dir = tempfile::tempdir().unwrap();
         let core = super::super::test_support::core(dir.path(), services);
         let _ = super::super::routes(&core);
-        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        core.enable_log(if small { super::keys::OVERLAY_SMALL_LOG } else { super::keys::OVERLAY_LARGE_LOG });
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while !fake.built() {
             assert!(std::time::Instant::now() < deadline);
             std::thread::yield_now();
         }
-        let large = fake.handle("ASTAROT1").unwrap();
+        let handle = fake.handle(if small { "ASTAROT0" } else { "ASTAROT1" }).unwrap();
         // Invalidate the route at the first check after SteamVR received the final.
-        let current = || !fake.calls_on(large, "raw").iter().any(|call| !call.ends_with(" 1x1"));
-        let message = OverlayMessage { message: "final".into(), ..Default::default() };
-        core.show_overlay_caption("speaker", "n", "i", "final", 1, &message, &current).unwrap();
-        let calls = fake.calls_on(large, "raw");
+        let current = || !fake.calls_on(handle, "raw").iter().any(|call| !call.ends_with(" 1x1"));
+        let message = OverlayMessage { message: "final".into(), small_log: small, received: true, ..Default::default() };
+        if caption {
+            core.show_overlay_caption("speaker", "n", "i", "final", 1, &message, &current).unwrap();
+        } else {
+            core.show_overlay_log(small, &message, &current).unwrap();
+        }
+        let calls = fake.calls_on(handle, "raw");
         core.stop_overlay();
         assert!(calls.iter().any(|call| !call.ends_with(" 1x1")));
         assert!(calls.last().unwrap().ends_with(" 1x1"), "{calls:?}");

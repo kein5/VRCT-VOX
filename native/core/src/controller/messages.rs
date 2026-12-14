@@ -1182,38 +1182,33 @@ impl Core {
                     session: voices.map(|v| v.session.clone()),
                 };
                 let current = session_current.clone();
-                let output_current = move |core: &Core| current() && core.config().read(switch);
-                let show = |core: &Core, event: &OverlayMessage, hook: Option<&Hook<OverlayMessage>>, still: &dyn Fn() -> bool| {
+                let (custom, spec, id) = (custom.clone(), *spec, id.clone());
+                let draw = move |core: &Core, failures: &mut Vec<Value>| {
+                    let Some(event) = event.for_route(core.output_route(route), translation_enabled) else { return };
+                    // RO-17 selects text once per picture. Only cancellation or
+                    // disabling the log or route can revoke it during drawing.
+                    let still = || current() && core.config().read(switch) && core.output_route(route).on;
                     if !still() {
-                        return Ok(());
+                        return;
                     }
-                    match hook {
-                        Some(hook) => hook(event),
-                        None => core.show_overlay_log(event.log == OverlayLog::Small, &event.for_overlay(), still),
+                    let result = match custom {
+                        Some(hook) => hook(&event),
+                        None => core.show_overlay_log(log == OverlayLog::Small, &event.for_overlay(), &still),
+                    };
+                    if result.is_err() {
+                        let output = if log == OverlayLog::Small { "overlay_small" } else { "overlay_large" };
+                        core.output_failed(output, &spec, id.as_ref(), &still, failures);
                     }
                 };
-                let output = if log == OverlayLog::Small { "overlay_small" } else { "overlay_large" };
                 if spec.realtime {
                     let core = Arc::downgrade(self);
-                    let (custom, spec, id) = (custom.clone(), *spec, id.clone());
                     self.draw_after_captions(Box::new(move || {
-                        let Some(core) = core.upgrade() else { return };
-                        let live = core.output_route(route);
-                        let Some(event) = event.for_route(live, translation_enabled) else { return };
-                        // The small log selects its text at draw time (RO-17). Changing
-                        // translation afterward does not revoke this picture.
-                        let running = || output_current(&core) && core.output_route(route).on;
-                        if show(&core, &event, custom.as_ref(), &running).is_err() {
-                            core.output_failed(output, &spec, id.as_ref(), &running, &mut Vec::new());
+                        if let Some(core) = core.upgrade() {
+                            draw(&core, &mut Vec::new());
                         }
                     }));
-                    continue;
-                }
-                let live = self.output_route(route);
-                let Some(event) = event.for_route(live, translation_enabled) else { continue };
-                let still = || output_current(self) && self.output_route(route) == live;
-                if show(self, &event, custom.as_ref(), &still).is_err() {
-                    self.output_failed(output, spec, id.as_ref(), &still, &mut failures);
+                } else {
+                    draw(self, &mut failures);
                 }
             }
 
