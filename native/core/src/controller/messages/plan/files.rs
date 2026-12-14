@@ -862,6 +862,11 @@ mod tests {
         let current = chat("current");
         assert_ne!(first, current);
         let audio = AudioFrame::mono(vec![42; 800], 8000).unwrap();
+        // A proxy reply uses the chat playback bus during this very run, but
+        // does not enter the typed message pipeline or receive its consent.
+        let proxy = astarot_tts::SpeechMessageEvent::new("proxy", astarot_tts::Source::Chat, "reply");
+        core.file_audio(proxy.source.as_str(), proxy.timestamp_ns, proxy.file_run, Some(&audio));
+        core.file_audio(proxy.source.as_str(), proxy.timestamp_ns, proxy.file_run, None);
         for id in [before, first, current] {
             core.file_audio("chat", i64::MAX, id, Some(&audio));
         }

@@ -3489,6 +3489,7 @@ io_flow:
     file_txt: "原文（TXT）"
     file_srt: "原文の字幕（SRT）"
     file_translation: "最初の訳文の字幕（SRT）"
+    file_chat_scope: "手入力のWAVには、代理会話の応答は入りません。"
     file_wav: "声質変換前の読み上げ音声（WAV）"
     file_label: "{{source}}の{{format}}"
     file_folder: "保存先フォルダーのフルパス"

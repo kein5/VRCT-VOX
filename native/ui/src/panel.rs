@@ -600,6 +600,9 @@ impl ControlPanel {
                         }
                     }
                 }
+                if source == words::FILE_CHAT {
+                    ui.text(words::FILE_CHAT_SCOPE).w_fill();
+                }
             }
         }
         if copy && !saved(&item) {
