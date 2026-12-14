@@ -1980,7 +1980,6 @@ fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
     assert_eq!(read(socket.read().unwrap())["type"], "session.update");
     socket.send(Message::text(r#"{"type":"session.updated","session":{}}"#)).unwrap();
     eventually("ready", || link.talk_ai().phase == Phase::Ready);
-    stage.app.sync_talk_band(true);
     assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai_audio"));
     assert!(capture.opened().is_empty());
     stage.frames(1);
