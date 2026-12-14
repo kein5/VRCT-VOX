@@ -1,11 +1,15 @@
 """Run the native GUI acceptance tests against a built app.
 
     python tools/native_acceptance.py --appimage path/to/ASTAROT.AppImage
-    python tools/native_acceptance.py --app target/debug/astarot --only ui
-    python tools/native_acceptance.py --app ... --vrchat
+    python tools/native_acceptance.py --app target/debug/astarot-app --only ui
+    python tools/native_acceptance.py --app ... --legacy-tauri --vrchat
 
-These tests are not part of `dev.py check`: they open the real app on this desktop. Each group runs
-in its own pytest process under tools/display_power_guard.py (a sleeping display stops drawing).
+CPUI groups run on a private Xvfb display. Install xvfb-run, xauth, xdotool, ImageMagick,
+Tesseract with English data and python-xlib in addition to the headless test environment.
+The ui group changes a theme in an isolated home and checks it after reopening the app.
+
+Only --legacy-tauri (0.8.x) uses tauri-driver and the physical desktop under display_power_guard.py.
+The following groups are available only in that mode.
 
 The quick_chat group (CT-24) runs on KDE with xdotool and xprop: it opens a fullscreen window for a
 few seconds and presses the Quick Chat shortcut under X11 or XWayland, and on a Wayland desktop it
@@ -35,6 +39,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -44,8 +49,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "tests/platform/"
 
 
-def groups():
+def groups(legacy=False):
     """name -> (tests, extra environment, needs, kind). kind: "any" or "packaged"."""
+    if not legacy:
+        return {
+            "appimage": (["test_appimage.py::test_appimage_cpui_app_starts_and_draws_its_window"],
+                         {"ASTAROT_TEST_APPIMAGE_FUSE": "1"}, [], "packaged"),
+            "ui": (["test_cpui_settings.py"], {}, [], "any"),
+        }
     on = "1"
     return {
         "appimage": (["test_appimage.py"], {"ASTAROT_TEST_APPIMAGE_FUSE": on}, [], "packaged"),
@@ -90,7 +101,7 @@ def plan(args, have):
     """[(name, tests, environment, skip reason or None)] for the chosen build. Pure: it starts nothing."""
     packaged = bool(args.appimage)
     rows = []
-    for name, (tests, extra, needs, kind) in groups().items():
+    for name, (tests, extra, needs, kind) in groups(args.legacy_tauri).items():
         if args.only and name not in args.only:
             continue
         missing = [need for need in needs if need not in have]
@@ -99,7 +110,10 @@ def plan(args, have):
             reason = "needs --appimage"
         elif missing:
             reason = "missing: " + ", ".join(missing)
-        env = {"ASTAROT_TEST_NATIVE_GUI": "1", "ASTAROT_TEST_DRIVER": str(args.driver), **extra}
+        if args.legacy_tauri:
+            env = {"ASTAROT_TEST_NATIVE_GUI": "1", "ASTAROT_TEST_DRIVER": str(args.driver), **extra}
+        else:
+            env = {"ASTAROT_TEST_CPUI_GUI": "1", "ASTAROT_TEST_XVFB": "1", **extra}
         if name == "appimage":
             env["ASTAROT_TEST_APPIMAGE"] = str(args.appimage)
         else:
@@ -122,17 +136,50 @@ def counts(report):
     return tests - failed - skipped, failed, skipped
 
 
+def run_cpui(command, *, timeout, **kwargs):
+    """Keep xvfb-run, its server and pytest in a group owned by this run."""
+    with subprocess.Popen(command, start_new_session=True, **kwargs) as process:
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # Killing the wrapper alone strands Xvfb. Give the server time to remove
+            # its display lock even if the wrapper exits before its children.
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGTERM)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    process.poll()
+                    os.killpg(process.pid, 0)
+                    time.sleep(.05)
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+
+
 def run_group(args, name, tests, env):
     out = args.output / name
     out.mkdir(parents=True, exist_ok=True)
     report = out / "junit.xml"
-    command = ["python3", str(ROOT / "tools/display_power_guard.py"), "--", str(args.python), "-m", "pytest",
+    if args.legacy_tauri:
+        prefix = ["python3", str(ROOT / "tools/display_power_guard.py"), "--"]
+    else:
+        # Prefer server-assigned displays. Older xvfb-run versions only scan lock files.
+        help_text = subprocess.check_output(["xvfb-run", "--help"], text=True, stderr=subprocess.STDOUT, timeout=5)
+        auto = "--auto-display" if "--auto-display" in help_text else "-a"
+        prefix = ["xvfb-run", auto, "-s", "-screen 0 1280x900x24"]
+    command = [*prefix, str(args.python), "-m", "pytest",
                "-c", "tests/voice/pytest.ini", *tests, "-q", "-rs", "--tb=short", f"--basetemp={out / 'tmp'}",
                f"--junitxml={report}"]
     with (out / "pytest.log").open("w", encoding="utf-8") as log:
-        code = subprocess.run(command, cwd=ROOT, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT,
-                              timeout=args.timeout).returncode
-    return code, counts(report)
+        options = dict(cwd=ROOT, env={**os.environ, **env}, stdout=log, stderr=subprocess.STDOUT, timeout=args.timeout)
+        if args.legacy_tauri:
+            code = subprocess.run(command, **options).returncode
+        else:
+            code = run_cpui(command, **options)
+    tally = counts(report)
+    if not args.legacy_tauri and (not tally or not tally[0] or tally[2]):
+        # A skipped GUI test (including a missing display) is not acceptance.
+        code = 1
+    return code, tally
 
 
 class VRChat:
@@ -166,14 +213,21 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     build = parser.add_mutually_exclusive_group(required=True)
     build.add_argument("--appimage", type=Path, help="a candidate or published AppImage")
-    build.add_argument("--app", type=Path, help="a legacy WebDriver-compatible build (0.8.x)")
-    parser.add_argument("--only", action="append", choices=sorted(groups()), help="run only this group (repeatable)")
+    build.add_argument("--app", type=Path, help="a built executable")
+    parser.add_argument("--legacy-tauri", action="store_true", help="run the 0.8.x WebDriver suite")
+    parser.add_argument("--only", action="append", choices=sorted(groups(True)), help="run only this group (repeatable)")
     parser.add_argument("--vrchat", action="store_true", help="start two local VRChat clients and run the round trip")
     parser.add_argument("--output", type=Path, default=ROOT / "build/native-acceptance")
     parser.add_argument("--python", type=Path, default=Path(sys.executable), help="the Python that runs pytest (default: this one)")
     parser.add_argument("--driver", type=Path, default=Path(os.environ.get("ASTAROT_TEST_DRIVER", ROOT / "tmp/tauri-driver/bin/tauri-driver")))
     parser.add_argument("--timeout", type=int, default=1800, help="seconds for one group")
     args = parser.parse_args(argv)
+    if not args.legacy_tauri:
+        if args.vrchat or set(args.only or ()) - groups().keys():
+            parser.error("VRChat and Quick Chat require --legacy-tauri")
+        if not shutil.which("xvfb-run"):
+            parser.error("install xvfb-run for the CPUI tests")
+    args.output = args.output.absolute()
     build = (args.appimage or args.app).resolve()
     if not build.is_file():
         parser.error(f"not found: {build}")
@@ -186,7 +240,7 @@ def main(argv=None):
         args.copy = args.output / "candidate.AppImage"
         shutil.copyfile(args.appimage, args.copy)
         args.copy.chmod(0o755)
-    have = assets(args)
+    have = assets(args) if args.legacy_tauri else {}
 
     results, failed = [], False
     rows = plan(args, have)
@@ -217,6 +271,8 @@ def main(argv=None):
     summary = {"build": str(build), "packaged": bool(args.appimage), "groups": results}
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"report: {args.output / 'summary.json'}")
+    if not args.legacy_tauri and all(row["result"] == "skipped" for row in results):
+        return 1
     return 1 if failed else 0
 
 

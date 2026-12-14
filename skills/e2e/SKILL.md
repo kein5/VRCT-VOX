@@ -70,7 +70,17 @@ export ASTAROT_TEST_APPIMAGE_FUSE=1 ASTAROT_TEST_CPUI_GUI=1
   tests/platform/test_appimage.py tests/platform/test_linux_package.py -k cpui -v
 ```
 
-Record skips separately. The old `tools/native_acceptance.py` requires tauri-driver and cannot run against CPUI.
+Record skips separately. For the CPUI settings test, install Xvfb with `xvfb-run`, xauth, xdotool, ImageMagick and Tesseract with English data. After the headless setup above, add python-xlib to the test environment. Run the following commands from the repository root.
+
+```sh
+uv pip install --python build/dev/headless-venv/bin/python python-xlib==0.33
+build/dev/headless-venv/bin/python tools/native_acceptance.py --appimage "$ASTAROT_TEST_APPIMAGE"
+build/dev/headless-venv/bin/python tools/native_acceptance.py --app target/debug/astarot-app --only ui
+```
+
+Each command replaces the previous report in `build/native-acceptance/`. Use distinct `--output` directories to keep both. The runner starts a private Xvfb display for each group, so it needs no physical display guard. The `appimage` group checks FUSE and extraction. The `ui` group runs the binary or the image in extraction mode, changes the theme at 640 × 480, closes Settings and checks the saved choice on restart. It reads English labels from screenshots. Look under `ui/tmp/` for the last frame of each step.
+
+Use `--legacy-tauri` for the 0.8.x suite with tauri-driver. Quick Chat and the VRChat groups still require that suite.
 
 Write down the exit code and standard output, and keep the numbers passed, failed and skipped, and the reasons for skipping.
 

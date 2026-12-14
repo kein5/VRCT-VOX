@@ -38,7 +38,7 @@ The counts are kept in this table, not on the shields. Record each result on rea
 
 ### When the E2E results on real hardware update, and how current they are
 
-For Linux CPUI packages, use `ASTAROT_TEST_CPUI_GUI=1` with the package tests in `tests/platform/`. The archived `tools/native_acceptance.py` requires Tauri and cannot drive CPUI. See the E2E skill for SERGULATH.
+On Linux, `tools/native_acceptance.py` checks that the CPUI AppImage starts and draws its window. Its `ui` group also runs on a built executable. It changes the theme in a 640 × 480 window and checks the choice after restarting. Use `--legacy-tauri` for the 0.8.x suite. See the [E2E skill](../../skills/e2e/SKILL.md) for prerequisites, commands and SERGULATH.
 
 The first E2E shield is added once the results of a SERGULATH run on real hardware are recorded. As of 2026-12-03 no result is recorded for any version from `0.7.0-beta.1` to `0.7.0` (none in the issues and pull requests of this repository, in [Issue #550](https://github.com/kein5/astarot/issues/550) or in `docs/testing/badges/`), so the README has no E2E shield. When the results on real hardware get old, the shield's text carries the date of the last check, so that readers can tell how current it is (for example, `passing (2026-11-24)`).
 
@@ -115,7 +115,7 @@ ASTAROTのテストは、単体テスト・結合テスト・E2Eテストの3種
 
 ### 実機E2Eの更新タイミングと鮮度
 
-LinuxのCPUI配布物は`ASTAROT_TEST_CPUI_GUI=1`で`tests/platform/`の配布試験を実行します。旧版の`tools/native_acceptance.py`はTauri専用でCPUIでは動きません。SERGULATHはe2eスキルを参照してください。
+Linuxでは`tools/native_acceptance.py`でCPUI版のAppImageが起動してウィンドウを描くことを確かめます。`ui`グループはビルドした実行ファイルでも動きます。640×480のウィンドウでテーマを変更し、再起動後も選んだテーマが表示されることを確かめます。0.8.xの試験には`--legacy-tauri`を指定します。準備と実行の手順、SERGULATHについては[e2eスキル](../../skills/e2e/SKILL.md)を参照してください。
 
 E2Eシールドは、SERGULATH実機スイートの結果を記録した時点で初版を追加します。2026-12-03の時点で、`0.7.0-beta.1`から`0.7.0`までのどの版についても結果の記録はなく（このリポジトリのIssueとPR、[Issue #550](https://github.com/kein5/astarot/issues/550)、`docs/testing/badges/`のどこにもありません）、READMEにE2Eシールドはありません。実機結果が古くなる場合は、シールドの文言に最後の確認日を含めて鮮度を追えるようにします（例：`passing (2026-11-24)`）。
 
