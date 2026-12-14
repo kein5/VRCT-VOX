@@ -1765,6 +1765,65 @@ fn stopping_planned_captions_during_upload_still_clears_the_partial() {
 }
 
 #[test]
+fn reopening_the_route_does_not_replay_a_partial_received_while_off() {
+    let fake = FakeVr::running();
+    let run = start_with(Platform::Linux, json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_LARGE_LOG": true}),
+        true, Some(fake.clone()), None, RealtimeLimits::default());
+    *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::NeverFinish(0);
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    eventually("overlays built", || fake.built());
+    let large = fake.handle("ASTAROT1").unwrap();
+    run.ui.ok("/set/enable/transcription_receive", None);
+    eventually("speaker open", || run.capture.running(Source::Speaker) == 1);
+    let resume = hold_caption_worker(&run);
+    run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": false}})));
+    let mark = run.ui.lines().len();
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    run.caption(mark, "partial");
+    run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": true}})));
+    resume.send(()).unwrap();
+    let core = run.ui.backend.core();
+    let queued = core.overlay_captions_queued();
+    eventually("caption queue drained", || core.overlay_captions_drawn(queued));
+    assert!(fake.calls_on(large, "raw").iter().all(|call| call.ends_with(" 1x1")));
+    run.ui.stop();
+}
+
+#[test]
+fn changing_translation_during_a_large_final_upload_keeps_the_picture() {
+    let fake = FakeVr::running();
+    let run = start_with(Platform::Linux, json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_LARGE_LOG": true}),
+        true, Some(fake.clone()), None, RealtimeLimits::default());
+    run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
+    eventually("overlays built", || fake.built());
+    let large = fake.handle("ASTAROT1").unwrap();
+    run.ui.ok("/set/enable/transcription_receive", None);
+    eventually("speaker open", || run.capture.running(Source::Speaker) == 1);
+    let route = |translate| {
+        run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": true, "translate": translate}})));
+    };
+    let resume = hold_caption_worker(&run);
+    fake.with(|s| s.slow_pictures = Some(Duration::from_millis(200)));
+    let mark = run.ui.lines().len();
+    run.asr.behaviour.realtime_announce.store(1, Ordering::SeqCst);
+    run.capture.hear(Source::Speaker, &[speech(2000)]);
+    run.caption(mark, "final");
+    // Remove waiting partials so only the final can start the upload.
+    run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"on": false}})));
+    route(true);
+    resume.send(()).unwrap();
+    eventually("upload started", || fake.with(|s| s.captions.iter().any(|&(handle, _, h)| handle == large && h > 1)));
+    route(false);
+    let core = run.ui.backend.core();
+    let queued = core.overlay_captions_queued();
+    eventually("caption queue drained", || core.overlay_captions_drawn(queued));
+    let calls = fake.calls_on(large, "raw");
+    let first = calls.iter().position(|call| !call.ends_with(" 1x1")).expect("final uploaded");
+    assert!(calls[first..].iter().all(|call| !call.ends_with(" 1x1")), "{calls:?}");
+    run.ui.stop();
+}
+
+#[test]
 fn disabling_the_speaker_route_during_upload_clears_the_partial() {
     check_partial_cleanup(Source::Speaker, true);
 }

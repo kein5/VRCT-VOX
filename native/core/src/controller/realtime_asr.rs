@@ -1897,7 +1897,9 @@ impl Core {
         // final here must leave its translation eligible if the route comes back on.
         let route = spec(source).caption_route();
         let state = payload["state"].as_str().unwrap_or("").to_string();
-        if self.config().read(keys::OVERLAY_LARGE_LOG) {
+        // Cleanup cannot remove partials received after it was queued. Keep
+        // those updates on the desktop only while the subtitle route is off.
+        if self.config().read(keys::OVERLAY_LARGE_LOG) && (state != "partial" || self.output_route(route).on) {
             let namespace = payload["namespace"].as_str().unwrap_or("").to_string();
             let item = payload["item_id"].as_str().unwrap_or("").to_string();
             let expires = payload["expires_ns"].as_u64().unwrap_or(0);
@@ -1924,7 +1926,7 @@ impl Core {
                     let still = || {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
                             && (state == "discarded" || (epoch == core.delivery_epoch()
-                                && core.output_route(route) == live
+                                && core.output_route(route).on
                                 && current() && admitted() && session.is_current(&namespace)
                                 && astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires))
                     };
