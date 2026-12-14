@@ -676,6 +676,13 @@ impl IoFlow {
         for n in status.finalizing {
             file_updates.push(tr!(text::FILE_FINISHING, n = n).to_string());
         }
+        if !status.relocated.is_empty() {
+            file_updates.push(text::FILE_LOCATION_CHECK.to_string());
+        }
+        for (n, path) in status.relocated {
+            let file = path.to_string_lossy().into_owned();
+            problems.push(tr!(text::FILE_LOCATION, n = n, file = file).to_string());
+        }
         for n in status.finished.into_iter().rev() {
             file_updates.push(tr!(text::FILE_FINISHED, n = n).to_string());
         }

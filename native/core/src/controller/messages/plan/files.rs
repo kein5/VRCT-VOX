@@ -61,6 +61,7 @@ pub struct FileStatus {
     pub finished: Vec<u64>,
     pub gaps: Vec<(String, u64)>,
     pub cleanup: Vec<String>,
+    pub relocated: Vec<(u64, PathBuf)>,
 }
 
 struct Run {
@@ -76,6 +77,7 @@ struct Output {
 }
 struct Progress {
     cleanup: Mutex<Vec<String>>,
+    relocated: Mutex<Option<PathBuf>>,
     missing: Arc<AtomicU64>,
     audio_us: AtomicU64,
 }
@@ -90,6 +92,15 @@ enum Data {
 }
 
 impl Progress {
+    fn new() -> Self {
+        Self {
+            cleanup: Mutex::default(),
+            relocated: Mutex::default(),
+            missing: Arc::new(AtomicU64::new(GOOD)),
+            audio_us: AtomicU64::new(0),
+        }
+    }
+
     fn fail(&self, at: u64) {
         self.missing.fetch_min(at, Relaxed);
     }
@@ -141,8 +152,12 @@ impl Core {
         }
         for batch in &state.batches {
             let pending = batch.pending();
+            let locations = status.relocated.len();
             for (_, progress) in &batch.workers {
                 status.cleanup.extend(progress.cleanup.lock().unwrap().iter().cloned());
+                if let Some(path) = progress.relocated.lock().unwrap().as_ref() {
+                    status.relocated.push((batch.id, path.clone()));
+                }
             }
             let before = status.gaps.len();
             for (name, at) in &batch.results {
@@ -154,7 +169,7 @@ impl Core {
             if status.active != Some(batch.id) {
                 if pending {
                     status.finalizing.push(batch.id);
-                } else if before == status.gaps.len() {
+                } else if before == status.gaps.len() && locations == status.relocated.len() {
                     status.finished.push(batch.id);
                 }
             }
@@ -240,9 +255,8 @@ impl Core {
                 let path = PathBuf::from(&name);
                 let folder = folder.clone();
                 let (tx, rx) = sync_channel(256);
-                let missing = Arc::new(AtomicU64::new(GOOD));
-                batch.results.push((name, missing.clone()));
-                let progress = Arc::new(Progress { cleanup: Mutex::default(), missing, audio_us: AtomicU64::new(0) });
+                let progress = Arc::new(Progress::new());
+                batch.results.push((name, progress.missing.clone()));
                 let worker = progress.clone();
                 match std::thread::Builder::new().name("plan-file".into()).spawn(move || {
                     let mut at = 0;
@@ -364,6 +378,7 @@ fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)], at: &mut 
 // After the link succeeds the final file is complete. A leftover temporary
 // name needs attention but must not stop the next WAV segment or mark a gap.
 fn publish(
+    folder: &destination::Folder,
     target: &Path,
     part: (&Path, File),
     sorted: Option<(&Path, File)>,
@@ -372,6 +387,9 @@ fn publish(
 ) -> io::Result<()> {
     let (source, file) = sorted.as_ref().unwrap_or(&part);
     destination::link(file, source, target)?;
+    if let Some(location) = folder.check_location(file, target) {
+        *progress.relocated.lock().unwrap() = Some(location);
+    }
     for (path, file) in sorted.into_iter().chain([part]) {
         if let Err(error) = remove(&file, path)
             && error.kind() != io::ErrorKind::NotFound
@@ -472,7 +490,7 @@ fn write_stream(
             return Ok(());
         }
         let _confirmed = folder.open()?;
-        publish(&target, (&part, file), ordered, progress, destination::cleanup)?;
+        publish(folder, &target, (&part, file), ordered, progress, destination::cleanup)?;
         segment += 1;
     }
     Ok(())
@@ -559,6 +577,44 @@ mod tests {
         assert_eq!(fs::read(original).unwrap(), b"original");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_move_between_confirmation_and_link_reports_the_actual_file_instead_of_normal_completion() {
+        let root = tempfile::tempdir().unwrap();
+        let core = core(root.path(), Services::default());
+        let selected = root.path().join("selected");
+        let moved = root.path().join("moved");
+        fs::create_dir(&selected).unwrap();
+        let folder = destination::Folder::select(&selected).unwrap();
+        let directory = folder.open().unwrap();
+        let parts = folder.parts(&directory).unwrap();
+        let target = folder.path(&directory).join("captions.srt");
+        let part = folder.path(&parts).join("captions.srt.part");
+        let mut file = create_part(&part).unwrap();
+        file.write_all(b"captions").unwrap();
+        file.sync_all().unwrap();
+        let progress = Arc::new(Progress::new());
+        let _confirmed = folder.open().unwrap();
+        fs::rename(&selected, &moved).unwrap();
+        fs::create_dir(&selected).unwrap();
+        publish(&folder, &target, (&part, file), None, &progress, destination::cleanup).unwrap();
+        let actual = moved.join("captions.srt");
+        assert_eq!(fs::read(&actual).unwrap(), b"captions");
+        assert!(!selected.join("captions.srt").exists());
+        assert!(progress.live());
+        let worker = std::thread::spawn(|| {});
+        core.delivery.files.state.lock().unwrap().batches.push(Batch {
+            id: 1,
+            results: Vec::new(),
+            workers: vec![(worker, progress)],
+        });
+        core.finish_files();
+        let status = core.file_status();
+        assert!(status.finished.is_empty());
+        assert!(status.gaps.is_empty());
+        assert_eq!(status.relocated, [(1, actual)]);
+    }
+
     #[test]
     fn cleanup_failure_after_link_keeps_the_output_complete() {
         for reordered in [false, true] {
@@ -568,11 +624,11 @@ mod tests {
             let sorted = target.with_added_extension("sorted.part");
             fs::write(&part, b"original").unwrap();
             fs::write(&sorted, b"sorted").unwrap();
-            let progress =
-                Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
+            let progress = Progress::new();
             let source = if reordered { &sorted } else { &part };
             let ordered = reordered.then(|| (sorted.as_path(), File::open(&sorted).unwrap()));
-            publish(&target, (&part, File::open(&part).unwrap()), ordered, &progress, |_, _| {
+            let folder = destination::Folder::select(dir.path()).unwrap();
+            publish(&folder, &target, (&part, File::open(&part).unwrap()), ordered, &progress, |_, _| {
                 Err(io::ErrorKind::PermissionDenied.into())
             })
             .unwrap();
@@ -586,8 +642,7 @@ mod tests {
     fn disk_full_reports_the_first_missing_time_and_never_publishes_a_complete_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("speech.txt");
-        let progress =
-            Progress { cleanup: Mutex::default(), missing: Arc::new(AtomicU64::new(GOOD)), audio_us: AtomicU64::new(0) };
+        let progress = Progress::new();
         let (tx, rx) = sync_channel(1);
         tx.send(Packet { at: 1234, end: 2345, data: Data::Text("a".into()) }).unwrap();
         drop(tx);
@@ -619,11 +674,7 @@ mod tests {
                 source: "mic",
                 kind: TXT,
                 tx,
-                progress: Arc::new(Progress {
-                    cleanup: Mutex::default(),
-                    missing: Arc::new(AtomicU64::new(GOOD)),
-                    audio_us: AtomicU64::new(0),
-                }),
+                progress: Arc::new(Progress::new()),
             };
             let packet = |at| Packet { at, end: at + 1, data: Data::Text("line".into()) };
             out.send(packet(1));

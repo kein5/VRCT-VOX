@@ -62,8 +62,12 @@ pub(super) struct Folder {
 
 impl Folder {
     pub(super) fn select(path: &Path) -> io::Result<Self> {
-        let path = path.canonicalize()?;
-        let selected = directory(&path)?;
+        let resolved = path.canonicalize()?;
+        let selected = directory(&resolved)?;
+        #[cfg(target_os = "linux")]
+        let path = path.to_owned();
+        #[cfg(not(target_os = "linux"))]
+        let path = resolved;
         Ok(Self {
             path,
             identity: id(&selected)?,
@@ -73,11 +77,31 @@ impl Folder {
     }
 
     pub(super) fn open(&self) -> io::Result<File> {
+        #[cfg(target_os = "linux")]
+        let handle = directory(&self.path.canonicalize()?)?;
+        #[cfg(not(target_os = "linux"))]
         let handle = directory(&self.path)?;
         if id(&handle)? != self.identity {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(handle)
+    }
+
+    /// Take a snapshot while the worker still holds the published file.
+    /// A later external move cannot be predicted or tracked by this check.
+    pub(super) fn check_location(&self, file: &File, target: &Path) -> Option<PathBuf> {
+        let name = target.file_name()?;
+        if self.open().and_then(|dir| verify(file, &self.path(&dir).join(name))).is_ok() {
+            return None;
+        }
+        #[cfg(target_os = "linux")]
+        if let Ok(dir) = fs::read_link(self.path(&self._selected)) {
+            let location = dir.join(name);
+            if verify(file, &location).is_ok() {
+                return Some(location);
+            }
+        }
+        Some(name.into())
     }
 
     pub(super) fn path(&self, handle: &File) -> PathBuf {
@@ -286,13 +310,15 @@ pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
         };
         write(&mut file)?;
         file.sync_all()?;
-        if Folder::select(parent)?.identity != selected.identity {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
+        selected.open()?;
         if needs_link {
             link_handle(&file, &target)?;
         }
-        verify(&file, &target)
+        verify(&file, &target)?;
+        if selected.check_location(&file, &target).is_some() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(())
     }
     #[cfg(not(target_os = "linux"))]
     {

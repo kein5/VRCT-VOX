@@ -141,6 +141,8 @@ fn tick(
         notice.to_string()
     } else if !files.gaps.is_empty() {
         if files.active.is_some() { words::FILE_PARTIAL.to_string() } else { words::FILE_INCOMPLETE.to_string() }
+    } else if !files.relocated.is_empty() {
+        words::FILE_LOCATION_CHECK.to_string()
     } else if let Some(n) = files.finalizing.first() {
         astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string()
     } else if files.active.is_some() {
@@ -155,6 +157,7 @@ fn tick(
         && files.active.is_none()
         && files.finalizing.is_empty()
         && files.gaps.is_empty()
+        && files.relocated.is_empty()
         && stops.stop_notice().is_none()
     {
         format!("{} · {project}", astarot_i18n::tr!(words::FILE_FINISHED, n = *n))
