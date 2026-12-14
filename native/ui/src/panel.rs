@@ -218,11 +218,11 @@ impl ControlPanel {
                     if view.incomplete { ui.text(flow_text::FILE_INCOMPLETE).w_fill(); }
                     ui.row().w_fill().items_center().children(|ui| {
                         let name = view.active.as_ref().map_or_else(|| flow_text::PROJECT_DEFAULT.to_string(), |p| p.name.clone());
-                        if view.saving {
+                        if let Some(run) = view.saving {
                             ui.text(tr!(flow_text::FILE_LIVE));
                             let stop = ui.button(tr!(flow_text::FILE_STOP)).small().outline().response();
                             self.stops.add(&stop);
-                            if stop.clicked() { actions.push(PanelAction::Files(FileAction::Stop)); }
+                            if stop.clicked() { actions.push(PanelAction::Files(FileAction::Stop(run))); }
                         }
                         if view.recording { ui.text(tr!(flow_text::RECORDING_NOW)); }
                         ui.text(tr!(flow_text::ACTIVE_PROJECT, name = name)).w_fill().truncate();
@@ -230,6 +230,7 @@ impl ControlPanel {
                         self.stops.add(&stop);
                         if stop.clicked() { actions.push(PanelAction::StopAll); }
                     });
+                    if let Some(line) = view.file_updates.first() { ui.text(line).w_fill(); }
                 }
             });
             let voice_rect = voice_resp.rect();
@@ -598,7 +599,7 @@ impl ControlPanel {
                 return;
             }
         } else {
-            if item.has_files() && view.active.as_ref() == Some(&item) && !view.saving {
+            if item.has_files() && view.active.as_ref() == Some(&item) && view.saving.is_none() {
                 let field = ui
                     .text_input(&mut self.folder)
                     .w_fill()
@@ -668,7 +669,7 @@ impl ControlPanel {
             for block in cx.switches.iter().filter_map(|switch| switch.block.as_ref()) {
                 ui.text(block.words()).w_fill();
             }
-            for line in &projects.problems {
+            for line in projects.file_updates.iter().skip(1).chain(&projects.problems) {
                 ui.text(line).w_fill();
             }
             self.project_editor(ui, projects, actions);

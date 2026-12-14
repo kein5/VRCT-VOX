@@ -33,6 +33,8 @@ pub type Recognize<'a, E> = dyn FnMut(&[i16]) -> Result<Option<crate::Transcript
 pub struct Clip {
     pub samples: Vec<i16>,
     pub ended: Instant,
+    /// Capture times, independent of queue timing and recognition padding.
+    pub speech: Option<(Instant, Instant)>,
     /// How it ended; only the VAD path looks at it.
     pub cut: Cut,
 }
@@ -71,7 +73,7 @@ pub struct Phrases {
     last_sample: Vec<i16>,
     last_spoken: Option<Instant>,
     unsent: bool,
-    first_sample: Option<Instant>,
+    speech: Option<(Instant, Instant)>,
     results: VecDeque<(crate::Transcript, (Instant, Instant))>,
     notes: Vec<Note>,
 }
@@ -87,7 +89,7 @@ impl Phrases {
             last_sample: Vec::new(),
             last_spoken: None,
             unsent: false,
-            first_sample: None,
+            speech: None,
             results: VecDeque::new(),
             notes: Vec::new(),
         }
@@ -118,7 +120,7 @@ impl Phrases {
     }
 
     fn reset(&mut self) {
-        self.first_sample = None;
+        self.speech = None;
         self.last_sample.clear();
         self.unsent = false;
     }
@@ -144,9 +146,7 @@ impl Phrases {
             if self.results.len() > self.max_phrases {
                 self.results.pop_front();
             }
-            let start = self.first_sample.expect("a nonempty phrase has a first sample");
-            let end = self.last_spoken.expect("a nonempty phrase has a last sample");
-            self.results.push_back((result, (start, end)));
+            self.results.push_back((result, self.speech.expect("a nonempty phrase has a speech interval")));
         }
         // `_finalizeAndTranscribe` counts every attempt as a transcription.
         Ok(true)
@@ -175,7 +175,8 @@ impl Phrases {
                 }
                 self.reset();
             }
-            self.first_sample.get_or_insert(started);
+            let (start, end) = clip.speech.unwrap_or((started, clip.ended));
+            self.speech.get_or_insert((start, end)).1 = end;
             self.last_sample.extend_from_slice(&clip.samples);
             self.last_spoken = Some(clip.ended);
             self.unsent = true;
@@ -207,7 +208,8 @@ impl Phrases {
         while let Some(clip) = queue.pop_front() {
             self.notes.push(Note::Waited(clip.ended.elapsed()));
             let started = clip.ended.checked_sub(Duration::from_secs_f64(self.seconds(clip.samples.len()))).unwrap_or(clip.ended);
-            self.first_sample.get_or_insert(started);
+            let (start, end) = clip.speech.unwrap_or((started, clip.ended));
+            self.speech.get_or_insert((start, end)).1 = end;
             self.unsent |= !clip.samples.is_empty();
             self.last_sample.extend_from_slice(&clip.samples);
             self.last_spoken = Some(clip.ended);
@@ -272,6 +274,17 @@ mod tests {
     }
 
     #[test]
+    fn recognition_keeps_capture_times_despite_padding_and_queue_delay() {
+        let now = Instant::now();
+        let span = (now - Duration::from_millis(1400), now - Duration::from_millis(400));
+        for mut phrases in [Phrases::new(1000, 1, 3.0, 10), Phrases::new(1000, 1, 3.0, 10).segmented()] {
+            let mut queue = VecDeque::from([Clip { speech: Some(span), samples: vec![1; 1300], ended: now, cut: Cut::Silence }]);
+            phrases.drain(&mut queue, &mut |_| Ok::<_, ()>(Some(transcript("word")))).unwrap();
+            assert_eq!(phrases.timed_results()[0].1, span);
+        }
+    }
+
+    #[test]
     fn phrases_close_together_are_sent_again_as_one_growing_utterance() {
         let mut phrases = Phrases::new(1000, 1, 3.0, 10);
         let now = Instant::now();
@@ -280,12 +293,12 @@ mod tests {
             sent.push(samples.len());
             Ok(Some(transcript("x")))
         };
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 1000], ended: now, cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip { speech: None, samples: vec![1; 1000], ended: now, cut: Cut::Silence }]);
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
-        queue.push_back(Clip { samples: vec![1; 1000], ended: now + Duration::from_secs(1), cut: Cut::Silence });
+        queue.push_back(Clip { speech: None, samples: vec![1; 1000], ended: now + Duration::from_secs(1), cut: Cut::Silence });
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         // Four seconds of quiet: a new utterance.
-        queue.push_back(Clip { samples: vec![1; 500], ended: now + Duration::from_secs(6), cut: Cut::Silence });
+        queue.push_back(Clip { speech: None, samples: vec![1; 500], ended: now + Duration::from_secs(6), cut: Cut::Silence });
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         assert_eq!(sent, vec![1000, 2000, 500]);
         assert_eq!(phrases.take_results().len(), 3);
@@ -301,7 +314,7 @@ mod tests {
             Ok(None)
         };
         let mut queue: VecDeque<Clip> =
-            (0..3).map(|i| Clip { samples: vec![0; 2000], ended: now + Duration::from_secs(i), cut: Cut::Silence }).collect();
+            (0..3).map(|i| Clip { speech: None, samples: vec![0; 2000], ended: now + Duration::from_secs(i), cut: Cut::Silence }).collect();
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         assert_eq!(sent, vec![6000]);
         assert!(phrases.wait_timeout().is_some());
@@ -311,11 +324,16 @@ mod tests {
     fn at_most_max_phrases_wait_and_errors_pass_through() {
         let mut phrases = Phrases::new(1000, 1, 3.0, 1);
         for i in 0..4 {
-            let mut queue = VecDeque::from([Clip { samples: vec![0; 10], ended: Instant::now() + Duration::from_secs(10 * i), cut: Cut::Silence }]);
+            let mut queue = VecDeque::from([Clip {
+                speech: None,
+                samples: vec![0; 10],
+                ended: Instant::now() + Duration::from_secs(10 * i),
+                cut: Cut::Silence,
+            }]);
             phrases.drain(&mut queue, &mut |_| -> Result<Option<Transcript>, ()> { Ok(Some(transcript("t"))) }).unwrap();
         }
         assert_eq!(phrases.take_results().len(), 2, "Python keeps max_phrases + 1");
-        let mut queue = VecDeque::from([Clip { samples: vec![0; 10], ended: Instant::now(), cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip { speech: None, samples: vec![0; 10], ended: Instant::now(), cut: Cut::Silence }]);
         assert_eq!(phrases.drain(&mut queue, &mut |_| -> Result<Option<Transcript>, &str> { Err("asr") }), Err("asr"));
     }
 
@@ -333,20 +351,20 @@ mod tests {
         };
         // Cut at the limit with another segment waiting: gathered, not sent.
         let mut queue = VecDeque::from([
-            Clip { samples: vec![1; 4000], ended: now, cut: Cut::Limit },
-            Clip { samples: vec![1; 2000], ended: now, cut: Cut::Silence },
+            Clip { speech: None, samples: vec![1; 4000], ended: now, cut: Cut::Limit },
+            Clip { speech: None, samples: vec![1; 2000], ended: now, cut: Cut::Silence },
         ]);
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         // Cut at the limit with nothing waiting: sent as it is so far, and kept.
-        queue.push_back(Clip { samples: vec![1; 1000], ended: now, cut: Cut::Limit });
+        queue.push_back(Clip { speech: None, samples: vec![1; 1000], ended: now, cut: Cut::Limit });
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
-        queue.push_back(Clip { samples: vec![1; 1000], ended: now, cut: Cut::Silence });
+        queue.push_back(Clip { speech: None, samples: vec![1; 1000], ended: now, cut: Cut::Silence });
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         assert_eq!(*sent.borrow(), vec![(600, 6000, 1000), (600, 1000, 1000), (600, 2000, 1000)]);
         assert_eq!(phrases.wait_timeout(), None, "the phrase timeout plays no part");
         // The 15 s safety net ends an utterance that never pauses.
         sent.borrow_mut().clear();
-        queue.extend((0..3).map(|_| Clip { samples: vec![1; 16000], ended: now, cut: Cut::Limit }));
+        queue.extend((0..3).map(|_| Clip { speech: None, samples: vec![1; 16000], ended: now, cut: Cut::Limit }));
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         assert_eq!(queue.len(), 1, "8 s, then 16 s: final at the second");
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
@@ -364,7 +382,7 @@ mod tests {
         let mut phrases = Phrases::new(1000, 1, 3.0, 10).segmented();
         let mut recognize = |_: &[i16]| -> Result<Option<Transcript>, ()> { Ok(None) };
         let earlier = Instant::now().checked_sub(Duration::from_millis(400)).unwrap();
-        let clip = |ms: usize, cut: Cut| Clip { samples: vec![1; ms], ended: earlier, cut };
+        let clip = |ms: usize, cut: Cut| Clip { speech: None, samples: vec![1; ms], ended: earlier, cut };
         for clips in [vec![clip(1000, Cut::Limit), clip(1000, Cut::Limit)], vec![clip(500, Cut::Silence)], vec![clip(16000, Cut::Limit)]] {
             let mut queue = VecDeque::from(clips);
             while !queue.is_empty() {
@@ -403,7 +421,7 @@ mod tests {
             sent += 1;
             Ok(Some(transcript("x")))
         };
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 100], ended: Instant::now(), cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip { speech: None, samples: vec![1; 100], ended: Instant::now(), cut: Cut::Silence }]);
         assert_eq!(phrases.drain(&mut queue, &mut recognize), Ok(true));
         let wait = phrases.wait_timeout().expect("a deadline while the utterance is open");
         assert!(wait <= Duration::from_millis(50) + Duration::from_micros(1), "{wait:?}");
@@ -419,21 +437,32 @@ mod tests {
         let mut phrases = Phrases::new(1000, 1, 3.0, 10);
         let now = Instant::now();
         let mut recognize = |_: &[i16]| -> Result<Option<Transcript>, ()> { Ok(None) };
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 10], ended: now - Duration::from_secs(2), cut: Cut::Silence }]);
+        let mut queue =
+            VecDeque::from([Clip { speech: None, samples: vec![1; 10], ended: now - Duration::from_secs(2), cut: Cut::Silence }]);
         phrases.drain(&mut queue, &mut recognize).unwrap();
         let first = phrases.wait_timeout().unwrap();
-        queue.push_back(Clip { samples: vec![1; 10], ended: now, cut: Cut::Silence });
+        queue.push_back(Clip { speech: None, samples: vec![1; 10], ended: now, cut: Cut::Silence });
         phrases.drain(&mut queue, &mut recognize).unwrap();
         let second = phrases.wait_timeout().unwrap();
         assert!(second > first + Duration::from_millis(1900), "the deadline counts from the newest phrase: {first:?}, {second:?}");
 
         // Exactly at the timeout a microsecond is left; after it nothing.
         let mut phrases = Phrases::new(1000, 1, 3.0, 10);
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 10], ended: Instant::now() - Duration::from_secs(3), cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip {
+            speech: None,
+            samples: vec![1; 10],
+            ended: Instant::now() - Duration::from_secs(3),
+            cut: Cut::Silence,
+        }]);
         phrases.drain(&mut queue, &mut recognize).unwrap();
         assert!(phrases.wait_timeout().unwrap() <= Duration::from_micros(1));
         let mut phrases = Phrases::new(1000, 1, 3.0, 10);
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 10], ended: Instant::now() - Duration::from_secs(4), cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip {
+            speech: None,
+            samples: vec![1; 10],
+            ended: Instant::now() - Duration::from_secs(4),
+            cut: Cut::Silence,
+        }]);
         phrases.drain(&mut queue, &mut recognize).unwrap();
         assert_eq!(phrases.wait_timeout(), Some(Duration::ZERO));
     }
@@ -442,7 +471,7 @@ mod tests {
     fn a_vad_segment_the_engine_did_not_understand_counts_as_a_round_and_stores_nothing() {
         // `test_vrct_transcription_integration.py::test_audio_transcriber_reports_asr_failure_after_vad_segment`.
         let mut phrases = Phrases::new(1000, 1, 3.0, 10).segmented();
-        let mut queue = VecDeque::from([Clip { samples: vec![1; 500], ended: Instant::now(), cut: Cut::Silence }]);
+        let mut queue = VecDeque::from([Clip { speech: None, samples: vec![1; 500], ended: Instant::now(), cut: Cut::Silence }]);
         assert_eq!(phrases.drain(&mut queue, &mut |_| -> Result<Option<Transcript>, ()> { Ok(None) }), Ok(true));
         assert!(phrases.take_results().is_empty());
     }

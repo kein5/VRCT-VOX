@@ -1375,7 +1375,7 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.app.switches = six();
     let mut flow = IoFlow::new().view();
     flow.projects = Some(Projects { default: Project::from_config(&config), active: None, saved: vec![],
-        forecast: vec![], saving: false, incomplete: false, epoch: 0, problems: vec![], preview: None, recording: false, busy: false, notice: None });
+        forecast: vec![], saving: None, file_updates: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, recording: false, busy: false, notice: None });
     stage.app.flow = Some(flow);
     stage.frames(3);
     stage.tab_to(Role::Button, &words::OPEN.to_string());
@@ -1403,12 +1403,12 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     assert!(!copy.routes.get("mic_chatbox").on);
     assert_eq!(copy.files, [1, 0, 0, 0]);
     assert!(copy.name.contains("会話"));
-    stage.app.flow.as_mut().unwrap().projects.as_mut().unwrap().saving = true;
+    stage.app.flow.as_mut().unwrap().projects.as_mut().unwrap().saving = Some(42);
     stage.frames(3);
     assert!(stage.says(&words::FILE_LIVE.to_string()));
     stage.tab_to(Role::Button, &words::FILE_STOP.to_string());
     stage.key(Key::Space);
-    assert_eq!(stage.take_asked(), [PanelAction::Files(astarot_ui::io_flow::FileAction::Stop)]);
+    assert_eq!(stage.take_asked(), [PanelAction::Files(astarot_ui::io_flow::FileAction::Stop(42))]);
     stage.tab_to(Role::Button, &words::STOP_ALL.to_string());
     let rect = stage.rect(Role::Button, &words::STOP_ALL.to_string());
     assert!(rect.x >= 0. && rect.x + rect.w <= 300. && rect.y >= 0. && rect.y < 160.);

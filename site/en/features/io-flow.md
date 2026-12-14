@@ -14,7 +14,11 @@ You can also press **Stop all** above the log in VR.
 
 In a copy, select the input and format under **Save copies to files**. TXT saves the original text. SRT saves the original subtitles or the first translation. WAV saves speech before voice conversion. Turn on text to speech for WAV.
 
-Save and apply the plan. Enter the full path to an existing folder and press **Start saving the selected outputs**. Muting the output does not stop file saving. Press **Stop saving** on the desktop or in VR to keep using the device without saving.
+Save and apply the plan. Enter the full path to an existing folder and press **Start saving the selected outputs**. Muting the app leaves saving on. TXT and SRT still save any text that arrives. Muting cancels speech synthesis, so no new speech goes to WAV until you unmute. Press **Stop saving** on the desktop or in VR to keep using the device without saving.
+
+Choose a drive that supports hard links. Otherwise, files keep their .part suffix and the app reports them as incomplete. After you stop saving, wait for the save to finish before closing the app or disconnecting the drive. The app still needs to write the last data and finish the files.
+
+Before adding file outputs to a plan you use with an older version, duplicate it and edit the copy. If you already changed the original, clear all file outputs and save the plan again in this version. This restores the format older versions can read.
 
 If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. Keep a copy of the .part file before trying to recover it.
 

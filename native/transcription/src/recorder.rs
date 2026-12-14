@@ -187,7 +187,7 @@ impl Shared {
     fn chunk(&self, samples: &[i16], rate: u32, channels: u16) -> Chunk {
         let heard_in = self.epoch();
         let paused = self.hold.paused.load(Ordering::SeqCst);
-        Chunk { samples: samples.to_vec(), rate, channels, heard_in, paused }
+        Chunk { captured: Instant::now(), samples: samples.to_vec(), rate, channels, heard_in, paused }
     }
 
     fn heard(&self, level: u32) {
@@ -277,6 +277,7 @@ pub struct Recorder {
 /// whether the hold paused it then (RR-02). It can wait in the channel while the listener is
 /// busy, so a mute that came and went meanwhile still holds it back.
 struct Chunk {
+    captured: Instant,
     samples: Vec<i16>,
     rate: u32,
     channels: u16,
@@ -448,7 +449,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
     // The delivery epoch of what the segmenter holds and the queue keeps.
     let mut heard_in = shared.clips.lock().unwrap_or_else(|e| e.into_inner()).epoch;
     while shared.running() {
-        let Chunk { samples, rate, channels, heard_in: came_in, paused: came_paused } = match receiver.recv_timeout(Duration::from_millis(100)) {
+        let Chunk { captured, samples, rate, channels, heard_in: came_in, paused: came_paused } = match receiver.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => chunk,
             Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => break,
@@ -521,7 +522,10 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
                 if queue.clips.len() >= AUDIO_QUEUE {
                     queue.clips.pop_front();
                 }
-                queue.clips.push_back(Clip { samples: segment.samples, ended: std::time::Instant::now(), cut: segment.cut });
+                let boundary =
+                    |frames: u64| captured.checked_sub(Duration::from_secs_f64(frames as f64 / f64::from(rate.max(1))));
+                let speech = boundary(segment.speech.0).zip(boundary(segment.speech.1));
+                queue.clips.push_back(Clip { samples: segment.samples, ended: Instant::now(), speech, cut: segment.cut });
             }
             drop(queue);
             shared.ready.notify_all();
@@ -819,6 +823,7 @@ mod tests {
         // the fourth waits in the queue.
         let heard = Instant::now().checked_sub(Duration::from_secs(5)).expect("the clock has run 5 s");
         let clip = |samples: usize, ended_ms: u64| Clip {
+            speech: None,
             samples: vec![1; samples],
             ended: heard + Duration::from_millis(ended_ms),
             cut: Cut::Silence,
@@ -842,7 +847,7 @@ mod tests {
             queue.clips.clear();
             queue.reset = true;
             queue.epoch = 1;
-            queue.clips.push_back(Clip { samples: vec![1; 2000], ended: resumed, cut: Cut::Silence });
+            queue.clips.push_back(Clip { speech: None, samples: vec![1; 2000], ended: resumed, cut: Cut::Silence });
         }
         shared.ready.notify_all();
         until("what was heard after the revocation was asked about", || asked.lock().unwrap().contains(&2000));

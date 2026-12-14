@@ -427,7 +427,8 @@ pub struct Projects {
     pub saved: Vec<Project>,
     pub forecast: Vec<String>,
     pub recording: bool,
-    pub saving: bool,
+    pub saving: Option<u64>,
+    pub file_updates: Vec<String>,
     pub incomplete: bool,
     pub epoch: u64,
     pub problems: Vec<String>,
@@ -442,7 +443,7 @@ pub enum FileAction {
     Export(String),
     Import(String),
     Start(Box<Project>, String, u64),
-    Stop,
+    Stop(u64),
     Recover(String),
 }
 
@@ -483,6 +484,27 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
     ]
 }
 
+enum FileResult {
+    Imported(Option<Box<Project>>),
+    Exported(bool),
+    Recovered(std::io::Result<Vec<String>>),
+}
+
+fn unfinished(path: String) -> std::io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("astarot-") && name.ends_with(".part") && entry.file_type()?.is_file() {
+            names.push(name);
+            if names.len() == 64 {
+                break;
+            }
+        }
+    }
+    Ok(names)
+}
+
 /// The flow over a [`CoreLink`]: reads the route map and the GPUs' memory while its section is
 /// open, and keeps the traces the core sends.
 #[derive(Default)]
@@ -491,6 +513,8 @@ pub struct IoFlow {
     preview: Option<(Project, String)>,
     problems: Vec<String>,
     recovery: Vec<String>,
+    file_job: Option<std::sync::mpsc::Receiver<FileResult>>,
+    file_notice: Option<astarot_i18n::Key>,
     estimates: Vec<String>,
     switching: Option<Switching>,
     notice: Option<astarot_i18n::Key>,
@@ -512,59 +536,77 @@ impl IoFlow {
         Self::default()
     }
 
-    pub fn files(&mut self, controller: &RealtimeController, action: FileAction) -> Option<Project> {
-        let core = controller.backend().core();
-        self.notice = None;
+    fn background(&mut self, work: impl FnOnce() -> FileResult + Send + 'static) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.file_job = Some(rx);
+        // A failed spawn or a panic disconnects the receiver.
+        let _ = std::thread::Builder::new().name("plan-io".into()).spawn(move || {
+            let _ = tx.send(work());
+        });
+    }
+
+    pub(crate) fn files_pending(&self) -> bool {
+        self.file_job.is_some()
+    }
+
+    pub(crate) fn poll_files(&mut self) -> Option<Project> {
+        use std::sync::mpsc::TryRecvError;
+        let result = self.file_job.as_ref()?.try_recv();
+        if matches!(result, Err(TryRecvError::Empty)) {
+            return None;
+        }
+        self.file_job = None;
+        self.file_notice = match result {
+            Ok(FileResult::Imported(project)) => {
+                self.library = None;
+                self.file_notice = Some(if project.is_some() { text::IMPORT_OK } else { text::IMPORT_FAILED });
+                return project.map(|p| *p);
+            }
+            Ok(FileResult::Exported(ok)) => Some(if ok { text::SHARE_OK } else { text::SHARE_FAILED }),
+            Ok(FileResult::Recovered(Ok(names))) => {
+                self.recovery = names.into_iter().map(|name| tr!(text::FILE_PART, name = name).to_string()).collect();
+                self.recovery.is_empty().then_some(text::FILE_NONE)
+            }
+            _ => Some(text::FILE_ERROR),
+        };
+        None
+    }
+
+    pub fn files(&mut self, controller: &RealtimeController, action: FileAction) {
+        let core = controller.backend().core().clone();
+        if self.files_pending() && !matches!(action, FileAction::Stop(_)) {
+            return;
+        }
+        self.file_notice = None;
         match action {
             FileAction::Import(path) => {
-                let result = core.import_plan(path.as_ref(), text::SHARE_NAME.to_string());
-                self.library = None;
+                let name = text::SHARE_NAME.to_string();
                 self.preview = None;
-                self.notice = Some(if result.is_ok() { text::IMPORT_OK } else { text::IMPORT_FAILED });
-                return result.ok();
+                self.background(move || FileResult::Imported(core.import_plan(path.as_ref(), name).ok().map(Box::new)));
             }
             FileAction::Preview(p) => {
                 self.preview = core.shared_plan(&p).ok().map(|json| (*p, json));
                 if self.preview.is_none() {
-                    self.notice = Some(text::SHARE_FAILED);
+                    self.file_notice = Some(text::SHARE_FAILED);
                 }
             }
             FileAction::Export(path) => {
-                let ok = self.preview.take().is_some_and(|(p, json)| core.export_plan(&p, &json, path.as_ref()).is_ok());
-                self.notice = Some(if ok { text::SHARE_OK } else { text::SHARE_FAILED });
+                let preview = self.preview.take();
+                self.background(move || {
+                    FileResult::Exported(preview.is_some_and(|(p, json)| core.export_plan(&p, &json, path.as_ref()).is_ok()))
+                });
             }
             FileAction::Start(p, path, epoch) => {
                 if core.start_files(&p, path.as_ref(), epoch).is_err() {
-                    self.notice = Some(text::FILE_ERROR);
+                    self.file_notice = Some(text::FILE_ERROR);
                 }
             }
-            FileAction::Stop => core.stop_files(),
+            FileAction::Stop(id) => core.stop_file_run(id),
             FileAction::Recover(path) => {
                 self.recovery.clear();
-                match std::fs::read_dir(path) {
-                    Ok(entries) => {
-                        for entry in entries
-                            .flatten()
-                            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                            .filter(|e| {
-                                let name = e.file_name();
-                                let name = name.to_string_lossy();
-                                name.starts_with("astarot-") && name.ends_with(".part")
-                            })
-                            .take(64)
-                        {
-                            self.recovery
-                                .push(tr!(text::FILE_PART, name = entry.file_name().to_string_lossy().into_owned()).to_string());
-                        }
-                        if self.recovery.is_empty() {
-                            self.notice = Some(text::FILE_NONE);
-                        }
-                    }
-                    Err(_) => self.notice = Some(text::FILE_ERROR),
-                }
+                self.background(move || FileResult::Recovered(unfinished(path)));
             }
         }
-        None
     }
 
     pub fn save(&mut self, controller: &RealtimeController, project: Project) -> Option<Project> {
@@ -630,14 +672,26 @@ impl IoFlow {
             self.estimates.insert(0, measured(&core.resource_usage()));
         }
         let mut problems = self.problems.clone();
+        if let Some(notice) = self.file_notice {
+            problems.push(notice.to_string());
+        }
         problems.extend(self.recovery.iter().cloned());
-        let gaps = core.incomplete_files();
+        let status = core.file_status();
+        let mut file_updates = Vec::new();
+        for n in status.finalizing {
+            file_updates.push(tr!(text::FILE_FINISHING, n = n).to_string());
+        }
+        for n in status.finished.into_iter().rev() {
+            file_updates.push(tr!(text::FILE_FINISHED, n = n).to_string());
+        }
+        let gaps = status.gaps;
         let incomplete = !gaps.is_empty();
         for (name, ms) in gaps {
             problems.push(tr!(text::FILE_GAP, file = name, ms = ms).to_string());
         }
         Projects {
-            saving: core.saving_files(),
+            saving: status.active,
+            file_updates,
             incomplete,
             epoch: core.delivery_epoch(),
             problems,
@@ -647,7 +701,7 @@ impl IoFlow {
             saved: self.library.clone().unwrap_or_default(),
             forecast: self.estimates.clone(),
             recording: core.recording_phrase(),
-            busy: self.switching.is_some(),
+            busy: self.switching.is_some() || self.files_pending(),
             notice: self.notice.map(|key| key.to_string()),
         }
     }
@@ -746,6 +800,28 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn pending_io_never_waits_on_the_worker_or_replaces_stop_status() {
+        let mut flow = IoFlow::new();
+        flow.notice = Some(text::STOP_FAILED);
+        let (release, wait) = std::sync::mpsc::channel();
+        flow.background(move || {
+            wait.recv().unwrap();
+            FileResult::Exported(true)
+        });
+        assert!(flow.poll_files().is_none());
+        assert!(flow.files_pending());
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while flow.files_pending() {
+            flow.poll_files();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert!(flow.file_notice == Some(text::SHARE_OK));
+        assert!(flow.stop_notice() == Some(text::STOP_FAILED));
+    }
 
     #[test]
     fn project_measurements_distinguish_missing_and_stale_samples_from_zero() {

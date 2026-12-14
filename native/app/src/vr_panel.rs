@@ -136,19 +136,32 @@ fn tick(
     }
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
-    host.app_mut().saving = core.saving_files();
-    let project = if !core.incomplete_files().is_empty() {
-        if host.app().saving { words::FILE_PARTIAL.to_string() } else { words::FILE_INCOMPLETE.to_string() }
-    } else if host.app().saving {
-        words::FILE_LIVE.to_string()
-    } else if let Some(notice) = stops.stop_notice() {
+    let files = core.file_status();
+    host.app_mut().saving = files.active;
+    let project = if let Some(notice) = stops.stop_notice() {
         notice.to_string()
+    } else if !files.gaps.is_empty() {
+        if files.active.is_some() { words::FILE_PARTIAL.to_string() } else { words::FILE_INCOMPLETE.to_string() }
+    } else if let Some(n) = files.finalizing.first() {
+        astarot_i18n::tr!(words::FILE_FINISHING, n = *n).to_string()
+    } else if files.active.is_some() {
+        words::FILE_LIVE.to_string()
     } else if core.recording_phrase() {
         words::RECORDING_NOW.to_string()
     } else if let Some(count) = host.app().active_count {
         if count == 0 { astarot_i18n::tr!(words::IDLE_PLAN, name = name).to_string() }
         else { astarot_i18n::tr!(words::RUNNING_PLAN, name = name, count = count).to_string() }
     } else { astarot_i18n::tr!(words::ACTIVE_PROJECT, name = name).to_string() };
+    let project = if let Some(n) = files.finished.last()
+        && files.active.is_none()
+        && files.finalizing.is_empty()
+        && files.gaps.is_empty()
+        && stops.stop_notice().is_none()
+    {
+        format!("{} · {project}", astarot_i18n::tr!(words::FILE_FINISHED, n = *n))
+    } else {
+        project
+    };
     let redraw = host.app_mut().update(layout, caption, language) || host.app().project != project;
     host.app_mut().project = project;
     if !host.pump_and_render()? && redraw {
@@ -164,8 +177,8 @@ fn tick(
             json!({"log":host.app().open,"popup":false}),
         );
     }
-    if std::mem::take(&mut host.app_mut().stop_files) {
-        core.stop_files();
+    if let Some(id) = host.app_mut().stop_files.take() {
+        core.stop_file_run(id);
     }
     if std::mem::take(&mut host.app_mut().stop_all) {
         stops.switch(controller, None);

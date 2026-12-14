@@ -1578,8 +1578,11 @@ impl SettingsApp {
 impl App for SettingsApp {
     fn ui(&mut self, ui: &mut Ui<'_>) {
         self.check_project_stop();
+        if let Some(imported) = self.io_flow.poll_files() {
+            self.panel.saved_project(imported);
+        }
         if let Some(controller) = &self.realtime {
-            if self.io_flow.finish_switch(controller) {
+            if self.io_flow.finish_switch(controller) || self.io_flow.files_pending() {
                 ui.request_repaint_after(Duration::from_millis(30));
             }
         }
@@ -3075,10 +3078,8 @@ impl SettingsApp {
         for action in actions {
             match action {
                 PanelAction::Files(action) => {
-                    if let Some(controller) = &self.realtime
-                        && let Some(imported) = self.io_flow.files(controller, action)
-                    {
-                        self.panel.saved_project(imported);
+                    if let Some(controller) = &self.realtime {
+                        self.io_flow.files(controller, action);
                     }
                     ui.request_repaint();
                 }

@@ -69,12 +69,20 @@ const KEPT_LEVELS: Duration = Duration::from_secs(60);
 /// audio (#1516), so that the blocks of an utterance the server places can be found again.
 #[derive(Default)]
 struct Sent {
+    origin: Option<Instant>,
     blocks: VecDeque<(u64, u16)>,
     samples: u64,
 }
 
 impl Sent {
-    fn push(&mut self, block: &[i16]) -> u16 {
+    fn interval(&self, start: f64, end: f64) -> Option<(Instant, Instant)> {
+        let origin = self.origin?;
+        (start >= 0.0 && end > start && end <= origin.elapsed().as_secs_f64() * 1000.0 + 1000.0)
+            .then(|| (origin + Duration::from_secs_f64(start / 1000.0), origin + Duration::from_secs_f64(end / 1000.0)))
+    }
+
+    fn push(&mut self, block: &[i16], heard: Instant) -> u16 {
+        self.origin.get_or_insert(heard);
         let level = u16::try_from(pcm::rms(block)).unwrap_or(u16::MAX);
         self.blocks.push_back((self.samples, level));
         self.samples += block.len() as u64;
@@ -928,7 +936,7 @@ impl Session {
                         } else {
                             gated(block)
                         };
-                        self.heard(sent.push(&block));
+                        self.heard(sent.push(&block, heard));
                         let message = json!({ "type": "input_audio_buffer.append", "audio": base64(&pcm::bytes(&block)) });
                         socket.send(Message::text(message.to_string())).map_err(|_| Failure::session("send_failed"))?;
                     }
@@ -963,14 +971,7 @@ impl Session {
                     {
                         let (_, start, end) = placed.remove(at).expect("found above");
                         if update.is_final {
-                            if let Some(end) = end.filter(|end| {
-                                start >= 0.0 && *end > start && *end <= opened.elapsed().as_secs_f64() * 1000.0 + 1000.0
-                            }) {
-                                update.interval = Some((
-                                    opened + Duration::from_secs_f64(start / 1000.0),
-                                    opened + Duration::from_secs_f64(end / 1000.0),
-                                ));
-                            }
+                            update.interval = end.and_then(|end| sent.interval(start, end));
                             update.levels = sent.between(start, end.unwrap_or(f64::MAX));
                         }
                     }
@@ -1183,21 +1184,32 @@ mod tests {
         assert_eq!(sound_ms(&[900; 15], 0), 300, "a threshold of 0 takes every block");
     }
 
+    #[test]
+    fn server_times_start_with_the_first_audio_even_when_capture_is_delayed() {
+        let mut sent = Sent::default();
+        assert_eq!(sent.interval(10.0, 20.0), None);
+        let first = Instant::now() - Duration::from_millis(200);
+        sent.push(&[1; 480], first);
+        sent.push(&[1; 480], first + Duration::from_millis(20));
+        assert_eq!(sent.interval(10.0, 40.0), Some((first + Duration::from_millis(10), first + Duration::from_millis(40))));
+    }
+
     // #1516: the blocks sent are found again where the server placed an utterance, by the time
     // they start at in the session's audio; a minute of them is kept.
     #[test]
     fn the_levels_of_an_utterance_are_the_blocks_sent_where_the_server_placed_it() {
         let mut sent = Sent::default();
+        let heard = Instant::now();
         for level in [0i16, 100, 200, 300, 400] {
             let block = vec![level; 480];
-            assert_eq!(sent.push(&block), level.unsigned_abs());
+            assert_eq!(sent.push(&block, heard), level.unsigned_abs());
         }
         assert_eq!(sent.between(20.0, 60.0), vec![100, 200]);
         assert_eq!(sent.between(0.0, f64::MAX), vec![0, 100, 200, 300, 400]);
         assert_eq!(sent.between(-5.0, 10.0), vec![0]);
         assert!(sent.between(100.0, 200.0).is_empty());
         for _ in 0..3000 {
-            sent.push(&[0; 480]);
+            sent.push(&[0; 480], heard);
         }
         assert!(sent.between(0.0, 100.0).is_empty(), "older than a minute");
         assert_eq!(sent.blocks.len(), 3000);

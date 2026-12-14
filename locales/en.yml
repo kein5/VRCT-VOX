@@ -3508,6 +3508,8 @@ io_flow:
     file_stop: "Stop saving"
     file_incomplete: "Some files are incomplete. Check Inputs and outputs."
     file_partial: "Saving · Some files are incomplete"
+    file_finishing: "Finishing save {{n}}. Keep the drive connected."
+    file_finished: "Save {{n}} finished."
     file_live: "Saving"
     file_error: "Could not start saving. Check the folder and active plan."
     file_gap: "Incomplete file {{file}}. Data missing at {{ms}} ms."

@@ -592,8 +592,8 @@ fn vad_path_records_diagnostics_drops_oldest_on_queue_full_and_handles_format_ch
     outputs.lock().unwrap().push_back(Segments {
         energies: vec![500],
         segments: vec![
-            Segment { samples: one_second.clone(), cut: Cut::Limit },
-            Segment { samples: one_second.clone(), cut: Cut::Silence },
+            Segment { speech: (1, 0), samples: one_second.clone(), cut: Cut::Limit },
+            Segment { speech: (1, 0), samples: one_second.clone(), cut: Cut::Silence },
         ],
         noted: vec![
             Noted::Start,
@@ -660,7 +660,7 @@ fn vad_path_records_diagnostics_drops_oldest_on_queue_full_and_handles_format_ch
 
     // While recognizer is blocked, push 22 segments so the 20-slot queue drops the oldest 2.
     let overflow_segments: Vec<Segment> = (0..22)
-        .map(|i| Segment { samples: vec![(i + 1) as i16; 1600], cut: Cut::Silence })
+        .map(|i| Segment { speech: (1, 0), samples: vec![(i + 1) as i16; 1600], cut: Cut::Silence })
         .collect();
     outputs.lock().unwrap().push_back(Segments {
         energies: Vec::new(),
@@ -691,7 +691,7 @@ fn vad_path_records_diagnostics_drops_oldest_on_queue_full_and_handles_format_ch
     let before_interim = transcript_count();
     outputs.lock().unwrap().push_back(Segments {
         energies: Vec::new(),
-        segments: vec![Segment { samples: one_second.clone(), cut: Cut::Limit }],
+        segments: vec![Segment { speech: (1, 0), samples: one_second.clone(), cut: Cut::Limit }],
         noted: Vec::new(),
     });
     eventually_or(
@@ -703,7 +703,7 @@ fn vad_path_records_diagnostics_drops_oldest_on_queue_full_and_handles_format_ch
     let before_joined = transcript_count();
     outputs.lock().unwrap().push_back(Segments {
         energies: Vec::new(),
-        segments: vec![Segment { samples: one_second, cut: Cut::Silence }],
+        segments: vec![Segment { speech: (1, 0), samples: one_second, cut: Cut::Silence }],
         noted: Vec::new(),
     });
     eventually_or(
@@ -722,7 +722,7 @@ fn vad_path_records_diagnostics_drops_oldest_on_queue_full_and_handles_format_ch
     let before_safety = transcript_count();
     outputs.lock().unwrap().push_back(Segments {
         energies: Vec::new(),
-        segments: vec![Segment { samples: long_chunk, cut: Cut::Limit }],
+        segments: vec![Segment { speech: (1, 0), samples: long_chunk, cut: Cut::Limit }],
         noted: Vec::new(),
     });
     eventually_or(
@@ -777,7 +777,7 @@ fn volume_meter_mode_does_not_queue_vad_segments() {
     }));
     outputs.lock().unwrap().push_back(Segments {
         energies: vec![400],
-        segments: (0..22).map(|_| Segment { samples: vec![1; 160], cut: Cut::Silence }).collect(),
+        segments: (0..22).map(|_| Segment { speech: (1, 0), samples: vec![1; 160], cut: Cut::Silence }).collect(),
         noted: Vec::new(),
     });
     let (diag, log) = diagnostics();
@@ -835,7 +835,7 @@ fn a_revocation_drops_what_was_heard_before_it_and_transcripts_carry_their_epoch
             || format!("outputs={}", outputs.lock().unwrap().len()),
         );
     };
-    let segment = |samples: usize, cut: Cut| Segment { samples: vec![1000; samples], cut };
+    let segment = |samples: usize, cut: Cut| Segment { speech: (1, 0), samples: vec![1000; samples], cut };
 
     // The first request holds its answer until the test lets it go.
     let asked = Arc::new(Mutex::new(Vec::new()));

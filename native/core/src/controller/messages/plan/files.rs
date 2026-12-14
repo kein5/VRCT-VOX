@@ -4,7 +4,7 @@ use super::{Core, Project};
 use astarot_tts::events::AudioFrame;
 use std::{
     fs::{self, File},
-    io::{self, Seek, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -29,9 +29,28 @@ pub(super) struct Recorder {
 #[derive(Default)]
 struct State {
     run: Option<Run>,
+    sequence: u64,
+    batches: Vec<Batch>,
+}
+struct Batch {
+    id: u64,
     results: Vec<(String, Arc<AtomicU64>)>,
     workers: Vec<(std::thread::JoinHandle<()>, Arc<Progress>)>,
 }
+impl Batch {
+    fn pending(&self) -> bool {
+        self.workers.iter().any(|(job, _)| !job.is_finished())
+    }
+}
+
+#[derive(Default)]
+pub struct FileStatus {
+    pub active: Option<u64>,
+    pub finalizing: Vec<u64>,
+    pub finished: Vec<u64>,
+    pub gaps: Vec<(String, u64)>,
+}
+
 struct Run {
     start: Instant,
     speech_ns: i64,
@@ -85,22 +104,49 @@ impl Core {
             .as_ref()
             .is_some_and(|r| r.outputs.iter().any(|o| o.progress.live()))
     }
-    pub fn incomplete_files(&self) -> Vec<(String, u64)> {
-        self.delivery
-            .files
-            .state
-            .lock()
-            .unwrap()
-            .results
-            .iter()
-            .filter_map(|(name, at)| {
+    pub fn file_status(&self) -> FileStatus {
+        let state = self.delivery.files.state.lock().unwrap();
+        let mut status = FileStatus::default();
+        if state.run.as_ref().is_some_and(|r| r.outputs.iter().any(|o| o.progress.live())) {
+            status.active = Some(state.sequence);
+        }
+        for batch in &state.batches {
+            let pending = batch.pending();
+            let before = status.gaps.len();
+            for (name, at) in &batch.results {
                 let at = at.load(Relaxed);
-                (at != GOOD).then(|| (name.clone(), at))
-            })
-            .collect()
+                if at != GOOD {
+                    status.gaps.push((name.clone(), at));
+                }
+            }
+            if status.active != Some(batch.id) {
+                if pending {
+                    status.finalizing.push(batch.id);
+                } else if before == status.gaps.len() {
+                    status.finished.push(batch.id);
+                }
+            }
+        }
+        status
     }
+
+    pub fn incomplete_files(&self) -> Vec<(String, u64)> {
+        self.file_status().gaps
+    }
+
+    pub fn stop_file_run(&self, id: u64) {
+        self.close_files(Some(id));
+    }
+
     pub fn stop_files(&self) {
+        self.close_files(None);
+    }
+
+    fn close_files(&self, expected: Option<u64>) {
         let mut state = self.delivery.files.state.lock().unwrap();
+        if expected.is_some_and(|id| id != state.sequence) {
+            return;
+        }
         self.delivery.files.enabled.store(false, Relaxed);
         state.run = None;
     }
@@ -108,19 +154,26 @@ impl Core {
     /// Shutdown may wait briefly after closing admission. Neither the audio
     /// worker nor the Stop button waits here.
     pub(crate) fn finish_files(&self) {
-        let jobs = std::mem::take(&mut self.delivery.files.state.lock().unwrap().workers);
         let deadline = Instant::now() + Duration::from_secs(2);
-        for (job, progress) in jobs {
-            while !job.is_finished() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
+        loop {
+            {
+                let state = self.delivery.files.state.lock().unwrap();
+                if !state.batches.iter().any(Batch::pending) {
+                    return;
+                }
+                if Instant::now() >= deadline {
+                    for (job, progress) in state.batches.iter().flat_map(|batch| &batch.workers) {
+                        if !job.is_finished() {
+                            progress.fail(0);
+                        }
+                    }
+                    return;
+                }
             }
-            if job.is_finished() {
-                let _ = job.join();
-            } else {
-                progress.fail(0);
-            }
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
+
     pub fn start_files(&self, project: &Project, folder: &Path, epoch: u64) -> io::Result<()> {
         if !folder.is_absolute() || !folder.is_dir() || !project.has_files() {
             return Err(io::ErrorKind::InvalidInput.into());
@@ -136,17 +189,14 @@ impl Core {
         }
         let id = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let mut run = Run { start: Instant::now(), speech_ns: astarot_tts::clock::monotonic_ns(), outputs: vec![] };
-        state.workers.retain(|(job, _)| !job.is_finished());
-        if state.workers.len() > 32 {
+        // Preserve every still-draining run and the most recent results, including late errors.
+        if state.batches.iter().flat_map(|b| &b.workers).filter(|(job, _)| !job.is_finished()).count() > 32 {
             return Err(io::ErrorKind::WouldBlock.into());
         }
-        // A preceding worker may still be syncing its file. Keep its error
-        // visible even if a new run starts before that operation finishes.
-        state.results.retain(|(_, status)| Arc::strong_count(status) > 1);
-        if state.results.len() > 64 {
-            let remove = state.results.len() - 64;
-            state.results.drain(..remove);
-        }
+        state.sequence += 1;
+        let sequence = state.sequence;
+        state.batches.retain(|b| b.pending() || sequence - b.id <= 2);
+        let mut batch = Batch { id: sequence, workers: Vec::new(), results: Vec::new() };
         for (source, bits) in SOURCES.into_iter().zip(project.files) {
             for (kind, ext) in [(TXT, "txt"), (SRT, "srt"), (WAV, "wav"), (TRANSLATED, "translated.srt")] {
                 if bits & kind == 0 {
@@ -156,7 +206,7 @@ impl Core {
                 let path = folder.join(&name);
                 let (tx, rx) = sync_channel(256);
                 let missing = Arc::new(AtomicU64::new(GOOD));
-                state.results.push((name, missing.clone()));
+                batch.results.push((name, missing.clone()));
                 let progress = Arc::new(Progress { missing, audio_us: AtomicU64::new(0) });
                 let worker = progress.clone();
                 match std::thread::Builder::new().name("plan-file".into()).spawn(move || {
@@ -175,12 +225,13 @@ impl Core {
                         worker.fail(at)
                     }
                 }) {
-                    Ok(job) => state.workers.push((job, progress.clone())),
+                    Ok(job) => batch.workers.push((job, progress.clone())),
                     Err(_) => progress.fail(0),
                 }
                 run.outputs.push(Output { source, kind, tx, progress });
             }
         }
+        state.batches.push(batch);
         state.run = Some(run);
         self.delivery.files.enabled.store(true, Relaxed);
         Ok(())
@@ -258,13 +309,28 @@ fn time(ms: u64) -> String {
 
 fn create_part(path: &Path) -> io::Result<File> {
     let mut options = File::options();
-    options.write(true).create_new(true);
+    options.read(true).write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     options.open(path)
+}
+
+// Keep text on disk. A device handover may let a later translation finish first.
+// Only rebuild an out-of-order SRT, leaving the original part recoverable on failure.
+fn reorder(file: &mut File, path: &Path, cues: &mut [(u64, u64, u64)]) -> io::Result<()> {
+    cues.sort_by_key(|cue| cue.0);
+    let mut sorted = create_part(path)?;
+    for (i, &(_, offset, length)) in cues.iter().enumerate() {
+        writeln!(sorted, "{}", i + 1)?;
+        file.seek(SeekFrom::Start(offset))?;
+        if io::copy(&mut Read::by_ref(file).take(length), &mut sorted)? != length {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+    }
+    sorted.sync_all()
 }
 
 fn write_stream(
@@ -285,12 +351,15 @@ fn write_stream(
         let mut size = 0u32;
         let mut format = None;
         let mut count = 0u64;
+        let mut cues = Vec::new();
+        let mut unordered = false;
+        let mut offset = 0;
         while let Some(packet) = packets.peek() {
             if !progress.live() {
                 progress.fail(packet.at);
                 return Ok(());
             }
-            if count > 0 && packet.at < *at {
+            if kind == WAV && count > 0 && packet.at < *at {
                 progress.fail(packet.at);
                 return Ok(());
             }
@@ -301,7 +370,13 @@ fn write_stream(
                     if kind == TXT {
                         writeln!(file, "{text}")?
                     } else {
-                        writeln!(file, "{count}\n{} --> {}\n{text}\n", time(packet.at), time(packet.end))?
+                        let number = format!("{count}\n");
+                        let body = format!("{} --> {}\n{text}\n\n", time(packet.at), time(packet.end));
+                        write!(file, "{number}{body}")?;
+                        unordered |= cues.last().is_some_and(|&(start, _, _)| packet.at < start);
+                        offset += number.len() as u64;
+                        cues.push((packet.at, offset, body.len() as u64));
+                        offset += body.len() as u64;
                     }
                 }
                 Data::Audio(frame, us) => {
@@ -332,12 +407,21 @@ fn write_stream(
             file.write_all(&header)?;
         }
         file.sync_all()?;
+        let sorted = target.with_added_extension("sorted.part");
+        if unordered {
+            reorder(&mut file, &sorted, &mut cues)?;
+        }
         drop(file);
         // Publish without replacing another recording, also on Windows.
         if !progress.live() {
             return Ok(());
         }
-        fs::hard_link(&part, &target)?;
+        if unordered {
+            fs::hard_link(&sorted, &target)?;
+            fs::remove_file(sorted)?;
+        } else {
+            fs::hard_link(&part, &target)?;
+        }
         fs::remove_file(part)?;
         segment += 1;
     }
@@ -387,6 +471,7 @@ mod tests {
         core.file_text("chat", at(500), None, Some("two"), false);
         let interval = Some((at(123), at(2345)));
         core.file_text("speaker", at(4000), interval, Some("original"), false);
+        core.file_text("speaker", at(4500), Some((at(3000), at(4000))), Some("later"), true);
         core.file_text("speaker", at(5000), interval, Some("translated"), true);
         let audio = AudioFrame::mono(vec![42; 16000], 8000).unwrap();
         core.file_audio("chat", 0, Some(&audio));
@@ -400,6 +485,10 @@ mod tests {
         for suffix in ["speaker.srt", "speaker.translated.srt"] {
             assert!(wait_for(dir.path(), suffix).starts_with(b"1\n00:00:00,123 --> 00:00:02,345\n"));
         }
+        assert_eq!(
+            wait_for(dir.path(), "speaker.translated.srt"),
+            b"1\n00:00:00,123 --> 00:00:02,345\ntranslated\n\n2\n00:00:03,000 --> 00:00:04,000\nlater\n\n"
+        );
         let wav = wait_for(dir.path(), "chat.wav");
         assert_eq!(&wav[44..], audio.pcm());
         assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()), 16000);
@@ -443,6 +532,36 @@ mod tests {
             out.send(packet(5));
             assert_eq!(out.progress.missing.load(Relaxed), 5);
         }
+    }
+
+    #[test]
+    fn a_delayed_stop_cannot_close_the_next_run_and_publication_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let mut p = core.default_project().duplicate("copy".into());
+        p.files[1] = TXT;
+        let p = core.save_project(p).unwrap();
+        assert!(core.select_project(p.clone(), core.delivery_epoch()));
+        core.start_files(&p, dir.path(), core.delivery_epoch()).unwrap();
+        let first = core.file_status().active.unwrap();
+        core.stop_file_run(first);
+        core.start_files(&p, dir.path(), core.delivery_epoch()).unwrap();
+        let second = core.file_status().active.unwrap();
+        core.stop_file_run(first);
+        assert_eq!(core.file_status().active, Some(second));
+        core.file_text("chat", Instant::now(), None, Some("second"), false);
+        core.stop_file_run(second);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status = core.file_status();
+            if status.finished.contains(&second) {
+                break;
+            }
+            assert!(status.finalizing.contains(&second));
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert_eq!(wait_for(dir.path(), "chat.txt"), b"second\n");
     }
 
     #[test]
