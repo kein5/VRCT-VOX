@@ -490,6 +490,12 @@ impl Voice {
         };
         let speech = LeveledSpeech { router: AudioRouter::new(Arc::new(factory)), volume: volume_of(config, keys::TTS_OUTPUT_VOLUME) };
         let mut options = BusOptions::new(Arc::new(speech));
+        let owner = Arc::downgrade(core);
+        options.audio_tap = Some(Arc::new(move |event, frame| {
+            if let Some(core) = owner.upgrade() {
+                core.file_audio(event.source.as_str(), event.timestamp_ns, frame);
+            }
+        }));
         let voicevox_places = VoicevoxPlaces {
             worker: platform.voicevox_worker(&app_dir),
             runtimes_root: env.state_dir.join("vc_runtimes"),

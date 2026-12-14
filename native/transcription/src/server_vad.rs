@@ -296,7 +296,7 @@ impl ServerSegmenter {
             // A natural end is known once the silence after it has lasted: what was heard since.
             let waited = if cut == Cut::Silence { self.duration(self.heard - end) } else { Duration::ZERO };
             self.noted.push(Noted::End { cut, length, waited });
-            segments.push(Segment { samples, cut });
+            segments.push(Segment { samples, cut, speech: (self.heard - start, self.heard - end) });
         }
     }
 
@@ -370,6 +370,12 @@ impl ServerSegmenter {
 impl Segmenter for ServerSegmenter {
     fn feed(&mut self, samples: &[i16]) -> Segments {
         let mut heard = self.fallback.feed(samples);
+        // Held energy cuts are relative to the feed that produced them.
+        for cut in &mut self.held {
+            let frames = (samples.len() / self.channels) as u64;
+            cut.speech.0 += frames;
+            cut.speech.1 += frames;
+        }
         if matches!(self.link, Link::Failed) {
             heard.segments.splice(0..0, std::mem::take(&mut self.held));
             return heard;
@@ -647,6 +653,7 @@ mod tests {
         assert_eq!(segment.cut, Cut::Silence);
         // From the region's start less the padding to its end plus the padding.
         let (start, end) = (frame(840.0), frame(2160.0));
+        assert_eq!(segment.speech, (feeding.fed - start, feeding.fed - end));
         assert_eq!(segment.samples.len() as u64, (end - start) * CHANNELS as u64);
         assert_eq!(segment.samples[0], 0, "the padding before the speech is the silence heard");
         let first_loud = (frame(1000.0) - start) as usize * CHANNELS;

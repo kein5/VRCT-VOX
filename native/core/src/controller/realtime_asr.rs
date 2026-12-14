@@ -1711,7 +1711,11 @@ impl Core {
                 // The settings as the update arrived (`MessageSnapshot.capture` in `admit`), and
                 // a final's place in the chatbox order: its caption rows, its translation and its
                 // outputs all use them, whatever changes while it waits (decision 80).
-                let arrival = core.as_ref().map(|core| core.admit_message(spec(source), spoken.as_deref(), update.is_final));
+                let arrival = core.as_ref().map(|core| {
+                    let mut arrival = core.admit_message(spec(source), spoken.as_deref(), update.is_final);
+                    arrival.interval = update.interval;
+                    arrival
+                });
                 // Both sinks must belong to the same admission. Take the lock only once.
                 let (caption, ticket) = plan.as_ref().map_or((None, None), |p| {
                     let runtime = p.lock().unwrap_or_else(|e| e.into_inner());

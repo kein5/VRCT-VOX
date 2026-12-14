@@ -3105,3 +3105,46 @@ fn either_route_can_retry_a_failed_conversion_without_opening_passthrough() {
         run.ui.stop();
     }
 }
+
+#[test]
+fn saving_speech_is_explicit_and_a_lost_folder_does_not_interrupt_the_device() {
+    use astarot_core::controller::messages::plan::files::{TXT, WAV};
+    let run = start(json!({}), Platform::Windows);
+    let server = FakeTts::speechcpp(0.2);
+    let core = run.ui.backend.core();
+    let mut plan = core.default_project().duplicate("Local".into());
+    plan.files[1] = TXT | WAV;
+    let plan = core.save_project(plan).unwrap();
+    assert!(core.select_project(plan.clone(), core.revoke_delivery()));
+    speaking(&run, &server);
+    let say = |n: usize| {
+        run.ui.ok("/run/send_message_box", Some(json!({"id": format!("speech-{n}"), "message": "sample"})));
+        eventually("speech finished", || run.status()["completed"] == n);
+        assert_eq!(run.played_on(OUTPUT), n * 9600);
+    };
+    say(1);
+    assert!(!core.saving_files());
+    let folder = tempfile::tempdir().unwrap();
+    core.start_files(&plan, folder.path(), core.delivery_epoch()).unwrap();
+    say(2);
+    core.stop_files();
+    let find = |ext: &str| {
+        std::fs::read_dir(folder.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|path| path.extension().is_some_and(|x| x == ext))
+    };
+    eventually("both files closed", || find("wav").is_some() && find("txt").is_some());
+    let wav = std::fs::read(find("wav").unwrap()).unwrap();
+    assert_eq!(&wav[44..], &run.voice.played().into_iter().filter(|p| p.device == OUTPUT).nth(1).unwrap().bytes);
+    assert_eq!(std::fs::read_to_string(find("txt").unwrap()).unwrap(), "sample\n");
+    let lost = tempfile::tempdir().unwrap();
+    core.start_files(&plan, lost.path(), core.delivery_epoch()).unwrap();
+    lost.close().unwrap();
+    say(3);
+    eventually("each branch reports the gap", || core.incomplete_files().len() == 2);
+    assert!(!core.saving_files());
+    say(4);
+    run.ui.stop();
+}

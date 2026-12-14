@@ -82,6 +82,9 @@ windows-sys = { workspace = true, features = [
     # DPAPI for the API keys' file that keys move from (src/config/secrets.rs).
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
+    # Create shared plans relative to an open directory handle.
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
     "Win32_System_IO",
     "Win32_UI_Shell",
 ] }

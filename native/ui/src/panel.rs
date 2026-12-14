@@ -27,7 +27,7 @@ use crate::language_settings::LanguageView;
 use crate::message_box::{CHATBOX_MAX_LENGTH, SendRules, chatbox_length, is_too_long};
 use crate::notices::STARTUP_STEPS;
 use astarot_core::controller::messages::plan::Project;
-use crate::io_flow::{Projects, FlowView, GpuView, LaneView};
+use crate::io_flow::{FileAction, Projects, FlowView, GpuView, LaneView};
 use crate::quick_settings::QuickView;
 use crate::settings_frame::PageId;
 use crate::tab_stops::TabStops;
@@ -45,6 +45,7 @@ const NARROW_MESSAGE_WIDTH: f32 = 300.0;
 /// What was pressed on the panel, for its host to carry out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PanelAction {
+    Files(FileAction),
     SaveProject(Box<Project>),
     ApplyProject(Box<Project>),
     StopAll,
@@ -163,6 +164,8 @@ pub struct ControlPanel {
     languages_open: bool,
     /// Whether the inputs and outputs are open.
     flow_open: bool,
+    folder: String,
+    share_path: String,
     editing: Option<Project>,
     project_source: Option<Project>,
 }
@@ -176,7 +179,18 @@ impl Default for ControlPanel {
 impl ControlPanel {
     pub fn new() -> Self {
         // Every control of the panel is a stop: Tab goes round among them.
-        Self { stops: TabStops::new().closed(), stop_announced: None, message_focused: false, quick_open: false, languages_open: false, flow_open: false, editing: None, project_source: None }
+        Self {
+            stops: TabStops::new().closed(),
+            stop_announced: None,
+            message_focused: false,
+            quick_open: false,
+            languages_open: false,
+            flow_open: false,
+            folder: String::new(),
+            share_path: String::new(),
+            editing: None,
+            project_source: None,
+        }
     }
 
     /// Draws the panel and returns what was pressed in this frame.
@@ -201,14 +215,22 @@ impl ControlPanel {
             let (_, voice_resp) = ui.column().w_fill().children_with_response(|ui| {
                 self.voice_actions(ui, cx, &mut actions);
                 if let Some(view) = cx.flow.and_then(|v| v.projects.as_ref()) {
+                    if view.incomplete { ui.text(flow_text::FILE_INCOMPLETE).w_fill(); }
                     ui.row().w_fill().items_center().children(|ui| {
                         let name = view.active.as_ref().map_or_else(|| flow_text::PROJECT_DEFAULT.to_string(), |p| p.name.clone());
+                        if let Some(run) = view.saving {
+                            ui.text(tr!(flow_text::FILE_LIVE));
+                            let stop = ui.key(("stop-files", run), |ui| ui.button(tr!(flow_text::FILE_STOP)).small().outline().response());
+                            self.stops.add(&stop);
+                            if stop.clicked() { actions.push(PanelAction::Files(FileAction::Stop(run))); }
+                        }
                         if view.recording { ui.text(tr!(flow_text::RECORDING_NOW)); }
                         ui.text(tr!(flow_text::ACTIVE_PROJECT, name = name)).w_fill().truncate();
-                        let stop = ui.button(tr!(flow_text::STOP_ALL)).small().outline().response();
+                        let stop = ui.key("stop-all", |ui| ui.button(tr!(flow_text::STOP_ALL)).small().outline().response());
                         self.stops.add(&stop);
                         if stop.clicked() { actions.push(PanelAction::StopAll); }
                     });
+                    if let Some(line) = view.file_updates.first() { ui.text(line).w_fill(); }
                 }
             });
             let voice_rect = voice_resp.rect();
@@ -442,7 +464,13 @@ impl ControlPanel {
     fn project_editor(&mut self, ui: &mut Ui<'_>, view: &Projects, actions: &mut Vec<PanelAction>) {
         use flow_text as words;
         let default = words::PROJECT_DEFAULT.to_string();
-        let name = |p: &Project| if p.name.is_empty() { default.clone() } else { p.name.clone() };
+        let name = |p: &Project| {
+            if p.name.is_empty() {
+                default.clone()
+            } else if p.id != 0 && view.saved.iter().any(|other| other.id != p.id && other.name == p.name) {
+                format!("{} · {}", p.name, p.id)
+            } else { p.name.clone() }
+        };
         let routes = [("mic_chatbox", words::MIC_EDGE), ("chat_chatbox", words::CHAT_EDGE),
             ("speaker_caption", words::SPEAKER_EDGE), ("ocr_caption", words::OCR_EDGE)];
         let mut copy = self.editing.is_some();
@@ -452,6 +480,20 @@ impl ControlPanel {
             let response = ui.button(&label).small().outline().self_stretch().disabled(!enabled).response();
             if enabled { stops.add(&response); }
             response.clicked()
+        };
+        let destination = |ui: &mut Ui<'_>, stops: &mut TabStops, action: FileAction, label: String, ready: bool| {
+            if let Some((_, path, id)) = view.prepared.as_ref().filter(|(pending, ..)| pending == &action) {
+                ui.text(tr!(words::FILE_DESTINATION, path = path.clone())).w_fill();
+                if ui.key(("confirm-folder", *id), |ui| button(ui, stops, label, ready)) {
+                    return Some(FileAction::Confirm(*id));
+                }
+                if button(ui, stops, words::FILE_CANCEL.to_string(), ready) {
+                    return Some(FileAction::CancelDestination);
+                }
+            } else if button(ui, stops, words::FILE_CHECK.to_string(), ready) {
+                return Some(action);
+            }
+            None
         };
         let unlocked = !view.busy;
         if let Some(note) = &view.notice { ui.text(note).w_fill(); }
@@ -520,6 +562,46 @@ impl ControlPanel {
                 }
             });
         }
+        if copy {
+            use astarot_core::controller::messages::plan::files::{SRT, TRANSLATED, TXT, WAV};
+            ui.text(words::FILE_OPTIONS).w_fill();
+            for (index, source) in
+                [words::FILE_MIC, words::FILE_CHAT, words::FILE_SPEAKER, words::FILE_OCR].into_iter().enumerate()
+            {
+                ui.text(source).w_fill();
+                for (flag, label) in [
+                    (TXT, words::FILE_TXT),
+                    (SRT, words::FILE_SRT),
+                    (TRANSLATED, words::FILE_TRANSLATION),
+                    (WAV, words::FILE_WAV),
+                ] {
+                    if index >= 2 && flag == WAV {
+                        continue;
+                    }
+                    let mut on = item.files[index] & flag != 0;
+                    let accessible = tr!(words::FILE_LABEL, source = source.to_string(), format = label.to_string()).to_string();
+                    let field = ui.key(("file", index, flag), |ui| {
+                        ui.toggle(&mut on, label.to_string())
+                            .aria_label(&accessible)
+                            .small()
+                            .outline()
+                            .self_stretch()
+                            .disabled(!unlocked)
+                            .response()
+                    });
+                    if unlocked {
+                        self.stops.add(&field);
+                    }
+                    if field.changed() {
+                        if on {
+                            item.files[index] |= flag;
+                        } else {
+                            item.files[index] &= !flag;
+                        }
+                    }
+                }
+            }
+        }
         if copy && !saved(&item) {
             ui.text(tr!(words::UNSAVED)).w_fill();
             if button(ui, &mut self.stops, words::SAVE_PLAN.to_string(), unlocked && !item.name.trim().is_empty() && ui.input().preedit.is_empty()) {
@@ -531,6 +613,47 @@ impl ControlPanel {
                 return;
             }
         } else {
+            if item.has_files() && view.active.as_ref() == Some(&item) && view.saving.is_none() {
+                let field = ui
+                    .text_input(&mut self.folder)
+                    .w_fill()
+                    .aria_label(tr!(words::FILE_FOLDER))
+                    .placeholder(tr!(words::FILE_FOLDER))
+                    .response();
+                self.stops.add(&field);
+                let ready = unlocked && !self.folder.is_empty() && ui.input().preedit.is_empty();
+                let start = FileAction::Start(Box::new(item.clone()), self.folder.clone(), view.epoch);
+                if let Some(action) = destination(ui, &mut self.stops, start, words::FILE_START.to_string(), ready) {
+                    actions.push(PanelAction::Files(action));
+                }
+                if button(ui, &mut self.stops, words::FILE_RECOVER.to_string(), ready) {
+                    actions.push(PanelAction::Files(FileAction::Recover(self.folder.clone())));
+                }
+            }
+            ui.text(words::SHARE_PLAN).w_fill();
+            let field = ui
+                .text_input(&mut self.share_path)
+                .w_fill()
+                .aria_label(tr!(words::SHARE_PATH))
+                .placeholder(tr!(words::SHARE_PATH))
+                .response();
+            self.stops.add(&field);
+            let ready = unlocked && !self.share_path.is_empty() && ui.input().preedit.is_empty();
+            if button(ui, &mut self.stops, words::SHARE_IMPORT.to_string(), ready) {
+                actions.push(PanelAction::Files(FileAction::Import(self.share_path.clone())));
+            }
+            if button(ui, &mut self.stops, words::SHARE_PREVIEW.to_string(), unlocked) {
+                actions.push(PanelAction::Files(FileAction::Preview(Box::new(item.clone()))));
+            }
+            if let Some((_, json)) = view.preview.as_ref().filter(|(p, _)| p == &item) {
+                for line in json.lines() {
+                    ui.text(line).w_fill();
+                }
+                let export = FileAction::Export(self.share_path.clone());
+                if let Some(action) = destination(ui, &mut self.stops, export, words::SHARE_EXPORT.to_string(), ready) {
+                    actions.push(PanelAction::Files(action));
+                }
+            }
             for line in &view.forecast { ui.text(line).w_fill(); }
             if button(ui, &mut self.stops, words::APPLY_PLAN.to_string(), unlocked && item.provider_matches(&view.default) && view.active.as_ref().unwrap_or(&view.default) != &item) {
                 actions.push(PanelAction::ApplyProject(Box::new(item.clone())));
@@ -558,7 +681,24 @@ impl ControlPanel {
         }
         let small = theme.typography.description;
         let quiet = theme.palette.secondary_text;
-        if let Some(projects) = &view.projects { self.project_editor(ui, projects, actions); }
+        if let Some(projects) = &view.projects {
+            for block in cx.switches.iter().filter_map(|switch| switch.block.as_ref()) {
+                ui.text(block.words()).w_fill();
+            }
+            for line in projects.file_updates.iter().skip(1).chain(&projects.problems) {
+                ui.text(line).w_fill();
+            }
+            if !projects.warning_ids.is_empty() {
+                let ack = ui.key(("file-warnings", &projects.warning_ids), |ui| {
+                    ui.button(tr!(flow_text::FILE_ACK)).small().outline().self_stretch().response()
+                });
+                self.stops.add(&ack);
+                if ack.clicked() {
+                    actions.push(PanelAction::Files(FileAction::Acknowledge(projects.warning_ids.clone())));
+                }
+            }
+            self.project_editor(ui, projects, actions);
+        }
         ui.text(tr!(flow_text::HINT)).w_fill().text_size(small).text_color(quiet);
         if view.lanes.is_empty() {
             status_readout(ui, theme, ReadoutTone::Info, &flow_text::LOADING.to_string());

@@ -1375,7 +1375,7 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.app.switches = six();
     let mut flow = IoFlow::new().view();
     flow.projects = Some(Projects { default: Project::from_config(&config), active: None, saved: vec![],
-        forecast: vec![], recording: false, busy: false, notice: None });
+        forecast: vec![], saving: None, file_updates: vec![], warning_ids: vec![], incomplete: false, epoch: 0, problems: vec![], preview: None, prepared: None, recording: false, busy: false, notice: None });
     stage.app.flow = Some(flow);
     stage.frames(3);
     stage.tab_to(Role::Button, &words::OPEN.to_string());
@@ -1392,15 +1392,31 @@ fn project_controls_work_by_keyboard_in_a_narrow_panel_with_japanese_ime() {
     stage.frames(3);
     stage.tab_to(Role::Button, &words::MIC_EDGE.to_string());
     stage.key(Key::Space);
+    let label = astarot_i18n::tr!(words::FILE_LABEL, source = words::FILE_MIC.to_string(), format = words::FILE_TXT.to_string())
+        .to_string();
+    stage.tab_to(Role::Button, &label);
+    stage.key(Key::Space);
     stage.tab_to(Role::Button, &words::SAVE_PLAN.to_string());
     stage.key(Key::Space);
     let asked = stage.take_asked();
     let [PanelAction::SaveProject(copy)] = asked.as_slice() else { panic!("{asked:?}") };
     assert!(!copy.routes.get("mic_chatbox").on);
+    assert_eq!(copy.files, [1, 0, 0, 0]);
     assert!(copy.name.contains("会話"));
+    stage.app.flow.as_mut().unwrap().projects.as_mut().unwrap().saving = Some(42);
+    stage.frames(3);
+    assert!(stage.says(&words::FILE_LIVE.to_string()));
+    stage.tab_to(Role::Button, &words::FILE_STOP.to_string());
+    stage.key(Key::Space);
+    assert_eq!(stage.take_asked(), [PanelAction::Files(astarot_ui::io_flow::FileAction::Stop(42))]);
     stage.tab_to(Role::Button, &words::STOP_ALL.to_string());
     let rect = stage.rect(Role::Button, &words::STOP_ALL.to_string());
     assert!(rect.x >= 0. && rect.x + rect.w <= 300. && rect.y >= 0. && rect.y < 160.);
     stage.key(Key::Space);
     assert_eq!(stage.take_asked(), [PanelAction::StopAll]);
+    stage.app.flow.as_mut().unwrap().projects.as_mut().unwrap().warning_ids = vec![1, 3];
+    stage.frames(3);
+    stage.tab_to(Role::Button, &words::FILE_ACK.to_string());
+    stage.key(Key::Space);
+    assert_eq!(stage.take_asked(), [PanelAction::Files(astarot_ui::io_flow::FileAction::Acknowledge(vec![1, 3]))]);
 }

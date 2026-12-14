@@ -69,17 +69,36 @@ const KEPT_LEVELS: Duration = Duration::from_secs(60);
 /// audio (#1516), so that the blocks of an utterance the server places can be found again.
 #[derive(Default)]
 struct Sent {
+    times: crate::capture_times::CaptureTimes,
     blocks: VecDeque<(u64, u16)>,
-    samples: u64,
 }
 
 impl Sent {
-    fn push(&mut self, block: &[i16]) -> u16 {
+    fn retain_pending(&mut self, placed: &VecDeque<(String, f64, Option<f64>)>, pending_since: &HashMap<String, Instant>) {
+        // Keep the block containing the earliest pending start until
+        // its final or discard. Timeouts bound the outstanding items.
+        self.times.retain_from = placed
+            .iter()
+            .filter(|(item, _, _)| pending_since.contains_key(item))
+            .map(|(_, start, _)| (*start * f64::from(RATE) / 1000.0).round() as u64)
+            .min();
+    }
+
+    fn interval(&self, start: f64, end: f64) -> Option<(Instant, Instant)> {
+        if !(start >= 0.0 && end > start) {
+            return None;
+        }
+        let position = |ms: f64| (ms * f64::from(RATE) / 1000.0).round() as u64;
+        self.times.interval(position(start), position(end), RATE)
+    }
+
+    fn push(&mut self, block: &[i16], heard: Instant) -> u16 {
         let level = u16::try_from(pcm::rms(block)).unwrap_or(u16::MAX);
-        self.blocks.push_back((self.samples, level));
-        self.samples += block.len() as u64;
+        self.blocks.push_back((self.times.frames, level));
+        // Also cover the time before the server sends a start event.
+        self.times.push(block.len() as u64, heard, u64::from(RATE) * Limits::default().first_result.as_secs());
         let kept = u64::from(RATE) * KEPT_LEVELS.as_secs();
-        while self.blocks.front().is_some_and(|(start, _)| self.samples - start > kept) {
+        while self.blocks.front().is_some_and(|(start, _)| self.times.frames - start > kept) {
             self.blocks.pop_front();
         }
         level
@@ -928,7 +947,7 @@ impl Session {
                         } else {
                             gated(block)
                         };
-                        self.heard(sent.push(&block));
+                        self.heard(sent.push(&block, heard));
                         let message = json!({ "type": "input_audio_buffer.append", "audio": base64(&pcm::bytes(&block)) });
                         socket.send(Message::text(message.to_string())).map_err(|_| Failure::session("send_failed"))?;
                     }
@@ -945,8 +964,9 @@ impl Session {
                 if boundary % 2 == 1 {
                     continue;
                 }
-                place(&mut placed, &event);
-                let updates = events.accept(&event).map_err(|_| Failure::session("invalid_event"))?;
+                let updates = events
+                    .accept_with(&event, |event| place(&mut placed, event))
+                    .map_err(|_| Failure::session("invalid_event"))?;
                 let mut first_result = false;
                 for mut update in updates {
                     update.text = terms.corrected(&update.text);
@@ -963,6 +983,7 @@ impl Session {
                     {
                         let (_, start, end) = placed.remove(at).expect("found above");
                         if update.is_final {
+                            update.interval = end.and_then(|end| sent.interval(start, end));
                             update.levels = sent.between(start, end.unwrap_or(f64::MAX));
                         }
                     }
@@ -994,6 +1015,7 @@ impl Session {
                         (item, since)
                     })
                     .collect();
+                sent.retain_pending(&placed, &pending_since);
                 first_result_seen |= first_result;
             }
             Err(Failure::Stopped)
@@ -1175,21 +1197,85 @@ mod tests {
         assert_eq!(sound_ms(&[900; 15], 0), 300, "a threshold of 0 takes every block");
     }
 
+    #[test]
+    fn server_times_start_with_the_first_audio_even_when_capture_is_delayed() {
+        let mut sent = Sent::default();
+        assert_eq!(sent.interval(10.0, 20.0), None);
+        let first = Instant::now() - Duration::from_millis(200);
+        sent.push(&[1; 480], first);
+        sent.push(&[1; 480], first + Duration::from_millis(20));
+        assert_eq!(sent.interval(10.0, 40.0), Some((first + Duration::from_millis(10), first + Duration::from_millis(40))));
+    }
+
+    #[test]
+    fn replaying_a_start_after_the_end_preserves_the_final_interval() {
+        use serde_json::json;
+        let mut events = Events::new("mic", "ns".into());
+        let mut placed = VecDeque::new();
+        let start = json!({"event_id":"1", "item_id":"a", "type":"input_audio_buffer.speech_started", "audio_start_ms":120});
+        let stop = json!({"event_id":"2", "item_id":"a", "type":"input_audio_buffer.speech_stopped", "audio_end_ms":900});
+        let done = json!({"event_id":"3", "item_id":"a", "type":"conversation.item.input_audio_transcription.completed",
+                          "transcript":"hello", "stop":"complete"});
+        let mut accept = |e: &Value| events.accept_with(e, |event| place(&mut placed, event)).unwrap();
+        for event in [&start, &stop, &start] {
+            assert!(accept(event).is_empty());
+        }
+        let updates = accept(&done);
+        assert_eq!(updates.len(), 1);
+        assert!(updates[0].is_final);
+        assert_eq!(placed.pop_front(), Some((updates[0].item_id.clone(), 120.0, Some(900.0))));
+    }
+
+    #[test]
+    fn a_pending_first_result_keeps_both_boundaries_across_a_gap() {
+        let mut sent = Sent::default();
+        let t = Instant::now();
+        let at = |n: u64| t + Duration::from_millis(n * 20 + if n >= 10 { 500 } else { 0 });
+        for n in 0..6000 {
+            sent.push(&[1; 480], at(n));
+        }
+        assert_eq!(sent.interval(0.0, 500.0), Some((t, at(25))));
+        let placed = VecDeque::from([("a".to_string(), 0.0, Some(500.0))]);
+        sent.retain_pending(&placed, &HashMap::from([("a".to_string(), t)]));
+        for n in 6000..6750 {
+            sent.push(&[1; 480], at(n));
+        }
+        assert_eq!(sent.interval(0.0, 500.0), Some((t, at(25))));
+        sent.retain_pending(&placed, &HashMap::new());
+        sent.push(&[1; 480], at(6750));
+        assert_eq!(sent.interval(0.0, 500.0), None);
+    }
+
+    #[test]
+    fn server_positions_follow_each_capture_gap() {
+        let mut sent = Sent::default();
+        let t = Instant::now();
+        let at = |ms| t + Duration::from_millis(ms);
+        for ms in [0, 520, 1540] {
+            sent.push(&[1; 480], at(ms));
+        }
+        assert_eq!(sent.interval(0.0, 20.0), Some((t, at(20))));
+        assert_eq!(sent.interval(20.0, 40.0), Some((at(520), at(540))));
+        assert_eq!(sent.interval(45.0, 60.0), Some((at(1545), at(1560))));
+        assert_eq!(sent.interval(15.0, 50.0), Some((at(15), at(1550))));
+    }
+
     // #1516: the blocks sent are found again where the server placed an utterance, by the time
     // they start at in the session's audio; a minute of them is kept.
     #[test]
     fn the_levels_of_an_utterance_are_the_blocks_sent_where_the_server_placed_it() {
         let mut sent = Sent::default();
+        let heard = Instant::now();
         for level in [0i16, 100, 200, 300, 400] {
             let block = vec![level; 480];
-            assert_eq!(sent.push(&block), level.unsigned_abs());
+            assert_eq!(sent.push(&block, heard), level.unsigned_abs());
         }
         assert_eq!(sent.between(20.0, 60.0), vec![100, 200]);
         assert_eq!(sent.between(0.0, f64::MAX), vec![0, 100, 200, 300, 400]);
         assert_eq!(sent.between(-5.0, 10.0), vec![0]);
         assert!(sent.between(100.0, 200.0).is_empty());
         for _ in 0..3000 {
-            sent.push(&[0; 480]);
+            sent.push(&[0; 480], heard);
         }
         assert!(sent.between(0.0, 100.0).is_empty(), "older than a minute");
         assert_eq!(sent.blocks.len(), 3000);

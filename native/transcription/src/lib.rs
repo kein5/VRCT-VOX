@@ -15,6 +15,7 @@
 //! Nothing here logs or returns recognised text, audio or a key in a diagnostic.
 
 pub mod capture;
+mod capture_times;
 pub mod diagnostics;
 mod endpoint_choice;
 pub mod energy;

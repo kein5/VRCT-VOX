@@ -108,7 +108,7 @@ pub enum Event {
     /// A transcript, with the delivery epoch ([`Hold::epoch`]) its audio was heard and asked
     /// about in; 0 for a recorder started without a hold. The owner delivers it only while that
     /// epoch holds.
-    Transcript(Transcript, u64),
+    Transcript(Transcript, u64, (Instant, Instant)),
     /// The pipeline stopped; reported once.
     Failed(Failure),
 }
@@ -187,7 +187,7 @@ impl Shared {
     fn chunk(&self, samples: &[i16], rate: u32, channels: u16) -> Chunk {
         let heard_in = self.epoch();
         let paused = self.hold.paused.load(Ordering::SeqCst);
-        Chunk { samples: samples.to_vec(), rate, channels, heard_in, paused }
+        Chunk { captured: Instant::now(), samples: samples.to_vec(), rate, channels, heard_in, paused }
     }
 
     fn heard(&self, level: u32) {
@@ -277,6 +277,7 @@ pub struct Recorder {
 /// whether the hold paused it then (RR-02). It can wait in the channel while the listener is
 /// busy, so a mute that came and went meanwhile still holds it back.
 struct Chunk {
+    captured: Instant,
     samples: Vec<i16>,
     rate: u32,
     channels: u16,
@@ -310,11 +311,15 @@ impl Recorder {
         for candidate in candidates {
             let (sender, receiver): (SyncSender<Chunk>, Receiver<Chunk>) = sync_channel(256);
             let feeding = Arc::clone(&shared);
-            let on_audio = Box::new(move |samples: &[i16], rate: u32, channels: u16, _captured_ago: Option<Duration>| {
+            let on_audio = Box::new(move |samples: &[i16], rate: u32, channels: u16, captured_ago: Option<Duration>| {
                 if !feeding.running() {
                     return false;
                 }
-                match sender.try_send(feeding.chunk(samples, rate, channels)) {
+                let mut chunk = feeding.chunk(samples, rate, channels);
+                if let Some(at) = captured_ago.and_then(|age| chunk.captured.checked_sub(age)) {
+                    chunk.captured = at;
+                }
+                match sender.try_send(chunk) {
                     Ok(()) | Err(TrySendError::Full(_)) => true,
                     Err(TrySendError::Disconnected(_)) => false,
                 }
@@ -445,10 +450,11 @@ impl Drop for Recorder {
 fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, energy: bool, transcribing: bool) {
     let mut listener: Option<(Box<dyn Segmenter>, u32, usize)> = None;
     let mut was_paused = false;
+    let mut times = crate::capture_times::CaptureTimes::default();
     // The delivery epoch of what the segmenter holds and the queue keeps.
     let mut heard_in = shared.clips.lock().unwrap_or_else(|e| e.into_inner()).epoch;
     while shared.running() {
-        let Chunk { samples, rate, channels, heard_in: came_in, paused: came_paused } = match receiver.recv_timeout(Duration::from_millis(100)) {
+        let Chunk { captured, samples, rate, channels, heard_in: came_in, paused: came_paused } = match receiver.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => chunk,
             Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => break,
@@ -462,6 +468,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
             heard_in = epoch;
             if let Some((listener, _, _)) = listener.as_mut() {
                 listener.reset();
+                times = Default::default();
             }
             let mut queue = shared.clips.lock().unwrap_or_else(|e| e.into_inner());
             queue.clips.clear();
@@ -479,6 +486,7 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
         if came_paused || shared.hold.paused.load(Ordering::SeqCst) {
             if let Some((listener, _, _)) = listener.as_mut() {
                 listener.reset();
+                times = Default::default();
             }
             was_paused = true;
             continue;
@@ -498,9 +506,13 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
                 None => energy,
             };
             listener = Some((created, rate, channels));
+            times = Default::default();
             shared.clips.lock().unwrap_or_else(|e| e.into_inner()).format = Some((rate, channels));
         }
         let (current, _, _) = listener.as_mut().expect("made above");
+        let count = (samples.len() / channels) as u64;
+        let duration = Duration::from_secs_f64(count as f64 / f64::from(rate.max(1)));
+        times.push(count, captured.checked_sub(duration).unwrap_or(captured), u64::from(rate.max(1)) * 60);
         let heard = current.feed(&samples);
         if let Some(diagnostics) = &shared.diagnostics {
             noticed(diagnostics, shared.source, &heard.noted);
@@ -521,7 +533,8 @@ fn listen(shared: Arc<Shared>, receiver: Receiver<Chunk>, settings: Settings, en
                 if queue.clips.len() >= AUDIO_QUEUE {
                     queue.clips.pop_front();
                 }
-                queue.clips.push_back(Clip { samples: segment.samples, ended: std::time::Instant::now(), cut: segment.cut });
+                let speech = times.from_end(segment.speech, rate.max(1));
+                queue.clips.push_back(Clip { samples: segment.samples, ended: Instant::now(), speech, cut: segment.cut });
             }
             drop(queue);
             shared.ready.notify_all();
@@ -595,14 +608,14 @@ fn transcribe(shared: Arc<Shared>, settings: Settings, mut recognize: Recognize)
             shared.fail(Failure::asr(failed.error));
             return;
         }
-        for result in builder.take_results() {
+        for (result, interval) in builder.timed_results() {
             if !shared.running() {
                 return;
             }
             // The owner keeps this epoch for the whole batch ("Stop and mute" in
             // `docs/spec/cross-cutting.md`): a revocation since the audio was heard drops this
             // transcript and the ones after it.
-            (shared.on_event)(Event::Transcript(result, heard_in));
+            (shared.on_event)(Event::Transcript(result, heard_in, interval));
         }
     }
 }
@@ -819,6 +832,7 @@ mod tests {
         // the fourth waits in the queue.
         let heard = Instant::now().checked_sub(Duration::from_secs(5)).expect("the clock has run 5 s");
         let clip = |samples: usize, ended_ms: u64| Clip {
+            speech: None,
             samples: vec![1; samples],
             ended: heard + Duration::from_millis(ended_ms),
             cut: Cut::Silence,
@@ -835,13 +849,14 @@ mod tests {
         until("the first phrase's transcript came", || !events.lock().unwrap().is_empty());
         until("the transcriber went back to the queue", || shared.clips.lock().unwrap().clips.is_empty());
 
+        let resumed = Instant::now();
         // Something is heard again, as the listener queues it after the revocation.
         {
             let mut queue = shared.clips.lock().unwrap();
             queue.clips.clear();
             queue.reset = true;
             queue.epoch = 1;
-            queue.clips.push_back(Clip { samples: vec![1; 2000], ended: Instant::now(), cut: Cut::Silence });
+            queue.clips.push_back(Clip { speech: None, samples: vec![1; 2000], ended: resumed, cut: Cut::Silence });
         }
         shared.ready.notify_all();
         until("what was heard after the revocation was asked about", || asked.lock().unwrap().contains(&2000));
@@ -850,9 +865,15 @@ mod tests {
         worker.join().unwrap();
 
         assert_eq!(*asked.lock().unwrap(), [2400, 2000], "audio heard before the revocation was asked about");
-        let transcript = |text: &str, heard_in: u64| {
-            Event::Transcript(crate::Transcript { text: text.into(), language: None, asr_ms: 1 }, heard_in)
+        let transcript = |text: &str, heard_in: u64, interval| {
+            Event::Transcript(crate::Transcript { text: text.into(), language: None, asr_ms: 1 }, heard_in, interval)
         };
-        assert_eq!(*events.lock().unwrap(), [transcript("2400", 0), transcript("2000", 1)]);
+        assert_eq!(
+            *events.lock().unwrap(),
+            [
+                transcript("2400", 0, (heard - Duration::from_millis(100), heard + Duration::from_millis(150))),
+                transcript("2000", 1, (resumed - Duration::from_millis(125), resumed)),
+            ]
+        );
     }
 }

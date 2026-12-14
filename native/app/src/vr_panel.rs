@@ -2,7 +2,7 @@
 use astarot_app::{install_ui_language, start_realtime_controller, startup_log};
 use astarot_core::{
     config::{Environment, keys, schema::FONT_FAMILY_DEFAULT},
-    controller::Services,
+    controller::{Services, messages::plan::files::FileStatus},
     dispatch::VR_PANEL_ORIGIN,
     protocol::{ReplyTo, Request},
     vr_overlay::{layout::VrLayout, surface::PageHandoff},
@@ -82,6 +82,32 @@ fn request(controller: &RealtimeController, endpoint: &str, data: Value) {
     });
 }
 
+fn file_warning(gaps: bool, relocated: bool, saving: bool) -> Option<astarot_i18n::Key> {
+    use astarot_i18n::keys::io_flow as words;
+    match (gaps, relocated) {
+        (true, true) => Some(words::FILE_GAP_AND_LOCATION),
+        (true, false) => Some(if saving { words::FILE_PARTIAL } else { words::FILE_INCOMPLETE }),
+        (false, true) => Some(words::FILE_LOCATION_CHECK),
+        (false, false) => None,
+    }
+}
+
+fn file_notices(files: &FileStatus) -> (Option<String>, Option<String>) {
+    use astarot_i18n::keys::io_flow as words;
+    let warning = file_warning(!files.gaps.is_empty(), !files.relocated.is_empty(), files.active.is_some())
+        .map(|key| key.to_string());
+    let numbers = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
+    let mut lines = Vec::new();
+    if !files.finalizing.is_empty() {
+        lines.push(astarot_i18n::tr!(words::FILE_FINISHING, n = numbers(&files.finalizing)).to_string());
+    }
+    if !files.finished.is_empty() {
+        lines.push(astarot_i18n::tr!(words::FILE_FINISHED, n = numbers(&files.finished)).to_string());
+    }
+    let progress = (!lines.is_empty()).then(|| lines.join("\n"));
+    (progress, warning)
+}
+
 fn tick(
     controller: &RealtimeController,
     page: &Arc<PageHandoff>,
@@ -136,19 +162,25 @@ fn tick(
     }
     let name = core.active_project_name().unwrap_or_else(|| words::PROJECT_DEFAULT.to_string());
     use astarot_i18n::keys::io_flow as words;
+    let files = core.file_status();
+    let (progress, warning) = file_notices(&files);
     let project = if let Some(notice) = stops.stop_notice() {
         notice.to_string()
+    } else if files.active.is_some() {
+        words::FILE_LIVE.to_string()
     } else if core.recording_phrase() {
         words::RECORDING_NOW.to_string()
     } else if let Some(count) = host.app().active_count {
         if count == 0 { astarot_i18n::tr!(words::IDLE_PLAN, name = name).to_string() }
         else { astarot_i18n::tr!(words::RUNNING_PLAN, name = name, count = count).to_string() }
     } else { astarot_i18n::tr!(words::ACTIVE_PROJECT, name = name).to_string() };
-    let redraw = host.app_mut().update(layout, caption, language) || host.app().project != project;
-    host.app_mut().project = project;
-    if !host.pump_and_render()? && redraw {
-        host.render_and_publish();
-    }
+    host.pump_then_update(|page| {
+        let changed = page.update(layout, caption, language);
+        let notices_changed = page.update_notices(project, progress, warning);
+        let redraw = changed || notices_changed || page.saving != files.active;
+        page.saving = files.active;
+        redraw
+    })?;
     if host.size() == layout.atlas && (changed || awaiting_resize) {
         request(controller, "/run/vr_panel_layout_rendered", json!([w, h]));
     }
@@ -158,6 +190,9 @@ fn tick(
             "/run/vr_panel_windows",
             json!({"log":host.app().open,"popup":false}),
         );
+    }
+    if let Some(id) = host.app_mut().stop_files.take() {
+        core.stop_file_run(id);
     }
     if std::mem::take(&mut host.app_mut().stop_all) {
         stops.switch(controller, None);
@@ -183,6 +218,44 @@ mod tests {
             assert!(Instant::now() < until, "{what}");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn old_warnings_leave_room_for_the_new_save_status() {
+        let _language = astarot_i18n::testing::use_language("en");
+        use astarot_i18n::keys::io_flow as words;
+        let mut files = FileStatus {
+            finalizing: vec![2],
+            gaps: vec![("first".into(), 0)],
+            relocated: vec![(1, "first".into())],
+            ..Default::default()
+        };
+        let warning = Some(words::FILE_GAP_AND_LOCATION.to_string());
+        assert_eq!(file_notices(&files), (Some(astarot_i18n::tr!(words::FILE_FINISHING, n = 2).to_string()), warning.clone()));
+        files.finalizing.clear();
+        files.finished.push(2);
+        assert_eq!(file_notices(&files), (Some(astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string()), warning.clone()));
+        files.active = Some(5);
+        files.finalizing = vec![3, 4];
+        let message = file_notices(&files).0.unwrap();
+        assert!(message.contains(&astarot_i18n::tr!(words::FILE_FINISHED, n = 2).to_string()));
+        assert!(message.contains("3, 4"));
+        files.finalizing.clear();
+        files.finished.clear();
+        files.gaps.push(("third".into(), 0));
+        assert_eq!(file_notices(&files), (None, warning));
+    }
+
+    #[test]
+    fn an_earlier_gap_does_not_hide_a_later_location_warning() {
+        use astarot_i18n::keys::io_flow as words;
+        for saving in [false, true] {
+            assert_eq!(file_warning(true, true, saving), Some(words::FILE_GAP_AND_LOCATION));
+            assert_eq!(file_warning(false, true, saving), Some(words::FILE_LOCATION_CHECK));
+            assert_eq!(file_warning(false, false, saving), None);
+        }
+        assert_eq!(file_warning(true, false, true), Some(words::FILE_PARTIAL));
+        assert_eq!(file_warning(true, false, false), Some(words::FILE_INCOMPLETE));
     }
 
     #[test]

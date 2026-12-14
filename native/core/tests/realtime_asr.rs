@@ -1528,18 +1528,25 @@ fn planned_mic_recovers_after_async_rejection_and_a_stop_during_preflight() {
 #[test]
 #[ignore = "manual ASR to caption baseline, see docs/records/asr-caption-2026-12-14.md"]
 fn realtime_caption_baseline() {
-    measure_route(false);
+    measure_route(false, false);
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "manual ASR to caption comparison"]
 fn realtime_caption_planned() {
-    measure_route(true);
+    measure_route(true, false);
 }
 
 #[cfg(target_os = "linux")]
-fn measure_route(planned: bool) {
+#[test]
+#[ignore = "manual comparison with a live file branch"]
+fn realtime_caption_with_files() {
+    measure_route(true, true);
+}
+
+#[cfg(target_os = "linux")]
+fn measure_route(planned: bool, saving: bool) {
     fn observe(what: &str, ready: impl Fn() -> bool) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !ready() {
@@ -1556,6 +1563,15 @@ fn measure_route(planned: bool) {
 
     let started = Instant::now();
     let run = mic_route(planned);
+    let folder = tempfile::tempdir().unwrap();
+    let core = run.ui.backend.core();
+    if saving {
+        let mut copy = core.default_project().duplicate("Timing".into());
+        copy.files[0] = astarot_core::controller::messages::plan::files::TXT;
+        let copy = core.save_project(copy).unwrap();
+        assert!(core.select_project(copy.clone(), core.revoke_delivery()));
+        core.start_files(&copy, folder.path(), core.delivery_epoch()).unwrap();
+    }
     run.asr.behaviour.realtime_after.store(0, Ordering::SeqCst);
     let ready = started.elapsed();
     let idle = rss_kib();
@@ -1575,12 +1591,25 @@ fn measure_route(planned: bool) {
         let received = Instant::now();
         assert_eq!(row["text"], text);
         samples.push(received.duration_since(run.asr.behaviour.realtime_announced.lock().unwrap()[n]).as_micros());
+        // A final is visible before delivery. Stop would revoke the last item
+        // before the transcript branch can accept it. Wait outside the measurement.
+        if n == 40 {
+            run.caption_of(mark, row["item_id"].as_str().unwrap(), "outcome");
+        }
     }
     let stopping = Instant::now();
     assert_eq!(run.ui.ok("/set/disable/transcription_send", None), false);
     observe("capture released", || run.capture.running(Source::Mic) == 0);
     let stopped = stopping.elapsed();
     assert_eq!(run.ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"], false);
+    if saving {
+        core.stop_files();
+        observe("closed transcript", || std::fs::read_dir(folder.path()).unwrap().flatten().any(|file| {
+            file.path().extension().is_some_and(|ext| ext == "txt")
+                && std::fs::read_to_string(file.path()).unwrap().lines().count() == 41
+        }));
+        assert!(core.incomplete_files().is_empty());
+    }
     println!("ready_us={} stream_us={} idle_kib={idle} active_kib={active} stop_us={} caption_us={samples:?}",
         ready.as_micros(), streaming.as_micros(), stopped.as_micros());
 }

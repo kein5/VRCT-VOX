@@ -33,6 +33,8 @@ pub struct Heard {
     pub energies: Vec<u32>,
     /// Complete phrases: interleaved samples at the device's format.
     pub phrases: Vec<Vec<i16>>,
+    /// Frames back from the end of this feed to the first and last loud buffer boundaries.
+    pub(crate) speech: Vec<(u64, u64)>,
 }
 
 enum Phase {
@@ -102,7 +104,7 @@ impl EnergyListener {
             *elapsed += spb;
             if self.phrase_time_limit.is_some_and(|limit| *elapsed - *started > limit) {
                 let (pause, count) = (*pause, *count);
-                self.end_phrase(pause, count, heard);
+                self.end_phrase(pause, count, 1, heard);
                 self.wait_with(buffer, heard);
                 return;
             }
@@ -117,7 +119,7 @@ impl EnergyListener {
             }
             if *pause > self.pause_buffers {
                 let (pause, count) = (*pause, *count);
-                self.end_phrase(pause, count, heard);
+                self.end_phrase(pause, count, 0, heard);
             }
             return;
         }
@@ -154,13 +156,18 @@ impl EnergyListener {
         }
     }
 
-    fn end_phrase(&mut self, pause: usize, count: usize, heard: &mut Heard) {
+    fn end_phrase(&mut self, pause: usize, count: usize, unread: usize, heard: &mut Heard) {
         let sound = count.saturating_sub(pause);
         if sound >= self.phrase_buffers {
             for _ in 0..pause.saturating_sub(self.non_speaking_buffers) {
                 self.frames.pop_back();
             }
             let phrase: Vec<i16> = self.frames.drain(..).flatten().collect();
+            // The recognizer keeps quiet padding. Captions cover only the speech.
+            let remaining = self.pending.len() / self.channels + unread * CHUNK;
+            let start = remaining + (count + 1) * CHUNK;
+            let end = remaining + pause * CHUNK;
+            heard.speech.push((start as u64, end as u64));
             heard.phrases.push(phrase);
         } else {
             self.frames.clear();
@@ -172,6 +179,15 @@ impl EnergyListener {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speech_excludes_quiet_padding_and_unprocessed_samples() {
+        let mut listener = EnergyListener::new(10240, 1, 100.0, false, 0.0);
+        listener.feed(&tone(3, 0));
+        listener.feed(&tone(5, 2000));
+        let heard = listener.feed(&vec![0; 12 * CHUNK + 10]);
+        assert_eq!(heard.speech, vec![(17 * CHUNK as u64 + 10, 12 * CHUNK as u64 + 10)]);
+    }
 
     fn tone(buffers: usize, level: i16) -> Vec<i16> {
         (0..buffers * CHUNK).map(|i| if i % 2 == 0 { level } else { -level }).collect()

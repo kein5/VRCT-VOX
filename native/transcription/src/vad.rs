@@ -37,6 +37,8 @@ impl Cut {
 pub struct Segment {
     pub samples: Vec<i16>,
     pub cut: Cut,
+    /// Speech boundaries in device frames before the end of the current feed.
+    pub speech: (u64, u64),
 }
 
 /// What a VAD noticed of the speech, for the diagnostics ([`crate::diagnostics`]).
@@ -69,11 +71,15 @@ pub trait Segmenter: Send {
 
 impl Segmenter for EnergyListener {
     fn feed(&mut self, samples: &[i16]) -> Segments {
-        let Heard { energies, phrases } = EnergyListener::feed(self, samples);
+        let Heard { energies, phrases, speech } = EnergyListener::feed(self, samples);
         // The energy path joins phrases by time (`Phrases::drain`), so how one ended is not used.
         Segments {
             energies,
-            segments: phrases.into_iter().map(|samples| Segment { samples, cut: Cut::Silence }).collect(),
+            segments: phrases
+                .into_iter()
+                .zip(speech)
+                .map(|(samples, speech)| Segment { samples, cut: Cut::Silence, speech })
+                .collect(),
             noted: Vec::new(),
         }
     }

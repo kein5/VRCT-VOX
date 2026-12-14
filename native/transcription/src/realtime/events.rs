@@ -31,6 +31,7 @@ pub struct Update {
     /// said its speech started to where it said it stopped (#1516). Empty for a partial, and for
     /// a final whose utterance the server did not place.
     pub levels: Vec<u16>,
+    pub interval: Option<(std::time::Instant, std::time::Instant)>,
 }
 
 #[derive(Default)]
@@ -167,6 +168,7 @@ impl Events {
             language,
             speakers,
             levels: Vec::new(),
+            interval: None,
         }
     }
 
@@ -210,6 +212,11 @@ impl Events {
 
     /// One server event; `Err` closes the session with a fixed reason.
     pub fn accept(&mut self, event: &Value) -> Result<Vec<Update>, &'static str> {
+        self.accept_with(event, |_| {})
+    }
+
+    /// Apply side effects only once, using the same history as the transcript.
+    pub(super) fn accept_with(&mut self, event: &Value, observe: impl FnOnce(&Value)) -> Result<Vec<Update>, &'static str> {
         if self.closed {
             return Ok(Vec::new());
         }
@@ -223,6 +230,7 @@ impl Events {
             return Ok(Vec::new());
         }
         self.events.remember(event_id);
+        observe(event);
         if kind == "input_audio_buffer.cleared" {
             let updates = self.discard();
             self.clearing = false;

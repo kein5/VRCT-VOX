@@ -397,6 +397,7 @@ impl Core {
     pub(crate) fn request_shutdown(&self) {
         let _opening = self.opening.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.shutdown_requested.store(true, Ordering::SeqCst);
+        self.stop_files();
     }
 
     /// Runs `open`, which opens the endpoints at the end of start-up, unless the run is stopping.
@@ -433,6 +434,7 @@ impl Core {
                 part.shutdown(self, phase);
             }
         }
+        self.finish_files();
     }
 
     /// The end of the run: the watchdog and the settings saver stop.

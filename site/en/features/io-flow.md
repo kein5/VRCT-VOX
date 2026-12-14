@@ -10,6 +10,32 @@ Check the destinations and the memory estimates. **Stop all and apply** turns of
 
 You can also press **Stop all** above the log in VR.
 
+## Save text, subtitles or speech
+
+In a copy, select the input and format under **Save copies to files**. TXT saves the original text. SRT saves the original subtitles or the first translation. WAV saves speech before voice conversion. Turn on text to speech for WAV.
+
+Save and apply the plan. Enter the full path to an existing folder and press **Check destination folder**. Check the resolved path. If it points to the folder you want, press **Start saving the selected outputs**. Muting the app leaves saving on. TXT and SRT still save any text that arrives. Muting cancels speech synthesis, so no new speech goes to WAV until you unmute. Press **Stop saving** on the desktop or in VR to keep using the device without saving.
+
+Choose a drive that supports hard links. Otherwise, files keep their .part suffix and the app reports them as incomplete. After you stop saving, wait for the save to finish before closing the app or disconnecting the drive. The app still needs to write the last data and finish the files.
+
+The desktop and VR show the numbers of saves still in progress and recent saves that finished. Check the number before disconnecting the drive. In **Inputs and outputs** on the desktop, note any missing data times and file locations before choosing **Dismiss reviewed warnings for completed saves**. Starting another save keeps these warnings. Closing the app clears them.
+
+Keep the folder in place until saving finishes. If the folder moves while the app finishes a file, check **Inputs and outputs** on the desktop for the last known path or file name. If only the name appears, search for it in your file manager. The app does not track files moved after the check.
+
+Before adding file outputs to a plan you use with an older version, duplicate it and edit the copy. If you already changed the original, clear all file outputs and save the plan again in this version. This restores the format older versions can read.
+
+If the folder fills up, check the file name and the time of the gap. To find unfinished files after a restart, apply the plan again, enter the folder and press **Find unfinished files in this folder**. On Linux, the app keeps temporary files in a private subfolder named `.astarot-parts-<UID>`, where `<UID>` is your user number. It also looks for older files directly in the selected folder if it can list that folder. If the app cannot check the private subfolder, it warns you and still lists any older files it finds. Keep a copy of the .part file before trying to recover it.
+
+If someone renames the private subfolder, the search misses its files. Even if the search finds nothing, ask whoever renamed the folder for its new location. Enter that folder as the destination and run the search again to find its `.part` files.
+
+The search lists up to 64 files in total. On Linux, it checks the private subfolder first. If it finds 64 files there, it skips the selected folder without a warning. To check both locations yourself, show hidden files in your file manager. Look for names starting with `astarot-` and ending in `.part` in both `.astarot-parts-<UID>` and the selected folder itself. On Windows, check the selected folder directly.
+
+## Share a plan
+
+Enter the full path to a new .json file. Choose **Preview shared settings**, review the contents and press **Check destination folder**. Check the resolved path before you press **Save as a new JSON file**. The file leaves out the plan name, device names, folder, keys and conversations. If export fails, a partial file may remain. Choose a new file name and export again before sharing.
+
+To receive a plan, enter the path to the shared file and choose **Import as a stopped copy**. Check the devices and models on this computer before applying the copy. Importing starts nothing.
+
 ## Earlier versions
 
 > **0.9.0** Open Inputs and outputs on the control panel in the system tray. The animated diagram, desktop route overlay and VR routes window are unavailable.

@@ -13,7 +13,7 @@
 //!
 //! The project editor shares these readings. Only Apply and Stop interrupt a running project.
 
-use astarot_core::controller::messages::plan::Project;
+use astarot_core::controller::messages::plan::{Project, files};
 use astarot_core::controller::resource_budget::{CpuLoad, Outlook};
 use crate::realtime::RealtimeController;
 use std::time::{Duration, Instant};
@@ -427,11 +427,33 @@ pub struct Projects {
     pub saved: Vec<Project>,
     pub forecast: Vec<String>,
     pub recording: bool,
+    pub saving: Option<u64>,
+    pub file_updates: Vec<String>,
+    pub warning_ids: Vec<u64>,
+    pub incomplete: bool,
+    pub epoch: u64,
+    pub problems: Vec<String>,
+    pub preview: Option<(Project, String)>,
+    pub prepared: Option<(FileAction, String, u64)>,
     pub busy: bool,
     pub notice: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileAction {
+    Acknowledge(Vec<u64>),
+    Confirm(u64),
+    CancelDestination,
+    Preview(Box<Project>),
+    Export(String),
+    Import(String),
+    Start(Box<Project>, String, u64),
+    Stop(u64),
+    Recover(String),
+}
+
 struct Switching {
+    _hold: astarot_core::controller::messages::plan::files::FileStartHold,
     candidate: Option<Project>,
     epoch: u64,
     stops: Vec<RequestSlot>,
@@ -468,11 +490,35 @@ fn forecast(outlook: Option<Outlook>) -> Vec<String> {
     ]
 }
 
+fn prepare_destination(action: FileAction) -> FileResult {
+    let parent = match &action {
+        FileAction::Start(_, path, _) => std::path::Path::new(path),
+        FileAction::Export(path) => files::export_parent(path.as_ref()),
+        _ => return FileResult::Prepared(None),
+    };
+    FileResult::Prepared(files::Destination::prepare(parent).ok().map(|folder| (action, folder)))
+}
+
+enum FileResult {
+    Prepared(Option<(FileAction, files::Destination)>),
+    Started(bool),
+    Imported(Option<Box<Project>>),
+    Exported(bool),
+    Recovered(std::io::Result<files::Recovery>),
+}
+
 /// The flow over a [`CoreLink`]: reads the route map and the GPUs' memory while its section is
 /// open, and keeps the traces the core sends.
 #[derive(Default)]
 pub struct IoFlow {
     library: Option<Vec<Project>>,
+    preview: Option<(Project, String)>,
+    problems: Vec<String>,
+    recovery: Vec<String>,
+    prepared: Option<(FileAction, files::Destination)>,
+    confirmation: u64,
+    file_job: Option<std::sync::mpsc::Receiver<FileResult>>,
+    file_notice: Option<astarot_i18n::Key>,
     estimates: Vec<String>,
     switching: Option<Switching>,
     notice: Option<astarot_i18n::Key>,
@@ -494,6 +540,106 @@ impl IoFlow {
         Self::default()
     }
 
+    fn background(&mut self, work: impl FnOnce() -> FileResult + Send + 'static) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.file_job = Some(rx);
+        // A failed spawn or a panic disconnects the receiver.
+        let _ = std::thread::Builder::new().name("plan-io".into()).spawn(move || {
+            let _ = tx.send(work());
+        });
+    }
+
+    pub(crate) fn files_pending(&self) -> bool {
+        self.file_job.is_some()
+    }
+
+    pub(crate) fn poll_files(&mut self) -> Option<Project> {
+        use std::sync::mpsc::TryRecvError;
+        let result = self.file_job.as_ref()?.try_recv();
+        if matches!(result, Err(TryRecvError::Empty)) {
+            return None;
+        }
+        self.file_job = None;
+        self.file_notice = match result {
+            Ok(FileResult::Prepared(Some(prepared))) => {
+                self.confirmation += 1;
+                self.prepared = Some(prepared);
+                None
+            }
+            Ok(FileResult::Started(true)) => None,
+            Ok(FileResult::Imported(project)) => {
+                self.library = None;
+                self.file_notice = Some(if project.is_some() { text::IMPORT_OK } else { text::IMPORT_FAILED });
+                return project.map(|p| *p);
+            }
+            Ok(FileResult::Exported(ok)) => Some(if ok { text::SHARE_OK } else { text::SHARE_FAILED }),
+            Ok(FileResult::Recovered(Ok(files::Recovery { names, incomplete }))) => {
+                self.recovery = names.into_iter().map(|name| tr!(text::FILE_PART, name = name).to_string()).collect();
+                if incomplete { Some(text::RECOVERY_FAILED) } else { self.recovery.is_empty().then_some(text::FILE_NONE) }
+            }
+            Ok(FileResult::Recovered(Err(_))) => Some(text::RECOVERY_FAILED),
+            _ => Some(text::FILE_ERROR),
+        };
+        None
+    }
+
+    fn confirm_destination(&mut self, id: u64) -> Option<(FileAction, files::Destination)> {
+        if id != self.confirmation { return None; }
+        self.prepared.take()
+    }
+
+    pub fn files(&mut self, controller: &RealtimeController, action: FileAction) {
+        let core = controller.backend().core().clone();
+        if let FileAction::Acknowledge(ids) = &action {
+            return core.acknowledge_file_warnings(ids);
+        }
+        if self.files_pending() && !matches!(action, FileAction::Stop(_)) {
+            return;
+        }
+        self.file_notice = None;
+        if !matches!(action, FileAction::Confirm(_)) {
+            self.prepared = None;
+        }
+        match action {
+            FileAction::CancelDestination | FileAction::Acknowledge(_) => {}
+            FileAction::Import(path) => {
+                let name = text::SHARE_NAME.to_string();
+                self.preview = None;
+                self.background(move || FileResult::Imported(core.import_plan(path.as_ref(), name).ok().map(Box::new)));
+            }
+            FileAction::Preview(p) => {
+                self.preview = core.shared_plan(&p).ok().map(|json| (*p, json));
+                if self.preview.is_none() {
+                    self.file_notice = Some(text::SHARE_FAILED);
+                }
+            }
+            FileAction::Export(_) | FileAction::Start(..) => {
+                self.background(move || prepare_destination(action));
+            }
+            FileAction::Confirm(id) => match self.confirm_destination(id) {
+                Some((FileAction::Export(path), folder)) => {
+                    let preview = self.preview.take();
+                    self.background(move || {
+                        FileResult::Exported(preview.is_some_and(|(p, json)| {
+                            core.export_plan_at(&p, &json, path.as_ref(), &folder).is_ok()
+                        }))
+                    });
+                }
+                Some((FileAction::Start(p, path, epoch), folder)) if !core.file_status().stopping => {
+                    self.background(move || FileResult::Started(core.start_files_at(&p, path.as_ref(), epoch, &folder).is_ok()));
+                }
+                _ => self.file_notice = Some(text::FILE_ERROR),
+            },
+            FileAction::Stop(id) => core.stop_file_run(id),
+            FileAction::Recover(path) => {
+                self.recovery.clear();
+                self.background(move || {
+                    FileResult::Recovered(files::unfinished(path.as_ref()))
+                });
+            }
+        }
+    }
+
     pub fn save(&mut self, controller: &RealtimeController, project: Project) -> Option<Project> {
         let result = controller.backend().core().save_project(project);
         self.library = None;
@@ -507,8 +653,10 @@ impl IoFlow {
             self.library = None;
             return;
         }
+        let hold = controller.backend().core().hold_file_starts();
         let (epoch, stops) = controller.stop_project();
-        self.switching = Some(Switching { candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
+        self.switching =
+            Some(Switching { _hold: hold, candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
         self.notice = Some(text::STOPPING);
     }
 
@@ -529,7 +677,7 @@ impl IoFlow {
             return true;
         }
         let stopped = !failed && matches!(talk.phase, Phase::Idle | Phase::Failed)
-            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active();
+            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active() && !core.saving_files();
         self.notice = Some(if !stopped { text::STOP_FAILED }
             else if let Some(candidate) = change.candidate.take() {
                 if core.select_project(candidate, change.epoch) { text::APPLIED } else { text::INVALID_PROJECT }
@@ -543,12 +691,66 @@ impl IoFlow {
         let core = controller.backend().core();
         if open && (refresh || self.library.is_none()) {
             if self.library.is_none() { self.library = Some(core.saved_projects()); }
+            use astarot_core::controller::audio_devices::Source;
+            self.problems.clear();
+            for (source, key) in [(Source::Mic, text::FILE_MISSING_MIC), (Source::Speaker, text::FILE_MISSING_SPEAKER)] {
+                if core.audio_devices().selected(source).is_none() {
+                    self.problems.push(key.to_string());
+                }
+            }
+            for id in core.broken_plans() {
+                self.problems.push(tr!(text::BROKEN_PLAN, id = id).to_string());
+            }
             self.estimates = forecast(core.resource_outlook());
             self.estimates.insert(0, measured(&core.resource_usage()));
         }
-        Projects { default: core.default_project(), active: core.active_project(),
-            saved: self.library.clone().unwrap_or_default(), forecast: self.estimates.clone(), recording: core.recording_phrase(),
-            busy: self.switching.is_some(), notice: self.notice.map(|key| key.to_string()) }
+        let mut problems = self.problems.clone();
+        if let Some(notice) = self.file_notice {
+            problems.push(notice.to_string());
+        }
+        problems.extend(self.recovery.iter().cloned());
+        let status = core.file_status();
+        let mut file_updates = Vec::new();
+        for n in status.finalizing {
+            file_updates.push(tr!(text::FILE_FINISHING, n = n).to_string());
+        }
+        if !status.relocated.is_empty() {
+            file_updates.push(text::FILE_LOCATION_CHECK.to_string());
+        }
+        for (n, path) in status.relocated {
+            let file = path.to_string_lossy().into_owned();
+            problems.push(tr!(text::FILE_LOCATION, n = n, file = file).to_string());
+        }
+        for n in status.finished.into_iter().rev() {
+            file_updates.push(tr!(text::FILE_FINISHED, n = n).to_string());
+        }
+        for file in status.cleanup {
+            problems.push(tr!(text::FILE_CLEANUP, file = file).to_string());
+        }
+        let gaps = status.gaps;
+        let incomplete = !gaps.is_empty();
+        for (name, ms) in gaps {
+            problems.push(tr!(text::FILE_GAP, file = name, ms = ms).to_string());
+        }
+        Projects {
+            saving: status.active,
+            file_updates,
+            warning_ids: status.warning_ids,
+            incomplete,
+            epoch: core.delivery_epoch(),
+            problems,
+            preview: self.preview.clone(),
+            prepared: self.prepared.as_ref().map(|(action, folder)| {
+                (action.clone(), folder.resolved().display().to_string(), self.confirmation)
+            }),
+            default: core.default_project(),
+            active: core.active_project(),
+            saved: self.library.clone().unwrap_or_default(),
+            forecast: self.estimates.clone(),
+            recording: core.recording_phrase(),
+            busy: status.stopping || self.switching.is_some() || self.files_pending(),
+            notice: self.notice.map(|key| key.to_string()),
+        }
     }
 
     pub fn refresh_due(&self, now: Instant) -> bool {
@@ -645,6 +847,84 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn recovery_shows_no_unfinished_files_after_saving_in_a_write_only_folder() {
+        use std::fs;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let _language = astarot_i18n::testing::use_language("ja");
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path();
+        let uid = path.metadata().unwrap().uid();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o300)).unwrap();
+        // A completed save leaves its final file and an empty private directory.
+        let parts = path.join(format!(".astarot-parts-{uid}"));
+        fs::create_dir(&parts).unwrap();
+        fs::set_permissions(&parts, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(path.join("astarot-test.txt"), b"done").unwrap();
+        let result = files::unfinished(path);
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let mut flow = IoFlow::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        flow.file_job = Some(rx);
+        assert!(tx.send(FileResult::Recovered(result)).is_ok());
+        flow.poll_files();
+        assert!(flow.recovery.is_empty());
+        assert_eq!(flow.file_notice.unwrap().to_string(), "検索した場所に未完了のファイルはありません。名前が変わったサブフォルダーは検索していません。");
+    }
+
+    #[test]
+    fn destination_confirmation_is_single_use_and_cannot_authorize_a_later_check() {
+        let mut flow = IoFlow::new();
+        for name in ["first.json", "second.json"] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            flow.file_job = Some(rx);
+            assert!(tx.send(prepare_destination(FileAction::Export(name.into()))).is_ok());
+            flow.poll_files();
+        }
+        assert!(flow.confirm_destination(1).is_none());
+        let (action, _) = flow.confirm_destination(2).unwrap();
+        assert_eq!(action, FileAction::Export("second.json".into()));
+        assert!(flow.confirm_destination(2).is_none());
+    }
+
+    #[test]
+    fn recovery_shows_legacy_candidates_alongside_a_private_folder_error() {
+        let _language = astarot_i18n::testing::use_language("en");
+        let mut flow = IoFlow::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        flow.file_job = Some(rx);
+        let recovery = files::Recovery { names: vec!["astarot-old.txt.part".into()], incomplete: true };
+        assert!(tx.send(FileResult::Recovered(Ok(recovery))).is_ok());
+        flow.poll_files();
+        assert!(flow.file_notice == Some(text::RECOVERY_FAILED));
+        assert!(flow.recovery[0].contains("astarot-old.txt.part"));
+    }
+
+    #[test]
+    fn pending_io_never_waits_on_the_worker_or_replaces_stop_status() {
+        let mut flow = IoFlow::new();
+        flow.notice = Some(text::STOP_FAILED);
+        let (release, wait) = std::sync::mpsc::channel();
+        flow.background(move || {
+            wait.recv().unwrap();
+            FileResult::Exported(true)
+        });
+        assert!(flow.poll_files().is_none());
+        assert!(flow.files_pending());
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while flow.files_pending() {
+            flow.poll_files();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        assert!(flow.file_notice == Some(text::SHARE_OK));
+        assert!(flow.stop_notice() == Some(text::STOP_FAILED));
+    }
 
     #[test]
     fn project_measurements_distinguish_missing_and_stale_samples_from_zero() {
