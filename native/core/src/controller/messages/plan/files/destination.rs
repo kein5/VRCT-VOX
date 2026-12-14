@@ -270,30 +270,65 @@ pub(super) fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()
     {
         use std::os::unix::fs::OpenOptionsExt;
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        match File::options().write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(parent) {
-            Ok(mut file) => {
-                write(&mut file)?;
-                file.sync_all()?;
-                return link_handle(&file, path);
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let selected = Folder::select(parent)?;
+        let directory = selected.path(&selected._selected);
+        // Both creation and publication use the same directory handle. The
+        // name check reports a move, but is never used to choose where to link.
+        let target = directory.join(name);
+        let anonymous = File::options().write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(&directory);
+        let (mut file, needs_link) = match anonymous {
+            Ok(file) => (file, true),
+            Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {
+                (create_part(&target)?, false)
             }
-            Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {}
             Err(err) => return Err(err),
+        };
+        write(&mut file)?;
+        file.sync_all()?;
+        if Folder::select(parent)?.identity != selected.identity {
+            return Err(io::ErrorKind::InvalidData.into());
         }
+        if needs_link {
+            link_handle(&file, &target)?;
+        }
+        verify(&file, &target)
     }
-    // Filesystems without anonymous files can still export. Never unlink
-    // a public path on failure when there is no handle-based deletion.
-    let mut file = create_part(path)?;
-    let result = write(&mut file).and_then(|_| file.sync_all());
-    #[cfg(windows)]
-    if result.is_err() {
-        let _ = delete_on_close(&file);
+    #[cfg(not(target_os = "linux"))]
+    {
+        // Filesystems without anonymous files can still export. Never unlink
+        // a public path on failure when there is no handle-based deletion.
+        let mut file = create_part(path)?;
+        let result = write(&mut file).and_then(|_| file.sync_all());
+        #[cfg(windows)]
+        if result.is_err() {
+            let _ = delete_on_close(&file);
+        }
+        result
     }
-    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replacing_the_export_parent_cannot_redirect_the_shared_plan() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("selected");
+        let moved = root.path().join("moved");
+        fs::create_dir(&parent).unwrap();
+        let path = parent.join("plan.json");
+        let result = export(&path, |file| {
+            file.write_all(b"private settings")?;
+            fs::rename(&parent, &moved)?;
+            fs::create_dir(&parent)
+        });
+        assert!(!path.exists(), "the replacement directory must stay empty");
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+    }
 
     #[test]
     fn failed_export_does_not_delete_a_replacement() {
