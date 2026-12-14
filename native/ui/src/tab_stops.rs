@@ -90,7 +90,7 @@ impl TabStops {
         self.finish(ui, viewport, false)
     }
 
-    /// CPUI 0.2.0 keeps the dialog's scroll response private. Its panel_layer
+    /// CPUI 0.3.0 keeps the dialog's scroll response private. Its panel_layer
     /// reserves a 16 px margin, 1 px border and 2.5 spacings of padding per side.
     pub fn end_dialog(&mut self, ui: &mut Ui<'_>) -> bool {
         let viewport = ui.window_size().1 - 2.0 * (16.0 + 1.0 + 2.5 * ui.theme().spacing);
@@ -141,7 +141,7 @@ impl TabStops {
             if !measured(from) || !measured(to) {
                 return true;
             }
-            // CPUI 0.2.0 Context::reveal_rect leaves 8 logical pixels at each edge.
+            // CPUI 0.3.0 Context::reveal_rect leaves 8 logical pixels at each edge.
             const MARGIN: f32 = 8.0;
             (a.y + a.h).max(b.y + b.h) - a.y.min(b.y) + 2.0 * MARGIN > viewport
         };

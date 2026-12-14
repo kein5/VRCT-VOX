@@ -102,27 +102,7 @@ jobs:
       - name: The core's speech and conversion on the managed route of a private PipeWire graph
         if: runner.os == 'Linux'
         run: cargo test --locked --manifest-path native/core/Cargo.toml --features pipewire --test spoken_route_live --test voice_managed_live -- --ignored
-      # Check the same Segal revision Cargo builds, including its translations.
-      - name: Read the Segal revision
-        if: runner.os == 'Linux'
-        id: segal
-        run: |
-          python -c 'import tomllib; print("rev=" + tomllib.load(open("Cargo.toml", "rb"))["workspace"]["dependencies"]["segal-cpui"]["rev"])' >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: runner.os == 'Linux'
-        with:
-          repository: kein5/segal
-          ref: ${{ steps.segal.outputs.rev }}
-          path: target/segal
-          persist-credentials: false
-      - name: Check Segal translations
-        if: runner.os == 'Linux'
-        run: |
-          ASTAROT_CHECK_SEGAL=1 cargo run --locked -p text-gates -- i18n
-      # dev.py runs Cargo offline. Linux has already built text-gates for Segal.
-      # On Windows, prepare the locked test dependencies before the offline check.
       - name: Prepare the text gate tests
-        if: runner.os == 'Windows'
         run: cargo test --locked -p text-gates --no-run
       - run: uv run --locked --no-build --only-group voice-test python tools/dev.py check --scope ui
 
@@ -261,6 +241,7 @@ jobs:
       - run: cargo test --locked --manifest-path native/platform/Cargo.toml
       # The CPUI text: every text of locales/*.yml converted to Fluent and shown as i18next shows it.
       - run: cargo test --locked --manifest-path native/i18n/Cargo.toml
+      - run: cargo test --locked --manifest-path native/segal-cpui/Cargo.toml
       - run: cargo test --locked --manifest-path native/ui/Cargo.toml
       - run: cargo test --locked --manifest-path native/ui-vr/Cargo.toml
       - run: cargo test --locked --manifest-path native/overlay/Cargo.toml

@@ -78,6 +78,13 @@ class CollectTest(unittest.TestCase):
                          ["astarot-app", "astarot-rvc-worker", "astarot-voicevox-worker"])
         self.assertNotIn(("app", "1.0.0"), crates)
 
+    def test_vendored_segal_keeps_its_own_license(self):
+        segal = package(self.folder, "segal-cpui", source=None)
+        crates = rl.collect("x86_64-unknown-linux-gnu", load=lambda *args, **kwargs: [segal])
+        entry = crates[("segal-cpui", "1.0.0")]
+        self.assertFalse(entry["local"])
+        self.assertIn("LICENSE", entry["files"])
+
     def test_a_crate_without_texts_uses_its_reviewed_supplement(self):
         app = package(self.folder, "app", source=None)
         bare = package(self.folder, "dwrote", version="0.11.5", license_="MPL-2.0", files=())
