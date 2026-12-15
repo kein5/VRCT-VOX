@@ -785,7 +785,7 @@ impl Core {
             if sent == Some(false) {
                 restore = Some(token);
             }
-            Ok(sent == Some(true))
+            Ok(sent)
         });
         if result.is_err() {
             self.step("overlay: a caption update was refused");
@@ -1072,17 +1072,24 @@ mod tests {
             std::thread::yield_now();
         }
         let handle = fake.handle(if small { "ASTAROT0" } else { "ASTAROT1" }).unwrap();
-        // Expire the update at the first check after SteamVR received the picture.
-        let current = || !fake.calls_on(handle, "raw").iter().any(|call| !call.ends_with(" 1x1"));
+        // A previous partial of this utterance is already visible when the
+        // next revision expires. Neither revision should survive the redraw.
+        if caption == Some("partial") {
+            let first = OverlayMessage { message: "earlier".into(), received: true, ..Default::default() };
+            core.show_overlay_caption("speaker", "n", "i", "partial", 1, &first, &|| true).unwrap();
+            assert!(!fake.calls_on(handle, "raw").last().unwrap().ends_with(" 1x1"));
+        }
+        let before = fake.calls_on(handle, "raw").len();
+        let current = || fake.calls_on(handle, "raw").len() == before;
         let message = OverlayMessage { message: "final".into(), small_log: small, received: true, ..Default::default() };
         if let Some(state) = caption {
-            core.show_overlay_caption("speaker", "n", "i", state, 1, &message, &current).unwrap();
+            core.show_overlay_caption("speaker", "n", "i", state, 2, &message, &current).unwrap();
         } else {
             core.show_overlay_log(small, &message, &current).unwrap();
         }
         let calls = fake.calls_on(handle, "raw");
         core.stop_overlay();
-        assert!(calls.iter().any(|call| !call.ends_with(" 1x1")));
+        assert!(calls[before..].iter().any(|call| !call.ends_with(" 1x1")));
         assert!(calls.last().unwrap().ends_with(" 1x1"), "{calls:?}");
     }
 

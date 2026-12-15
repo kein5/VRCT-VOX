@@ -848,12 +848,14 @@ impl Subtitles {
         publish: Publish,
     ) -> Result<Option<bool>, InvalidCaption> {
         self.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
-            if publish(picture) { Ok(true) } else { Err(()) }
+            if publish(picture) { Ok(Some(true)) } else { Err(()) }
         })
     }
 
-    /// A cancelled drawing (Ok(false)) restores the previous revision. Only an
-    /// actual rendering or upload failure (Err) ends the utterance.
+    /// The callback returns the upload outcome from Overlay::upload_image.
+    /// Cancellation before upload keeps the previous picture. After upload,
+    /// rollback must also remove the superseded partial before redrawing.
+    /// Only an actual rendering or upload failure ends the utterance.
     pub fn try_publish_caption(
         &self,
         id: CaptionId,
@@ -861,7 +863,7 @@ impl Subtitles {
         revision: u64,
         direction: Direction,
         subtitle: Subtitle,
-        publish: impl FnOnce(&LargePicture) -> Result<bool, ()>,
+        publish: impl FnOnce(&LargePicture) -> Result<Option<bool>, ()>,
     ) -> Result<Option<bool>, InvalidCaption> {
         if !matches!(id.0.as_str(), "mic" | "speaker") || id.1.is_empty() || id.2.is_empty() || revision < 1 {
             return Err(InvalidCaption);
@@ -906,14 +908,17 @@ impl Subtitles {
         }
         trim(&mut log.entries);
         let shown = self.render(log, counter).map_err(|_| ()).and_then(|picture| publish(&picture));
-        if shown != Ok(true) {
+        if shown != Ok(Some(true)) {
             guard.0 = checkpoint;
             guard.1 += 1;
-            if shown == Ok(false) {
+            if shown == Ok(None) {
                 return Ok(Some(false));
             }
             let (log, _) = &mut *guard;
             log.pending.retain(|(k, _)| *k != id);
+            if shown == Ok(Some(false)) {
+                return Ok(Some(false));
+            }
             let last = log.latest(&id).map_or(0, |v| v.0);
             log.remember(id, revision.max(last), CaptionState::Discarded);
         }
@@ -1254,10 +1259,27 @@ mod tests {
     }
 
     #[test]
+    fn an_expired_upload_removes_only_its_own_partial_and_allows_a_final() {
+        let subtitles = renderer();
+        let mut show = |_: &LargePicture| true;
+        let id = caption("speaker", "n", "a");
+        subtitles.publish_caption(caption("mic", "n", "a"), CaptionState::Final, 1, Direction::Send, said("kept"), &mut show).unwrap();
+        subtitles.publish_caption(caption("speaker", "n", "b"), CaptionState::Partial, 1, Direction::Receive, said("other"), &mut show).unwrap();
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("old"), &mut show).unwrap();
+        let update = |sent| subtitles.try_publish_caption(id.clone(), CaptionState::Partial, 2, Direction::Receive, said("new"), |_| Ok(sent));
+        assert_eq!(update(None), Ok(Some(false)));
+        assert_eq!(held(&subtitles), (strings(&["kept"]), strings(&["other", "old"])));
+        assert_eq!(update(Some(false)), Ok(Some(false)));
+        assert_eq!(held(&subtitles), (strings(&["kept"]), strings(&["other"])));
+        subtitles.publish_caption(id, CaptionState::Final, 3, Direction::Receive, said("final"), &mut show).unwrap();
+        assert_eq!(held(&subtitles), (strings(&["kept", "final"]), strings(&["other"])));
+    }
+
+    #[test]
     fn cancelling_a_final_during_render_keeps_its_translation_eligible() {
         let subtitles = renderer();
         let id = caption("speaker", "n", "f");
-        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Final, 1, Direction::Receive, said("original"), |_| Ok(false));
+        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Final, 1, Direction::Receive, said("original"), |_| Ok(None));
         assert_eq!(result, Ok(Some(false)));
         assert_eq!(held(&subtitles), (vec![], vec![]));
         let translated = subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, said("translated"), &mut |_| true);
