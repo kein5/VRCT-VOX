@@ -4,14 +4,33 @@ use crate::core_link::talk_ai::{Mode, Phase, Snapshot};
 use astarot_i18n::keys::talk_ai::avatar::problem;
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     io::Write,
     process::{Child, Command, Stdio},
-    sync::mpsc,
+    sync::{Arc, Mutex, mpsc},
 };
 
+#[derive(Default)]
+struct Pending(VecDeque<Value>);
+
+impl Pending {
+    fn push(&mut self, value: Value) {
+        if value["state"] != "speaking" {
+            // Each state is a complete snapshot. It supersedes all queued speech.
+            self.0.clear();
+        } else if self.0.len() == 32 {
+            // Keep a stop at the front even when the next answer arrives in a burst.
+            let index = usize::from(self.0[0]["state"] != "speaking");
+            self.0.remove(index);
+        }
+        self.0.push_back(value);
+    }
+}
+
 struct Worker {
-    child: Option<Child>,
-    send: mpsc::SyncSender<Value>,
+    child: Child,
+    pending: Arc<Mutex<Pending>>,
+    wake: Option<mpsc::SyncSender<()>>,
 }
 
 impl Worker {
@@ -30,18 +49,27 @@ impl Worker {
             .stderr(Stdio::null())
             .spawn()?;
         let mut pipe = child.stdin.take().unwrap();
-        let (send, rx) = mpsc::sync_channel::<Value>(32);
+        let (wake, rx) = mpsc::sync_channel(1);
+        let pending = Arc::new(Mutex::new(Pending::default()));
         let first = selection.clone();
         let worker = Self {
-            child: Some(child),
-            send,
+            child,
+            pending: pending.clone(),
+            wake: Some(wake),
         };
         std::thread::Builder::new()
             .name("avatar-cues".into())
             .spawn(move || {
-                for value in std::iter::once(first).chain(rx) {
-                    if writeln!(pipe, "{value}").is_err() {
-                        break;
+                if writeln!(pipe, "{first}").is_err() {
+                    return;
+                }
+                for () in rx {
+                    loop {
+                        let value = pending.lock().unwrap().0.pop_front();
+                        let Some(value) = value else { break };
+                        if writeln!(pipe, "{value}").is_err() {
+                            return;
+                        }
                     }
                 }
             })?;
@@ -51,21 +79,16 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Close stdin even during a load. Reap off the UI thread, with a deadline for a stuck GPU.
-        let child = self.child.take();
-        let _ = std::thread::Builder::new()
-            .name("avatar-exit".into())
-            .spawn(move || {
-                let Some(mut child) = child else { return };
-                for _ in 0..100 {
-                    if matches!(child.try_wait(), Ok(Some(_))) {
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                let _ = child.kill();
-                let _ = child.wait();
-            });
+        self.pending.lock().unwrap().0.clear();
+        self.wake.take();
+        for _ in 0..100 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -74,6 +97,7 @@ pub(super) struct Avatar {
     executable: Option<PathBuf>,
     selection: Option<Value>,
     worker: Option<Worker>,
+    retired: Vec<std::thread::JoinHandle<()>>,
     seq: u64,
     pub(super) error: Option<astarot_i18n::Key>,
 }
@@ -93,7 +117,27 @@ impl SettingsApp {
     }
 }
 
+impl Drop for Avatar {
+    fn drop(&mut self) {
+        drop(self.worker.take());
+        for task in self.retired.drain(..) {
+            let _ = task.join();
+        }
+    }
+}
+
 impl Avatar {
+    fn retire(&mut self) {
+        self.retired.retain(|task| !task.is_finished());
+        if let Some(worker) = self.worker.take()
+            && let Ok(task) = std::thread::Builder::new()
+                .name("avatar-exit".into())
+                .spawn(move || drop(worker))
+        {
+            self.retired.push(task);
+        }
+    }
+
     pub(super) fn running(&self) -> bool {
         self.worker.is_some()
     }
@@ -102,30 +146,26 @@ impl Avatar {
         link: &CoreLink,
         config: &Config,
         view: &Snapshot,
-        monitor: Option<cpui::Monitor>,
+        areas: Option<Areas>,
         ended: bool,
     ) {
         let Some(id) = direct(view)
             .filter(|_| !ended && link.is_ready() && config.read(keys::TALK_AI_AVATAR_OVERLAY))
         else {
-            self.worker = None;
+            self.retire();
             self.selection = None;
             self.error = None;
             self.seq = link.push_seq();
             return;
         };
         let path = config.read(keys::TALK_AI_AVATAR_MODEL);
-        let Some(executable) = &self.executable else {
-            return;
-        };
-        let area = monitor.map(|m| {
-            let a = m.work_area;
-            [a.x, a.y, a.w, a.h, m.scale]
-        });
         let selection = json!({"session":id,"path":path,"size":config.read(keys::TALK_AI_AVATAR_SIZE),
-            "left":config.read(keys::TALK_AI_AVATAR_CORNER)=="bottom_left","area":area});
+            "left":config.read(keys::TALK_AI_AVATAR_CORNER)=="bottom_left","area":areas.map(|a|a.logical),"physical":areas.map(|a|a.physical)});
         if self.selection.as_ref() != Some(&selection) {
-            self.worker = None;
+            self.retire();
+            let Some(executable) = &self.executable else {
+                return;
+            };
             self.error = None;
             if path.is_empty() {
                 self.error = Some(problem::AVATAR_OVERLAY_MODEL_MISSING);
@@ -140,7 +180,7 @@ impl Avatar {
         let Some(worker) = &mut self.worker else {
             return;
         };
-        match worker.child.as_mut().unwrap().try_wait() {
+        match worker.child.try_wait() {
             Ok(None) => {}
             status => {
                 self.error = Some(match status.ok().flatten().and_then(|s| s.code()) {
@@ -152,14 +192,16 @@ impl Avatar {
                     Some(15) => problem::AVATAR_MODEL_IMAGES_TOO_LARGE,
                     _ => problem::AVATAR_MODEL_UNREADABLE,
                 });
-                self.worker = None;
+                self.retire();
                 return;
             }
         }
         for push in link.pushes_since(self.seq) {
             self.seq = push.seq;
             if current_cue(&push, id) {
-                let _ = worker.send.try_send(push.result);
+                worker.pending.lock().unwrap().push(push.result);
+                // Only the wake-up coalesces. The writer drains the queue on each wake.
+                let _ = worker.wake.as_ref().unwrap().try_send(());
             }
         }
     }
@@ -199,4 +241,134 @@ fn a_previous_session_and_other_notifications_cannot_move_the_face() {
     assert!(!current_cue(&cue, 10));
     cue.endpoint = "/run/talk_ai_status".into();
     assert!(!current_cue(&cue, 9));
+}
+
+#[test]
+fn saturation_never_drops_a_stop_even_when_another_answer_follows() {
+    let mut pending = Pending::default();
+    for _ in 0..32 {
+        pending.push(json!({"state":"speaking"}));
+    }
+    pending.push(json!({"state":"listening"}));
+    assert_eq!(pending.0.len(), 1);
+    for _ in 0..64 {
+        pending.push(json!({"state":"speaking"}));
+    }
+    assert_eq!(pending.0.len(), 32);
+    assert_eq!(pending.0[0]["state"], "listening");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn leaving_waits_for_an_already_retired_renderer() {
+    let mut avatar = Avatar::default();
+    let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+    // Keep stdin open to simulate a writer stuck in the pipe until the deadline.
+    let _open = child.stdin.take().unwrap();
+    let worker = Worker {
+        child,
+        pending: Default::default(),
+        wake: None,
+    };
+    let pid = worker.child.id();
+    avatar.worker = Some(worker);
+    avatar.retire();
+    drop(avatar);
+    assert!(!Path::new(&format!("/proc/{pid}")).exists());
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Areas {
+    logical: [f32; 4],
+    physical: [f32; 4],
+}
+
+impl Areas {
+    pub(super) fn new(m: cpui::Monitor, screens: &[cpui::Monitor]) -> Self {
+        let area = m.work_area;
+        if m.primary || screens.iter().all(|s| s.scale == m.scale) {
+            return Self::from_origin(
+                m.bounds,
+                area,
+                m.scale,
+                (m.bounds.x * m.scale, m.bounds.y * m.scale),
+            );
+        }
+        let mut layout: Vec<_> = screens.iter().map(|s| (s.bounds, s.scale)).collect();
+        if let Some(i) = screens.iter().position(|s| s.primary) {
+            layout.swap(0, i);
+        }
+        let origin = physical_origin(&layout, m.bounds, m.scale);
+        Self::from_origin(m.bounds, area, m.scale, origin)
+    }
+
+    fn from_origin(bounds: Rect, area: Rect, scale: f32, (x, y): (f32, f32)) -> Self {
+        Self {
+            logical: [area.x, area.y, area.w, area.h],
+            physical: [
+                x + (area.x - bounds.x) * scale,
+                y + (area.y - bounds.y) * scale,
+                area.w * scale,
+                area.h * scale,
+            ]
+            .map(f32::round),
+        }
+    }
+}
+
+// Reverse CPUI's edge placement from the primary screen. The displacement
+// along a shared edge is in the parent's units. Only the inset and size of
+// the work area use the selected monitor's scale.
+fn physical_origin(screens: &[(Rect, f32)], target: Rect, scale: f32) -> (f32, f32) {
+    let mut placed = vec![false; screens.len()];
+    let mut stack = vec![];
+    if let Some(&(r, s)) = screens.first() {
+        placed[0] = true;
+        stack.push((r, s, r.x * s, r.y * s));
+    }
+    while let Some((p, s, x, y)) = stack.pop() {
+        if p == target {
+            return (x, y);
+        }
+        for (i, &(c, t)) in screens.iter().enumerate() {
+            if placed[i] {
+                continue;
+            }
+            let (mut cx, mut cy) = (x + (c.x - p.x) * s, y + (c.y - p.y) * s);
+            let (w, h) = (c.w * t, c.h * t);
+            let same = |a: f32, b: f32| (a - b).abs() < 0.01;
+            if (same(c.x, p.right()) || same(c.right(), p.x)) && cy < y + p.h * s && y < cy + h {
+                cx = if same(c.x, p.right()) {
+                    x + p.w * s
+                } else {
+                    x - w
+                };
+            } else if (same(c.y, p.bottom()) || same(c.bottom(), p.y))
+                && cx < x + p.w * s
+                && x < cx + w
+            {
+                cy = if same(c.y, p.bottom()) {
+                    y + p.h * s
+                } else {
+                    y - h
+                };
+            } else {
+                continue;
+            }
+            placed[i] = true;
+            stack.push((c, t, cx, cy));
+        }
+    }
+    (target.x * scale, target.y * scale)
+}
+
+#[test]
+fn mixed_dpi_preserves_the_screen_origin_and_scales_local_insets() {
+    let main = Rect::new(0., 0., 1920., 1080.);
+    for (x, expected) in [(1920., 1920.), (-1280., -2560.)] {
+        let other = Rect::new(x, 160., 1280., 720.);
+        let origin = physical_origin(&[(main, 1.), (other, 2.)], other, 2.);
+        let a = Areas::from_origin(other, Rect::new(x + 8., 180., 1272., 700.), 2., origin);
+        assert_eq!(a.physical, [expected + 16., 200., 2544., 1400.]);
+    }
 }

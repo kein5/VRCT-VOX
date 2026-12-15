@@ -250,7 +250,10 @@ fn parse(bytes: &[u8]) -> Result<Model, Error> {
             .flatten()
             .enumerate()
         {
-            material["name"] = format!("vrmMaterial{i}").into();
+            material
+                .as_object_mut()
+                .ok_or(Invalid)?
+                .insert("name".into(), format!("vrmMaterial{i}").into());
         }
     }
     let mut out = bytes[..20].to_vec();
@@ -300,4 +303,18 @@ mod tests {
         assert_eq!(textures(&doc, &[]), Err(Invalid));
         assert!(matches!(parse(b"glTF"), Err(Invalid)));
     }
+}
+
+#[test]
+fn rejects_non_object_materials() {
+    let doc = serde_json::json!({"extensions":{"VRMC_vrm":{"humanoid":{"humanBones":{"head":{"node":0}}}}},"nodes":[{}],"buffers":[{"byteLength":0}],"materials":[false]});
+    let data = doc.to_string();
+    let mut bytes = b"glTF".to_vec();
+    for n in [2, 28 + data.len() as u32, data.len() as u32] {
+        bytes.extend(n.to_le_bytes());
+    }
+    bytes.extend(b"JSON");
+    bytes.extend(data.as_bytes());
+    bytes.extend(b"\0\0\0\0BIN\0");
+    assert!(matches!(parse(&bytes), Err(Invalid)));
 }

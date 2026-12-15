@@ -4,6 +4,7 @@ use crate::core_link::talk_ai::{Mode, Phase, Snapshot};
 use astarot_i18n::keys::talk_ai::{self as text_ai, band, screen::source};
 
 const SIZE: (f32, f32) = (420., 116.);
+const AVATAR_ERROR_HEIGHT: f32 = 84.;
 const TICK: Duration = Duration::from_millis(250);
 const GRACE: Duration = Duration::from_secs(1);
 
@@ -99,7 +100,7 @@ pub(crate) fn control_error(view: &Snapshot) -> Option<String> {
     Some(label.to_string())
 }
 
-fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
+fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<astarot_i18n::Key>) -> bool {
     let proxy = s.mode == Some(Mode::Proxy);
     let stop = if proxy {
         text_ai::proxy::STOP
@@ -144,6 +145,9 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> bool {
             if let Some(reason) = control_error(s) {
                 ui.text(reason).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
             }
+            if !proxy && let Some(error) = avatar_error {
+                ui.text(error.to_string()).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
+            }
         });
     pressed
 }
@@ -157,7 +161,7 @@ pub(super) struct Indicator {
     opening: Option<Instant>,
     restoring: Option<Instant>,
     area: Option<Rect>,
-    monitor: Option<cpui::Monitor>,
+    monitor: Option<avatar::Areas>,
     awaiting_band: Option<Instant>,
 }
 
@@ -242,14 +246,11 @@ impl SettingsApp {
             self.talk_indicator.drawn = Some((view.generation, view.phase));
             if let Some(monitor) = ui.window_monitor() {
                 self.talk_indicator.area = Some(monitor.work_area);
-                self.talk_indicator.monitor = Some(monitor);
+                self.talk_indicator.monitor = Some(avatar::Areas::new(monitor, ui.monitors()));
             }
         }
-        if ui.key(view.generation, |ui| draw(ui, &self.theme, &view)) {
+        if ui.key(view.generation, |ui| draw(ui, &self.theme, &view, self.avatar.error)) {
             link.control_talk_ai(TalkAction::Stop, view.generation);
-        }
-        if !pill && view.mode == Some(Mode::Direct) && let Some(error) = self.avatar.error {
-            ui.text(error.to_string()).text_size(self.theme.typography.description).text_color(self.theme.palette.state_warning).w_fill();
         }
     }
 
@@ -304,7 +305,13 @@ impl SettingsApp {
             Action::Open => {
                 let mut options = self.main_window_options.clone().unwrap_or_default();
                 let factor = (self.theme.ui_scaling_percent as f32 / 100.).max(1.);
-                options.size = (SIZE.0 * factor, SIZE.1 * factor);
+                // The renderer may fail after the non-resizable pill opens.
+                let extra = if view.mode == Some(Mode::Direct) && self.config.read(keys::TALK_AI_AVATAR_OVERLAY) {
+                    AVATAR_ERROR_HEIGHT
+                } else {
+                    0.
+                };
+                options.size = (SIZE.0 * factor, (SIZE.1 + extra) * factor);
                 options.min_size = None;
                 options.max_size = None;
                 options.title = text_ai::indicator::TITLE.to_string();
@@ -452,10 +459,11 @@ mod tests {
         theme: SegalTheme,
         view: Snapshot,
         pressed: bool,
+        error: Option<astarot_i18n::Key>,
     }
     impl App for Host {
         fn ui(&mut self, ui: &mut Ui<'_>) {
-            self.pressed |= draw(ui, &self.theme, &self.view);
+            self.pressed |= draw(ui, &self.theme, &self.view, self.error);
         }
     }
 
@@ -494,6 +502,28 @@ mod tests {
     }
 
     #[test]
+    fn pill_shows_a_model_failure_while_the_main_window_is_hidden() {
+        for language in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(language);
+            let theme = SegalTheme::dark_studio();
+            let mut ctx = Context::new(theme.to_cpui_theme());
+            let mut target = Offscreen::new(SIZE.0, SIZE.1 + AVATAR_ERROR_HEIGHT, 1.).unwrap();
+            let error = text_ai::avatar::problem::AVATAR_MODEL_IMAGES_TOO_LARGE;
+            let mut host = Host {
+                theme,
+                view: Snapshot {phase: Phase::Ready, mode: Some(Mode::Direct), ..Default::default()},
+                error: Some(error),
+                pressed: false,
+            };
+            for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
+            let label = error.to_string();
+            assert!(ctx.accessibility().nodes.iter().any(|(_, n)|
+                (n.label() == Some(&label) || n.value() == Some(&label))
+                && n.bounds().is_some_and(|r| r.y1 <= f64::from(SIZE.1 + AVATAR_ERROR_HEIGHT) && r.x1 <= f64::from(SIZE.0 + 1.))));
+        }
+    }
+
+    #[test]
     fn narrow_band_and_pill_expose_status_and_end_by_keyboard() {
         for language in ["en", "ja"] {
             let _language = astarot_i18n::testing::use_language(language);
@@ -522,6 +552,7 @@ mod tests {
                             ..Default::default()
                         },
                         pressed: false,
+                        error: None,
                     };
                     for _ in 0..3 {
                         let _ = ctx.frame(&mut target, &mut host);

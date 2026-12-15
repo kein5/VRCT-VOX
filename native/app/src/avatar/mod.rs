@@ -34,10 +34,11 @@ use std::{io::BufRead, time::Instant};
 fn f(x: &V) -> f32 {
     x.as_f64().unwrap_or_default() as f32
 }
-fn mix(table: &V, input: &V) -> HashMap<String, f32> {
+fn mix(table: &V, input: &V) -> (HashMap<String, f32>, f32) {
     let mut out = HashMap::new();
     let mut mouth = 1f32;
     let mut blink = 1f32;
+    let mut gaze = 1f32;
     for (k, g) in table.as_object().unwrap() {
         let mut w = f(&input[k]).clamp(0., 1.);
         if g["isBinary"] == true {
@@ -50,19 +51,58 @@ fn mix(table: &V, input: &V) -> HashMap<String, f32> {
         };
         mouth -= cut(&g["overrideMouth"]);
         blink -= cut(&g["overrideBlink"]);
+        gaze -= cut(&g["overrideLookAt"]);
         out.insert(k.clone(), w);
     }
     for (k, w) in &mut out {
         *w *= match k.as_str() {
             "aa" | "ih" | "ou" | "ee" | "oh" => mouth.max(0.),
             "blink" | "blinkLeft" | "blinkRight" => blink.max(0.),
+            "lookLeft" | "lookRight" | "lookUp" | "lookDown" => gaze.max(0.),
             _ => 1.,
         };
         if table[k.as_str()]["isBinary"] == true && *w < 1. {
             *w = 0.
         }
     }
-    out
+    (out, gaze.max(0.))
+}
+
+fn display_area(config: &V, native: Option<OverlayRect>) -> V {
+    // Layer-shell positions the surface relative to the output edge. Before the
+    // first main frame we need only a nominal logical size for the bitmap.
+    match native {
+        Some(_) if config["physical"].is_array() => config["physical"].clone(),
+        Some(a) if config["area"].is_null() => json!([a.x, a.y, a.width, a.height]),
+        None if config["area"].is_null() => json!([0, 0, 1280, 720]),
+        _ => config["area"].clone(),
+    }
+}
+
+#[test]
+fn layer_shell_can_start_without_a_main_frame() {
+    assert_eq!(
+        display_area(&json!({"area":null}), None),
+        json!([0, 0, 1280, 720])
+    );
+    let config = json!({"area":[1920,0,1280,720],"physical":[1920,0,2560,1440]});
+    assert_eq!(display_area(&config, None), config["area"]);
+    assert_eq!(
+        display_area(&config, Some(placement(&config).0)),
+        config["physical"]
+    );
+}
+
+#[test]
+fn look_overrides_apply_to_morphs_and_eye_bones() {
+    for (kind, factor) in [("block", 0.), ("blend", 0.75), ("none", 1.)] {
+        let table = json!({"happy":{"overrideLookAt":kind},"lookRight":{},"lookDown":{}});
+        let (v, gaze) = mix(&table, &json!({"happy":0.25,"lookRight":0.5,"lookDown":1}));
+        assert_eq!(
+            (v["lookRight"], v["lookDown"], gaze),
+            (0.5 * factor, factor, factor)
+        );
+    }
 }
 
 fn placement(config: &V) -> (OverlayRect, i32, bool) {
@@ -112,19 +152,7 @@ pub fn run() -> Result<(), Error> {
     });
     let model = model::load(config["path"].as_str().ok_or(Error::Invalid)?)?;
     let mut backend = default_overlay_backend().map_err(|_| Error::Display)?;
-    if config["area"].is_null() {
-        let area = backend.work_area().ok_or(Error::Display)?;
-        config["area"] = json!([area.x, area.y, area.width, area.height]);
-    }
-    // CPUI measures the work area in logical pixels. Layer-shell also uses logical
-    // coordinates, whereas X11 and the layered Windows bitmap use physical pixels.
-    if backend.work_area().is_some()
-        && let Some(scale) = config["area"][4].as_f64()
-    {
-        for i in 0..4 {
-            config["area"][i] = json!((f(&config["area"][i]) * scale as f32).round());
-        }
-    }
+    config["area"] = display_area(&config, backend.work_area());
     let (bounds, margin, left) = placement(&config);
     let mut spec = OverlayWindowSpec::avatar_default(bounds);
     spec.bottom_margin = Some(margin);
@@ -299,22 +327,26 @@ pub fn run() -> Result<(), Error> {
         let yaw = d.x.atan2(d.z);
         let pitch = d.y.atan2(d.x.hypot(d.z));
         let table = &model.groups;
-        if table.get("lookLeft").is_some() || table.get("lookUp").is_some() {
+        let morph = ["lookLeft", "lookRight", "lookUp", "lookDown"]
+            .iter()
+            .any(|k| table.get(*k).is_some());
+        if morph {
             input[if yaw > 0. { "lookLeft" } else { "lookRight" }] =
                 json!(yaw.abs().to_degrees() / 90.);
             input[if pitch > 0. { "lookUp" } else { "lookDown" }] =
                 json!(pitch.abs().to_degrees() / 90.);
-        } else {
-            for eye in ["leftEye", "rightEye"] {
-                apply(
-                    eye,
-                    Quat::from_euler(EulerRot::YXZ, yaw / 9., -pitch / 9., 0.),
-                );
-            }
         }
         input["blinkLeft"] = input["blink"].clone();
         input["blinkRight"] = input["blink"].clone();
-        let values = mix(table, &input);
+        let (values, gaze) = mix(table, &input);
+        if !morph {
+            for eye in ["leftEye", "rightEye"] {
+                apply(
+                    eye,
+                    Quat::from_euler(EulerRot::YXZ, yaw * gaze / 9., -pitch * gaze / 9., 0.),
+                );
+            }
+        }
         for binding in &mut materials {
             binding.update(w, table, &values);
         }
@@ -368,17 +400,11 @@ pub fn run() -> Result<(), Error> {
 fn convert(buf: &mut [u8]) {
     for p in buf.chunks_exact_mut(4) {
         p.swap(0, 2);
-        let a = p[3];
-        if a != 255 {
-            for c in &mut p[..3] {
-                *c = ((*c as u16 * a as u16 + 127) / 255) as u8;
-            }
-        }
     }
 }
 #[test]
-fn alpha() {
-    let mut p = [255, 128, 0, 128, 23, 42, 51, 0, 1, 2, 3, 255];
+fn preserves_premultiplied_alpha() {
+    let mut p = [128, 64, 0, 128, 0, 0, 0, 0, 1, 2, 3, 255];
     convert(&mut p);
     assert_eq!(p, [0, 64, 128, 128, 0, 0, 0, 0, 3, 2, 1, 255]);
 }
@@ -410,7 +436,7 @@ mod tests {
     fn overrides() {
         let g =
             json!({"happy":{"overrideBlink":"blend","overrideMouth":"block"},"blink":{},"aa":{}});
-        let v = mix(&g, &json!({"blink":0.8,"aa":1,"happy":0.25,"surprised":1}));
+        let (v, _) = mix(&g, &json!({"blink":0.8,"aa":1,"happy":0.25,"surprised":1}));
         assert_eq!(v["aa"], 0.);
         assert!((v["blink"] - 0.6).abs() < 1e-6);
         assert!(!v.contains_key("surprised"));
@@ -419,7 +445,7 @@ mod tests {
     fn threshold() {
         let g = json!({"happy":{"isBinary":true,"overrideBlink":"block"},"blink":{}});
         for (x, y) in [(0.49, 0.), (0.5, 0.), (0.51, 1.)] {
-            let v = mix(&g, &json!({"happy":x,"blink":1}));
+            let (v, _) = mix(&g, &json!({"happy":x,"blink":1}));
             assert_eq!(v["happy"], y);
             assert_eq!(v["blink"], 1. - y);
         }
