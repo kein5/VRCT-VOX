@@ -1324,11 +1324,16 @@ fn a_second_tray_press_while_the_core_answers_takes_the_first_back() {
         let mut app = SettingsApp::new(realtime.config(), platform, FontConfig::default())
             .with_realtime(Arc::clone(&realtime)).with_bench_disabled();
         app.apply_command(command);
-        realtime.stop_project();
+        let mut flow = astarot_ui::io_flow::IoFlow::new();
+        let core = realtime.backend().core();
+        let before = core.delivery_epoch();
+        flow.switch(&realtime, astarot_ui::io_flow::ProjectAction::StopAll);
+        assert_ne!(core.delivery_epoch(), before);
         eventually("project stop acknowledged", || {
             app.sync_voice();
-            realtime.snapshot().phase == astarot_ui::RealtimePhase::Stopped
+            !flow.finish_switch(&realtime) && realtime.snapshot().phase == astarot_ui::RealtimePhase::Stopped
         }, String::new);
+        assert_eq!(flow.stop_notice(), None);
         assert!(!commands.drain().contains(&astarot_platform::AppCommand::OpenControlPanel));
         assert!(!realtime.snapshot().mic_request_pending);
     }

@@ -104,6 +104,8 @@ pub mod output;
 pub mod talk_ai;
 pub mod voice_settings;
 
+pub mod project;
+
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
