@@ -685,6 +685,29 @@ fn starting_a_link_sends_nothing_and_turns_nothing_on() {
 // ------------------------------------------------------------------------- the endpoints
 
 #[test]
+fn routing_preserves_speech_settings_and_reports_a_refusal_on_its_row() {
+    use astarot_ui::core_link::voice_settings::Routing;
+    use astarot_ui::setting_rows::Writes;
+
+    let run = Run::start(json!({ "VOICE_SETTINGS": { "monitor_volume": "35" } }));
+    run.ready();
+    let link = &run.link;
+    let settings = || link.backend().core().config().get("VOICE_SETTINGS");
+    assert_eq!(settings()["monitor_volume"], "35");
+    let mut writes = Writes::new();
+    // This stand-in runs the Windows route. Only the external choice is available.
+    for route in [Routing::Managed, Routing::External] {
+        assert!(route.write(link, &mut writes, "route"));
+        assert!(!route.write(link, &mut writes, "route"));
+        eventually("the route was answered", || writes.poll(link), || format!("{:?}", run.endpoints()));
+        assert_eq!(writes.refusal("route").is_some(), route == Routing::Managed);
+        assert_eq!(settings()["monitor_volume"], "35");
+        assert_eq!(settings()["routing"], "external");
+    }
+    assert!(link.shutdown(TIMEOUT));
+}
+
+#[test]
 fn any_endpoints_result_or_error_comes_back_to_the_request_that_asked() {
     let run = Run::start(json!({ "UI_LANGUAGE": "ja" }));
     run.ready();

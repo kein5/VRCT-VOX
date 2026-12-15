@@ -33,6 +33,7 @@ use segal_cpui::{ReadoutTone, RowDescription, SegalTheme, SwitchOptions, scaled_
 use serde_json::{Value, json};
 
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
+use crate::core_link::voice_settings::Routing;
 use crate::setting_rows::{
     ChoiceRow, SliderSpec, Sliders, TextSpec, Texts, Writes, choice_row, land, page_pointer, refusal_words, said_under, slider_field, text_field,
 };
@@ -1099,13 +1100,12 @@ impl DevicePage {
         let small = theme.typography.description;
         let quiet = theme.palette.description_text;
         let direct = self.direct.clone().unwrap_or(Value::Null);
-        let flag = |value: &Value, name: &str| value.get(name).is_some_and(|field| field.as_bool() == Some(true) || field.as_str().is_some_and(|text| !text.is_empty()));
         // Where the voice goes to the chosen output device, there is no virtual microphone the
         // app manages, and the other route is not offered.
         let to_device = direct.get("output_route").and_then(Value::as_str) == Some("device");
         // The route is not changed while the direct voice runs, starts or stops, nor before its
         // state is known.
-        let busy = flag(&direct, "requested") || flag(&direct, "pending") || flag(&direct, "stopping") || direct.get("observation_id").is_none_or(Value::is_null);
+        let busy = route_locked(&direct);
         let routing = config.get("VOICE_SETTINGS").get("routing").and_then(Value::as_str).unwrap_or("external").to_owned();
 
         let hint = if to_device { voice_ui::ROUTE_HINT_DEVICE } else { voice_ui::ROUTE_HINT };
@@ -1191,8 +1191,8 @@ impl DevicePage {
         });
 
         let Some(link) = link else { return };
-        if let Some(routing) = chosen {
-            self.writes.send(link, rows::ROUTE, &endpoint::set_data("voice_settings"), Some(&json!({ "routing": routing })));
+        if let Some(routing) = chosen.as_deref().and_then(Routing::parse) {
+            routing.write(link, &mut self.writes, rows::ROUTE);
         }
         if close_notice {
             self.writes.send(link, "device.rename_notice", &endpoint::set_enabled("managed_route_rename_notice", false), None);
@@ -1207,6 +1207,11 @@ impl DevicePage {
             ui.request_repaint();
         }
     }
+}
+
+fn route_locked(direct: &Value) -> bool {
+    let flag = |name: &str| direct.get(name).is_some_and(|field| field.as_bool() == Some(true) || field.as_str().is_some_and(|text| !text.is_empty()));
+    flag("requested") || flag("pending") || flag("stopping") || direct.get("observation_id").is_none_or(Value::is_null)
 }
 
 fn chosen_or_pressed(mute: bool, resume: bool, close: bool) -> bool {
@@ -1320,6 +1325,18 @@ fn level_meter(ui: &mut Ui<'_>, theme: &SegalTheme, label: &str, level: u32, thr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn routing_waits_for_a_known_idle_direct_input() {
+        assert!(route_locked(&Value::Null));
+        assert!(route_locked(&json!({ "observation_id": null })));
+        assert!(!route_locked(&json!({ "observation_id": "1", "pending": "" })));
+        for field in ["requested", "pending", "stopping"] {
+            for active in [json!(true), json!("active")] {
+                assert!(route_locked(&json!({ "observation_id": "2", (field): active })), "{field}");
+            }
+        }
+    }
 
     #[test]
     fn the_mode_is_what_the_saved_switches_make_and_vad_counts_only_while_it_can_be_used() {

@@ -35,6 +35,7 @@ use cpui::Ui;
 use segal_cpui::{ReadoutTone, SegalTheme, setting_group, setting_row_with_focus, status_readout};
 use serde_json::{Map, Value, json};
 
+use crate::core_link::voice_settings::{TtsPatch, TtsWrite};
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
 use crate::model_downloads::{ModelDownloads, RowAction};
 use crate::setting_rows::{ChoiceRow, SliderRow, Sliders, SwitchRow, TextSpec, Texts, Writes, choice_row, land, page_pointer, refusal_words, said_under, slider_row, switch_row, text_field};
@@ -165,7 +166,7 @@ pub struct TtsPage {
     japanese_open: bool,
     multilingual_open: bool,
     /// The change of the settings on its way, and why the last one was refused.
-    voice_write: RequestSlot,
+    voice_write: TtsWrite,
     voice_refusal: Option<String>,
     /// The output devices the core listed, and why it could not list them.
     devices: RequestSlot,
@@ -203,7 +204,7 @@ impl Default for TtsPage {
             downloads: ModelDownloads::default(),
             japanese_open: true,
             multilingual_open: true,
-            voice_write: RequestSlot::default(),
+            voice_write: TtsWrite::default(),
             voice_refusal: None,
             devices: RequestSlot::default(),
             device_list: None,
@@ -283,7 +284,7 @@ impl TtsPage {
         }
         self.writes.poll(link);
         if let Some(reply) = self.voice_write.poll(link) {
-            self.voice_refusal = reply.outcome.err().map(|error| voice_words(&error, &reply.endpoint));
+            self.voice_refusal = reply.err().map(|error| voice_words(&error, TtsWrite::ENDPOINT));
         }
         if let Some(reply) = self.devices.poll(link) {
             match reply.outcome {
@@ -359,8 +360,12 @@ impl TtsPage {
         if !link.is_ready() || self.voice_write.is_pending() {
             return false;
         }
+        let Some(patch) = TtsPatch::new(fields) else {
+            self.voice_refusal = Some(voice_code_words("VOICE_SETTINGS_INVALID"));
+            return false;
+        };
         self.voice_refusal = None;
-        self.voice_write.send(link, &endpoint::set_data("voice_settings"), Some(&fields));
+        self.voice_write.send(link, patch);
         true
     }
 
