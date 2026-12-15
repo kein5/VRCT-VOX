@@ -4809,6 +4809,23 @@ mod tests {
     }
 
     #[test]
+    fn stale_usage_choices_cannot_replace_a_newer_selection() {
+        use crate::settings_frame::usage::{Environment, Purpose, Usage, save_environment, save_purposes};
+
+        let (_dir, app) = settings_for_test();
+        let config = &app.config;
+        let shown = Usage::read(config);
+        let picked = shown.picked().unwrap();
+        assert!(save_environment(config, shown.environment, Environment::Vr));
+        assert!(save_purposes(config, picked, &[Purpose::Translation, Purpose::Nonverbal]));
+
+        assert!(!save_environment(config, shown.environment, Environment::Desktop));
+        assert!(!save_purposes(config, picked, &[Purpose::All]));
+        assert_eq!(config.read(keys::USAGE_ENVIRONMENT), "vr");
+        assert_eq!(config.read(keys::USAGE_PRESETS), ["translation", "nonverbal"]);
+    }
+
+    #[test]
     fn a_language_change_translates_cached_choices_without_reloading_edits() {
         let _language = astarot_i18n::testing::use_language("en");
         let (_dir, mut app) = settings_for_test();

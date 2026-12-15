@@ -14,7 +14,7 @@
 use astarot_core::config::{Config, keys};
 use astarot_i18n::Key;
 use astarot_i18n::keys::config_page::usage_presets::{environments, items};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::pages::{PAGES, PageId};
 
@@ -149,6 +149,24 @@ pub fn picked_purposes<S: AsRef<str>>(saved: &[S]) -> Option<Vec<Purpose>> {
     } else {
         Some(picked)
     }
+}
+
+/// Both screens compare and store under the same config lock. On a conflict the next
+/// frame reads the newer choice, and the menu must not report a successful write.
+pub(crate) fn save_environment(config: &Config, expected: Environment, next: Environment) -> bool {
+    matches!(
+        config.write_json_when(keys::USAGE_ENVIRONMENT, |saved| (saved == expected.id()).then(|| json!(next.id()))),
+        Ok(Some(_))
+    )
+}
+
+pub(crate) fn save_purposes(config: &Config, expected: &[Purpose], next: &[Purpose]) -> bool {
+    let ids = |purposes: &[Purpose]| purposes.iter().map(|purpose| purpose.id()).collect::<Vec<_>>();
+    let expected = json!(ids(expected));
+    matches!(
+        config.write_json_when(keys::USAGE_PRESETS, |saved| (*saved == expected).then(|| json!(ids(next)))),
+        Ok(Some(_))
+    )
 }
 
 /// The purposes after one is picked or unpicked. "Everything" clears the specific ones, and a
@@ -345,7 +363,6 @@ impl Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn usage(purposes: &[Purpose]) -> Usage {
         Usage {

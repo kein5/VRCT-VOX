@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use crate::appearance_page::LANGUAGES;
 use crate::tab_stops::TabStops;
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
-use crate::settings_frame::usage::{Environment, Purpose, picked_purposes, toggle_purpose};
+use crate::settings_frame::usage::{Environment, Purpose, picked_purposes, save_environment, save_purposes, toggle_purpose};
 use crate::settings_frame::PageId;
 
 const SETUP_DIALOG: &str = "first-run-setup";
@@ -416,7 +416,7 @@ impl FirstRun {
             }
         });
         if environment != saved {
-            let _ = config.write(keys::USAGE_ENVIRONMENT, environment.id().to_owned());
+            save_environment(config, saved, environment);
             ui.request_repaint();
         }
 
@@ -454,8 +454,9 @@ impl FirstRun {
                 (Purpose::All, true) => vec![Purpose::Translation],
                 _ => toggle_purpose(current.or(Some(&[])), purpose),
             };
-            let ids: Vec<String> = next.into_iter().map(|purpose| purpose.id().to_owned()).collect();
-            let _ = config.write(keys::USAGE_PRESETS, ids);
+            if let Some(expected) = picked.as_deref() {
+                save_purposes(config, expected, &next);
+            }
             ui.request_repaint();
         }
 

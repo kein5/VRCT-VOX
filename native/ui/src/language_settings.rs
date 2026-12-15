@@ -402,17 +402,9 @@ impl LanguageSettings {
     /// slot a change does not name, so a slot this screen read a while ago is not sent back
     /// over what another screen stored since.
     fn with_slot(saved: Option<&Value>, tab: &str, slot: &str, edit: impl FnOnce(&mut Map<String, Value>)) -> Option<Value> {
-        let mut all = saved?.clone();
-        // Every other slot is sent with nothing in it, which the core reads as "keep yours".
-        for (name, slots) in all.as_object_mut()? {
-            for (place, entry) in slots.as_object_mut()? {
-                if name != tab || place != slot {
-                    *entry = json!({ "language": null, "country": null, "enable": null });
-                }
-            }
-        }
-        edit(all.get_mut(tab)?.get_mut(slot)?.as_object_mut()?);
-        Some(all)
+        let mut entry = saved?.get(tab)?.get(slot)?.as_object()?.clone();
+        edit(&mut entry);
+        Some(json!({ (tab): { (slot): entry } }))
     }
 
     /// Chooses your language of the preset in use, by its key.
@@ -456,16 +448,16 @@ impl LanguageSettings {
         self.change(link, &endpoint::run("swap_your_language_and_target_language"), None)
     }
 
+    fn engine_change(&self, id: &str) -> Option<Value> {
+        let tab = self.saved.tab.as_deref()?;
+        let engines = self.saved.engines.as_ref()?.as_object()?;
+        (engines.get(tab).and_then(Value::as_str) != Some(id)).then(|| json!({ (tab): id }))
+    }
+
     /// Chooses the translator of the preset in use.
     pub fn set_engine(&mut self, link: &CoreLink, id: &str) -> bool {
-        let Some(tab) = self.saved.tab.clone() else { return false };
-        let Some(mut engines) = self.saved.engines.clone() else { return false };
-        if engines.get(&tab).and_then(Value::as_str) == Some(id) {
-            return false;
-        }
-        let Some(all) = engines.as_object_mut() else { return false };
-        all.insert(tab, json!(id));
-        self.change(link, &endpoint::set_data("selected_translation_engines"), Some(engines))
+        let Some(change) = self.engine_change(id) else { return false };
+        self.change(link, &endpoint::set_data("selected_translation_engines"), Some(change))
     }
 
     /// Takes the core's answers as given, for a screen drawn without a core.
@@ -598,15 +590,15 @@ mod tests {
             slot.insert("enable".into(), json!(true));
         })
         .expect("the slot is there");
-        assert_eq!(changed["2"]["2"]["enable"], json!(true));
-        assert_eq!(changed["2"]["2"]["language"], json!("Korean"), "it keeps its language");
-        // Every other slot goes with nothing in it: the core keeps its own value there, also
-        // one another screen stored after this one read it.
-        let kept = json!({ "language": null, "country": null, "enable": null });
-        for (tab, slot) in [("1", "1"), ("1", "2"), ("2", "1"), ("2", "3"), ("3", "3")] {
-            assert_eq!(changed[tab][slot], kept, "{tab}/{slot}");
-        }
+        assert_eq!(changed, json!({ "2": { "2": { "language": "Korean", "country": "South Korea", "enable": true } } }));
         assert_eq!(LanguageSettings::with_slot(Some(&targets), "9", "1", |_| {}), None, "no such preset");
+    }
+
+    #[test]
+    fn an_engine_change_names_only_the_preset_in_use() {
+        let settings = settings();
+        assert_eq!(settings.engine_change("CTranslate2"), None);
+        assert_eq!(settings.engine_change("DeepL_API"), Some(json!({ "1": "DeepL_API" })));
     }
 
     #[test]
