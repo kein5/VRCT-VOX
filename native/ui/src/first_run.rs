@@ -630,7 +630,7 @@ impl FirstRun {
 
 /// A checkbox whose label wraps inside its container instead of overflowing the dialog's edge.
 /// Clicking anywhere on the label toggles the checkbox and moves keyboard focus to it.
-fn wrapped_checkbox(ui: &mut Ui<'_>, theme: &SegalTheme, checked: &mut bool, words: &str, disabled: bool) -> cpui::Response {
+pub(crate) fn wrapped_checkbox(ui: &mut Ui<'_>, theme: &SegalTheme, checked: &mut bool, words: &str, disabled: bool) -> cpui::Response {
     let (mut response, target) = ui
         .row()
         .w_fill()

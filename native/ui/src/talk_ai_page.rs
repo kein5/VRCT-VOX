@@ -1,4 +1,4 @@
-//! Preview of direct Talk AI. Only explicit confirmation can start a conversation.
+//! Preview of Talk AI. Only explicit confirmation can start a conversation.
 //! The output choice and sharing acknowledgement expire with this visit or start.
 use astarot_core::config::{Config, keys};
 use astarot_i18n::{
@@ -15,7 +15,10 @@ use crate::setting_rows::{
     ChoiceRow, SwitchRow, TextSpec, Texts, Writes, choice_row, multiline_field, refusal_words, said_under, switch_row,
     text_field_with,
 };
-use crate::settings_frame::PageUi;
+use crate::settings_frame::{PageId, PageUi};
+
+mod proxy;
+use proxy::Proxy;
 
 const PROVIDER: &str = "talk_ai_provider";
 const VOICE: &str = "talk_ai_voice";
@@ -56,6 +59,7 @@ impl Read {
 #[derive(Default)]
 pub struct TalkAiPage {
     open: bool,
+    proxy: Proxy,
     writes: Writes,
     fields: Texts,
     catalog: Read,
@@ -205,7 +209,7 @@ impl TalkAiPage {
         if let Some(reason) = missing {
             status_readout(ui, theme, ReadoutTone::Info, &reason.to_string());
         }
-        let blocked = missing.is_some() || self.writes.has_pending()
+        let blocked = missing.is_some() || self.writes.has_pending() || self.proxy.review.is_some()
             || review.destination.is_empty()
             || (review.provider == "vllm_omni" && self.fields.text(URL) != Some(&review.destination))
             || [INSTRUCTIONS, VOICE, MODEL, PROVIDER, OPENAI_KEY, GEMINI_KEY]
@@ -281,6 +285,7 @@ impl TalkAiPage {
         self.check = Read::default();
         self.reset_answers();
         self.source = None;
+        self.proxy = Proxy::default();
     }
 
     fn poll(&mut self, link: &CoreLink) {
@@ -295,6 +300,9 @@ impl TalkAiPage {
         self.sources.poll(link);
         for (id, read) in [(OPENAI_KEY, &mut self.openai), (GEMINI_KEY, &mut self.gemini)] {
             if self.writes.take_ended(id) || !self.open {
+                if id == OPENAI_KEY {
+                    self.proxy.invalidate();
+                }
                 read.request(link, &endpoint::get_data(id));
             }
             read.poll(link);
@@ -316,10 +324,22 @@ impl TalkAiPage {
         if id == VOICE && self.writes.is_pending(PROVIDER) {
             return;
         }
-        if id == INSTRUCTIONS {
+        if id == proxy::NAMES {
+            let names = proxy::names(&value);
+            if names.len() > 5 {
+                self.fields.set_problem(id, Some(tr!(text::proxy::names::errors::OVER_LIMIT, count = names.len()).to_string()));
+                return;
+            }
+            if self.writes.send(link, id, &endpoint::set_data(id), Some(&json!(names))) {
+                self.fields.sent(id);
+            }
+            return;
+        }
+        if matches!(id, INSTRUCTIONS | proxy::NOTE) {
             let count = value.chars().count();
             if count > 1000 {
-                self.fields.set_problem(id, Some(tr!(text::instructions::errors::TOO_LONG, count = count.to_string()).to_string()));
+                let error = if id == proxy::NOTE { text::proxy::instructions::errors::TOO_LONG } else { text::instructions::errors::TOO_LONG };
+                self.fields.set_problem(id, Some(error.message().arg("count", count.to_string()).to_string()));
                 return;
             }
         }
@@ -328,7 +348,8 @@ impl TalkAiPage {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>) {
+    pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>) -> Option<PageId> {
+        let mut open = None;
         let link = link.filter(|link| link.is_ready());
         if let Some(link) = link {
             self.poll(link);
@@ -341,6 +362,10 @@ impl TalkAiPage {
             self.reset_answers();
             self.fields = Texts::default();
             self.check = Read::default();
+        }
+        let proxy_enabled = cfg!(feature = "talk-preview") && crate::hotkeys_page::proxy_enabled(config);
+        if busy || !proxy_enabled {
+            self.proxy = Proxy::default();
         }
         page.section(ui, "talk_ai", |ui, page| {
             setting_group(ui, theme, &text::providers::TITLE.to_string(), |ui| {
@@ -457,12 +482,27 @@ impl TalkAiPage {
                     }
                 }
             }
+            if proxy_enabled && let Some(link) = link {
+                setting_group(ui, theme, &text::proxy::TITLE.to_string(), |ui| {
+                    if locked(link.talk_ai().phase) {
+                        let message = if link.talk_ai().mode == Some(crate::core_link::talk_ai::Mode::Proxy) {
+                            text::proxy::DIRECT_BLOCKED
+                        } else {
+                            text::proxy::OTHER_OPEN
+                        };
+                        status_readout(ui, theme, ReadoutTone::Info, &message.to_string());
+                    } else {
+                        open = self.proxy_settings(ui, theme, page, config, link);
+                    }
+                });
+            }
             if config.read(keys::TALK_AI_PROVIDER) == "vllm_omni" && !config.read(keys::TALK_AI_LOCAL_VISION) {
                 status_readout(ui, theme, ReadoutTone::Info, &text::badge::VOICE_ONLY.to_string());
             } else {
                 self.screen(ui, theme, page, config, edit);
             }
         });
+        open
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -491,7 +531,7 @@ impl TalkAiPage {
         setting_row_with_focus(ui, theme, &name, Some(&hint), |ui| {
             ui.column().w_fill().gap(theme.spacing.xsmall).children(|ui| {
                 let spec = TextSpec { id, name: &name, description: Some(&hint), saved, width: None, disabled, pending };
-                (focused, submitted) = if id == INSTRUCTIONS {
+                (focused, submitted) = if matches!(id, INSTRUCTIONS | proxy::NOTE) {
                     multiline_field(ui, page, &mut self.fields, spec)
                 } else {
                     text_field_with(ui, page, &mut self.fields, spec, key.is_some())
@@ -526,6 +566,10 @@ impl TalkAiPage {
                     }
                 }
                 let problem = match (id, self.writes.refusal_code(id)) {
+                    (proxy::NAMES, Some("talk_settings_invalid")) => Some(text::proxy::names::errors::TALK_SETTINGS_INVALID),
+                    (proxy::MODEL, Some("talk_settings_invalid")) => Some(text::proxy::model::errors::TALK_SETTINGS_INVALID),
+                    (proxy::NOTE, Some("talk_settings_invalid")) => Some(text::proxy::instructions::errors::TALK_SETTINGS_INVALID),
+                    (proxy::URL, Some("talk_settings_invalid")) => Some(text::proxy::local_url::errors::TALK_SETTINGS_INVALID),
                     (MODEL, Some("talk_settings_invalid")) => Some(text::gemini_model::errors::TALK_SETTINGS_INVALID),
                     (VOICE, Some("talk_settings_invalid")) => Some(text::voice::errors::TALK_SETTINGS_INVALID),
                     (INSTRUCTIONS, Some("talk_settings_invalid")) => Some(text::instructions::errors::TALK_SETTINGS_INVALID),

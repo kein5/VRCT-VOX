@@ -105,7 +105,7 @@ impl Snapshot {
 }
 
 /// Only the confirmation flow supplies a new consent. For proxy conversations the
-/// indicator must already be visible and virtual microphone output acknowledged.
+/// user acknowledges virtual microphone output. Only Command::Band proves visibility.
 pub enum Consent<'a> {
     Planned {
         provider: &'a str,
@@ -123,7 +123,6 @@ pub enum Consent<'a> {
         backend: &'a str,
         destination: &'a str,
         virtual_mic_ack: bool,
-        indicator_visible: bool,
     },
 }
 
@@ -322,7 +321,6 @@ impl State {
                 backend,
                 destination,
                 virtual_mic_ack: true,
-                indicator_visible: true,
             } => (
                 Mode::Proxy,
                 backend,
@@ -806,7 +804,7 @@ mod tests {
         use TalkAction::*;
         let run = Run::ready();
         let start = run.begin(Consent::Proxy {
-            backend: "test", destination: "test", virtual_mic_ack: true, indicator_visible: true,
+            backend: "test", destination: "test", virtual_mic_ack: true,
         }).unwrap().0;
         run.reply(start, json!({"mode":"proxy", "session_id":12, "phase":"connecting"}));
         for state in ["listening", "thinking", "answering", "yielded", "rate_limited", "muted", "unknown"] {
@@ -827,20 +825,25 @@ mod tests {
     }
 
     #[test]
+    fn direct_session_excludes_proxy_even_before_the_band_is_drawn() {
+        let run = Run::ready();
+        assert!(run.confirm(direct()));
+        assert!(!run.confirm(Consent::Proxy { backend: "local", destination: "test", virtual_mic_ack: true }));
+        assert_eq!(run.band().unwrap().1, "/set/enable/talk_ai");
+    }
+
+    #[test]
     fn proxy_requires_both_confirmations_and_waits_for_worker_exit_in_either_order() {
         for closed_first in [false, true] {
             let run = Run::ready();
-            let proxy = |virtual_mic_ack, indicator_visible| {
-                Consent::Proxy {
-                    backend: "test",
-                    destination: "test",
-                    virtual_mic_ack,
-                    indicator_visible,
-                }
-            };
-            assert!(run.begin(proxy(false, true)).is_none());
-            assert!(run.begin(proxy(true, false)).is_none());
-            let (_, endpoint, data) = run.begin(proxy(true, true)).unwrap();
+            let proxy = |virtual_mic_ack| Consent::Proxy { backend: "local", destination: "test", virtual_mic_ack };
+            assert!(!run.confirm(proxy(false)));
+            assert!(run.confirm(proxy(true)));
+            assert!(run.send(Command::Band(TalkTarget::default(), Phase::Starting)).is_none());
+            let (_, endpoint, data) = run.band().unwrap();
+            assert_eq!(data, json!({"backend":"local","destination":"test","consent":{"proxy":true},
+                "virtual_mic_ack":true,"indicator_visible":true}));
+            assert!(run.band().is_none());
             assert_eq!(endpoint, "/set/enable/talk_ai_proxy");
             assert_eq!(data["consent"]["proxy"], true);
             assert!(run.begin(direct()).is_none());
