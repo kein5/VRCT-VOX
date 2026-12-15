@@ -118,7 +118,28 @@ fn missing(code: &str) -> String {
         .map_or_else(|| tr!(text::errors::OTHER, code = code).to_string(), |k| k.to_string())
 }
 
-fn button(ui: &mut Ui<'_>, page: &mut PageUi<'_>, label: Key, disabled: bool) -> bool {
+pub(super) fn status(ui: &mut Ui<'_>, theme: &SegalTheme, view: &crate::core_link::talk_ai::Snapshot) {
+    if !locked(view.phase) {
+        if let Some(code) = &view.error {
+            let tone = if code == "talk_proxy_unattended" { ReadoutTone::Info } else { ReadoutTone::Failed };
+            status_readout(ui, theme, tone, &missing(code));
+        }
+        return;
+    }
+    let label = match view.proxy_state.as_deref() {
+        _ if view.phase == Phase::Stopping => text::band::ENDING,
+        Some("listening") => p::state::LISTENING,
+        Some("thinking") => p::state::THINKING,
+        Some("answering") => p::state::ANSWERING,
+        Some("yielded") => p::state::YIELDED,
+        Some("muted") => p::state::MUTED,
+        Some("rate_limited") => p::state::RATE_LIMITED,
+        _ => p::state::CONNECTING,
+    };
+    status_readout(ui, theme, ReadoutTone::Info, &label.to_string());
+}
+
+pub(super) fn button(ui: &mut Ui<'_>, page: &mut PageUi<'_>, label: Key, disabled: bool) -> bool {
     let response = ui.button(label.to_string()).disabled(disabled).response();
     if !disabled {
         page.tab_stop(&response);

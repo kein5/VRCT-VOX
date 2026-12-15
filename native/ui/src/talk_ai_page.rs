@@ -18,6 +18,7 @@ use crate::setting_rows::{
 use crate::settings_frame::{PageId, PageUi};
 
 mod proxy;
+mod transcript;
 use proxy::Proxy;
 
 const PROVIDER: &str = "talk_ai_provider";
@@ -60,6 +61,7 @@ impl Read {
 pub struct TalkAiPage {
     open: bool,
     proxy: Proxy,
+    transcript: transcript::Transcript,
     writes: Writes,
     fields: Texts,
     catalog: Read,
@@ -230,7 +232,7 @@ impl TalkAiPage {
         if blocked || self.review.as_ref() != Some(&review) {
             self.review = None;
             self.acknowledged = false;
-            if link.talk_ai().phase == Phase::Failed {
+            if link.talk_ai().phase == Phase::Failed && link.talk_ai().mode != Some(crate::core_link::talk_ai::Mode::Proxy) {
                 status_readout(ui, theme, ReadoutTone::Failed, &output::FAILED.to_string());
             }
             let start = ui.button(text::START.to_string()).disabled(blocked).response();
@@ -302,6 +304,7 @@ impl TalkAiPage {
         self.source = None;
         self.proxy = Proxy::default();
         self.screen_review = None;
+        self.transcript = Default::default();
     }
 
     fn poll(&mut self, link: &CoreLink) {
@@ -383,6 +386,9 @@ impl TalkAiPage {
             self.check = Read::default();
         }
         let proxy_enabled = cfg!(feature = "talk-preview") && crate::hotkeys_page::proxy_enabled(config);
+        if !proxy_enabled {
+            self.transcript = Default::default();
+        }
         if busy || !proxy_enabled {
             self.proxy = Proxy::default();
         }
@@ -503,17 +509,17 @@ impl TalkAiPage {
             }
             if proxy_enabled && let Some(link) = link {
                 setting_group(ui, theme, &text::proxy::TITLE.to_string(), |ui| {
-                    if locked(link.talk_ai().phase) {
-                        let message = if link.talk_ai().mode == Some(crate::core_link::talk_ai::Mode::Proxy) {
-                            text::proxy::DIRECT_BLOCKED
-                        } else {
-                            text::proxy::OTHER_OPEN
-                        };
-                        status_readout(ui, theme, ReadoutTone::Info, &message.to_string());
-                    } else {
+                    let view = link.talk_ai();
+                    if view.mode == Some(crate::core_link::talk_ai::Mode::Proxy) {
+                        proxy::status(ui, theme, &view);
+                    } else if locked(view.phase) {
+                        status_readout(ui, theme, ReadoutTone::Info, &text::proxy::OTHER_OPEN.to_string());
+                    }
+                    if !locked(view.phase) {
                         open = self.proxy_settings(ui, theme, page, config, link);
                     }
                 });
+                self.transcript.show(ui, theme, page, link);
             }
             let provider = config.read(keys::TALK_AI_PROVIDER);
             let vision = self.catalog.value.as_array().is_some_and(|items| items.iter()

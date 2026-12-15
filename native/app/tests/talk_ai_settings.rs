@@ -258,6 +258,16 @@ fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigati
         assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"], true);
         return;
     }
+    assert!(!run.received().iter().any(|e| e.ends_with("talk_ai_proxy_transcript")));
+    stage.click(Role::Button, &p::transcript::SHOW.to_string());
+    stage.frames_until("empty transcript", |s| s.says(&p::transcript::EMPTY.to_string()));
+    assert!(stage.node(Role::Button, &p::transcript::COPY.to_string()).is_disabled());
+    assert!(stage.node(Role::Button, &p::transcript::CLEAR.to_string()).is_disabled());
+    assert!(stage.clipboard.is_none());
+    assert!(!run.received().iter().any(|e| e.ends_with("talk_ai_proxy_clear_transcript")));
+    stage.click(Role::Button, &p::transcript::HIDE.to_string());
+    stage.frames(2);
+    assert!(stage.find(Role::Button, &p::transcript::CLEAR.to_string()).is_none());
     stage.frames_until("missing names", |s| s.says(&p::missing::TALK_PROXY_NAMES_REQUIRED.to_string()));
     assert!(stage.node(Role::Button, &p::START.to_string()).is_disabled());
     stage.click(Role::TextInput, &p::names::LABEL.to_string());

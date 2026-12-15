@@ -106,7 +106,7 @@ pub mod voice_settings;
 
 pub mod project;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
@@ -343,6 +343,8 @@ struct State {
     /// The generation each of [`SLICES`] last changed at.
     changed_at: [u64; SLICES.len()],
     talk: talk_ai::Session,
+    transcript_revision: u64,
+    partial_speakers: HashSet<(String, String)>,
     next_request: u64,
     /// The requests not answered yet, with their endpoints.
     pending: HashMap<RequestId, String>,
@@ -420,6 +422,28 @@ impl State {
             Ok(Value::Object(mut object)) => object.remove("result").unwrap_or(Value::Null),
             _ => Value::Null,
         };
+        if line.status == 200 && endpoint == "/run/talk_ai_proxy_transcript" {
+            // Keep a change counter, never 256 copies of private text. A view reads
+            // the current record even after missing notifications or clearing it.
+            self.transcript_revision += 1;
+            return true;
+        }
+        if line.status == 200 && endpoint == "/run/realtime_caption" && result["source"] == "speaker" {
+            let key = (
+                result["namespace"].as_str().unwrap_or_default().to_owned(),
+                result["item_id"].as_str().unwrap_or_default().to_owned(),
+            );
+            match result["state"].as_str() {
+                Some("partial") => {
+                    self.partial_speakers.retain(|(namespace, _)| namespace == &key.0);
+                    self.partial_speakers.insert(key);
+                }
+                Some("final" | "discarded") => {
+                    self.partial_speakers.remove(&key);
+                }
+                _ => {}
+            }
+        }
         self.push_seq += 1;
         if self.pushes.len() == PUSHES_KEPT {
             self.pushes.pop_front();
@@ -518,6 +542,8 @@ impl Shared {
                 slices: Arc::default(),
                 changed_at: [first_generation; SLICES.len()],
                 talk: Default::default(),
+                transcript_revision: 0,
+                partial_speakers: HashSet::new(),
                 next_request: 1,
                 pending: HashMap::new(),
                 done: HashMap::new(),
@@ -588,6 +614,13 @@ impl Shared {
             }
             if typed.contains(Changed::STATUS) && !state.slices.status.ready {
                 state.reset_talk();
+            }
+            // Even if the user closed the view and dropped its request slot, a
+            // clear after the session ended has no separate worker notification.
+            if change.line.as_ref().is_some_and(|line| {
+                line.status == 200 && line.endpoint.as_deref() == Some("/set/data/talk_ai_proxy_clear_transcript")
+            }) {
+                state.transcript_revision += 1;
             }
             let answered = change
                 .line
@@ -961,6 +994,11 @@ impl CoreLink {
         self.shared.lock().latest.get(endpoint).cloned()
     }
 
+    pub(crate) fn proxy_updates(&self) -> (u64, bool) {
+        let state = self.shared.lock();
+        (state.transcript_revision, !state.partial_speakers.is_empty())
+    }
+
     pub(crate) fn take_held_mic(&self) -> String {
         std::mem::take(&mut self.shared.lock().held_mic)
     }
@@ -1218,6 +1256,28 @@ mod tests {
             count.fetch_add(1, Ordering::SeqCst);
         }));
         (shared, wakes)
+    }
+
+    #[test]
+    fn proxy_changes_wake_the_page_without_retaining_the_record_in_push_history() {
+        let (shared, wakes) = counted(0);
+        let slices = Slices::default();
+        let update = line(200, "/run/talk_ai_proxy_transcript", json!({"entries":[{"text":"private"}]}), None);
+        shared.observe(&change(1, Changed::NOTHING, &slices, Some(update)));
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+        let mut state = shared.lock();
+        assert_eq!(state.transcript_revision, 1);
+        assert!(state.pushes.is_empty());
+        let caption = |source, item, status| line(200, "/run/realtime_caption",
+            json!({"source":source,"item_id":item,"state":status}), None);
+        state.push(&caption("mic", "a", "partial"));
+        assert!(state.partial_speakers.is_empty());
+        state.push(&caption("speaker", "a", "partial"));
+        state.push(&caption("speaker", "b", "partial"));
+        state.push(&caption("speaker", "a", "final"));
+        assert_eq!(state.partial_speakers.len(), 1);
+        state.push(&caption("speaker", "b", "discarded"));
+        assert!(state.partial_speakers.is_empty());
     }
 
     #[test]

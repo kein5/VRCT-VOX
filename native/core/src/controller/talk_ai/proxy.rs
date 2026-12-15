@@ -298,14 +298,13 @@ pub(crate) struct Runtime {
     backend: Backend,
     sender: mpsc::Sender<Input>,
     shared: Mutex<Shared>,
-    /// The wall clock at the session's start, in milliseconds: the transcript's times.
-    started_wall_ms: u64,
 }
 
 struct Shared {
     state: State,
     error: Option<&'static str>,
     transcript: Transcript,
+    clearing: bool,
 }
 
 impl Runtime {
@@ -360,7 +359,7 @@ impl Runtime {
     fn entry(&self, entry: &Entry) -> Value {
         json!({
             "id": entry.id,
-            "at_ms": self.started_wall_ms + entry.at,
+            "at_ms": entry.at,
             "role": match entry.role { Role::Heard => "heard", Role::Proxy => "proxy" },
             "speaker": entry.speaker,
             "text": entry.text,
@@ -397,8 +396,7 @@ impl Core {
                 id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
                 backend: Backend::Local,
                 sender,
-                shared: Mutex::new(Shared { state: State::Connecting, error: None, transcript: Transcript::default() }),
-                started_wall_ms: 0,
+                shared: Mutex::new(Shared { state: State::Connecting, error: None, transcript: Transcript::default(), clearing: false }),
             })
         });
         *self.talk_proxy.0.lock().unwrap() = runtime;
@@ -591,21 +589,23 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     };
     let chatbox = core.config().read(keys::TALK_AI_PROXY_OPTIONS).chatbox;
     let (sender, inputs) = mpsc::channel();
+    // Anchor the monotonic session clock once. Retained entries already have Unix timestamps.
+    let record = core.talk_proxy.get().map(|old| old.shared.lock().unwrap().transcript.clone()).unwrap_or_default();
     let started_wall_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let runtime = Arc::new(Runtime {
         id: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
         backend,
         sender: sender.clone(),
-        shared: Mutex::new(Shared { state: State::Connecting, error: None, transcript: Transcript::default() }),
-        started_wall_ms,
+        shared: Mutex::new(Shared { state: State::Connecting, error: None, transcript: record.clone(), clearing: false }),
     });
-    let machine = Machine::new(settings, 0);
+    let machine = Machine::new(settings, started_wall_ms).with_transcript(record);
     let worker = Worker {
         core: Arc::downgrade(core),
         runtime: Arc::clone(&runtime),
         engine: Arc::new(engine),
         sender,
         started: Instant::now(),
+        started_wall_ms,
         chatbox,
         evaluation: None,
         speech: None,
@@ -701,10 +701,16 @@ pub(super) fn add(b: &mut super::super::routes::Builder<'_>) {
         if !core.proxy_enabled() {
             return disabled();
         }
-        match core.talk_proxy.get() {
-            Some(runtime) if runtime.open() => runtime.send(Input::ClearTranscript),
-            Some(runtime) => runtime.shared.lock().unwrap().transcript = Transcript::default(),
-            None => {}
+        // Serialize with start. Readback must be empty even if End is already ahead of
+        // ClearTranscript in the worker queue. Do not republish an older worker snapshot.
+        let _session = core.talk_ai.lock().unwrap();
+        if let Some(runtime) = core.talk_proxy.get() {
+            let mut shared = runtime.shared.lock().unwrap();
+            shared.transcript = Transcript::default();
+            if shared.state.open() && !shared.clearing {
+                shared.clearing = true;
+                runtime.send(Input::ClearTranscript);
+            }
         }
         ok(true)
     });
@@ -785,6 +791,7 @@ struct Worker {
     engine: Arc<dyn ProxyEngine>,
     sender: mpsc::Sender<Input>,
     started: Instant,
+    started_wall_ms: u64,
     chatbox: bool,
     evaluation: Option<(u64, Cancel)>,
     speech: Option<Speech>,
@@ -796,7 +803,7 @@ struct Worker {
 
 impl Worker {
     fn now(&self) -> u64 {
-        self.started.elapsed().as_millis() as u64
+        self.started_wall_ms + self.started.elapsed().as_millis() as u64
     }
 
     fn run(mut self, mut machine: Machine, inputs: mpsc::Receiver<Input>) {
@@ -813,8 +820,9 @@ impl Worker {
                 pending.extend(self.observe());
             }
             for input in pending {
+                let cleared = matches!(input, Input::ClearTranscript);
                 let effects = machine.step(input, self.now());
-                let ended = self.carry_out(&machine, effects);
+                let ended = self.carry_out(&machine, effects, cleared);
                 if ended {
                     self.finish();
                     return;
@@ -923,7 +931,7 @@ impl Worker {
     }
 
     /// Carries out what the machine asked for. Returns whether the session ended.
-    fn carry_out(&mut self, machine: &Machine, effects: Vec<Effect>) -> bool {
+    fn carry_out(&mut self, machine: &Machine, effects: Vec<Effect>, cleared: bool) -> bool {
         let mut status = false;
         let mut transcript = false;
         let mut ended = None;
@@ -972,7 +980,10 @@ impl Worker {
         {
             let mut shared = self.runtime.shared.lock().unwrap();
             shared.state = machine.state();
-            if transcript {
+            if cleared {
+                shared.clearing = false;
+            }
+            if transcript && !shared.clearing {
                 shared.transcript = machine.transcript().clone();
             }
             if let Some(ending) = ended {
