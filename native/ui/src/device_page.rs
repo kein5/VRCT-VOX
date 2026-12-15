@@ -32,6 +32,7 @@ use cpui::{Rect, Ui};
 use segal_cpui::{ReadoutTone, RowDescription, SegalTheme, SwitchOptions, scaled_switch, setting_group, setting_row_with_focus, status_readout};
 use serde_json::{Value, json};
 
+use crate::core_link::output::OutputMute;
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
 use crate::setting_rows::{
     ChoiceRow, SliderSpec, Sliders, TextSpec, Texts, Writes, choice_row, land, page_pointer, refusal_words, said_under, slider_field, text_field,
@@ -1198,10 +1199,10 @@ impl DevicePage {
             self.writes.send(link, "device.rename_notice", &endpoint::set_enabled("managed_route_rename_notice", false), None);
         }
         if mute {
-            self.writes.send(link, rows::MUTE, &endpoint::run("mute_voice"), None);
+            OutputMute::Mute.write(link, &mut self.writes, rows::MUTE);
         }
         if resume {
-            self.writes.send(link, "device.voice_resume", &endpoint::run("resume_voice"), None);
+            OutputMute::Resume.write(link, &mut self.writes, "device.voice_resume");
         }
         if chosen_or_pressed(mute, resume, close_notice) {
             ui.request_repaint();

@@ -100,6 +100,7 @@
 //! }
 //! ```
 
+pub mod output;
 pub mod talk_ai;
 
 use std::collections::{HashMap, VecDeque};

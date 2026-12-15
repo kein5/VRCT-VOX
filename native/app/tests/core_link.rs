@@ -729,6 +729,23 @@ fn any_endpoints_result_or_error_comes_back_to_the_request_that_asked() {
 }
 
 #[test]
+fn speech_stop_can_answer_inside_a_slice_reader_without_waiting_for_a_frame() {
+    let run = Run::start(json!({}));
+    run.ready();
+    let mut controls = astarot_ui::VoiceControls::new();
+    let now = Instant::now();
+    run.link.with_slices(|_| {
+        assert!(!controls.press_stop(&run.link, now));
+        assert!(controls.press_stop_unseen(&run.link, now));
+        assert_eq!(controls.state().stops(), 1);
+    });
+    controls.poll(&run.link, now);
+    assert_eq!(controls.state().stops(), 1);
+    assert_eq!(run.received().iter().filter(|path| *path == "/run/stop_voice").count(), 1);
+    assert!(run.link.shutdown(TIMEOUT));
+}
+
+#[test]
 fn the_answer_to_an_earlier_choice_does_not_come_after_a_later_one() {
     let run = Run::start(json!({ "UI_SCALING": 100 }));
     run.ready();

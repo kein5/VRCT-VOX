@@ -25,6 +25,8 @@ use astarot_i18n::{Key, tr};
 use astarot_platform::TrayVoice;
 use serde_json::Value;
 
+pub use crate::core_link::output::RoutePhase;
+use crate::core_link::output::{MuteRequest, OutputMute, SpeechStatus, SpeechStop, VoiceRoute};
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
 
 /// How often the voice's state is read, as the shipping app reads it.
@@ -33,10 +35,6 @@ pub const POLL_EVERY: Duration = Duration::from_millis(1000);
 pub const STOP_ANSWER_WAIT: Duration = Duration::from_millis(4000);
 /// How long "stopped" stays once the core has stopped.
 pub const STOPPED_FOR: Duration = Duration::from_millis(1500);
-
-const STOP: &str = "stop_voice";
-const MUTE: &str = "mute_voice";
-const RESUME: &str = "resume_voice";
 
 /// How a press of Stop speech is answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -47,32 +45,6 @@ pub enum StopPhase {
     Stopping,
     /// The core has stopped the speech. Stays for [`STOPPED_FOR`].
     Stopped,
-}
-
-/// The state of the route's mute control, as the core names it (`phase` of
-/// `/get/data/voice_route`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RoutePhase {
-    Muted,
-    Open,
-    Confirming,
-    Faulted,
-    Unavailable,
-    Closed,
-}
-
-impl RoutePhase {
-    fn parse(name: &str) -> Option<Self> {
-        Some(match name {
-            "muted" => Self::Muted,
-            "open" => Self::Open,
-            "confirming" => Self::Confirming,
-            "faulted" => Self::Faulted,
-            "unavailable" => Self::Unavailable,
-            "closed" => Self::Closed,
-            _ => return None,
-        })
-    }
 }
 
 /// Which of the two controls a refusal is about.
@@ -138,9 +110,12 @@ pub struct VoiceState {
 impl VoiceState {
     /// Takes an answer of `/get/data/voice_status`, also as `/run/stop_voice` gives it.
     pub fn apply_status(&mut self, status: &Value) {
-        self.active = status.get("active").and_then(Value::as_bool) == Some(true);
-        // The core reports a count; anything else counts as an empty queue.
-        self.queued = status.get("queued").and_then(Value::as_u64).unwrap_or(0);
+        self.set_status(status.into());
+    }
+
+    fn set_status(&mut self, status: SpeechStatus) {
+        self.active = status.active;
+        self.queued = status.queued;
     }
 
     /// Takes an answer of `/get/data/voice_audition_state`: an audition that plays is something
@@ -158,7 +133,11 @@ impl VoiceState {
     /// Takes an answer of `/get/data/voice_route`, also as the mute and the resume give it. One
     /// older than the newest taken is left out.
     pub fn apply_route(&mut self, route: &Value) {
-        let observation = route.get("observation_id").and_then(Value::as_str).and_then(|id| id.parse::<u128>().ok());
+        self.set_route(route.into());
+    }
+
+    fn set_route(&mut self, route: VoiceRoute) {
+        let observation = route.observation;
         if let (Some(seen), Some(new)) = (self.observation, observation)
             && new < seen
         {
@@ -167,10 +146,10 @@ impl VoiceState {
         if observation.is_some() {
             self.observation = observation;
         }
-        self.requested_muted = route.get("requested_muted").and_then(Value::as_bool);
-        self.route_phase = route.get("phase").and_then(Value::as_str).and_then(RoutePhase::parse);
-        self.managed = route.get("managed").and_then(Value::as_bool) == Some(true);
-        self.covers_direct = route.get("covers_direct").and_then(Value::as_bool) == Some(true);
+        self.requested_muted = route.requested_muted;
+        self.route_phase = route.phase;
+        self.managed = route.managed;
+        self.covers_direct = route.covers_direct;
     }
 
     /// The core is gone or starts again: nothing waits for an answer, and nothing is known.
@@ -247,7 +226,11 @@ impl VoiceState {
 
     /// The core answered the stop with the voice's status.
     pub fn stop_answered(&mut self, status: &Value, now: Instant) {
-        self.apply_status(status);
+        self.finish_stop(status.into(), now);
+    }
+
+    fn finish_stop(&mut self, status: SpeechStatus, now: Instant) {
+        self.set_status(status);
         // The stop ended these too.
         self.auditioning = false;
         self.checking = false;
@@ -276,12 +259,12 @@ impl VoiceState {
 
     /// A press of Mute. What to send: the mute, the resume, or nothing while unmuting has to
     /// wait.
-    pub fn press_mute_toggle(&mut self) -> Option<&'static str> {
+    pub fn press_mute_toggle(&mut self) -> Option<OutputMute> {
         if self.resume_blocked() {
             return None;
         }
         self.refusal = None;
-        Some(if self.muted() { RESUME } else { MUTE })
+        Some(if self.muted() { OutputMute::Resume } else { OutputMute::Mute })
     }
 
     /// The core refused the mute or the resume.
@@ -377,8 +360,8 @@ pub struct VoiceControls {
     status: RequestSlot,
     audition: RequestSlot,
     route: RequestSlot,
-    stop: RequestSlot,
-    mute: RequestSlot,
+    stop: SpeechStop,
+    mute: MuteRequest,
     /// When the state was last asked for.
     asked: Option<Instant>,
     /// Whether the core was ready when last looked at: its coming and going resets the state.
@@ -446,8 +429,8 @@ impl VoiceControls {
             self.status.cancel();
             self.audition.cancel();
             self.route.cancel();
-            self.stop.cancel();
-            self.mute.cancel();
+            self.stop = SpeechStop::default();
+            self.mute = MuteRequest::default();
             self.asked = None;
             self.state.reset();
         }
@@ -478,7 +461,7 @@ impl VoiceControls {
         if !self.see_readiness(link) || !self.state.press_stop_with(now, unseen) {
             return false;
         }
-        self.stop.send(link, &endpoint::run(STOP), None);
+        self.stop.send(link);
         // The core answers a stop inside the call that sends it.
         self.take_stop_answer(link, now);
         true
@@ -492,16 +475,16 @@ impl VoiceControls {
         let Some(request) = self.state.press_mute_toggle() else {
             return false;
         };
-        self.mute.send(link, &endpoint::run(request), None);
+        self.mute.send(link, request);
         self.take_mute_answer(link);
         true
     }
 
     fn take_stop_answer(&mut self, link: &CoreLink, now: Instant) {
         if let Some(reply) = self.stop.poll(link) {
-            match reply.outcome {
+            match reply {
                 Ok(status) => {
-                    self.state.stop_answered(&status, now);
+                    self.state.finish_stop(status, now);
                     // A read that set out before the stop would bring back the queue as it was:
                     // it is given up, and the status is read again at once.
                     self.status.cancel();
@@ -515,8 +498,8 @@ impl VoiceControls {
 
     fn take_mute_answer(&mut self, link: &CoreLink) {
         if let Some(reply) = self.mute.poll(link) {
-            match reply.outcome {
-                Ok(route) => self.state.apply_route(&route),
+            match reply {
+                Ok(route) => self.state.set_route(route),
                 Err(error) => self.state.mute_refused(error.error_code()),
             }
         }
@@ -633,11 +616,11 @@ mod tests {
         let mut state = VoiceState::default();
         assert!(!state.mute_known());
         assert!(!state.muted());
-        assert_eq!(state.press_mute_toggle(), Some(MUTE), "before a report it is a plain mute");
+        assert_eq!(state.press_mute_toggle(), Some(OutputMute::Mute), "before a report it is a plain mute");
 
         state.apply_route(&json!({ "observation_id": "4", "requested_muted": false, "phase": "open" }));
         assert!(state.mute_known());
-        assert_eq!(state.press_mute_toggle(), Some(MUTE));
+        assert_eq!(state.press_mute_toggle(), Some(OutputMute::Mute));
     }
 
     #[test]
@@ -652,7 +635,7 @@ mod tests {
 
         state.apply_route(&json!({ "observation_id": "8", "requested_muted": true, "phase": "muted" }));
         assert!(!state.resume_blocked());
-        assert_eq!(state.press_mute_toggle(), Some(RESUME));
+        assert_eq!(state.press_mute_toggle(), Some(OutputMute::Resume));
 
         // A route that failed stays muted and cannot be resumed.
         state.apply_route(&json!({ "observation_id": "9", "requested_muted": true, "phase": "faulted" }));
@@ -677,7 +660,7 @@ mod tests {
         assert!(state.press_stop(Instant::now()));
         state.stop_answered(&json!({ "active": false, "queued": 0 }), Instant::now());
         assert!(state.muted(), "stopping does not unmute");
-        assert_eq!(state.press_mute_toggle(), Some(RESUME));
+        assert_eq!(state.press_mute_toggle(), Some(OutputMute::Resume));
     }
 
     #[test]
