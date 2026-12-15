@@ -168,21 +168,27 @@ impl Avatar {
                 continue;
             }
             let mut snapshot = push.result;
+            let now = Instant::now();
+            if snapshot["state"] == "speaking" {
+                self.speech_ended = None;
+            } else if let Some(ms) = snapshot["elapsed_since_speech_ms"].as_u64() {
+                self.speech_ended = now.checked_sub(Duration::from_millis(ms));
+            } else if self
+                .latest
+                .as_ref()
+                .is_none_or(|old| old["session_id"] != id)
+            {
+                self.speech_ended = Some(now);
+            } else {
+                // A later notice can replace the initial snapshot in the pending queue.
+                let ended = self.speech_ended.get_or_insert(now);
+                snapshot["elapsed_since_speech_ms"] =
+                    json!(now.saturating_duration_since(*ended).as_millis());
+            }
             if let Some(worker) = &self.worker {
                 worker.pending.lock().unwrap().push(snapshot.clone());
                 // Only the wake-up coalesces. The writer drains the queue on each wake.
                 let _ = worker.wake.as_ref().unwrap().try_send(());
-            }
-            if snapshot["state"] == "speaking"
-                || self
-                    .latest
-                    .as_ref()
-                    .is_none_or(|old| old["session_id"] != id)
-            {
-                self.speech_ended = None;
-            }
-            if snapshot["state"] != "speaking" && self.speech_ended.is_none() {
-                self.speech_ended = Some(Instant::now());
             }
             snapshot["tone"] = Value::Null;
             self.latest = Some(snapshot);
@@ -483,4 +489,16 @@ fn switching_windows_preserves_only_the_current_sessions_state_and_feeling() {
     avatar.collect(7, [listening(4)]);
     let resumed = avatar.resume(7, ended + Duration::from_secs(6)).unwrap();
     assert_eq!(resumed["elapsed_since_speech_ms"], 6000);
+
+    let mut enabled = Avatar::default();
+    let mut snapshot = listening(5);
+    snapshot.result["elapsed_since_speech_ms"] = json!(6000);
+    let before = Instant::now();
+    enabled.collect(7, [snapshot, listening(6)]);
+    let resumed = enabled
+        .resume(7, Instant::now() + Duration::from_secs(1))
+        .unwrap();
+    assert!(resumed["elapsed_since_speech_ms"].as_u64().unwrap() >= 7000);
+    assert!(enabled.speech_ended.unwrap() >= before - Duration::from_secs(6));
+    assert!(resumed["tone"].is_null());
 }

@@ -1250,6 +1250,15 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
     ui.wait_from(on, "listening again", |line| {
         line["endpoint"] == "/run/talk_ai_avatar" && line["result"]["state"] == "listening" && line["result"]["emotion"] == "happy"
     });
+    ui.ok("/set/disable/talk_ai_avatar_overlay", None);
+    let again = ui.send("/set/enable/talk_ai_avatar_overlay", None);
+    let restored = ui.wait_from(again, "restored expression", |line| line["endpoint"] == "/run/talk_ai_avatar");
+    let cue = &restored["result"];
+    assert_eq!(cue["session_id"], session_id);
+    assert_eq!(cue["state"], "listening");
+    assert_eq!(cue["emotion"], "happy");
+    assert!(cue["elapsed_since_speech_ms"].is_u64());
+    assert!(cue["tone"].is_null());
     ui.ok("/set/disable/talk_ai", None);
     server.join().unwrap();
     ui.stop();

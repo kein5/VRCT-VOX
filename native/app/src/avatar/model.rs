@@ -27,15 +27,62 @@ pub struct Morph {
     pub weight: f32,
 }
 
-#[derive(Clone, Copy)]
+// VRM 0 stores Unity keyframes as time, value, incoming slope and outgoing slope.
+struct Key {
+    time: f32,
+    value: f32,
+    incoming: f32,
+    outgoing: f32,
+}
+
+fn read_curve(curve: &Value) -> Option<Vec<Key>> {
+    let values = curve.as_array()?;
+    if values.is_empty() || !values.len().is_multiple_of(4) {
+        return None;
+    }
+    let number = |v: &Value| v.as_f64().map(|n| n as f32).filter(|n| n.is_finite());
+    let mut keys = Vec::with_capacity(values.len() / 4);
+    for k in values.chunks_exact(4) {
+        keys.push(Key {
+            time: number(&k[0])?,
+            value: number(&k[1])?,
+            incoming: number(&k[2])?,
+            outgoing: number(&k[3])?,
+        });
+    }
+    keys.sort_by(|a, b| a.time.total_cmp(&b.time));
+    keys.dedup_by(|a, b| a.time == b.time);
+    Some(keys)
+}
+
 struct Range {
     input: f32,
     output: f32,
+    curve: Vec<Key>,
 }
 
 impl Range {
-    fn map(self, degrees: f32) -> f32 {
-        (degrees / self.input).clamp(-1., 1.) * self.output
+    fn evaluate(&self, x: f32) -> f32 {
+        let i = self.curve.partition_point(|key| key.time <= x);
+        let (before, after) = self.curve.split_at(i);
+        match (before.last(), after.first()) {
+            (None, None) => x,
+            (Some(key), None) | (None, Some(key)) => key.value,
+            (Some(a), Some(b)) => {
+                // Cubic Hermite interpolation. Slopes are per unit of key time.
+                let span = b.time - a.time;
+                let t = (x - a.time) / span;
+                let u = 1. - t;
+                a.value * (1. + 2. * t) * u * u
+                    + b.value * (1. + 2. * u) * t * t
+                    + span * t * u * (u * a.outgoing - t * b.incoming)
+            }
+        }
+    }
+
+    fn map(&self, degrees: f32) -> f32 {
+        let x = (degrees.abs() / self.input).min(1.);
+        degrees.signum() * self.evaluate(x) * self.output
     }
 }
 
@@ -71,8 +118,21 @@ impl LookAt {
                     .map(|v| v as f32)
                     .filter(|v| v.is_finite())
             };
+            let curve = if legacy {
+                read_curve(&look[&key]["curve"]).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let input = range_number(input).unwrap_or(90.);
             Range {
-                input: range_number(input).filter(|v| *v > 0.).unwrap_or(90.),
+                input: if !curve.is_empty() {
+                    input.max(0.001)
+                } else if input > 0. {
+                    input
+                } else {
+                    90.
+                },
+                curve,
                 output: range_number(output)
                     .filter(|v| *v >= 0.)
                     .unwrap_or(if expression { 1. } else { 10. }),
@@ -91,11 +151,11 @@ impl LookAt {
     // Expression gaze uses the outer range for both horizontal directions.
     pub fn map(&self, yaw: f32, pitch: f32, left: bool) -> (f32, f32) {
         let horizontal = if self.expression || left == (yaw > 0.) {
-            self.outer
+            &self.outer
         } else {
-            self.inner
+            &self.inner
         };
-        let vertical = if pitch > 0. { self.up } else { self.down };
+        let vertical = if pitch > 0. { &self.up } else { &self.down };
         (horizontal.map(yaw), vertical.map(pitch))
     }
 }
@@ -423,7 +483,7 @@ fn a_saved_relative_path_reaches_the_local_filesystem() {
 #[test]
 fn gaze_uses_the_declared_mode_and_directional_ranges() {
     let mut spec = serde_json::json!({"type":"bone",
-        "rangeMapHorizontalOuter":{"inputMaxValue":30,"outputScale":12},
+        "rangeMapHorizontalOuter":{"inputMaxValue":30,"outputScale":12,"curve":[0,0,0,0,1,0,0,0]},
         "rangeMapHorizontalInner":{"inputMaxValue":60,"outputScale":8},
         "rangeMapVerticalUp":{"inputMaxValue":30,"outputScale":4},
         "rangeMapVerticalDown":{"inputMaxValue":45,"outputScale":9}});
@@ -461,9 +521,22 @@ fn legacy_first_person_selects_bones_or_blend_shapes_and_their_ranges() {
     assert!(!bone.expression);
     assert_eq!(bone.map(90., 10., true), (30., 6.));
     assert_eq!(bone.map(30., -20., false), (4., -8.));
+    first["lookAtHorizontalOuter"]["curve"] = serde_json::json!([0, 0, 0, 0, 1, 1, 0, 0]);
+    first["lookAtHorizontalInner"]["curve"] =
+        serde_json::json!([0, 0, 0, 2, 0.5, 1, 0, 0, 1, 1, 0, 0]);
+    first["lookAtVerticalUp"]["curve"] = serde_json::json!([0, 0, 0, 0, 1, 1, 2, 0]);
+    first["lookAtVerticalDown"]["curve"] = serde_json::json!([0, 0, 0, 0, 1, 1, 0, 0]);
+    let curved = legacy(&first);
+    assert_eq!(curved.map(15., 10., true), (4.6875, 3.));
+    assert_eq!(curved.map(-15., -10., true), (-5., -2.5));
+    assert_eq!(curved.map(-90., -50., false), (-30., -16.));
+    first["lookAtVerticalUp"]["xRange"] = 0.into();
+    assert_eq!(legacy(&first).map(0., 0.0005, true).1, 3.);
     first["lookAtTypeName"] = "BlendShape".into();
     first["lookAtHorizontalOuter"]["yRange"] = 0.8.into();
     let face = legacy(&first);
     assert!(face.expression);
-    assert_eq!(face.map(-30., 0., true), (-0.4, 0.));
+    assert_eq!(face.map(-15., 0., true), (-0.125, 0.));
+    first["lookAtHorizontalOuter"]["curve"] = serde_json::json!([1, 2, 3]);
+    assert_eq!(legacy(&first).map(-15., 0., true), (-0.2, 0.));
 }

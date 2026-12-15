@@ -362,10 +362,22 @@ impl CueState {
 /// What the cues of one conversation hold between the threads that tell them: the state, when
 /// audio last played, and a count that changes whenever the avatar stops speaking, so a tone measured
 /// before that is not shown after it.
+#[derive(Default)]
 struct Shared {
     cues: CueState,
     last_played: Option<Instant>,
+    speech_ended: Option<Instant>,
     epoch: u64,
+}
+
+impl Shared {
+    fn snapshot(&self, session_id: u64, now: Instant) -> Value {
+        let mut notice = self.cues.notice(session_id, &[]);
+        if let Some(ended) = self.speech_ended {
+            notice["elapsed_since_speech_ms"] = json!(now.saturating_duration_since(ended).as_millis());
+        }
+        notice
+    }
 }
 
 enum Source<'a> {
@@ -402,6 +414,10 @@ fn publish(shared: &Mutex<Shared>, session_id: u64, happening: Happening, source
     let notice = state.cues.hear(session_id, happening);
     if was == Phase::Speaking && state.cues.phase != Phase::Speaking {
         state.epoch += 1;
+        state.speech_ended = Some(Instant::now());
+    }
+    if matches!(state.cues.phase, Phase::Speaking | Phase::Idle) {
+        state.speech_ended = None;
     }
     if let Some(notice) = notice {
         send(notice);
@@ -427,7 +443,7 @@ pub(crate) struct Cues {
 
 impl Cues {
     pub(crate) fn new(session_id: u64, core: Weak<Core>) -> Cues {
-        let shared = Arc::new(Mutex::new(Shared { cues: CueState::default(), last_played: None, epoch: 0 }));
+        let shared = Arc::new(Mutex::new(Shared::default()));
         Cues { session_id, core, shared, measure: Mutex::new(None) }
     }
 
@@ -436,7 +452,7 @@ impl Cues {
         let Some(core) = self.core.upgrade() else { return };
         let state = self.shared.lock().unwrap();
         if state.cues.phase != Phase::Idle && core.config().read(keys::TALK_AI_AVATAR_OVERLAY) {
-            core.notify(NOTICE, state.cues.notice(self.session_id, &[]));
+            core.notify(NOTICE, state.snapshot(self.session_id, Instant::now()));
         }
     }
 
@@ -500,8 +516,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn enabling_after_speech_keeps_the_age_until_the_next_playback() {
+        let shared = Mutex::new(Shared::default());
+        let hear = |event| publish(&shared, 1, event, Source::Event, |_| {});
+        hear(Happening::Ready);
+        hear(Happening::Played(vec![]));
+        hear(Happening::Quiet);
+        let ended = shared.lock().unwrap().speech_ended.unwrap();
+        let snapshot = |ms| shared.lock().unwrap().snapshot(1, ended + Duration::from_millis(ms));
+        assert_eq!(snapshot(3000)["elapsed_since_speech_ms"], 3000);
+        hear(Happening::UserSpeaking);
+        assert_eq!(snapshot(6000)["elapsed_since_speech_ms"], 6000);
+        hear(Happening::TurnEnded);
+        assert_eq!(snapshot(6100)["state"], "thinking");
+        hear(Happening::Played(vec![]));
+        assert!(snapshot(6200).get("elapsed_since_speech_ms").is_none());
+    }
+
+    #[test]
     fn a_stop_cannot_overtake_publication_or_be_undone_by_a_late_measurement() {
-        let shared = Mutex::new(Shared { cues: CueState::default(), last_played: None, epoch: 0 });
+        let shared = Mutex::new(Shared::default());
         publish(&shared, 1, Happening::Ready, Source::Event, |_| {});
         let epoch = publish(&shared, 1, Happening::Played(vec![]), Source::Playback(0, &|| 0), |notice| {
             assert!(shared.try_lock().is_err());
@@ -514,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_cancelled_write_cannot_restart_speech_but_the_next_generation_can() {
-        let shared = Mutex::new(Shared { cues: CueState::default(), last_played: None, epoch: 0 });
+        let shared = Mutex::new(Shared::default());
         publish(&shared, 1, Happening::Ready, Source::Event, |_| {});
         let current = || {
             assert!(shared.try_lock().is_err());
