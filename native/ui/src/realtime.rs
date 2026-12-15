@@ -1168,7 +1168,7 @@ impl RealtimeController {
         if !ended {
             let mic_source = json!({ "source": "mic" });
             self.link.send("/run/stop_realtime_asr", Some(&mic_source));
-            self.link.send("/run/stop_voice", None);
+            self.link.stop_speech();
         }
         // 3. Wait at most `op_timeout` for Hide to finish: responsive backends complete
         //    synchronously, while stalled backends time out cleanly without blocking Stop.
