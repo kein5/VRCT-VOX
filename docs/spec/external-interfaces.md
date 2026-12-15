@@ -461,6 +461,12 @@ The laser position keeps the last `vr-panel-pointer`, and the hover target is lo
 
 ### Window sharing (Linux)
 
+On Wayland, Talk AI asks the ScreenCast portal for one window (`types=2`) or one monitor (`types=1`) each time sharing starts. It rejects a reply with more or fewer than one stream or a different `source_type` when present. It never sends a restore token or asks the desktop to remember the choice. VR uses the SteamVR mirror.
+
+The app passes the PipeWire connection to `astarot-screen-capture` on standard input. When the portal returns `pipewire-serial`, the helper takes it as a fifth argument and targets that serial. Otherwise it uses the node ID. Each share has a private directory (0700) for its own `talk-screen` file. Stopping during selection closes the pending request. When sharing ends, the app stops the helper, removes the directory and closes the session.
+
+The following describes chat reading in the former Tauri host. The CPUI chat reader still has no portal chooser.
+
 For chat reading, the app receives the video of one window that the user chose ([UC-05](use-cases.md)). `screencast_start` is called only in 2 cases. One is when the user presses the button on the settings page. The other is when the user turns chat reading on, no readable window is found by name, and the desktop remembers a window shared before ("Retrying the share when turned on" in UC-05). It is not called at startup.
 
 | Counterpart | Exchange |
@@ -967,6 +973,12 @@ VRパネルで会話ログを閉じている間も、状態の受信とログの
 レーザーの位置は最後の`vr-panel-pointer`を保持し、パネル内のスクロール、表示内容の差し替え、レイアウトの変更でもホバー対象を調べ直す。判定は1フレームに1回にまとめ、対象が変わらなければ`data-vr-hover`を書き換えない。ポインタがなくなったらホバー表示を解除する。
 
 ### ウィンドウの共有（Linux）
+
+Waylandでは、おしゃべりAIで共有を始めるたびにScreenCastポータルでウィンドウ1つ（`types=2`）かモニター1台（`types=1`）を選ぶ。応答に含まれる映像が1件でない場合や、応答の`source_type`が要求と違う場合は共有しない。復元用のトークンは送らず、選択の保存も求めない。VRではSteamVRのミラーを使う。
+
+アプリは補助プロセス`astarot-screen-capture`の標準入力にPipeWireの接続を渡す。ポータルが`pipewire-serial`を返した場合は第5引数にその値を渡し、補助プロセスはその番号で接続先を指定する。値がなければノードIDを使う。共有ごとに専用ディレクトリ（0700）を作り、画像を`talk-screen`に書く。選択中に停止すると、応答待ちの要求を取り消す。共有が終わると、アプリは補助プロセスを止めてディレクトリを削除し、セッションを閉じる。
+
+以下は旧Tauri版のチャット読み取りの説明である。CPUI版ではチャット読み取り用のウィンドウをポータルで選ぶ機能は未実装である。
 
 チャット読み取りのために、利用者が選んだウィンドウ1つの映像を受け取る（[UC-05](use-cases.md)）。`screencast_start`を呼ぶのは、次の2つのときだけである。利用者が設定ページのボタンを押したとき。利用者がチャット読み取りをオンにし、読み取れるウィンドウが名前で見つからず、前に共有したウィンドウをデスクトップが覚えているとき（UC-05の「オンにしたときの共有のやり直し」）。起動時には呼ばない。
 

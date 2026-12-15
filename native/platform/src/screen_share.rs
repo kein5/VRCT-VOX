@@ -2,8 +2,8 @@
 //!
 //! A native Wayland window (VRChat inside gamescope, or with Wine's Wayland driver) cannot be
 //! read by its name: the user picks it in the desktop's dialog (the XDG ScreenCast portal), and
-//! its frames then arrive over PipeWire. Chat reading and Talk AI's screen use such a shared
-//! window. This is the interface used by the screens that offer sharing.
+//! its frames then arrive over PipeWire. This interface is for chat reading. Talk AI
+//! opens a separate, non-persistent session through `portal::screencast` on Linux.
 //!
 //! The Linux portal transport is in `portal`. The CPUI service still reports
 //! "not supported" until it can select a source and start the frame helper.

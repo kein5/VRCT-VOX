@@ -1,6 +1,7 @@
 //! XDG portal transport. Each feature opens its own connection, registers the app
 //! before using the portal and keeps its own request and session handles.
 mod desktop;
+pub mod screencast;
 mod helpers;
 use helpers::{HOLDERS_TIMEOUT, backends_with, portal_owner_lost};
 
