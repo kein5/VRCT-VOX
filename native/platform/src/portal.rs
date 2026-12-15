@@ -421,6 +421,17 @@ impl Portal {
         token: &str,
         body: &B,
     ) -> Result<Results, Error> {
+        self.request_with_position(deadline, check, method, token, body).map(|(results, _)| results)
+    }
+
+    pub(crate) fn request_with_position<B: serde::Serialize + zbus::zvariant::DynamicType>(
+        &mut self,
+        deadline: Instant,
+        check: Check<'_>,
+        method: &str,
+        token: &str,
+        body: &B,
+    ) -> Result<(Results, Sequence), Error> {
         check()?;
         let path = format!("{DESKTOP}/request/{}/{token}", self.sender);
         let feature = self.feature;
@@ -464,12 +475,12 @@ impl Portal {
                     .body()
                     .deserialize()
                     .map_err(|e| Error::RequestFailed(feature.cause("response_body", e)))?;
-                Ok((code, values))
+                Ok((code, values, response.recv_position()))
             };
-            let (code, values) = while_owned(&mut self.owners, self.registered_at, call).await?;
+            let (code, values, position) = while_owned(&mut self.owners, self.registered_at, call).await?;
             pending = None;
             match code {
-                0 => Ok(values),
+                0 => Ok((values, position)),
                 1 => Err(Error::Cancelled),
                 _ => Err(Error::Request),
             }

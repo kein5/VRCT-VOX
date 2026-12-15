@@ -48,7 +48,7 @@ OSの版を書いたWindowsの実機の記録は、Windows 11のInsider Preview�
 
 | 環境 | 実機 | 気をつけること |
 |---|---|---|
-| KDE Plasma（Wayland） | 0.5.2で、AppImageの起動、描画、設定画面の操作を確認 | アプリはWaylandでもXWaylandでも動きます。Waylandのセッションではグローバルホットキーを使えません |
+| KDE Plasma（Wayland） | 0.5.2で、AppImageの起動、描画、設定画面の操作を確認 | アプリはWaylandでもXWaylandでも動きます。0.9.0ではWaylandでホットキーを使えません。開発版はデスクトップのGlobalShortcutsを使います。実機でのキー入力は未確認です |
 | GNOMEなど、ほかのデスクトップ | 未検証 | トレイを表示できないデスクトップでは、メイン画面を閉じるとアプリが終了します |
 | X11のセッション | 未検証 | CIの試験はウィンドウマネージャーのないX11の仮想の画面で動かしています |
 

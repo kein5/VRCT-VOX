@@ -6,7 +6,7 @@
 //! `Platform::commands`, and the UI thread carries it out.
 //!
 //! Windows here, through `RegisterHotKey`; an X11 session through key grabs
-//! (`astarot_platform::hotkey_x11`). A Wayland session has none yet.
+//! (`astarot_platform::hotkey_x11`). Wayland uses the desktop shortcut portal.
 
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ pub fn command_for(id: &astarot_platform::HotkeyId, link: &astarot_ui::core_link
 /// Starts the hotkey backend of this OS. `handler` is called on the backend's own thread with
 /// the id of each hotkey pressed. Where there is no backend, or it could not start, the service
 /// answers every registration with [`HotkeyError::Unsupported`](astarot_platform::HotkeyError::Unsupported).
-pub fn install_hotkeys(handler: HotkeyHandler) -> Arc<dyn HotkeyService> {
+pub fn install_hotkeys(handler: HotkeyHandler, _wake: astarot_platform::AppWaker) -> Arc<dyn HotkeyService> {
     #[cfg(windows)]
     {
         match win32::Win32Hotkeys::start(handler) {
@@ -35,8 +35,13 @@ pub fn install_hotkeys(handler: HotkeyHandler) -> Arc<dyn HotkeyService> {
     }
     #[cfg(target_os = "linux")]
     {
-        // An X11 session only. On Wayland the desktop's shortcut portal is the way, and until
-        // the app speaks to it there are no hotkeys there.
+        use astarot_platform::hotkey_x11::{HotkeySession, this_hotkey_session};
+        if this_hotkey_session() == HotkeySession::WaylandPortal {
+            return match astarot_platform::hotkey_portal::PortalHotkeys::start(handler, _wake) {
+                Some(service) => Arc::new(service),
+                None => Arc::new(NoopHotkeys),
+            };
+        }
         match astarot_platform::hotkey_x11::X11Hotkeys::start(handler) {
             Some(hotkeys) => Arc::new(hotkeys),
             None => Arc::new(NoopHotkeys),
@@ -49,7 +54,7 @@ pub fn install_hotkeys(handler: HotkeyHandler) -> Arc<dyn HotkeyService> {
     }
 }
 
-/// Binds the saved keys of the actions in `served`, after dropping every key bound before. The
+/// Binds the saved keys of the actions in `served`, using one batch on Wayland. The
 /// Hotkeys page binds them again with it when it is left.
 pub use astarot_ui::hotkeys_page::bind_saved_hotkeys;
 

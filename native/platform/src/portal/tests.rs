@@ -412,4 +412,5 @@ fn rebind_ignores_an_unrelated_backend_until_discovery_finishes() {
     });
 }
 
+mod shortcuts;
 mod talk_screen;

@@ -28,7 +28,11 @@ Translation, sending to the chatbox and speech work the same as when you send fr
 
 #### Linux (Wayland) notes
 
-Version 0.9.0 does not support global hotkeys on Wayland. Use "Open input window" instead. The following notes apply to 0.8.
+Version 0.9.0 does not support global hotkeys on Wayland. Use "Open input window" instead.
+
+In development builds, choose a key under Settings → Hotkeys and leave the page. If the desktop asks, confirm the shortcut. Reopen Hotkeys to see which key the desktop assigned. If registration fails, select "Retry hotkey registration".
+
+The following notes apply to 0.8.
 
 On native Wayland, keys are registered through the desktop's shortcut service (GlobalShortcuts portal). The first time, the desktop asks you to confirm when you close the settings.
 

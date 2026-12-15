@@ -9,6 +9,8 @@ pub mod accessibility;
 pub mod app_commands;
 pub mod dialog;
 pub mod hotkey;
+#[cfg(target_os = "linux")]
+pub mod hotkey_portal;
 pub mod hotkey_x11;
 pub mod noop;
 pub mod opener;
