@@ -278,7 +278,7 @@ fn replacement_invalidates_even_a_late_success_from_the_old_owner() {
 }
 
 #[test]
-fn only_screen_cast_can_continue_without_the_registry() {
+fn both_features_can_continue_without_the_registry() {
     let mut desktop = Desktop::new();
     assert!(
         !desktop
@@ -287,10 +287,13 @@ fn only_screen_cast_can_continue_without_the_registry() {
             .0
             .registered()
     );
-    assert!(matches!(
-        desktop.register(Feature::GlobalShortcuts, false),
-        Err(Error::Registration(_))
-    ));
+    assert!(
+        !desktop
+            .register(Feature::GlobalShortcuts, false)
+            .unwrap()
+            .0
+            .registered()
+    );
 }
 
 #[test]
@@ -412,4 +415,5 @@ fn rebind_ignores_an_unrelated_backend_until_discovery_finishes() {
     });
 }
 
+mod shortcuts;
 mod talk_screen;

@@ -4341,7 +4341,7 @@ talk_ai:
             desc: "答えを「[AI Proxy]」のあとに付けて、VRChatのチャットボックスにも送ります。"
         transcript:
             title: "代理会話の記録"
-            desc: "代理が聞いたことと答えたことです。メモリにだけ置き、消すかASTAROTを閉じると消えます。"
+            desc: "直近100行は次の代理会話にも残ります。消去するかASTAROTを終了すると消えます。記録を消しても、代理はこの会話が終わるまで直前のやりとりを返答に使えます。クリップボードの内容と別に保存した会話ログも残ります。"
             status: "{{count}}行・{{silent}}回黙った"
             empty: "まだありません。"
             heard: "聞いた"
@@ -4358,8 +4358,10 @@ talk_ai:
             typing:
                 heard: "誰かが話しています"
                 proxy: "答えを考えています"
-            copy: "コピー"
-            clear: "消去"
+            show: "記録を表示"
+            hide: "記録を隠す"
+            copy: "記録をコピー"
+            clear: "記録を消去"
         consent:
             title: "代理会話を始めますか？"
             what: "VRChatで名前を呼ばれたら、おしゃべりAIが代わりに答えます。答えは{{name}}が決めます。"
@@ -4373,7 +4375,7 @@ talk_ai:
             disclosure_chatbox: "会話の最初の答えで、AIが代わりに答えていることを告げます。答えは「[AI Proxy]」のあとに付けて、チャットボックスにも送ります。"
             disclosure_avatar: "{{told}}パラメーター{{name}}を表示するように作ったアバターでも示します。"
             records: "記録"
-            records_value: "聞いたことと答えたことは、ASTAROTを閉じるまでメモリにだけ残ります。音声は保存せず、記録はログに書きません。"
+            records_value: "聞いたことと答えたことは、直近100行をメモリにだけ残します。次の代理会話でも残り、消去するかASTAROTを終了すると消えます。音声は保存しません。会話ログの自動保存がオンなら、聞き取った文は別に保存されます。"
             stop: "止め方"
             stop_value: "マイクに話すか文を送ると、自分で会話に戻れます。ミュート中はAIも黙ります。終了するには「代理会話を終える」を押します。"
             cloud: "費用は、OpenAIのAPIキーのアカウントに課金されます。"
@@ -4632,7 +4634,16 @@ cpui:
             color_invalid: "色は # と16進数6桁で入力してください（例: #a47af5）。"
         # ホットキーのページ（native/ui/src/hotkeys_page.rs）。
         hotkeys:
-            # アプリがキーを受け取れないセッション（いまは Wayland のセッション）。
+            desktop_hint: "このページを閉じると、希望するキーをデスクトップに登録します。"
+            desktop_pending: "デスクトップでの割り当てを待っています…"
+            desktop_configure: "デスクトップのショートカットを変更"
+            desktop_settings: "割り当てを変えるには、デスクトップのショートカット設定を開いてください。"
+            desktop_cancelled: "ホットキーの登録をキャンセルしました。"
+            desktop_id_failed: "デスクトップにASTAROTのアプリIDを登録できませんでした。"
+            desktop_failed: "デスクトップにホットキーを登録できませんでした。"
+            desktop_retry: "ホットキーを再登録"
+            desktop_assigned: "デスクトップの割り当ては「{{keys}}」です。"
+            desktop_unassigned: "デスクトップでの割り当てなし"
             unsupported: "このセッションでは、まだホットキーが使えません。ここで決めたキーは保存されます。"
             # キーを待っている間のボタン。
             quick_chat_conflict: "Ctrl+Shift+Qは「{{action}}」に割り当て済みです。小窓を開くには別のキーを選んでください。"

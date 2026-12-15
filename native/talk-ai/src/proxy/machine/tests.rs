@@ -61,6 +61,22 @@ fn answered(machine: &mut Machine, text: &str, speaker: Option<&str>, at: u64) -
 }
 
 #[test]
+fn a_new_session_carries_only_the_record_and_clear_leaves_its_own_context() {
+    let mut first = listening(settings());
+    let end = answered(&mut first, "Mio, are you there?", Some(A), 1_000);
+    first.step(Input::End, end);
+    let mut next = Machine::new(settings(), end).with_transcript(first.transcript().clone());
+    next.step(Input::Ready, end);
+    let effects = turn_at(&mut next, "Mio, can you hear me?", Some(B), end + 1_000);
+    assert!(evaluations(&effects)[0].history.is_empty());
+    assert_eq!(next.transcript().entries().count(), 2);
+    next.step(Input::ClearTranscript, end + 2_100);
+    assert_eq!(next.transcript().entries().count(), 0);
+    assert!(!next.recent.is_empty());
+    assert_eq!(next.state(), State::Thinking);
+}
+
+#[test]
 fn a_named_turn_is_considered_after_the_pause_and_answered_with_the_notice() {
     let mut machine = listening(settings());
     assert!(evaluations(&machine.step(heard("Mio, are you there?", Some(A)), 1_000)).is_empty());

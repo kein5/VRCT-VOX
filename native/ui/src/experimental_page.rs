@@ -30,10 +30,11 @@ use crate::core_link::{CoreLink, endpoint};
 use crate::setting_rows::{TextRow, Texts, Writes, land, page_pointer, said_under, text_row};
 use crate::settings_frame::{PageId, PageUi, sections};
 
-/// Features shown in CPUI, in core order. The core keeps the Talk AI proxy setting while
-/// the Talk AI page and its switch are hidden.
-pub const FEATURES: [(&str, Key, Key, Key); 2] = [
+/// The proxy switch ships with its page. Both stay behind the preview flag.
+pub const FEATURES: &[(&str, Key, Key, Key)] = &[
     ("saved_phrases", text::items::saved_phrases::LABEL, own_text::SAVED_PHRASES_DESC, text::items::saved_phrases::LEAD),
+    #[cfg(feature = "talk-preview")]
+    ("talk_ai_proxy", text::items::talk_ai_proxy::LABEL, text::items::talk_ai_proxy::DESC, text::items::talk_ai_proxy::LEAD),
     ("avatar_parameters", avatar_text::LABEL, avatar_text::DESC, avatar_text::LEAD),
 ];
 
@@ -254,7 +255,7 @@ impl ExperimentalPage {
             setting_group(ui, theme, &text::SECTION_LABEL.to_string(), |ui| {
                 // The heading's note: these features are tried out, and off until turned on.
                 status_readout(ui, theme, ReadoutTone::Info, &text::NOTICE.to_string());
-                for (id, label, description, lead) in FEATURES {
+                for &(id, label, description, lead) in FEATURES {
                     let on = is_feature_on(&features, id);
                     let row = feature_row_id(id);
                     if let Some(on) = self.switch(ui, theme, page, row, label, description, Some(lead), on, ready) {
@@ -381,11 +382,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_talk_ai_proxy_is_hidden_from_the_cores_features() {
+    fn proxy_switch_follows_the_preview_page() {
         let ids: Vec<&str> = FEATURES.iter().map(|(id, ..)| *id).collect();
         let core_ids = astarot_core::config::schema::EXPERIMENTAL_FEATURE_IDS;
         assert!(core_ids.contains(&"talk_ai_proxy"));
-        assert_eq!(ids, core_ids.iter().copied().filter(|id| *id != "talk_ai_proxy").collect::<Vec<_>>());
+        assert_eq!(ids, core_ids.iter().copied().filter(|id| cfg!(feature = "talk-preview") || *id != "talk_ai_proxy").collect::<Vec<_>>());
         let parts: Vec<&str> = AVATAR_DEFAULT_NAMES.iter().map(|(part, _)| *part).collect();
         let core: Vec<&str> = astarot_core::config::schema::AVATAR_PARAMETER_NAMES.iter().map(|(part, _)| *part).collect();
         assert_eq!(parts, core);

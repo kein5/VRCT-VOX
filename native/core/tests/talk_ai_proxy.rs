@@ -252,13 +252,14 @@ fn a_named_turn_is_answered_in_the_users_voice_and_the_user_steps_in() {
     eventually("the speaker is heard", || capture.running(Source::Speaker) == 1);
     assert_eq!(ui.ok("/get/data/talk_ai_proxy_readiness", None)["missing"], json!([]));
 
-    let started = ui.ok(
+    let start = || ui.ok(
         "/set/enable/talk_ai_proxy",
         Some(json!({
             "backend": "local", "destination": engine.base,
             "consent": { "proxy": true }, "virtual_mic_ack": true, "indicator_visible": true,
         })),
     );
+    let started = start();
     let session_id = started["session_id"].clone();
     assert_eq!((started["mode"].clone(), started["provider_id"].clone()), (json!("proxy"), json!("local")));
     let status = || ui.ok("/get/data/talk_ai_status", None);
@@ -304,7 +305,17 @@ fn a_named_turn_is_answered_in_the_users_voice_and_the_user_steps_in() {
     eventually("the session ends", || status()["phase"] == "idle");
     assert_eq!(status()["proxy_state"], Value::Null);
     eventually("the microphone is let go", || capture.running(Source::Mic) == 0);
-    assert_eq!(transcript()["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(transcript()["entries"], entries);
+    let next = start();
+    assert_ne!(next["session_id"], session_id);
+    eventually("a fresh session listens", || status()["proxy_state"] == "listening");
+    assert_eq!(transcript()["entries"], entries, "the record keeps its original times and outcomes");
+    ui.ok("/set/data/talk_ai_proxy_clear_transcript", None);
+    assert_eq!(transcript()["entries"], json!([]));
+    assert_eq!(status()["phase"], "ready");
+    ui.ok("/set/disable/talk_ai_proxy", None);
+    eventually("the second session ends", || status()["phase"] == "idle");
+    assert_eq!(transcript()["entries"], json!([]));
     ui.ok("/set/data/talk_ai_proxy_clear_transcript", None);
     assert_eq!(transcript()["entries"], json!([]));
 

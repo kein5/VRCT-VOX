@@ -1634,6 +1634,7 @@ fn the_font_of_the_captions_is_chosen_on_the_captions_page() {
 /// a key another program holds.
 #[derive(Default)]
 struct KeysOnRecord {
+    desktop: Option<astarot_platform::hotkey::ShortcutStatus>,
     calls: std::sync::Mutex<Vec<String>>,
 }
 
@@ -1646,7 +1647,24 @@ impl KeysOnRecord {
     }
 }
 
+impl astarot_platform::hotkey::DesktopShortcuts for KeysOnRecord {
+    fn replace(&self, bindings: Vec<(astarot_platform::HotkeyBinding, String)>) {
+        let keys = bindings.into_iter().map(|(binding, label)| {
+            assert!(!label.is_empty());
+            format!("{} {}", binding.id.0, binding.accelerator)
+        }).collect::<Vec<_>>();
+        self.calls.lock().unwrap().push(keys.join(", "));
+    }
+    fn pause(&self) { self.calls.lock().unwrap().push("pause".into()); }
+    fn status(&self) -> astarot_platform::hotkey::ShortcutStatus { self.desktop.clone().unwrap() }
+    fn configure(&self) { self.calls.lock().unwrap().push("configure".into()); }
+    fn retry(&self) { self.calls.lock().unwrap().push("retry".into()); }
+}
+
 impl astarot_platform::HotkeyService for KeysOnRecord {
+    fn desktop(&self) -> Option<&dyn astarot_platform::hotkey::DesktopShortcuts> {
+        self.desktop.as_ref().map(|_| self as _)
+    }
     fn is_supported(&self) -> bool {
         true
     }
@@ -1674,6 +1692,67 @@ fn press_keys(stage: &mut Stage<Host>, key: impl Into<cpui::KeyCode>, ctrl: bool
 
 fn saved_hotkey(stage: &Stage<Host>, action: &str) -> serde_json::Value {
     stage.app.config().hotkeys().hotkeys[action].clone()
+}
+
+#[test]
+fn a_conflict_in_old_settings_does_not_discard_unrelated_desktop_shortcuts() {
+    let service = KeysOnRecord {
+        desktop: Some(astarot_platform::hotkey::ShortcutStatus::Empty),
+        ..Default::default()
+    };
+    let saved = serde_json::json!({
+        "stop_voice": ["Shift","Ctrl","+"],
+        "talk_ai_stop": ["Ctrl","Shift","="],
+        "talk_ai_end_turn": ["Ctrl","Enter"],
+        "talk_ai_resume": ["Ctrl","R"]
+    });
+    let failed = astarot_ui::hotkeys_page::bind_saved_hotkeys(
+        &service, &saved, &["stop_voice","talk_ai_stop","talk_ai_end_turn"]
+    );
+    assert_eq!(service.calls(), ["stop_voice Ctrl+Shift+=, talk_ai_end_turn Ctrl+Enter"]);
+    assert!(matches!(failed.as_slice(), [(action, astarot_platform::HotkeyError::AlreadyRegistered(_))] if action == "talk_ai_stop"));
+}
+
+#[test]
+fn desktop_hotkeys_show_actual_assignments_and_submit_one_batch_without_trials() {
+    use astarot_platform::hotkey::ShortcutStatus;
+    for (language, assigned, unassigned, configure) in [
+        ("en", "Desktop shortcut: Meta+S", "No key assigned by the desktop", "Change desktop shortcuts"),
+        ("ja", "デスクトップの割り当ては「Meta+S」です。", "デスクトップでの割り当てなし", "デスクトップのショートカットを変更"),
+    ] {
+        let _language = astarot_i18n::testing::use_language(language);
+        let run = Run::start_with(|settings, _| {
+            settings["UI_LANGUAGE"] = serde_json::json!(language);
+            settings["HOTKEYS"] = serde_json::json!({"stop_voice":["Ctrl","S"], "toggle_voice_mute":["Ctrl","M"]});
+        });
+        run.ready();
+        let mut stage = stage_on(&run, PageId::Translation);
+        stage.app.keys = Arc::new(KeysOnRecord {
+            desktop: Some(ShortcutStatus::Active {
+                configurable: true,
+                assigned: std::collections::HashMap::from([("stop_voice".into(), "Meta+S".into())]).into(),
+            }),
+            ..Default::default()
+        });
+        stage.target = cpui::Offscreen::new(620.0, 1200.0, 1.0).unwrap();
+        stage.app.frame.open_page(PageId::Hotkeys);
+        stage.frames(3);
+        assert!(stage.says(assigned), "{language}");
+        assert!(stage.says(unassigned), "{language}");
+        stage.click(Role::Button, configure);
+        assert_eq!(saved_hotkey(&stage,"stop_voice"),serde_json::json!(["Ctrl","S"]));
+        if language == "en" {
+            stage.click(Role::Button, "Stop speech: Ctrl + S");
+            press_keys(&mut stage, 't', true, false, false);
+            stage.frames_until("save preferred shortcut", |stage| saved_hotkey(stage,"stop_voice") == serde_json::json!(["Ctrl","T"]));
+        }
+        assert_eq!(stage.app.keys.calls(), ["pause","configure"]);
+        stage.app.frame.open_page(PageId::Translation);
+        stage.frames_until("submit one batch", |stage| stage.app.keys.calls().len() == 3);
+        let key = if language == "en" { "T" } else { "S" };
+        assert_eq!(stage.app.keys.calls()[2],format!("stop_voice Ctrl+{key}, toggle_voice_mute Ctrl+M, open_quick_chat Ctrl+Shift+Q"));
+        assert!(run.link.shutdown(TIMEOUT));
+    }
 }
 
 // CT-13 (docs/spec/contracts.md): the page identifies the action that kept the shortcut.
@@ -2264,9 +2343,16 @@ fn a_feature_is_turned_on_and_the_avatar_links_names_are_checked_before_they_are
     let mut stage = stage_on(&run, PageId::ExperimentalFeatures);
     let features = |stage: &Stage<Host>| stage.app.config().read_json(keys::EXPERIMENTAL_FEATURES);
 
-    let hidden = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_proxy::LABEL.to_string();
-    assert!(stage.find(Role::Switch, &hidden).is_none());
-    // Turning on the avatar link leaves the hidden setting alone.
+    let proxy = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_proxy::LABEL.to_string();
+    assert_eq!(stage.find(Role::Switch, &proxy).is_none(), PageId::TalkAi.spec().hidden);
+    if !PageId::TalkAi.spec().hidden {
+        for enabled in [false, true] {
+            stage.click(Role::Switch, &proxy);
+            stage.frames_until("the core saves the proxy switch", |stage| features(stage)["talk_ai_proxy"] == enabled);
+        }
+        assert!(!run.received().iter().any(|endpoint| endpoint == "/set/enable/talk_ai_proxy"));
+    }
+    // Turning on the avatar link leaves the proxy setting alone.
     let link_switch = avatar::LABEL.to_string();
     stage.tab_to(Role::Switch, &link_switch);
     stage.key(Key::Space);

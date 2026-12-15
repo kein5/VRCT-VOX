@@ -974,6 +974,15 @@ fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
         let stop = command_for(TrayAction::StopTalk(generation));
         let key = astarot_app::hotkeys::command_for(&HotkeyId("talk_ai_stop".into()), &run.link);
         assert_eq!(key, stop);
+        use astarot_platform::TalkAction;
+        for (name, action) in [
+            ("talk_ai_interrupt", TalkAction::Interrupt),
+            ("talk_ai_end_turn", TalkAction::EndTurn),
+            ("talk_ai_resume", TalkAction::Resume),
+        ] {
+            let command = astarot_app::hotkeys::command_for(&HotkeyId(name.into()), &run.link);
+            assert_eq!(command, AppCommand::Talk(action, generation));
+        }
         previous = Some(key.clone());
         let command = match source {
             "hotkey" => key,

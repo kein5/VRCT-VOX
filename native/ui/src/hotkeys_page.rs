@@ -7,8 +7,8 @@
 //!   that clears them. The keys are saved in `HOTKEYS` through the core, one action at a time.
 //! - The keys are taken as a chord: the modifiers held (Ctrl, Shift, Alt) and one other key. A
 //!   single key is taken too. Esc and Tab are never taken: Esc stops waiting, and Tab moves on.
-//! - Keys another action has already are refused, and so are keys the system or another program
-//!   holds: the keys are tried once before they are saved, where the session has global keys.
+//! - Keys another action has already are refused. Windows and X11 also try the key before
+//!   saving it. Wayland submits one batch and shows what the desktop actually assigned.
 //! - The hotkeys are paused while the page is shown, so that a key pressed here only sets a key.
 //!   They are bound again, as saved, when another page is shown or the window closes.
 //!
@@ -20,6 +20,7 @@ use astarot_i18n::keys::cpui::settings::hotkeys as own_text;
 use astarot_i18n::keys::config_page::saved_phrases as phrase_text;
 use astarot_i18n::keys::{main_page, quick_chat};
 use astarot_i18n::tr;
+use astarot_platform::hotkey::ShortcutStatus;
 use astarot_platform::{Chord, HotkeyBinding, HotkeyError, HotkeyId, HotkeyService};
 use cpui::{Key, KeyCode, Shortcut, Ui};
 use segal_cpui::{ReadoutTone, RowDescription, SegalTheme, setting_group, setting_row_with_focus, status_readout};
@@ -215,11 +216,16 @@ pub fn taken_by(saved: &Value, action: &str, chord: &Chord) -> Option<String> {
     })
 }
 
-/// Binds the saved keys of the actions in `served`, after dropping every key bound before.
+/// Replace the saved keys of the actions in `served`. A desktop portal reports
+/// its grants asynchronously through `DesktopShortcuts::status`.
 /// `saved` is the `HOTKEYS` setting. Answers the actions whose key could not be bound, with why:
 /// the caller tells the user or the log, and the other keys stay bound.
 pub fn bind_saved_hotkeys(service: &dyn HotkeyService, saved: &Value, served: &[&str]) -> Vec<(String, HotkeyError)> {
-    service.unregister_all();
+    let desktop = service.desktop();
+    let mut batch: Vec<(HotkeyBinding, String)> = Vec::new();
+    if desktop.is_none() {
+        service.unregister_all();
+    }
     let mut failed = Vec::new();
     for action in served {
         // `null`, or an action this version of the settings does not have: no key.
@@ -234,13 +240,54 @@ pub fn bind_saved_hotkeys(service: &dyn HotkeyService, saved: &Value, served: &[
         // what Shift typed for a symbol) become the chord they meant; joining them with `+`
         // would not read back.
         let bound = Chord::from_keys(&names).and_then(|chord| {
-            service.register(HotkeyBinding { id: HotkeyId((*action).to_owned()), accelerator: chord.accelerator() })
+            let binding = HotkeyBinding { id: HotkeyId((*action).to_owned()), accelerator: chord.accelerator() };
+            if desktop.is_none() {
+                return service.register(binding);
+            }
+            if batch.iter().any(|(other, _)| other.accelerator == binding.accelerator) {
+                return Err(HotkeyError::AlreadyRegistered(binding.accelerator));
+            }
+            let label = match crate::saved_phrases_page::slot_number(action) {
+                Some(number) => tr!(phrase_text::HOTKEY_ACTION, number = number).to_string(),
+                None => action_label(action),
+            };
+            batch.push((binding, label));
+            Ok(())
         });
         if let Err(error) = bound {
             failed.push(((*action).to_owned(), error));
         }
     }
+    if let Some(desktop) = desktop {
+        desktop.replace(batch);
+    }
     failed
+}
+
+pub(crate) fn desktop_controls(ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, hotkeys: &dyn HotkeyService) {
+    let Some(desktop) = hotkeys.desktop() else { return };
+    status_readout(ui, theme, ReadoutTone::Info, &own_text::DESKTOP_HINT.to_string());
+    match desktop.status() {
+        ShortcutStatus::Empty => {}
+        ShortcutStatus::Pending => status_readout(ui, theme, ReadoutTone::Info, &own_text::DESKTOP_PENDING.to_string()),
+        ShortcutStatus::Active { configurable: true, .. } => {
+            let configure = ui.button(own_text::DESKTOP_CONFIGURE.to_string()).small().outline().response();
+            page.tab_stop(&configure);
+            if configure.clicked() { desktop.configure(); }
+        }
+        ShortcutStatus::Active { .. } => status_readout(ui, theme, ReadoutTone::Info, &own_text::DESKTOP_SETTINGS.to_string()),
+        status => {
+            let words = match status {
+                ShortcutStatus::Cancelled => own_text::DESKTOP_CANCELLED.to_string(),
+                ShortcutStatus::RegistrationFailed => own_text::DESKTOP_ID_FAILED.to_string(),
+                _ => own_text::DESKTOP_FAILED.to_string(),
+            };
+            status_readout(ui, theme, ReadoutTone::Warning, &words);
+            let retry = ui.button(own_text::DESKTOP_RETRY.to_string()).small().outline().response();
+            page.tab_stop(&retry);
+            if retry.clicked() { desktop.retry(); }
+        }
+    }
 }
 
 /// What the page says under a row.
@@ -262,7 +309,7 @@ pub struct HotkeysPage {
     starter: Option<(KeyCode, std::time::Instant)>,
     /// What was said under a row, by its action.
     said: Option<(&'static str, Said)>,
-    /// Whether the hotkeys were dropped for the page.
+    /// Whether the hotkeys were paused for the page.
     paused: bool,
     /// The actions whose saved keys could not be bound the last time, with the keys.
     unbound: Vec<(String, String)>,
@@ -280,7 +327,7 @@ impl HotkeysPage {
         self.recording
     }
 
-    /// Whether the hotkeys are dropped for the page.
+    /// Whether the hotkeys are paused for the page.
     pub fn is_paused(&self) -> bool {
         self.paused
     }
@@ -329,11 +376,15 @@ impl HotkeysPage {
             .collect();
     }
 
-    /// Another page that sets keys is shown (the Saved phrases page): the hotkeys are dropped
+    /// Another page that sets keys is shown (the Saved phrases page): the hotkeys are paused
     /// while it is, as for this page, and bound again by [`Self::left`] when it goes.
     pub fn pause(&mut self, hotkeys: &dyn HotkeyService) {
         if !self.paused {
-            hotkeys.unregister_all();
+            if let Some(desktop) = hotkeys.desktop() {
+                desktop.pause();
+            } else {
+                hotkeys.unregister_all();
+            }
             self.paused = true;
         }
     }
@@ -378,9 +429,9 @@ impl HotkeysPage {
             self.said = Some((action, Said::Refused(in_use(&keys))));
             return;
         }
-        // Where the session has global keys, the keys are tried first: the system or another
+        // On Windows and X11, the keys are tried first: the system or another
         // program may hold them. The page's own keys are dropped while it is shown.
-        if hotkeys.is_supported() {
+        if hotkeys.is_supported() && hotkeys.desktop().is_none() {
             let trial = HotkeyId(TRIAL.to_owned());
             match hotkeys.register(HotkeyBinding { id: trial.clone(), accelerator: chord.accelerator() }) {
                 Ok(()) => {
@@ -405,12 +456,9 @@ impl HotkeysPage {
         }
     }
 
-    /// Draws the page. `hotkeys` is dropped while it is shown.
+    /// Draws the page. Hotkeys are paused while it is shown.
     pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>, hotkeys: &dyn HotkeyService) {
-        if !self.paused {
-            hotkeys.unregister_all();
-            self.paused = true;
-        }
+        self.pause(hotkeys);
         let saved = config.hotkeys().hotkeys;
         let ready = link.is_some_and(CoreLink::is_ready);
         // One change at a time: every row waits while one is on its way.
@@ -419,6 +467,7 @@ impl HotkeysPage {
         page.section(ui, sections::HOTKEYS_STOP, |ui, page| {
             ui.column().w_fill().gap(theme.spacing.small).children(|ui| {
                 status_readout(ui, theme, ReadoutTone::Info, &text::DISABLED_NOTICE.to_string());
+                desktop_controls(ui, theme, page, hotkeys);
                 if !hotkeys.is_supported() {
                     status_readout(ui, theme, ReadoutTone::Warning, &own_text::UNSUPPORTED.to_string());
                 }
@@ -533,6 +582,14 @@ impl HotkeysPage {
                         self.send(action, Value::Null, link);
                     }
                 });
+                if let Some(ShortcutStatus::Active { assigned, .. }) = hotkeys.desktop().map(|desktop| desktop.status()) {
+                    if let Some(actual) = assigned.get(action) {
+                        let words = tr!(own_text::DESKTOP_ASSIGNED, keys = actual).to_string();
+                        status_readout(ui, theme, ReadoutTone::Info, &words);
+                    } else if keys.is_some() {
+                        status_readout(ui, theme, ReadoutTone::Warning, &own_text::DESKTOP_UNASSIGNED.to_string());
+                    }
+                }
                 if self.recording == Some(action) {
                     status_readout(ui, theme, ReadoutTone::Info, &own_text::RECORDING_HINT.to_string());
                 }

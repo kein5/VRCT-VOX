@@ -1,5 +1,5 @@
-//! XDG portal transport. Each feature opens its own connection, registers the app
-//! before using the portal and keeps its own request and session handles.
+//! XDG portal transport. Each feature opens its own connection, tries to register the
+//! app before using the portal and keeps its own request and session handles.
 mod desktop;
 pub mod screencast;
 mod helpers;
@@ -25,6 +25,22 @@ const BACKENDS: &str = "org.freedesktop.impl.portal.desktop";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const SESSION: &str = "org.freedesktop.portal.Session";
 const DBUS: &str = "org.freedesktop.DBus";
+
+/// Older portal frontends may implement a feature without the optional method.
+/// Neither a permission error nor a timeout proves that a method is absent.
+pub(crate) fn unsupported_method(error: &zbus::Error) -> bool {
+    use zbus::fdo::Error::{NotSupported, UnknownInterface, UnknownMethod};
+    match error {
+        zbus::Error::FDO(e) => matches!(
+            e.as_ref(),
+            UnknownMethod(_) | UnknownInterface(_) | NotSupported(_)
+        ),
+        zbus::Error::MethodError(name, _, _) => {
+            name.as_str() == "org.freedesktop.portal.Error.NotSupported"
+        }
+        _ => false,
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
@@ -265,10 +281,11 @@ impl Portal {
                     &(APP_ID, HashMap::<&str, Variant>::new()),
                 )
                 .await;
-            // Older desktops can share a window without a registered app name.
+            // GlobalShortcuts predates Registry. Without it, use the owner
+            // lookup below as the start of this connection's signal history.
             let registration = match registration {
                 Ok(message) => Some(message),
-                Err(_) if feature == Feature::ScreenCast => None,
+                Err(e) if feature == Feature::ScreenCast || unsupported_method(&e) => None,
                 Err(e) => return Err(Error::Registration(feature.cause("register_app_id", e))),
             };
             let reply = connection
@@ -421,6 +438,17 @@ impl Portal {
         token: &str,
         body: &B,
     ) -> Result<Results, Error> {
+        self.request_with_position(deadline, check, method, token, body).map(|(results, _)| results)
+    }
+
+    pub(crate) fn request_with_position<B: serde::Serialize + zbus::zvariant::DynamicType>(
+        &mut self,
+        deadline: Instant,
+        check: Check<'_>,
+        method: &str,
+        token: &str,
+        body: &B,
+    ) -> Result<(Results, Sequence), Error> {
         check()?;
         let path = format!("{DESKTOP}/request/{}/{token}", self.sender);
         let feature = self.feature;
@@ -464,12 +492,12 @@ impl Portal {
                     .body()
                     .deserialize()
                     .map_err(|e| Error::RequestFailed(feature.cause("response_body", e)))?;
-                Ok((code, values))
+                Ok((code, values, response.recv_position()))
             };
-            let (code, values) = while_owned(&mut self.owners, self.registered_at, call).await?;
+            let (code, values, position) = while_owned(&mut self.owners, self.registered_at, call).await?;
             pending = None;
             match code {
-                0 => Ok(values),
+                0 => Ok((values, position)),
                 1 => Err(Error::Cancelled),
                 _ => Err(Error::Request),
             }

@@ -5,6 +5,7 @@ use astarot_i18n::keys::talk_ai::{self as text_ai, band, screen::source};
 
 const SIZE: (f32, f32) = (420., 116.);
 const AVATAR_ERROR_HEIGHT: f32 = 84.;
+const PROXY_HEIGHT: f32 = 150.;
 const TICK: Duration = Duration::from_millis(250);
 const GRACE: Duration = Duration::from_secs(1);
 
@@ -18,8 +19,8 @@ pub(crate) fn visible(s: &Snapshot) -> bool {
 
 fn pill_size(mode: Option<Mode>, factor: f32) -> (f32, f32) {
     // The user can enable the avatar after the non-resizable pill opens.
-    let extra = if mode == Some(Mode::Proxy) { 0. } else { AVATAR_ERROR_HEIGHT };
-    (SIZE.0 * factor, (SIZE.1 + extra) * factor)
+    let height = if mode == Some(Mode::Proxy) { PROXY_HEIGHT } else { SIZE.1 + AVATAR_ERROR_HEIGHT };
+    (SIZE.0 * factor, height * factor)
 }
 
 fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
@@ -115,14 +116,14 @@ pub(crate) fn control_error(view: &Snapshot) -> Option<String> {
     Some(label.to_string())
 }
 
-fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<astarot_i18n::Key>) -> bool {
+fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<astarot_i18n::Key>) -> Option<TalkAction> {
     let proxy = s.mode == Some(Mode::Proxy);
     let stop = if proxy {
         text_ai::proxy::STOP
     } else {
         text_ai::STOP
     };
-    let mut pressed = false;
+    let mut pressed = None;
     let [heading, sound, screen] = lines(s);
     ui.column()
         .w_fill()
@@ -137,13 +138,25 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<
                 .items_center()
                 .gap(6.)
                 .children(|ui| {
-                    pressed = ui.with_theme(danger_theme(&ui.theme(), theme), |ui| {
+                    if ui.with_theme(danger_theme(&ui.theme(), theme), |ui| {
                         ui.button(stop.to_string())
                             .small()
                             .primary()
                             .disabled(s.phase == Phase::Stopping && s.error.is_none())
                             .clicked()
-                    });
+                    }) {
+                        pressed = Some(TalkAction::Stop);
+                    }
+                    if proxy {
+                        for (action, label) in [
+                            (TalkAction::Interrupt, text_ai::proxy::STOP_ANSWER),
+                            (TalkAction::Resume, text_ai::proxy::RESUME),
+                        ] {
+                            if s.allows(action) && ui.key(action, |ui| ui.button(label.to_string()).small().clicked()) {
+                                pressed = Some(action);
+                            }
+                        }
+                    }
                     ui.text(&heading).text_size(theme.typography.description);
                 });
             ui.text(sound)
@@ -267,8 +280,8 @@ impl SettingsApp {
                 self.talk_indicator.monitor = Some(avatar::Areas::new(monitor, ui.monitors()));
             }
         }
-        if ui.key(view.generation, |ui| draw(ui, &self.theme, &view, self.avatar.error)) {
-            link.control_talk_ai(TalkAction::Stop, view.generation);
+        if let Some(action) = ui.key(view.generation, |ui| draw(ui, &self.theme, &view, self.avatar.error)) {
+            link.control_talk_ai(action, view.generation);
         }
     }
 
@@ -481,12 +494,12 @@ mod tests {
     struct Host {
         theme: SegalTheme,
         view: Snapshot,
-        pressed: bool,
+        pressed: Option<TalkAction>,
         error: Option<astarot_i18n::Key>,
     }
     impl App for Host {
         fn ui(&mut self, ui: &mut Ui<'_>) {
-            self.pressed |= draw(ui, &self.theme, &self.view, self.error);
+            self.pressed = draw(ui, &self.theme, &self.view, self.error).or(self.pressed);
         }
     }
 
@@ -537,7 +550,7 @@ mod tests {
                 theme,
                 view: Snapshot {phase: Phase::Ready, mode: Some(Mode::Direct), ..Default::default()},
                 error: None,
-                pressed: false,
+                pressed: None,
             };
             for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
             host.error = Some(error);
@@ -550,6 +563,48 @@ mod tests {
     }
 
     #[test]
+    fn proxy_buttons_follow_the_live_state_and_accept_keyboard_activation() {
+        for language in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(language);
+            for (state, expected) in [
+                ("thinking", Some(TalkAction::Interrupt)),
+                ("answering", Some(TalkAction::Interrupt)),
+                ("yielded", Some(TalkAction::Resume)),
+                ("rate_limited", Some(TalkAction::Resume)),
+                ("muted", None),
+                ("listening", None),
+            ] {
+                let theme = SegalTheme::dark_studio();
+                let mut ctx = Context::new(theme.to_cpui_theme());
+                ctx.set_window_focused(true);
+                let (width, height) = pill_size(Some(Mode::Proxy), 1.);
+                assert_eq!(height, PROXY_HEIGHT);
+                let mut target = Offscreen::new(width, height, 1.).unwrap();
+                let mut host = Host {
+                    theme,
+                    view: Snapshot {
+                        phase: Phase::Ready, mode: Some(Mode::Proxy), session_id: Some(1),
+                        proxy_state: Some(state.into()), ..Default::default()
+                    },
+                    pressed: None,
+                    error: None,
+                };
+                for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
+                let nodes = ctx.accessibility().nodes;
+                let buttons = nodes.iter().filter(|(_, n)| n.role() == Role::Button).count();
+                assert_eq!(buttons, 1 + usize::from(expected.is_some()));
+                if expected.is_some() {
+                    for key in [cpui::Key::Tab, cpui::Key::Tab, cpui::Key::Enter] {
+                        ctx.input.keys.push(key);
+                        let _ = ctx.frame(&mut target, &mut host);
+                    }
+                    assert_eq!(host.pressed, expected, "{language} {state}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn narrow_band_and_pill_expose_status_and_end_by_keyboard() {
         for language in ["en", "ja"] {
             let _language = astarot_i18n::testing::use_language(language);
@@ -557,8 +612,9 @@ mod tests {
                 (Mode::Direct, text_ai::STOP),
                 (Mode::Proxy, text_ai::proxy::STOP),
             ] {
+                let height = if mode == Mode::Proxy { PROXY_HEIGHT } else { SIZE.1 };
                 for (width, height, scale) in
-                    [(SIZE.0, SIZE.1, 100), (320., 160., 100), (840., 232., 200)]
+                    [(SIZE.0, height, 100), (320., 160., 100), (840., height * 2., 200)]
                 {
                     let theme = SegalTheme::dark_studio().with_ui_scaling(scale);
                     let mut ctx = Context::new(theme.to_cpui_theme());
@@ -569,6 +625,8 @@ mod tests {
                         view: Snapshot {
                             phase: Phase::Ready,
                             mode: Some(mode),
+                            session_id: Some(1),
+                            proxy_state: Some("answering".into()),
                             provider_name: Some("OpenAI Realtime".into()),
                             control_error: Some("talk_automatic_turns".into()),
                             sending_audio: mode == Mode::Direct,
@@ -577,7 +635,7 @@ mod tests {
                             screen_source: Some("window".into()),
                             ..Default::default()
                         },
-                        pressed: false,
+                        pressed: None,
                         error: None,
                     };
                     for _ in 0..3 {
@@ -601,12 +659,12 @@ mod tests {
                             "{language}: {line}"
                         );
                     }
-                    assert!(!host.pressed);
+                    assert_eq!(host.pressed, None);
                     for key in [cpui::Key::Tab, cpui::Key::Enter] {
                         ctx.input.keys.push(key);
                         let _ = ctx.frame(&mut target, &mut host);
                     }
-                    assert!(host.pressed, "{language} {mode:?}");
+                    assert_eq!(host.pressed, Some(TalkAction::Stop), "{language} {mode:?}");
                 }
             }
         }
