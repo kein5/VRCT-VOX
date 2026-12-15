@@ -67,13 +67,24 @@ fn reads_a_window_found_by_title() {
             }
         }
     }
-    let found_by_title = capture.find().unwrap();
+    assert!(capture.find().unwrap());
+    assert!(capture.capture_shared().unwrap().is_some());
+    // Unmapping is the X11 state of a minimized window. A second empty
+    // read must still refer to the same window, even before the next map.
+    conn.unmap_window(window).unwrap();
+    conn.sync().unwrap();
+    for _ in 0..2 {
+        assert!(capture.capture_shared().unwrap().is_none());
+    }
+    conn.map_window(window).unwrap();
+    conn.sync().unwrap();
+    assert!(capture.capture_shared().unwrap().is_some());
     conn.destroy_window(window).unwrap();
-    conn.flush().unwrap();
+    conn.sync().unwrap();
+    assert!(capture.capture_shared().is_err());
     let frame = frame.expect("the window was not captured with its painted pixels");
     assert_eq!((frame.width, frame.height), (width as usize, height as usize));
     assert_eq!(frame.pixel(10, 10), [0x30, 0x20, 0x10]); // BGR of 0x102030
     assert_eq!(frame.pixel(width as usize - 10, height as usize - 10), [0x80, 0xA0, 0xC0]);
-    assert!(found_by_title);
     println!("METRIC x11 live: found the window by title and read {}x{} BGR pixels", frame.width, frame.height);
 }

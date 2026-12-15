@@ -33,14 +33,8 @@ fn for_session(mut services: Services, app_dir: &Path, session: HotkeySession) -
                 startup_log::line("Talk AI: screen capture helper missing");
                 return Err(error);
             }
-            let capture = Capture::open(&helper, kind, stop).map_err(|reason| {
-                startup_log::line(match reason {
-                    Error::Cancelled => "Talk AI: screen selection cancelled",
-                    Error::Timeout => "Talk AI: screen selection timed out",
-                    _ => "Talk AI: screen capture unavailable",
-                });
-                error
-            })?;
+            let capture = Capture::open(&helper, kind, stop)
+                .map_err(|reason| selection_error(reason, error))?;
             let reader = SharedWindowCapture::new(Some(capture.frame_path()));
             Ok(Box::new(Screen {
                 capture,
@@ -50,6 +44,18 @@ fn for_session(mut services: Services, app_dir: &Path, session: HotkeySession) -
         });
     }
     services
+}
+
+fn selection_error(reason: Error, unavailable: &'static str) -> &'static str {
+    match reason {
+        Error::Cancelled => {
+            startup_log::line("Talk AI: screen selection cancelled");
+            return UiErrorCode::TalkScreenCancelled.as_str();
+        }
+        Error::Timeout => startup_log::line("Talk AI: screen selection timed out"),
+        _ => startup_log::line("Talk AI: screen capture unavailable"),
+    }
+    unavailable
 }
 
 struct Screen {
@@ -78,6 +84,16 @@ mod tests {
     use super::*;
     use astarot_platform::hotkey_x11::hotkey_session;
     use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn cancelling_the_picker_is_distinct_from_capture_failure() {
+        for source in [UiErrorCode::TalkWindowUnavailable, UiErrorCode::TalkMonitorUnavailable] {
+            assert_eq!(selection_error(Error::Cancelled, source.as_str()), "talk_screen_cancelled");
+            for reason in [Error::Timeout, Error::Unavailable, Error::Request] {
+                assert_eq!(selection_error(reason, source.as_str()), source.as_str());
+            }
+        }
+    }
 
     #[test]
     fn only_wayland_windows_and_monitors_leave_the_native_factory() {

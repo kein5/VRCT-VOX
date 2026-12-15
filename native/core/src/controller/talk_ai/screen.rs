@@ -23,8 +23,8 @@ pub trait Reader {
     fn frame(&mut self) -> Result<Option<BgrImage>, &'static str>;
 }
 
-/// Opens a locally selected monitor on the screen worker. The stop flag also cancels
-/// an outstanding native chooser.
+/// Opens one source on the screen worker. A picker returns `TalkScreenCancelled`
+/// for user cancellation. The stop flag also cancels an outstanding chooser.
 pub type ScreenFactory =
     Arc<dyn Fn(&str, &AtomicBool) -> Result<Box<dyn Reader>, &'static str> + Send + Sync>;
 
@@ -58,14 +58,21 @@ impl Reader for NativeMonitor {
 
 enum GameCapture {
     Window(Box<dyn WindowCapture>),
-    Vr(Box<dyn VrCapture>),
+    Vr(Box<dyn VrCapture>, Box<dyn Fn() -> bool + Send>),
 }
 
 impl Reader for GameCapture {
     fn frame(&mut self) -> Result<Option<BgrImage>, &'static str> {
         match self {
-            Self::Window(window) => window.capture().map_err(|_| UiErrorCode::TalkWindowUnavailable.as_str()),
-            Self::Vr(vr) => Ok(vr.capture()),
+            Self::Window(window) => window.capture_shared().map_err(|_| UiErrorCode::TalkWindowUnavailable.as_str()),
+            Self::Vr(vr, running) => {
+                let frame = vr.capture();
+                // An empty mirror alone can mean VRChat isn't the active scene.
+                if frame.is_none() && (!vr.is_available() || !running()) {
+                    return Err(UiErrorCode::TalkVrUnavailable.as_str());
+                }
+                Ok(frame)
+            }
         }
     }
 }
@@ -74,7 +81,7 @@ impl Drop for GameCapture {
     fn drop(&mut self) {
         match self {
             Self::Window(window) => window.close(),
-            Self::Vr(vr) => vr.close(),
+            Self::Vr(vr, _) => vr.close(),
         }
     }
 }
@@ -203,6 +210,18 @@ fn fail(state: &Mutex<State>, talk: &Weak<Talk>, code: &'static str) {
 }
 
 pub fn open_native_screen(source: &str, _: &AtomicBool) -> Result<Box<dyn Reader>, &'static str> {
+    // Wayland needs a fresh selection through the injected screen factory.
+    // Never substitute the XWayland desktop for the user's selection.
+    #[cfg(target_os = "linux")]
+    if source != VR && astarot_platform::hotkey_x11::this_hotkey_session()
+        == astarot_platform::hotkey_x11::HotkeySession::WaylandPortal
+    {
+        return Err(if source == MONITOR {
+            UiErrorCode::TalkMonitorUnavailable.as_str()
+        } else {
+            UiErrorCode::TalkWindowUnavailable.as_str()
+        });
+    }
     if source == MONITOR {
         return open_native_monitor();
     }
@@ -214,7 +233,7 @@ pub fn open_native_screen(source: &str, _: &AtomicBool) -> Result<Box<dyn Reader
         if !vr.is_available() {
             return Err(UiErrorCode::TalkVrUnavailable.as_str());
         }
-        return Ok(Box::new(GameCapture::Vr(vr)));
+        return Ok(Box::new(GameCapture::Vr(vr, platform.steamvr_running)));
     }
     let mut window = platform.window;
     if !window.find().unwrap_or(false) {
@@ -308,4 +327,33 @@ pub(super) fn add(b: &mut Builder<'_>) {
         }
         ok(session.status())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct EmptyMirror;
+    impl VrCapture for EmptyMirror {
+        fn is_available(&self) -> bool {
+            true
+        }
+        fn capture(&mut self) -> Option<BgrImage> {
+            None
+        }
+        fn failure_active(&self) -> bool {
+            false
+        }
+        fn close(&mut self) {}
+    }
+
+    #[test]
+    fn an_empty_mirror_is_temporary_until_steamvr_exits() {
+        let running = Arc::new(AtomicBool::new(true));
+        let process = Arc::clone(&running);
+        let mut reader = GameCapture::Vr(Box::new(EmptyMirror), Box::new(move || process.load(Ordering::Acquire)));
+        assert!(reader.frame().unwrap().is_none());
+        running.store(false, Ordering::Release);
+        assert_eq!(reader.frame().err(), Some(UiErrorCode::TalkVrUnavailable.as_str()));
+    }
 }
