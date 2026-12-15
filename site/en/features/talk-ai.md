@@ -19,6 +19,20 @@ Charges depend on your plan with the service.
 4. Select "Start conversation". Check the service address and the device for each use. If you chose a virtual microphone, other people may hear the answers and you cannot share your screen. Select "Share answers through the selected virtual mics" to confirm.
 5. Select "Agree and start". To end the conversation, select "End conversation" on the band at the top of the window.
 
+### Show the AI's avatar
+
+Before starting the conversation, go to "The AI's avatar" and select "Choose a VRM file". Choose a model you have permission to use and turn on "Show the AI's avatar during a conversation".
+
+### Share your screen
+
+1. Choose a service that accepts images and use local outputs for all answers. For vLLM-Omni, turn on "Allow screen sharing with this server" if the model accepts images.
+2. Start the conversation as described above. Once connected, go to "Screen sharing", choose "Screen to show" and select "Start screen sharing".
+3. Check the destination, source, interval and picture size. Select "Agree and share". If your system asks, choose the window or monitor to share.
+
+Cancelling the system picker or stopping screen sharing ends the conversation.
+
+## Earlier versions
+
 Version 0.9.0 has neither feature. The rest of this page describes version 0.8.0.
 
 Talk with an AI by voice, and optionally show it your screen so you can ask about what you are looking at or have it describe the screen to you. The settings are under Settings → "Talk AI". ASTAROT does not run a conversation model inside the app: you connect to OpenAI Realtime, Gemini Live or a vLLM-Omni server that you run yourself.
