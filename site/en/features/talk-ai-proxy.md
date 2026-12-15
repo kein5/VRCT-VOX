@@ -4,9 +4,14 @@ route: talk-ai-proxy
 
 # Proxy conversation (experimental)
 
-In builds with the experimental Talk AI switch, open Settings → Experimental and turn on Talk AI. If Experimental is missing, select More pages. This shows the Talk AI page and the separate proxy switch. It starts no conversation. When you start a conversation, the selected service receives microphone audio. Screen sharing requires separate consent. Charges depend on your plan. Turning Talk AI off ends either kind of conversation.
+In builds with the experimental Talk AI switch, open Settings → Experimental and turn on Talk AI. If Experimental is missing, select More pages. This adds the Talk AI page and a separate switch for proxy conversation. Neither switch starts a conversation. Turning Talk AI off ends either kind of conversation.
 
-Version 0.9.0 has neither feature. The instructions below describe 0.8.0.
+- **Direct conversation.** ASTAROT sends your microphone audio and instructions to the service you choose. Sharing screen images requires separate consent.
+- **Proxy conversation.** ASTAROT sends the service a transcript of recent speech around you, along with the names you answer to and your note. It sends no microphone audio or screen images.
+
+Charges depend on your plan with the service.
+
+Version 0.9.0 has neither feature. The rest of this page describes version 0.8.0.
 
 While you are away from your desk or busy, the [Talk AI](./talk-ai) can answer people who call you by name in VRChat, on your behalf and in your own voice. It says that an AI answers for you, makes no promises for you, and stays quiet when it is not sure. It answers without asking you each time, so read this page before you turn it on. To talk directly with the AI by voice or show it your screen, see [Talk AI](./talk-ai).
 

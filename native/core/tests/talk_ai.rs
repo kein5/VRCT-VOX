@@ -40,6 +40,7 @@ fn turning_off_talk_ai_ends_the_session_and_refuses_another_start() {
     assert_eq!(ui.ok("/get/data/talk_ai_status", None)["phase"], "idle");
     assert_eq!(common::error_code(&ui.request("/set/enable/talk_ai", None)), "talk_disabled");
     server.join().unwrap();
+    ui.stop();
 }
 
 #[test]
