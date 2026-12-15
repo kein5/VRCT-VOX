@@ -77,7 +77,7 @@ pub mod usage;
 use std::collections::HashSet;
 use std::time::Duration;
 
-use astarot_core::config::{Config, keys};
+use astarot_core::config::Config;
 use astarot_core::ui_snapshot::Changed;
 use astarot_i18n::keys::config_page::{self as menu_text, common as common_text, search as search_text, usage_presets};
 use astarot_i18n::keys::cpui::settings::frame as frame_text;
@@ -793,8 +793,7 @@ impl SettingsFrame {
             }
         });
         if environment != usage.environment {
-            // Refused only for an id the core does not know, which none of these is.
-            if cx.config.write(keys::USAGE_ENVIRONMENT, environment.id().to_owned()).is_ok() {
+            if usage::save_environment(cx.config, usage.environment, environment) {
                 self.usage_written = true;
             }
             ui.request_repaint();
@@ -834,9 +833,8 @@ impl SettingsFrame {
             }
         });
         if let Some(purpose) = toggled {
-            let next: Vec<String> =
-                usage::toggle_purpose(Some(picked), purpose).into_iter().map(|purpose| purpose.id().to_owned()).collect();
-            if cx.config.write(keys::USAGE_PRESETS, next).is_ok() {
+            let next = usage::toggle_purpose(Some(picked), purpose);
+            if usage::save_purposes(cx.config, picked, &next) {
                 self.usage_written = true;
             }
             ui.request_repaint();
