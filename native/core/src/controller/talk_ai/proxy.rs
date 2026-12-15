@@ -64,8 +64,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// The experimental feature's id (`EXPERIMENTAL_FEATURE_IDS`).
-pub(crate) const FEATURE: &str = "talk_ai_proxy";
 /// The version of the first-run notice a start needs acknowledged (`TALK_AI_PROXY_NOTICE_ACK`).
 pub(crate) const NOTICE_VERSION: i64 = 1;
 /// The OpenAI base the cloud engine posts to.
@@ -370,7 +368,7 @@ impl Runtime {
 
 impl Core {
     fn proxy_enabled(&self) -> bool {
-        self.config().experimental().is_on(FEATURE)
+        self.config().read(keys::EXPERIMENTAL_FEATURES).talk_ai_proxy_enabled()
     }
 
     /// Whether a proxy session is open, connecting or answering: a conversation with the talk AI

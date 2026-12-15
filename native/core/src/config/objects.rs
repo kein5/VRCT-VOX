@@ -24,6 +24,15 @@ impl ExperimentalFeatures {
     pub fn is_on(&self, id: &str) -> bool {
         self.on.contains(&id)
     }
+
+    pub fn talk_ai_enabled(&self) -> bool {
+        self.is_on("talk_ai_conversation")
+    }
+
+    /// The saved proxy preference is dormant while Talk AI is off.
+    pub fn talk_ai_proxy_enabled(&self) -> bool {
+        self.talk_ai_enabled() && self.is_on("talk_ai_proxy")
+    }
 }
 
 impl SettingValue for ExperimentalFeatures {

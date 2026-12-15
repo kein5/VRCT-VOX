@@ -56,10 +56,10 @@ fn absent_sections() -> Vec<&'static str> {
     absent
 }
 
-/// Picks "Everything" and turns the saved phrases on, so the menu has all sixteen pages.
+/// Picks "Everything" and turns Talk AI and saved phrases on, so the menu has all sixteen pages.
 fn show_every_page(config: &Config) {
     config.write(keys::USAGE_PRESETS, vec!["all".to_string()]).expect("uses");
-    config.write_json(keys::EXPERIMENTAL_FEATURES, json!({ "saved_phrases": true })).expect("features");
+    config.write_json(keys::EXPERIMENTAL_FEATURES, json!({ "saved_phrases": true, "talk_ai_conversation": true })).expect("features");
 }
 
 const FIELD: &str = "made-up field";
@@ -331,7 +331,7 @@ fn label(page: PageId) -> String {
     page.label().to_string()
 }
 
-const VISIBLE_PAGES: usize = if cfg!(feature = "talk-preview") { 16 } else { 15 };
+const VISIBLE_PAGES: usize = 16;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().and_then(Path::parent).expect("repository root").to_path_buf()
@@ -351,7 +351,7 @@ fn every_page_is_reached_from_the_menu_in_both_languages() {
         let all: Vec<String> = visible.iter().copied().map(label).collect();
         assert_eq!(stage.labels(Role::Link), all, "{language}");
         assert_eq!(all.len(), VISIBLE_PAGES);
-        assert_eq!(stage.find(Role::Link, &label(PageId::TalkAi)).is_some(), cfg!(feature = "talk-preview"));
+        assert!(stage.find(Role::Link, &label(PageId::TalkAi)).is_some());
         // Its groups carry their names, in their order.
         for group in PageGroup::ALL {
             let name = group.label().to_string();
@@ -624,10 +624,8 @@ fn the_uses_choose_the_pages_of_the_menu_and_change_no_other_setting() {
     let pages = |stage: &Stage| -> Vec<String> { stage.labels(Role::Link) };
     let expected = |ids: &[PageId]| -> Vec<String> {
         let mut pages = ids.to_vec();
-        if cfg!(feature = "talk-preview") {
-            let before = pages.iter().position(|page| *page == PageId::SavedPhrases).unwrap();
-            pages.insert(before, PageId::TalkAi);
-        }
+        let before = pages.iter().position(|page| *page == PageId::SavedPhrases).unwrap();
+        pages.insert(before, PageId::TalkAi);
         pages.into_iter().map(label).collect()
     };
     use PageId::{AboutVrct, AdvancedSettings, Appearance, Device, ExperimentalFeatures, Hotkeys, Rvc, SavedPhrases, Translation, Updater};
@@ -794,11 +792,12 @@ fn tab_goes_through_the_search_the_uses_the_menu_and_the_page_and_back() {
     }
     let names: Vec<&str> = round.iter().map(|(_, name)| name.as_str()).collect();
     let uses = "Used for: VR and desktop · Voice changer (RVC). Choose which settings to show";
-    let mut expected = vec![
+    let expected = vec![
         "Search settings",
         uses,
         // The page open now, though the use picked does not show it.
         "Translation",
+        "Talk AI",
         "Saved phrases",
         "Voice changer (RVC)",
         "Device",
@@ -812,9 +811,6 @@ fn tab_goes_through_the_search_the_uses_the_menu_and_the_page_and_back() {
         FIELD,
         "More settings",
     ];
-    if cfg!(feature = "talk-preview") {
-        expected.insert(3, "Talk AI");
-    }
     assert_eq!(
         names, expected,
         "the search, the uses, the menu (every page, though the menu scrolls), then the page and its fold"
@@ -1678,14 +1674,16 @@ fn the_experimental_features_and_the_check_at_start_keep_their_sentence_on_scree
     use astarot_i18n::keys::app_update;
     use astarot_i18n::keys::config_page::experimental_features::items;
     use astarot_i18n::keys::cpui::settings::experimental_features as cpui_experimental;
-    let rows: [LeadRow; 3] = [
+    let rows: [LeadRow; 5] = [
+        ("experimental_features.talk_ai_conversation", items::talk_ai_conversation::LABEL, items::talk_ai_conversation::LEAD, items::talk_ai_conversation::DESC),
+        ("experimental_features.talk_ai_proxy", items::talk_ai_proxy::LABEL, items::talk_ai_proxy::LEAD, items::talk_ai_proxy::DESC),
         ("experimental_features.saved_phrases", items::saved_phrases::LABEL, items::saved_phrases::LEAD, cpui_experimental::SAVED_PHRASES_DESC),
         ("experimental_features.avatar_parameters", items::avatar_parameters::LABEL, items::avatar_parameters::LEAD, items::avatar_parameters::DESC),
         ("updater.check_at_start", app_update::CHECK_AT_START, app_update::CHECK_AT_START_LEAD, app_update::CHECK_AT_START_DESC),
     ];
     for language in ["ja", "en"] {
         for row in rows {
-            check_lead_and_hint(language, 654.0, row);
+            check_lead_and_hint(language, 1040.0, row);
         }
     }
 }

@@ -406,37 +406,30 @@ mod tests {
     #[test]
     fn everything_shows_every_page_that_exists() {
         let everything = usage(&[Purpose::All]);
-        // Talk AI is hidden until its controls are ready, and Saved phrases exists only while its
-        // experimental feature is on.
-        assert_eq!(everything.menu_pages(PageId::Translation, false).len(), 14 + usize::from(cfg!(feature = "talk-preview")));
-        assert_eq!(everything.menu_pages(PageId::Translation, false).contains(&PageId::TalkAi), cfg!(feature = "talk-preview"));
+        // Both experimental pages start hidden.
+        assert_eq!(everything.menu_pages(PageId::Translation, false).len(), 14);
+        assert!(!everything.menu_pages(PageId::Translation, false).contains(&PageId::TalkAi));
         assert_eq!(everything.tucked_count(PageId::Translation), 0);
-        let with_phrases = Usage { features: json!({ "saved_phrases": true }), ..everything };
+        let with_phrases = Usage { features: json!({ "saved_phrases": true, "talk_ai_conversation": true }), ..everything };
         let visible: Vec<PageId> = PageId::all().filter(|page| !page.spec().hidden).collect();
         assert_eq!(with_phrases.menu_pages(PageId::Translation, false), visible);
         // Not known yet: nothing available is hidden.
         let unknown = Usage { purposes: None, ..usage(&[]) };
-        assert_eq!(unknown.menu_pages(PageId::Translation, false).len(), 14 + usize::from(cfg!(feature = "talk-preview")));
+        assert_eq!(unknown.menu_pages(PageId::Translation, false).len(), 14);
     }
 
     #[test]
     fn a_purpose_shows_its_pages_and_the_ones_always_shown() {
         let changer = usage(&[Purpose::VoiceChanger]);
-        let expected = |mut pages: Vec<&'static str>| {
-            if cfg!(feature = "talk-preview") {
-                pages.insert(0, "talk_ai");
-            }
-            pages
-        };
         assert_eq!(
             ids(&changer.menu_pages(PageId::Rvc, false)),
-            expected(vec!["rvc", "device", "appearance", "hotkeys", "updater", "about_vrct"])
+            vec!["rvc", "device", "appearance", "hotkeys", "updater", "about_vrct"]
         );
         // Advanced and Experimental wait behind "More pages", which shows them in their group.
         assert_eq!(changer.tucked_count(PageId::Rvc), 2);
         assert_eq!(
             ids(&changer.menu_pages(PageId::Rvc, true)),
-            expected(vec!["rvc", "device", "appearance", "hotkeys", "updater", "advanced_settings", "experimental_features", "about_vrct"])
+            vec!["rvc", "device", "appearance", "hotkeys", "updater", "advanced_settings", "experimental_features", "about_vrct"]
         );
         // Several purposes: what any of them shows.
         let both = usage(&[Purpose::Translation, Purpose::VoiceChanger]);

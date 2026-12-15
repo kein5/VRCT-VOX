@@ -1472,9 +1472,6 @@ fn the_hotkeys_page_says_the_saved_keys_and_where_they_do_not_work() {
     assert!(stage.find(Role::Button, "Toggle Translation: Not set").is_none());
     stage.click(Role::Button, "More settings");
     for name in [
-        "End the Talk AI conversation: Not set",
-        "Stop the Talk AI answer: Not set",
-        "Done speaking (vLLM-Omni): Not set",
         "Toggle ASTAROT visibility: Not set",
         "Toggle Translation: Not set",
         "Toggle Mic input: Not set",
@@ -1490,9 +1487,12 @@ fn talk_ai_resume_is_bound_and_shown_only_with_proxy_enabled() {
     let _language = astarot_i18n::testing::use_language("en");
     let mut stage = Stage::on(PageId::Hotkeys);
     stage.click(Role::Button, "More settings");
-    for on in [false, true, false] {
-        stage.app.config.write_json(keys::EXPERIMENTAL_FEATURES, serde_json::json!({"talk_ai_proxy":on})).unwrap();
+    for (talk, proxy) in [(false, true), (true, false), (true, true), (false, true)] {
+        let on = talk && proxy;
+        stage.app.config.write_json(keys::EXPERIMENTAL_FEATURES, serde_json::json!({"talk_ai_conversation":talk, "talk_ai_proxy":proxy})).unwrap();
         stage.frames(3);
+        assert_eq!(astarot_ui::hotkeys_page::served_actions(&stage.app.config).contains(&"talk_ai_stop"), talk);
+        assert_eq!(stage.find(Role::Button, "End the Talk AI conversation: Not set").is_some(), talk);
         assert_eq!(astarot_ui::hotkeys_page::served_actions(&stage.app.config).contains(&"talk_ai_resume"), on);
         assert_eq!(stage.find(Role::Button, "Resume the proxy conversation: Not set").is_some(), on);
     }
@@ -1851,6 +1851,7 @@ fn every_visible_feature_is_off_until_turned_on_and_says_what_turning_it_on_chan
         assert!(stage.find(Role::Switch, &text::items::talk_ai_proxy::LABEL.to_string()).is_none());
         assert!(!stage.says(&text::items::talk_ai_proxy::LEAD.to_string()));
         for (label, lead) in [
+            (text::items::talk_ai_conversation::LABEL, text::items::talk_ai_conversation::LEAD),
             (text::items::saved_phrases::LABEL, text::items::saved_phrases::LEAD),
             (text::items::avatar_parameters::LABEL, text::items::avatar_parameters::LEAD),
         ] {
@@ -1892,9 +1893,9 @@ fn the_features_turned_on_show_their_page_and_the_avatar_links_parts_and_names()
 }
 
 #[test]
-fn the_search_finds_only_visible_features_on_the_experimental_page() {
+fn the_search_catalog_lists_every_experimental_switch() {
     let ids: Vec<&str> = SETTINGS.iter().filter(|entry| entry.page == PageId::ExperimentalFeatures).map(|entry| entry.id).collect();
-    assert_eq!(ids, ["experimental_features.saved_phrases", "experimental_features.avatar_parameters"]);
+    assert_eq!(ids, ["experimental_features.saved_phrases", "experimental_features.talk_ai_conversation", "experimental_features.talk_ai_proxy", "experimental_features.avatar_parameters"]);
 }
 // ------------------------------------------------------------------------- the Voice changer page
 

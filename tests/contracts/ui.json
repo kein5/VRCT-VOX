@@ -39,7 +39,7 @@
       "conversation",
       true,
       false,
-      null
+      "talk_ai_conversation"
     ],
     [
       "saved_phrases",

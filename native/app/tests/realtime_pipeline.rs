@@ -1993,6 +1993,7 @@ fn check_talk_bands(share: bool) {
     let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
     let capture = FakeCapture::default();
     let run = Run::start_with(|settings, services| {
+        settings["EXPERIMENTAL_FEATURES"] = json!({"talk_ai_conversation": true});
         settings["TALK_AI_AVATAR_OVERLAY"] = true.into();
         settings["TALK_AI_AVATAR_MODEL"] = json!(broken);
         settings["TALK_AI_LOCAL_VISION"] = share.into();

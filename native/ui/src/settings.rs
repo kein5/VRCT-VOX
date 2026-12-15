@@ -1750,9 +1750,6 @@ impl App for SettingsApp {
         }
         // The sections this run does not draw: the search leaves their settings out.
         let mut absent_sections = Vec::new();
-        if !crate::hotkeys_page::proxy_enabled(&self.config) {
-            absent_sections.push(sections::HOTKEYS_PROXY);
-        }
         if realtime_snap.is_none() {
             absent_sections.push(sections::VOICE_ROUTE);
         }
@@ -3931,7 +3928,6 @@ impl SettingsApp {
             self.saved_phrases.left(&self.config, self.core_link.as_deref());
         }
 
-        // Talk AI stays out of navigation until its consent and stop controls ship.
         if page.id() == PageId::TalkAi && !self.hidden_in_tray && !self.window_minimized() {
             if let Some(open) = self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref(), self.platform.dialogs.as_ref()) {
                 self.page_to_open = Some(open);

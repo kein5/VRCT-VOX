@@ -313,6 +313,12 @@ impl SettingsFrame {
         let theme = cx.theme;
         self.set_absent_sections(cx.absent_sections);
         let mut usage = Usage::read(cx.config);
+        if !usage.has_page(PageId::TalkAi) {
+            self.absent_sections.push(sections::HOTKEYS_TALK);
+        }
+        if !usage.has_page(PageId::TalkAi) || usage.features["talk_ai_proxy"] != true {
+            self.absent_sections.push(sections::HOTKEYS_PROXY);
+        }
         for page in cx.kept_pages {
             if !usage.surfaced.contains(page) {
                 usage.surfaced.push(*page);
@@ -329,7 +335,7 @@ impl SettingsFrame {
             });
         }
         if self.reveal.is_some_and(|reveal| {
-            cx.absent_sections.contains(&reveal.entry.section) || !usage.has_page(reveal.entry.page)
+            self.absent_sections.contains(&reveal.entry.section) || !usage.has_page(reveal.entry.page)
         }) {
             self.reveal = None;
         }
@@ -352,7 +358,7 @@ impl SettingsFrame {
         let outer = if cx.in_scroll { ui.column().w_fill() } else { ui.column().fill() };
         outer.gap(gap).children(|ui| {
             if narrow {
-                (layout.search, results) = self.search_field(ui, cx);
+                (layout.search, results) = self.search_field(ui, cx, &usage);
                 let row = if cx.in_scroll { ui.row().w_fill().items_start() } else { ui.row().fill() };
                 row.gap(gap).children(|ui| {
                     layout.menu = self.menu(ui, cx, &usage, compact, floats);
@@ -364,7 +370,7 @@ impl SettingsFrame {
                     let side = ui.column().w(sidebar_width(theme)).gap(gap);
                     let side = if cx.in_scroll { side } else { side.h_fill() };
                     side.children(|ui| {
-                        (layout.search, results) = self.search_field(ui, cx);
+                        (layout.search, results) = self.search_field(ui, cx, &usage);
                         layout.menu = self.menu(ui, cx, &usage, false, false);
                     });
                     layout.page = self.page_area(ui, cx, &usage, false, content);
@@ -403,7 +409,7 @@ impl SettingsFrame {
 
     /// The search field. Returns where it is and, while it has the keyboard and words in it, the
     /// settings found, for [`Self::search_results`] to list under it.
-    fn search_field(&mut self, ui: &mut Ui<'_>, cx: &FrameContext<'_>) -> (Rect, Option<Vec<&'static SettingEntry>>) {
+    fn search_field(&mut self, ui: &mut Ui<'_>, cx: &FrameContext<'_>, usage: &Usage) -> (Rect, Option<Vec<&'static SettingEntry>>) {
         let label = tr!(search_text::LABEL).to_string();
         let (response, region) = block(ui, Style::column().w_fill(), Role::Search, &label, |ui| {
             ui.text_input(&mut self.query)
@@ -445,10 +451,11 @@ impl SettingsFrame {
             return (region.rect(), None);
         }
 
-        let absent = cx.absent_sections;
+        let absent = &self.absent_sections;
         let voice = cx.config.get("VOICE_SETTINGS");
         let results = search::search(&self.query, astarot_i18n::language(), |entry| {
-            !entry.page.spec().hidden && !absent.contains(&entry.section) && crate::tts_page::model_row_visible(entry.id, &voice)
+            (entry.id != "experimental_features.talk_ai_proxy" || usage.has_page(PageId::TalkAi))
+                && usage.has_page(entry.page) && !absent.contains(&entry.section) && crate::tts_page::model_row_visible(entry.id, &voice)
         });
         if focused {
             let pressed = |key: Key| ui.input().keys.contains(&key);

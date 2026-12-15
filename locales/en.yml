@@ -1520,6 +1520,10 @@ config_page:
                 page:
                     label: "Saved phrases page"
                     desc: "The page added under \"Conversation\" in the menu, after Talk AI, where you write the phrases and their keys."
+            talk_ai_conversation:
+                label: "Talk AI"
+                lead: "Talk with an AI by voice. When you start a conversation, ASTAROT sends microphone audio to OpenAI Realtime, Gemini Live or the vLLM-Omni server you choose. It sends images only when you share your screen. Charges depend on your plan with the service."
+                desc: "Adds the Talk AI page and hotkeys. You confirm what to send before each conversation. Turning this on starts no recording or connection."
             talk_ai_proxy:
                 label: "Talk AI proxy conversation"
                 lead: "The Talk AI page gains a \"Proxy conversation\" section. Turning this on does not listen or speak by itself."
@@ -4403,8 +4407,7 @@ talk_ai:
         other: "It did not work ({{code}})."
         talk_request_failed: "It did not work. Try again."
         backend_unavailable: "The request did not reach ASTAROT's engine. Restart the app."
-        # Only while the app is closing: no switch turns Talk AI on or off (#388).
-        talk_disabled: "Talk AI cannot start while the app is closing."
+        talk_disabled: "Talk AI is off or ASTAROT is closing. Check Talk AI under Settings → Experimental."
         talk_already_running: "A conversation is already on."
         talk_consent_required: "The consent could not be confirmed. Start again."
         talk_key_required: "There is no OpenAI API key. Enter it under \"OpenAI API key\"."
@@ -4450,7 +4453,7 @@ talk_ai:
         talk_event_without_type: "The service sent an answer that could not be read."
         talk_event_bad_audio: "The service sent audio that could not be read."
         # The proxy conversation (#1563).
-        talk_proxy_disabled: "The proxy conversation is off. Turn it on under Experimental features."
+        talk_proxy_disabled: "To use proxy conversation, turn on both Talk AI and Talk AI proxy conversation under Settings → Experimental."
         talk_proxy_consent_required: "The consent could not be confirmed. Start again."
         talk_proxy_notice_required: "Read and check the first-run notice, then start again."
         talk_proxy_worker: "The proxy conversation could not be started."

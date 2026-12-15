@@ -31,7 +31,7 @@ use astarot_transcription::capture::Source;
 const OUTPUT: &str = "Windows WASAPI: CABLE Input (VB-Audio Virtual Cable)";
 
 fn on() -> Value {
-    json!({ "saved_phrases": false, "talk_ai_proxy": true })
+    json!({ "saved_phrases": false, "talk_ai_conversation": true, "talk_ai_proxy": true })
 }
 
 // CT-16 (docs/spec/contracts.md): a start needs the switch, the notice and the consent.
@@ -39,7 +39,8 @@ fn on() -> Value {
 fn the_proxy_waits_for_its_switch_its_notice_and_the_consent_of_each_start() {
     let ui = Ui::with(Setup::default());
     ui.ready();
-    // Off by default: nothing of it answers but its settings.
+    // A previously saved proxy switch alone cannot opt the user in.
+    ui.ok("/set/data/experimental_features", Some(json!({"talk_ai_proxy": true})));
     assert_eq!(error_code(&ui.request("/set/enable/talk_ai_proxy", Some(json!({})))), "talk_proxy_disabled");
     assert_eq!(error_code(&ui.request("/get/data/talk_ai_proxy_readiness", None)), "talk_proxy_disabled");
     assert_eq!(error_code(&ui.request("/get/data/talk_ai_proxy_transcript", None)), "talk_proxy_disabled");
@@ -388,7 +389,7 @@ fn a_saved_phrases_audio_pressed_while_the_proxy_answers_plays_after_the_answer_
     let tts = FakeTts::speechcpp(3.0);
     tts.set_pace(Duration::from_millis(20));
     let saved = json!({
-        "EXPERIMENTAL_FEATURES": { "saved_phrases": true, "talk_ai_proxy": true },
+        "EXPERIMENTAL_FEATURES": { "saved_phrases": true, "talk_ai_conversation": true, "talk_ai_proxy": true },
         "SAVED_PHRASES": { "saved_phrase_1": { "text": "" } },
         "REALTIME_ASR_SETTINGS": {
             "version": 1, "server": "external", "start_server": true, "base_url": asr.base(), "model": "haas-ja",
@@ -586,9 +587,10 @@ fn turning_the_feature_off_ends_the_open_session() {
     let consent = json!({ "backend": "local", "destination": engine.base, "consent": { "proxy": true }, "virtual_mic_ack": true, "indicator_visible": true });
     ui.ok("/set/enable/talk_ai_proxy", Some(consent));
     eventually("the proxy listens again", || status()["proxy_state"] == "listening");
-    ui.ok("/set/data/experimental_features", Some(json!({ "talk_ai_proxy": false })));
-    eventually("turning the feature off ends the session", || status()["phase"] == "idle");
+    ui.ok("/set/data/experimental_features", Some(json!({ "talk_ai_conversation": false })));
+    eventually("turning Talk AI off ends the proxy session", || status()["phase"] == "idle");
     assert_eq!(error_code(&ui.request("/set/data/talk_ai_proxy_resume", Some(json!({ "session_id": 1 })))), "talk_proxy_disabled");
+    assert_eq!(capture.running(Source::Speaker), 1, "ordinary listening stays on");
     // Listening that stops for good fails a session.
     ui.ok("/set/data/experimental_features", Some(on()));
     let consent = json!({ "backend": "local", "destination": engine.base, "consent": { "proxy": true }, "virtual_mic_ack": true, "indicator_visible": true });

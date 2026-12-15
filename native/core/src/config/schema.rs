@@ -803,11 +803,11 @@ fn hotkeys() -> Check {
 /// `avatar_parameters` the avatar link (#382). A feature that graduates leaves both lists, and a
 /// switch it keeps gets a key of its own, which [`super::Config`] fills from a saved value here: the
 /// tray companion (`tray_companion`) lives in the tray in every run, and its hexagram is
-/// `TRAY_COMPANION_HEXAGRAM`. Talk AI (`talk_ai`, #388) kept no switch: its conversations ask for
-/// consent each time. A saved id that is no longer listed is dropped when the file is loaded.
+/// `TRAY_COMPANION_HEXAGRAM`. Talk AI uses a new id (`talk_ai_conversation`, #2197) so a legacy
+/// `talk_ai` value cannot opt anyone in. Consent is still required for each start. A saved id that is no longer listed is dropped when the file is loaded.
 ///
 /// [`src-python/models/experimental_features.py`]: https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/experimental_features.py
-pub const EXPERIMENTAL_FEATURE_IDS: &[&str] = &["saved_phrases", "talk_ai_proxy", "avatar_parameters"];
+pub const EXPERIMENTAL_FEATURE_IDS: &[&str] = &["saved_phrases", "talk_ai_conversation", "talk_ai_proxy", "avatar_parameters"];
 
 fn experimental_features_default() -> Value {
     Value::Object(EXPERIMENTAL_FEATURE_IDS.iter().map(|id| (id.to_string(), Value::Bool(false))).collect())

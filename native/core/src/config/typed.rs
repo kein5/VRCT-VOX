@@ -916,12 +916,12 @@ mod tests {
         assert!(!features.is_on("tray_companion"), "an id that is not listed");
         assert_eq!(ExperimentalFeatures::from_stored(&json!([])), ExperimentalFeatures::default());
         // The form the check keeps: every listed id, a bool each.
-        assert!(ExperimentalFeatures::holds(&json!({ "saved_phrases": false, "talk_ai_proxy": true, "avatar_parameters": false })));
+        assert!(ExperimentalFeatures::holds(&json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": true, "avatar_parameters": false })));
         assert!(!ExperimentalFeatures::holds(&json!({ "saved_phrases": false, "talk_ai_proxy": true })), "an id left out");
-        assert!(!ExperimentalFeatures::holds(&json!({ "saved_phrases": false, "talk_ai_proxy": 1, "avatar_parameters": false })));
+        assert!(!ExperimentalFeatures::holds(&json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": 1, "avatar_parameters": false })));
         let on = ExperimentalFeatures::from_stored(&json!({ "talk_ai_proxy": true }));
         assert_eq!(config.write(keys::EXPERIMENTAL_FEATURES, on.clone()), Ok(on.clone()));
-        assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES), json!({ "saved_phrases": false, "talk_ai_proxy": true, "avatar_parameters": false }));
+        assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES), json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": true, "avatar_parameters": false }));
         assert!(config.experimental().is_on("talk_ai_proxy"));
 
         // A switch is on unless it says false; a name is the default unless one is given.

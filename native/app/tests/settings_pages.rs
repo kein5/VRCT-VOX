@@ -2344,14 +2344,26 @@ fn a_feature_is_turned_on_and_the_avatar_links_names_are_checked_before_they_are
     let features = |stage: &Stage<Host>| stage.app.config().read_json(keys::EXPERIMENTAL_FEATURES);
 
     let proxy = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_proxy::LABEL.to_string();
-    assert_eq!(stage.find(Role::Switch, &proxy).is_none(), PageId::TalkAi.spec().hidden);
-    if !PageId::TalkAi.spec().hidden {
-        for enabled in [false, true] {
-            stage.click(Role::Switch, &proxy);
-            stage.frames_until("the core saves the proxy switch", |stage| features(stage)["talk_ai_proxy"] == enabled);
-        }
-        assert!(!run.received().iter().any(|endpoint| endpoint == "/set/enable/talk_ai_proxy"));
+    let talk = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_conversation::LABEL.to_string();
+    assert!(stage.find(Role::Switch, &proxy).is_none());
+    assert!(stage.find(Role::Link, &talk).is_none());
+    stage.click(Role::TextInput, "Search settings");
+    stage.type_text("Talk AI");
+    let results = stage.labels(Role::ListBoxOption);
+    assert!(results.contains(&talk));
+    assert!(!results.contains(&proxy));
+    assert!(!results.contains(&astarot_i18n::keys::config_page::hotkeys::talk_ai_stop::LABEL.to_string()));
+    stage.key(Key::Escape);
+    stage.tab_to(Role::Switch, &talk);
+    stage.key(Key::Space);
+    stage.frames_until("Talk AI appears in the menu", |s| s.find(Role::Link, &talk).is_some());
+    for enabled in [false, true] {
+        stage.click(Role::Switch, &proxy);
+        stage.frames_until("the core saves the proxy switch", |stage| features(stage)["talk_ai_proxy"] == enabled);
     }
+    stage.click(Role::Switch, &talk);
+    stage.frames_until("Talk AI disappears", |s| s.find(Role::Link, &talk).is_none() && s.find(Role::Switch, &proxy).is_none());
+    assert!(!run.received().iter().any(|endpoint| endpoint.starts_with("/set/enable/talk_ai")));
     // Turning on the avatar link leaves the proxy setting alone.
     let link_switch = avatar::LABEL.to_string();
     stage.tab_to(Role::Switch, &link_switch);
@@ -2498,7 +2510,7 @@ fn a_control_that_opens_its_rows_tooltip_is_described_by_its_words() {
     let _language = astarot_i18n::testing::use_language("en");
     use astarot_ui::settings_frame::{PAGES, SETTINGS};
     let run = Run::start_with(|settings, _| {
-        settings["EXPERIMENTAL_FEATURES"] = serde_json::json!({ "saved_phrases": true, "talk_ai_proxy": true, "avatar_parameters": true });
+        settings["EXPERIMENTAL_FEATURES"] = serde_json::json!({ "saved_phrases": true, "talk_ai_conversation": true, "talk_ai_proxy": true, "avatar_parameters": true });
     });
     run.ready();
     let mut stage = stage_on(&run, PageId::Translation);

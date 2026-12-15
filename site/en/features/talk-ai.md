@@ -4,7 +4,9 @@ route: talk-ai
 
 # Talk AI
 
-Use 0.8.0 for Talk AI and proxy conversation. Neither feature works in 0.9.0.
+In builds with the experimental Talk AI switch, open Settings → Experimental and turn on Talk AI. If Experimental is missing, select More pages. This shows the Talk AI page and the separate proxy switch. It starts no conversation. When you start a conversation, the selected service receives microphone audio. Screen sharing requires separate consent. Charges depend on your plan. Turning Talk AI off ends either kind of conversation.
+
+Version 0.9.0 has neither feature. The instructions below describe 0.8.0.
 
 Talk with an AI by voice, and optionally show it your screen so you can ask about what you are looking at or have it describe the screen to you. The settings are under Settings → "Talk AI". ASTAROT does not run a conversation model inside the app: you connect to OpenAI Realtime, Gemini Live or a vLLM-Omni server that you run yourself.
 
