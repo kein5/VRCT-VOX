@@ -2,7 +2,7 @@
 
 [日本語版](#翻訳と読み上げを併用したときの字幕と音声の遅延日本語版)
 
-On this Linux host the median delay to a final caption after the first utterance was 560.9 ms with recognition alone and 560.0 ms with translation and speech enabled. The first audio reached the output monitor after 926.6 ms in the latter condition. This small sample sets no pass or fail limits.
+On this Linux host the median delay to a final caption after the first utterance was 560.9 ms with recognition alone and 560.0 ms with translation and speech enabled. The first audio reached the output monitor after 926.6 ms in the latter condition. The provisional limits below apply only to this test.
 
 ## Test conditions
 
@@ -32,11 +32,26 @@ In B3, B1 and B2 the probe sent `/run/stop_voice` about 250 ms after onset. The 
 
 [Resource samples](concurrent-load-2026-12-15/resources.csv) cover startup (negative times) through the last input and its silence, about every 0.47 s. CPU is host usage across all cores, RAM sums resident memory of the process and children (shared pages can count twice), and VRAM covers the whole GPU. During repeats the respective peaks were A1 53.6%, 243 MiB, 9897 MiB, B1 90.6%, 1338 MiB, 11204 MiB, A2 35.6%, 356 MiB, 8963 MiB and B2 32.1%, 1306 MiB, 11364 MiB. Other applications remained active. Host CPU reached 99.5% during A2's first utterance. The samples cannot isolate the app's GPU use or capture every short spike.
 
+## Provisional pass criteria
+
+Decision set 358 (2026-12-15) uses this baseline to set provisional limits before collecting more trials. Review the limits when the trial count increases. They apply only to the setup, input and trial counts above.
+
+Use the largest observed delay in each group as its upper limit. With these sample sizes it equals both p95 and p99 for caption and audio onset. Compute each interval first, then round the maximum to the nearest 0.1 ms for comparison. A run passes if every applicable maximum is at or below its limit and all event counts meet the requirements below.
+
+| Maximum delay (ms) | First | Repeats |
+|---|---:|---:|
+| A, input end to final caption | 579.4 | 585.0 |
+| B, input end to final caption | 583.4 | 589.2 |
+| B, input end to audio onset | 937.2 | 1017.2 |
+| B, stop request to last detected audio block | 27.3 | 30.9 |
+
+Use the latency table's groups for caption and audio onset. Use B3 for the first stop and B1 and B2 for repeat stops. Count all inputs, including stop trials, when checking for missing or duplicate events. Require exactly one final per input (0 missing and 0 duplicates across 34 inputs). In B require one stream and one monitor onset per input (0 missing and 0 duplicates across 17 inputs). For dropouts, allow 0 of 17 streams with an empty PipeWire fill cycle between nonempty fills.
+
 ---
 
 # 翻訳と読み上げを併用したときの字幕と音声の遅延（日本語版）
 
-2026年12月15日にLinuxで測りました。初回を除く確定字幕の遅延の中央値は、音声認識だけで560.9 ms、翻訳と読み上げを加えると560.0 msでした。併用時に出力のモニターへ音が届くまでの中央値は926.6 msでした。この測定では合否の基準を設けていません。
+2026年12月15日にLinuxで測りました。初回を除く確定字幕の遅延の中央値は、音声認識だけで560.9 ms、翻訳と読み上げを加えると560.0 msでした。併用時に出力のモニターへ音が届くまでの中央値は926.6 msでした。以下の暫定基準は今回の測定条件に限って使います。
 
 ## 測定条件
 
@@ -65,3 +80,18 @@ In B3, B1 and B2 the probe sent `/run/stop_voice` about 250 ms after onset. The 
 B3、B1、B2で音声開始の約250 ms後に`/run/stop_voice`を送りました。最後に音を検出した区間が届いたのは、初回が要求から27.3 ms後、定常時が30.9 ms後と21.0 ms後でした。応答から測ると順に27.1 ms、18.8 ms、20.7 msでした。Aでは停止対象の音は出ませんでした。
 
 [負荷の推移](concurrent-load-2026-12-15/resources.csv)は起動中（負の時刻）から最終発話後の無音区間まで約0.47秒ごとに記録しました。CPUは全コアの使用率、RAMは親子プロセスの常駐メモリの合計で共有分を重複して数える場合があります。VRAMはGPU全体の使用量です。定常時の各最大値は順にA1が53.6%、243 MiB、9897 MiB、B1が90.6%、1338 MiB、11204 MiB、A2が35.6%、356 MiB、8963 MiB、B2が32.1%、1306 MiB、11364 MiBでした。ほかのアプリも動いており、A2の初回はCPU使用率が99.5%に達しました。アプリ単独のGPU使用量や測定間隔より短い負荷の山は特定できません。
+
+## 暫定の合否基準
+
+判断セット358（2026年12月15日）で、試行を増やす前に今回の測定値から暫定基準を決め、試行を増やした時点で見直すことが決まりました。対象は今回と同じ機器、経路、モデル、入力、試行数に限ります。
+
+各区分の実測最大値を上限とします。今回の件数では確定字幕と音声開始のp95とp99はどちらも最大値です。時刻の差を求めてから最大値を0.1 ms単位に四捨五入します。該当する最大値がすべて上限以下で、次の件数の条件もすべて満たせば合格です。
+
+| 遅延の上限（ms） | 初回 | 定常時 |
+|---|---:|---:|
+| A（音声認識と字幕）の入力終了から確定字幕まで | 579.4 | 585.0 |
+| B（翻訳と読み上げを併用）の入力終了から確定字幕まで | 583.4 | 589.2 |
+| Bの入力終了から音声開始まで | 937.2 | 1017.2 |
+| Bの停止要求から最後に音を検出した区間の受信まで | 27.3 | 30.9 |
+
+確定字幕と音声開始の遅延は各条件で初回2件、定常時12件を対象とします。停止後の残音は初回がB3、定常時がB1とB2です。欠落と重複は停止試験を含めて数えます。全34発話で確定字幕が各1件、Bの全17発話で音声出力とモニターでの音声開始が各1件となり、欠落と重複はそれぞれ0件が条件です。音切れは、PipeWireにデータを渡した区間の途中でバッファーが空になった出力が17件中0件を条件とします。
