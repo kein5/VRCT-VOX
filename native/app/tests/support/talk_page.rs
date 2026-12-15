@@ -13,6 +13,7 @@ pub struct Host {
     pub(super) open: Option<PageId>,
     theme: SegalTheme,
     pub(super) page: TalkAiPage,
+    pub(super) dialogs: astarot_platform::QueuedDialogs,
     link: Arc<CoreLink>,
 }
 
@@ -29,7 +30,7 @@ impl App for Host {
             kept_pages: &[],
         };
         self.frame.show(ui, &cx, &mut |ui, page| {
-            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link)) {
+            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link), &self.dialogs) {
                 self.open = Some(target);
             }
         });
@@ -39,7 +40,7 @@ impl App for Host {
 pub fn mount(run: &Run, width: f32) -> Stage<Host> {
     run.ready();
     let theme = SegalTheme::dark_studio().with_reduced_motion(true);
-    let host = Host { frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
+    let host = Host { dialogs: astarot_platform::QueuedDialogs::new(), frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
     let features = run.link.backend().core().config().read_json(keys::EXPERIMENTAL_FEATURES);
     let height = if features["talk_ai_proxy"] == true { 4200. } else { 2400. };
     let mut stage = Stage::new(host, theme.to_cpui_theme(), width, height);

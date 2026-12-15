@@ -4,6 +4,7 @@ use crate::core_link::talk_ai::{Mode, Phase, Snapshot};
 use astarot_i18n::keys::talk_ai::{self as text_ai, band, screen::source};
 
 const SIZE: (f32, f32) = (420., 116.);
+const AVATAR_ERROR_HEIGHT: f32 = 84.;
 const PROXY_HEIGHT: f32 = 150.;
 const TICK: Duration = Duration::from_millis(250);
 const GRACE: Duration = Duration::from_secs(1);
@@ -14,6 +15,12 @@ pub(super) fn window() -> Window {
 
 pub(crate) fn visible(s: &Snapshot) -> bool {
     !matches!(s.phase, Phase::Idle | Phase::Failed)
+}
+
+fn pill_size(mode: Option<Mode>, factor: f32) -> (f32, f32) {
+    // The user can enable the avatar after the non-resizable pill opens.
+    let height = if mode == Some(Mode::Proxy) { PROXY_HEIGHT } else { SIZE.1 + AVATAR_ERROR_HEIGHT };
+    (SIZE.0 * factor, height * factor)
 }
 
 fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
@@ -109,7 +116,7 @@ pub(crate) fn control_error(view: &Snapshot) -> Option<String> {
     Some(label.to_string())
 }
 
-fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> Option<TalkAction> {
+fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<astarot_i18n::Key>) -> Option<TalkAction> {
     let proxy = s.mode == Some(Mode::Proxy);
     let stop = if proxy {
         text_ai::proxy::STOP
@@ -166,6 +173,9 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot) -> Option<TalkAction>
             if let Some(reason) = control_error(s) {
                 ui.text(reason).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
             }
+            if !proxy && let Some(error) = avatar_error {
+                ui.text(error.to_string()).text_size(theme.typography.description).text_color(theme.palette.state_warning).w_fill();
+            }
         });
     pressed
 }
@@ -181,6 +191,7 @@ pub(super) struct Indicator {
     opening: Option<Instant>,
     restoring: Option<Instant>,
     area: Option<Rect>,
+    monitor: Option<avatar::Areas>,
     awaiting_band: Option<Instant>,
 }
 
@@ -266,9 +277,10 @@ impl SettingsApp {
             self.talk_indicator.drawn = Some((view.generation, view.phase));
             if let Some(monitor) = ui.window_monitor() {
                 self.talk_indicator.area = Some(monitor.work_area);
+                self.talk_indicator.monitor = Some(avatar::Areas::new(monitor, ui.monitors()));
             }
         }
-        if let Some(action) = ui.key(view.generation, |ui| draw(ui, &self.theme, &view)) {
+        if let Some(action) = ui.key(view.generation, |ui| draw(ui, &self.theme, &view, self.avatar.error)) {
             link.control_talk_ai(action, view.generation);
         }
     }
@@ -278,6 +290,7 @@ impl SettingsApp {
     pub fn sync_talk_band(&mut self, main_visible: bool) {
         let Some(link) = &self.core_link else { return };
         let view = link.talk_ai();
+        self.avatar.sync(link, &self.config, &view, self.talk_indicator.monitor, self.ended);
         if !visible(&view) || view.phase == Phase::Stopping {
             return;
         }
@@ -333,8 +346,7 @@ impl SettingsApp {
             Action::Open => {
                 let mut options = self.main_window_options.clone().unwrap_or_default();
                 let factor = (self.theme.ui_scaling_percent as f32 / 100.).max(1.);
-                let height = if view.mode == Some(Mode::Proxy) { PROXY_HEIGHT } else { SIZE.1 };
-                options.size = (SIZE.0 * factor, height * factor);
+                options.size = pill_size(view.mode, factor);
                 options.min_size = None;
                 options.max_size = None;
                 options.title = text_ai::indicator::TITLE.to_string();
@@ -359,7 +371,7 @@ impl SettingsApp {
             }
             Action::Wait => {}
         }
-        Some(TICK)
+        Some(if self.avatar.running() { Duration::from_millis(40) } else { TICK })
     }
 }
 
@@ -483,10 +495,11 @@ mod tests {
         theme: SegalTheme,
         view: Snapshot,
         pressed: Option<TalkAction>,
+        error: Option<astarot_i18n::Key>,
     }
     impl App for Host {
         fn ui(&mut self, ui: &mut Ui<'_>) {
-            self.pressed = draw(ui, &self.theme, &self.view).or(self.pressed);
+            self.pressed = draw(ui, &self.theme, &self.view, self.error).or(self.pressed);
         }
     }
 
@@ -525,6 +538,31 @@ mod tests {
     }
 
     #[test]
+    fn pill_shows_a_model_failure_while_the_main_window_is_hidden() {
+        for language in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(language);
+            let theme = SegalTheme::dark_studio();
+            let mut ctx = Context::new(theme.to_cpui_theme());
+            let (width, height) = pill_size(Some(Mode::Direct), 1.);
+            let mut target = Offscreen::new(width, height, 1.).unwrap();
+            let error = text_ai::avatar::problem::AVATAR_MODEL_IMAGES_TOO_LARGE;
+            let mut host = Host {
+                theme,
+                view: Snapshot {phase: Phase::Ready, mode: Some(Mode::Direct), ..Default::default()},
+                error: None,
+                pressed: None,
+            };
+            for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
+            host.error = Some(error);
+            for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
+            let label = error.to_string();
+            assert!(ctx.accessibility().nodes.iter().any(|(_, n)|
+                (n.label() == Some(&label) || n.value() == Some(&label))
+                && n.bounds().is_some_and(|r| r.y1 <= f64::from(height) && r.x1 <= f64::from(width + 1.))));
+        }
+    }
+
+    #[test]
     fn proxy_buttons_follow_the_live_state_and_accept_keyboard_activation() {
         for language in ["en", "ja"] {
             let _language = astarot_i18n::testing::use_language(language);
@@ -539,7 +577,9 @@ mod tests {
                 let theme = SegalTheme::dark_studio();
                 let mut ctx = Context::new(theme.to_cpui_theme());
                 ctx.set_window_focused(true);
-                let mut target = Offscreen::new(SIZE.0, PROXY_HEIGHT, 1.).unwrap();
+                let (width, height) = pill_size(Some(Mode::Proxy), 1.);
+                assert_eq!(height, PROXY_HEIGHT);
+                let mut target = Offscreen::new(width, height, 1.).unwrap();
                 let mut host = Host {
                     theme,
                     view: Snapshot {
@@ -547,6 +587,7 @@ mod tests {
                         proxy_state: Some(state.into()), ..Default::default()
                     },
                     pressed: None,
+                    error: None,
                 };
                 for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
                 let nodes = ctx.accessibility().nodes;
@@ -595,6 +636,7 @@ mod tests {
                             ..Default::default()
                         },
                         pressed: None,
+                        error: None,
                     };
                     for _ in 0..3 {
                         let _ = ctx.frame(&mut target, &mut host);

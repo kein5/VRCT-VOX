@@ -4069,6 +4069,7 @@ talk_ai:
             label: "対話の間はAIの姿を表示する"
             desc: "おしゃべりAIと対話している間だけ、画面の隅にAIの姿を出します。クリックは下のウィンドウにそのまま届きます。代理会話のときは出しません。"
         model:
+            choose: "VRMファイルを選ぶ"
             label: "VRMのファイル"
             desc: "表示するモデルのファイル（.vrm）です。ファイルはお使いのPCで読むだけで、どこにも送りません。使ってよいかはモデルの利用条件で確かめてください。"
             placeholder: "VRMのファイルを選ぶか、場所を入力"
@@ -4087,14 +4088,14 @@ talk_ai:
             value: "画面の高さの{{percent}}%"
             default: "画面の高さの{{percent}}%（既定）"
         note: "表情は返事の文字にある絵文字（Irodori-TTSと同じ絵文字）と、返事の声の大きさと高さに合わせて動きます。表示するのはPCの画面だけで、VRの中には出しません。"
-        # 姿のウィンドウがモデルを表示できなかったとき（src-tauri/src/avatar_overlay.rs、scene.ts）。
+        # 姿のウィンドウがモデルを表示できなかったとき（native/app/src/avatar）。
         problem:
             avatar_overlay_model_missing: "AIの姿のVRMのファイルが見つかりません。設定の「おしゃべりAI」の「AIの姿」でファイルを選び直してください。"
-            avatar_overlay_model_too_large: "AIの姿のVRMのファイルが大きすぎます（256 MBまで）。小さいモデルを選んでください。"
+            avatar_overlay_model_too_large: "AIの姿のVRMのファイルが大きすぎます（256 MiBまで）。小さいモデルを選んでください。"
             avatar_overlay_model_unreadable: "AIの姿のVRMのファイルを読めませんでした。ほかのアプリが開いていないか確かめてください。"
             avatar_overlay_model_invalid: "選んだファイルはVRMではありません。VRMのファイル（.vrm）を選んでください。"
             avatar_model_not_vrm: "選んだファイルはVRMのモデルとして読めませんでした。VRM 0.xか1.0のファイルを選んでください。"
-            avatar_model_external_image: "このVRMのファイルはファイルの外にある画像を使っています。画像をファイルに含めたVRMを選んでください。"
+            avatar_model_external_image: "画像とモデルのデータをすべて含むVRMファイルを選んでください。"
             avatar_model_images_too_large: "このVRMのファイルの画像は大きすぎて表示できません（縦横8192ピクセルまで）。テクスチャの小さいモデルを選んでください。"
             avatar_model_unreadable: "AIの姿を表示できませんでした。VRMのファイルが壊れているか、お使いのPCではこの描画ができません。"
             other: "AIの姿を表示できませんでした。"

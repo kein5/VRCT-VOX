@@ -84,9 +84,25 @@ pub struct OverlayWindowSpec {
     /// edge, centred across it, instead of at [`Self::bounds`]' place. None for a window placed
     /// by its bounds.
     pub bottom_margin: Option<i32>,
+    /// A validated, premultiplied BGRA frame shared with the window thread.
+    frame: Option<std::sync::Arc<caption::CaptionSurface>>,
+    pub avatar_left: bool,
+    /// Logical origin of the Wayland output. None lets the compositor choose.
+    pub output_origin: Option<(i32, i32)>,
 }
 
 impl OverlayWindowSpec {
+    pub fn set_avatar_frame(&mut self, pixels_bgra: Vec<u8>) -> Result<(), OverlayError> {
+        let OverlayRect { width, height, .. } = self.bounds;
+        if self.kind != OverlayKind::Avatar || width == 0 || height == 0
+            || width.checked_mul(height).and_then(|n| n.checked_mul(4)).map(|n| n as usize) != Some(pixels_bgra.len())
+        {
+            return Err(OverlayError::Backend("invalid avatar frame".into()));
+        }
+        self.frame = Some(std::sync::Arc::new(caption::CaptionSurface { width, height, pixels_bgra }));
+        Ok(())
+    }
+
     /// Default specification for the desktop caption overlay.
     pub fn caption_default(bounds: OverlayRect) -> Self {
         Self {
@@ -103,6 +119,9 @@ impl OverlayWindowSpec {
             font_path: None,
             caption_style: None,
             bottom_margin: None,
+            frame: None,
+            avatar_left: false,
+            output_origin: None,
         }
     }
 
@@ -122,6 +141,9 @@ impl OverlayWindowSpec {
             font_path: None,
             caption_style: None,
             bottom_margin: None,
+            frame: None,
+            avatar_left: false,
+            output_origin: None,
         }
     }
 
@@ -141,6 +163,9 @@ impl OverlayWindowSpec {
             font_path: None,
             caption_style: None,
             bottom_margin: None,
+            frame: None,
+            avatar_left: false,
+            output_origin: None,
         }
     }
 

@@ -369,3 +369,33 @@ fn restoring_a_saved_voice_clears_the_refusal_without_another_write() {
     assert!(!stage.node(Role::Button, "Start conversation").is_disabled());
     assert_eq!(run.received().iter().filter(|e| e.as_str() == "/set/data/talk_ai_voice").count(), 1);
 }
+
+#[test]
+fn choosing_an_avatar_saves_only_the_file_and_keeps_conversation_off() {
+    use astarot_platform::{DialogOutcome, DialogService, MAIN_WINDOW_SCOPE};
+    use astarot_i18n::keys::talk_ai::avatar::{corner,enable,model,size};
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    let config = run.link.backend().core().config();
+    stage.tab_to(Role::Button, &model::CHOOSE.to_string());
+    stage.key(Key::Enter);
+    let (key, request) = stage.app.dialogs.next_request(MAIN_WINDOW_SCOPE).unwrap();
+    assert_eq!(request.filters[0].extensions, ["vrm"]);
+    assert!(run.link.start_talk_ai(Consent::Audio { provider: "openai", destination: "test" }));
+    stage.app.dialogs.finish(&key, DialogOutcome::Picked(vec!["partner.vrm".into()]));
+    stage.frames(3);
+    assert!(config.read(keys::TALK_AI_AVATAR_MODEL).is_empty());
+    assert!(run.link.stop_talk_ai());
+    stage.frames_until("save VRM", |_| config.read(keys::TALK_AI_AVATAR_MODEL) == "partner.vrm");
+    assert!(!config.read(keys::TALK_AI_AVATAR_OVERLAY));
+    stage.click(Role::Switch, &enable::LABEL.to_string());
+    stage.frames_until("enable avatar", |_| config.read(keys::TALK_AI_AVATAR_OVERLAY));
+    stage.tab_to(Role::ComboBox, &corner::LABEL.to_string());
+    stage.key(Key::Down);
+    stage.frames_until("left", |_| config.read(keys::TALK_AI_AVATAR_CORNER) == "bottom_left");
+    stage.tab_to(Role::ComboBox, &size::LABEL.to_string());
+    stage.key(Key::Down);
+    stage.frames_until("large", |_| config.read(keys::TALK_AI_AVATAR_SIZE) == 60);
+    assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+}

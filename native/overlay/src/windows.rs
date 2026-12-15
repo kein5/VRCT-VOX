@@ -331,7 +331,7 @@ fn opacity_to_alpha(opacity: f32) -> u8 {
 }
 
 fn desired_layered_mode(spec: &OverlayWindowSpec) -> LayeredMode {
-    if !spec.decorations && spec.caption_text.is_some() {
+    if !spec.decorations && (spec.caption_text.is_some() || spec.frame.is_some()) {
         LayeredMode::PerPixelBitmap
     } else if spec.transparent || opacity_to_alpha(spec.opacity) < 255 || spec.click_through {
         LayeredMode::Attributes
@@ -511,14 +511,14 @@ unsafe fn apply_window_attributes(
         LayeredMode::PerPixelBitmap => {
             let text = spec.caption_text.as_deref().unwrap_or("");
             renderer.set_style(spec.caption_style.clone().unwrap_or_default());
-            let surface = renderer.render_caption(
+            let surface = spec.frame.as_deref().cloned().unwrap_or_else(|| renderer.render_caption(
                 text,
                 spec.bounds.width.max(1),
                 spec.bounds.height.max(1),
                 spec.opacity,
                 spec.transparent,
                 spec.font_path.as_deref(),
-            );
+            ));
             unsafe {
                 present_layered_bitmap(hwnd, spec, &surface)?;
                 SetWindowPos(

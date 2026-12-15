@@ -111,18 +111,23 @@ pub fn compute_layer_placement(spec: &OverlayWindowSpec) -> LayerPlacement {
     };
     // A window kept off the bottom edge: the compositor knows the output's size, this side
     // does not, and a top margin taken from an assumed size could put it below a smaller output.
-    // Anchored to the bottom edge alone, it is centred across the output.
+    // Captions are centred. The avatar is also anchored to its selected side.
     if let Some(margin) = spec.bottom_margin {
+        let avatar = spec.kind == OverlayKind::Avatar;
         return LayerPlacement {
             layer,
-            anchor: Anchor::BOTTOM,
+            anchor: Anchor::BOTTOM | match (avatar, spec.avatar_left) {
+                (true, true) => Anchor::LEFT,
+                (true, false) => Anchor::RIGHT,
+                _ => Anchor::empty(),
+            },
             margin_top: 0,
-            margin_right: 0,
+            margin_right: if avatar && !spec.avatar_left { margin } else { 0 },
             margin_bottom: margin.max(0),
-            margin_left: 0,
+            margin_left: if avatar && spec.avatar_left { margin } else { 0 },
             width: spec.bounds.width.max(1),
             height: spec.bounds.height.max(1),
-            exclusive_zone: -1,
+            exclusive_zone: if avatar { 0 } else { -1 },
             keyboard_interactivity: KeyboardInteractivity::None,
         };
     }
@@ -280,6 +285,7 @@ impl WaylandWorkerState {
         let height = entry.height.max(1);
         self.renderer.set_style(entry.spec.caption_style.clone().unwrap_or_default());
         let rendered = match entry.spec.caption_text.as_deref() {
+            _ if entry.spec.frame.is_some() => entry.spec.frame.as_deref().unwrap().clone(),
             Some(text) => self.renderer.render_caption(
                 text,
                 width,
@@ -412,13 +418,20 @@ impl WaylandWorkerState {
         validate_spec_against_capabilities(&spec, WAYLAND_OVERLAY_CAPABILITIES)?;
 
         let placement = compute_layer_placement(&spec);
+        let output = spec.output_origin.map(|origin| {
+            self.output_state.outputs().find(|output| {
+                self.output_state.info(output).is_some_and(|info| {
+                    info.logical_position.unwrap_or(info.location) == origin
+                })
+            }).ok_or_else(|| OverlayError::Backend("Wayland target output is unavailable".into()))
+        }).transpose()?;
         let wl_surface = self.compositor.create_surface(&self.qh);
         let layer = self.layer_shell.create_layer_surface(
             &self.qh,
             wl_surface,
             placement.layer,
             Some(layer_namespace(spec.kind)),
-            None,
+            output.as_ref(),
         );
         Self::apply_layer_props(&self.compositor, &layer, &spec, false)?;
         // Initial bufferless commit triggers the compositor's configure event.
@@ -830,7 +843,7 @@ fn run_wayland_worker(
     open_kinds: Arc<Mutex<BTreeMap<OverlayKind, OverlayWindowSpec>>>,
     ready_tx: mpsc::SyncSender<Result<(), WaylandConnectError>>,
 ) {
-    let (globals, event_queue) = match registry_queue_init::<WaylandWorkerState>(&conn) {
+    let (globals, mut event_queue) = match registry_queue_init::<WaylandWorkerState>(&conn) {
         Ok(pair) => pair,
         Err(err) => {
             let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
@@ -888,13 +901,6 @@ fn run_wayland_worker(
     let loop_handle = event_loop.handle();
     let loop_signal = event_loop.get_signal();
 
-    if let Err(err) = WaylandSource::new(conn.clone(), event_queue).insert(loop_handle.clone()) {
-        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
-            "wayland calloop source insert failed: {err}"
-        ))));
-        return;
-    }
-
     if let Err(err) = loop_handle.insert_source(cmd_rx, |event, _, state| match event {
         channel::Event::Msg(cmd) => state.handle_command(cmd),
         channel::Event::Closed => state.handle_command(WaylandCommand::Shutdown),
@@ -919,6 +925,23 @@ fn run_wayland_worker(
         open_kinds,
         loop_signal,
     };
+
+    // OutputState bound wl_output and xdg-output after registry discovery.
+    // Read the initial locations before accepting the first Open command.
+    if state.output_state.outputs().next().is_some()
+        && let Err(err) = event_queue.roundtrip(&mut state)
+    {
+        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
+            "wayland output discovery failed: {err}"
+        ))));
+        return;
+    }
+    if let Err(err) = WaylandSource::new(state.conn.clone(), event_queue).insert(loop_handle.clone()) {
+        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
+            "wayland calloop source insert failed: {err}"
+        ))));
+        return;
+    }
 
     let _ = ready_tx.send(Ok(()));
     let _ = event_loop.run(None, &mut state, |state| {
@@ -963,6 +986,22 @@ mod tests {
         assert_eq!(placed2.layer, Layer::Top);
         assert_eq!(placed2.width, 1);
         assert_eq!(placed2.height, 1);
+    }
+
+    #[test]
+    fn avatar_frames_anchor_to_the_selected_corner_without_taking_keyboard_focus() {
+        let mut spec = OverlayWindowSpec::avatar_default(OverlayRect { x: 0, y: 0, width: 3, height: 4 });
+        spec.bottom_margin = Some(20);
+        assert!(spec.set_avatar_frame(vec![0; 47]).is_err());
+        spec.set_avatar_frame(vec![0; 48]).unwrap();
+        for (left, side) in [(true, Anchor::LEFT), (false, Anchor::RIGHT)] {
+            spec.avatar_left = left;
+            let placed = compute_layer_placement(&spec);
+            assert_eq!(placed.anchor, Anchor::BOTTOM | side);
+            assert_eq!(placed.keyboard_interactivity, KeyboardInteractivity::None);
+            assert_eq!(placed.margin_bottom, 20);
+            assert_eq!(placed.exclusive_zone, 0);
+        }
     }
 
     #[test]

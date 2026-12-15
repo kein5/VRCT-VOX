@@ -1,6 +1,6 @@
 //! What the AI's avatar on the screen shows (#977): the conversation's state, the emotion of the
-//! answer and the tone of its voice. The core hears all three; the main window turns them into the
-//! avatar's expressions, and the avatar's own window draws them (`src-ui/logics/avatarOverlay`).
+//! answer and the tone of its voice. The core hears all three; the renderer turns them into expressions
+//! and draws them in the avatar window (`native/app/src/avatar`).
 //!
 //! - The state: listening, thinking (the service started an answer, or the user ended a turn) and
 //!   speaking (the answer's audio plays).
@@ -25,7 +25,7 @@ pub(crate) const NOTICE: &str = "talk_ai_avatar";
 /// The tone is measured over frames of this many milliseconds.
 pub(crate) const FRAME_MS: u32 = 40;
 /// The most frames of tone one notice carries (four seconds); a longer piece of audio goes in
-/// several. The window takes up to 250 frames a cue (`src-tauri/src/avatar_overlay.rs`).
+/// several.
 pub(crate) const MAX_NOTICE_FRAMES: usize = 100;
 /// How long no audio may play before the speaking avatar listens again. The answer's audio comes in
 /// bursts faster than it plays, so a gap shorter than this is not the end.
@@ -362,36 +362,67 @@ impl CueState {
 /// What the cues of one conversation hold between the threads that tell them: the state, when
 /// audio last played, and a count that changes whenever the avatar stops speaking, so a tone measured
 /// before that is not shown after it.
+#[derive(Default)]
 struct Shared {
     cues: CueState,
     last_played: Option<Instant>,
+    speech_ended: Option<Instant>,
     epoch: u64,
 }
 
-/// Where the cues go: the core's notice, while the avatar is on.
-fn deliver(core: &Weak<Core>, session_id: u64, shared: &Mutex<Shared>, happening: Happening, epoch: Option<u64>) {
-    let Some(core) = core.upgrade() else { return };
-    let mut state = shared.lock().unwrap();
-    // A tone measured for audio played before the avatar stopped speaking is not shown.
-    if epoch.is_some_and(|epoch| epoch != state.epoch) {
-        return;
+impl Shared {
+    fn snapshot(&self, session_id: u64, now: Instant) -> Value {
+        let mut notice = self.cues.notice(session_id, &[]);
+        if let Some(ended) = self.speech_ended {
+            notice["elapsed_since_speech_ms"] = json!(now.saturating_duration_since(ended).as_millis());
+        }
+        notice
     }
-    if matches!(happening, Happening::Played(_)) {
-        state.last_played = Some(Instant::now());
+}
+
+enum Source<'a> {
+    Event,
+    Playback(u64, &'a dyn Fn() -> u64),
+    Measurement(u64),
+}
+
+/// Where the cues go: the core's notice, while the avatar is on.
+fn deliver(core: &Weak<Core>, session_id: u64, shared: &Mutex<Shared>, happening: Happening, source: Source<'_>) -> Option<u64> {
+    let core = core.upgrade()?;
+    publish(shared, session_id, happening, source, |notice| {
+        if core.config().read(keys::TALK_AI_AVATAR_OVERLAY) {
+            core.notify(NOTICE, notice);
+        }
+    })
+}
+
+fn publish(shared: &Mutex<Shared>, session_id: u64, happening: Happening, source: Source<'_>, send: impl FnOnce(Value)) -> Option<u64> {
+    // Serialize the output with the transition. A stop cannot overtake a measured tone
+    // between checking its generation and putting the notice on the core's feed.
+    let mut state = shared.lock().unwrap();
+    match source {
+        Source::Playback(generation, current) => {
+            if generation != current() {
+                return None;
+            }
+            state.last_played = Some(Instant::now());
+        }
+        Source::Measurement(epoch) if epoch != state.epoch => return None,
+        _ => {}
     }
     let was = state.cues.phase;
     let notice = state.cues.hear(session_id, happening);
     if was == Phase::Speaking && state.cues.phase != Phase::Speaking {
         state.epoch += 1;
+        state.speech_ended = Some(Instant::now());
     }
-    drop(state);
-    // Off, the avatar is not told anything; what it would show is still followed, so it is right
-    // from the next change once it is turned on.
-    if let Some(notice) = notice
-        && core.config().read(keys::TALK_AI_AVATAR_OVERLAY)
-    {
-        core.notify(NOTICE, notice);
+    if matches!(state.cues.phase, Phase::Speaking | Phase::Idle) {
+        state.speech_ended = None;
     }
+    if let Some(notice) = notice {
+        send(notice);
+    }
+    Some(state.epoch)
 }
 
 /// Audio to measure, with the count of [`Shared`] when it played.
@@ -412,12 +443,21 @@ pub(crate) struct Cues {
 
 impl Cues {
     pub(crate) fn new(session_id: u64, core: Weak<Core>) -> Cues {
-        let shared = Arc::new(Mutex::new(Shared { cues: CueState::default(), last_played: None, epoch: 0 }));
+        let shared = Arc::new(Mutex::new(Shared::default()));
         Cues { session_id, core, shared, measure: Mutex::new(None) }
     }
 
+    /// Serialize the initial snapshot with live cues. Never replay a measured tone.
+    pub(super) fn show_current(&self) {
+        let Some(core) = self.core.upgrade() else { return };
+        let state = self.shared.lock().unwrap();
+        if state.cues.phase != Phase::Idle && core.config().read(keys::TALK_AI_AVATAR_OVERLAY) {
+            core.notify(NOTICE, state.snapshot(self.session_id, Instant::now()));
+        }
+    }
+
     pub(crate) fn hear(&self, happening: Happening) {
-        deliver(&self.core, self.session_id, &self.shared, happening, None);
+        deliver(&self.core, self.session_id, &self.shared, happening, Source::Event);
     }
 
     /// Called while the audio thread waits for audio: a pause long enough ends the speaking.
@@ -434,8 +474,8 @@ impl Cues {
     /// What was just played. That the answer speaks is followed at once; its tone is measured on
     /// the measuring thread and comes in notices of at most [`MAX_NOTICE_FRAMES`] frames, only while
     /// the avatar is on and has a model to show.
-    pub(crate) fn played(&self, pcm: &[u8], rate: u32) {
-        self.hear(Happening::Played(Vec::new()));
+    pub(crate) fn played(&self, generation: u64, current: impl Fn() -> u64, pcm: &[u8], rate: u32) {
+        let Some(epoch) = deliver(&self.core, self.session_id, &self.shared, Happening::Played(Vec::new()), Source::Playback(generation, &current)) else { return };
         let wanted = !pcm.is_empty()
             && self.core.upgrade().is_some_and(|core| {
                 core.config().read(keys::TALK_AI_AVATAR_OVERLAY) && !core.config().read(keys::TALK_AI_AVATAR_MODEL).is_empty()
@@ -443,7 +483,6 @@ impl Cues {
         if !wanted {
             return;
         }
-        let epoch = self.shared.lock().unwrap().epoch;
         let mut measure = self.measure.lock().unwrap();
         if measure.is_none() {
             *measure = self.start_measuring();
@@ -463,7 +502,7 @@ impl Cues {
             .spawn(move || {
                 for (pcm, rate, epoch) in pieces {
                     for part in tones(&pcm, rate).chunks(MAX_NOTICE_FRAMES) {
-                        deliver(&core, session_id, &shared, Happening::Played(part.to_vec()), Some(epoch));
+                        deliver(&core, session_id, &shared, Happening::Played(part.to_vec()), Source::Measurement(epoch));
                     }
                 }
             })
@@ -475,6 +514,51 @@ impl Cues {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enabling_after_speech_keeps_the_age_until_the_next_playback() {
+        let shared = Mutex::new(Shared::default());
+        let hear = |event| publish(&shared, 1, event, Source::Event, |_| {});
+        hear(Happening::Ready);
+        hear(Happening::Played(vec![]));
+        hear(Happening::Quiet);
+        let ended = shared.lock().unwrap().speech_ended.unwrap();
+        let snapshot = |ms| shared.lock().unwrap().snapshot(1, ended + Duration::from_millis(ms));
+        assert_eq!(snapshot(3000)["elapsed_since_speech_ms"], 3000);
+        hear(Happening::UserSpeaking);
+        assert_eq!(snapshot(6000)["elapsed_since_speech_ms"], 6000);
+        hear(Happening::TurnEnded);
+        assert_eq!(snapshot(6100)["state"], "thinking");
+        hear(Happening::Played(vec![]));
+        assert!(snapshot(6200).get("elapsed_since_speech_ms").is_none());
+    }
+
+    #[test]
+    fn a_stop_cannot_overtake_publication_or_be_undone_by_a_late_measurement() {
+        let shared = Mutex::new(Shared::default());
+        publish(&shared, 1, Happening::Ready, Source::Event, |_| {});
+        let epoch = publish(&shared, 1, Happening::Played(vec![]), Source::Playback(0, &|| 0), |notice| {
+            assert!(shared.try_lock().is_err());
+            assert_eq!(notice["state"], "speaking");
+        });
+        publish(&shared, 1, Happening::Stopped, Source::Event, |notice| assert_eq!(notice["state"], "listening"));
+        let late = Happening::Played(vec![Tone { level: 1., pitch: 180., brightness: 0. }]);
+        assert_eq!(publish(&shared, 1, late, Source::Measurement(epoch.unwrap()), |_| panic!("late tone")), None);
+    }
+
+    #[test]
+    fn a_cancelled_write_cannot_restart_speech_but_the_next_generation_can() {
+        let shared = Mutex::new(Shared::default());
+        publish(&shared, 1, Happening::Ready, Source::Event, |_| {});
+        let current = || {
+            assert!(shared.try_lock().is_err());
+            1
+        };
+        let played = || Happening::Played(vec![]);
+        assert_eq!(publish(&shared, 1, played(), Source::Playback(0, &current), |_| panic!("cancelled")), None);
+        assert!(shared.lock().unwrap().last_played.is_none());
+        assert!(publish(&shared, 1, played(), Source::Playback(1, &current), |n| assert_eq!(n["state"], "speaking")).is_some());
+    }
 
     fn sine(hz: f32, amplitude: f32, ms: u32, rate: u32) -> Vec<u8> {
         let count = (rate * ms / 1000) as usize;

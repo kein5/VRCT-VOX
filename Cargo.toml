@@ -55,6 +55,7 @@ license = "MIT"
 # `workspace = true` and adds the features it needs; the features stay the member's own. Versions
 # follow the 14-day rule (docs/development.md).
 [workspace.dependencies]
+image = { version = "=0.25.10", default-features = false }
 base64 = "=0.23.1"
 cpui = "=0.3.0"
 segal-cpui = { path = "native/segal-cpui", version = "=0.0.0" }
