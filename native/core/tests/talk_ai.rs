@@ -848,21 +848,33 @@ fn screen_picker_cancellation_source_loss_and_stop_end_the_conversation() {
     use astarot_core::controller::talk_ai::{BgrImage, ScreenReader};
     use std::{sync::Arc, thread, time::{Duration, Instant}};
 
-    struct Source(bool);
+    use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
+    struct Source {
+        empty: mpsc::Sender<()>,
+        destroyed: Arc<AtomicBool>,
+    }
     impl ScreenReader for Source {
         fn frame(&mut self) -> Result<Option<BgrImage>, &'static str> {
-            if self.0 { Err("talk_window_unavailable") } else { Ok(None) }
+            if self.destroyed.load(Ordering::Acquire) {
+                return Err("talk_window_unavailable");
+            }
+            let _ = self.empty.send(());
+            Ok(None)
         }
     }
+    let (empty, reads) = mpsc::channel();
+    let destroyed = Arc::new(AtomicBool::new(false));
+    let window = Arc::clone(&destroyed);
     let mut setup = Setup::default();
-    setup.services.talk_ai.screen = Arc::new(|source, _| match source {
+    setup.services.talk_ai.screen = Arc::new(move |source, _| match source {
         "monitor" => Err(astarot_core::errors::UiErrorCode::TalkScreenCancelled.as_str()),
-        "window" => Ok(Box::new(Source(true))),
-        "vr" => Ok(Box::new(Source(false))),
+        "window" => Ok(Box::new(Source { empty: empty.clone(), destroyed: Arc::clone(&window) })),
+        "vr" => Ok(Box::new(Source { empty: empty.clone(), destroyed: Arc::default() })),
         _ => panic!("unexpected source"),
     });
     let ui = Ui::with(setup);
     ui.ready();
+    ui.ok("/set/data/talk_ai_screen_interval_ms", Some(json!(250)));
     ui.ok("/set/enable/talk_ai_local_vision", None);
     for (source, error) in [("monitor", "talk_screen_cancelled"), ("window", "talk_window_unavailable"), ("vr", "")] {
         let (id, server) = connect_local(&ui);
@@ -871,6 +883,17 @@ fn screen_picker_cancellation_source_loss_and_stop_end_the_conversation() {
         assert_eq!(common::error_code(&ui.request("/set/enable/talk_ai_screen", Some(request.clone()))), "talk_consent_required");
         request["consent"] = json!({"screen":true});
         ui.ok("/set/enable/talk_ai_screen", Some(request));
+        if source == "window" {
+            // A second read proves the worker retried after an empty frame.
+            for _ in 0..2 {
+                reads.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            let status = ui.ok("/get/data/talk_ai_status", None);
+            assert_eq!(status["phase"], "ready");
+            assert_eq!(status["screen_source"], "window");
+            assert_eq!(status["sending_screen"], false);
+            destroyed.store(true, Ordering::Release);
+        }
         if error.is_empty() {
             let stop = |session| ui.ok("/set/disable/talk_ai_screen", Some(json!({"session_id":session})));
             assert_eq!(stop(json!(0))["phase"], "ready");

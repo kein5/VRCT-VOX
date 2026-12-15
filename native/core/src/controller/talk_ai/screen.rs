@@ -64,16 +64,7 @@ enum GameCapture {
 impl Reader for GameCapture {
     fn frame(&mut self) -> Result<Option<BgrImage>, &'static str> {
         match self {
-            Self::Window(window) => {
-                let lost = UiErrorCode::TalkWindowUnavailable.as_str();
-                let frame = window.capture().map_err(|_| lost)?;
-                // A minimized window can still exist. End sharing only when
-                // the backend confirms that the window is gone.
-                if frame.is_none() && !window.find().unwrap_or(false) {
-                    return Err(lost);
-                }
-                Ok(frame)
-            }
+            Self::Window(window) => window.capture_shared().map_err(|_| UiErrorCode::TalkWindowUnavailable.as_str()),
             Self::Vr(vr, running) => {
                 let frame = vr.capture();
                 // An empty mirror alone can mean VRChat isn't the active scene.

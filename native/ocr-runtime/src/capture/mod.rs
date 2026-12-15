@@ -66,6 +66,15 @@ pub trait WindowCapture: Send {
     fn is_available(&mut self) -> bool;
     /// `Ok(None)`: no window, or nothing to read now. An error is a failed read.
     fn capture(&mut self) -> Result<Option<BgrImage>, Failure>;
+    /// Read after a successful `find`. A temporarily hidden source returns
+    /// no pixels, but a lost source must end the sharing session.
+    fn capture_shared(&mut self) -> Result<Option<BgrImage>, Failure> {
+        let frame = self.capture()?;
+        if frame.is_none() && !self.find()? {
+            return Err(Failure::new("ocr.capture", "window_lost"));
+        }
+        Ok(frame)
+    }
     /// Whether a window with the title exists (the start check; reads no pixels).
     fn find(&mut self) -> Result<bool, Failure>;
     /// The backend logged a failure of its own that has not recovered.
