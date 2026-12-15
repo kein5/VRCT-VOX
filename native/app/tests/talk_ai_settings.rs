@@ -7,7 +7,7 @@ use astarot_ui::core_link::{
     CoreLink,
     talk_ai::{Consent, Phase},
 };
-use astarot_ui::settings_frame::{FrameContext, SettingsFrame};
+use astarot_ui::settings_frame::{FrameContext, PageId, SettingsFrame};
 use astarot_ui::talk_ai_page::TalkAiPage;
 use cpui::{App, Key, Ui, accesskit::Role};
 use segal_cpui::SegalTheme;
@@ -16,6 +16,7 @@ use support::{Run, Stage};
 
 struct Host {
     frame: SettingsFrame,
+    open: Option<PageId>,
     theme: SegalTheme,
     page: TalkAiPage,
     link: Arc<CoreLink>,
@@ -34,7 +35,9 @@ impl App for Host {
             kept_pages: &[],
         };
         self.frame.show(ui, &cx, &mut |ui, page| {
-            self.page.show(ui, &self.theme, page, config, Some(&self.link));
+            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link)) {
+                self.open = Some(target);
+            }
         });
     }
 }
@@ -42,8 +45,10 @@ impl App for Host {
 fn mount(run: &Run, width: f32) -> Stage<Host> {
     run.ready();
     let theme = SegalTheme::dark_studio().with_reduced_motion(true);
-    let host = Host { frame: SettingsFrame::new(), theme, page: TalkAiPage::default(), link: run.link.clone() };
-    let mut stage = Stage::new(host, theme.to_cpui_theme(), width, 2000.);
+    let host = Host { frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
+    let features = run.link.backend().core().config().read_json(keys::EXPERIMENTAL_FEATURES);
+    let height = if features["talk_ai_proxy"] == true { 4200. } else { 2000. };
+    let mut stage = Stage::new(host, theme.to_cpui_theme(), width, height);
     stage.frames_until("provider catalog", |s| {
         s.find(Role::ComboBox, &astarot_i18n::keys::cpui::settings::talk_ai::PROVIDER.to_string()).is_some()
     });
@@ -277,4 +282,123 @@ fn sharing_depends_on_the_selected_devices_for_each_use() {
     }
     assert_eq!(run.link.talk_ai().phase, Phase::Starting);
     assert!(!run.received().iter().any(|e| e.starts_with("/set/enable/talk_ai")));
+}
+
+#[test]
+fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigation() {
+    use astarot_i18n::keys::{cpui::settings::talk_ai as labels, talk_ai::proxy as p};
+    let _language = astarot_i18n::testing::use_language("ja");
+    let run = Run::start_with(|settings, _| {
+        settings["EXPERIMENTAL_FEATURES"] = serde_json::json!({"talk_ai_proxy": true});
+        settings["TALK_AI_PROXY_OPTIONS"] = serde_json::json!({"per_minute": 4, "auto_stop_minutes": 0});
+    });
+    let mut stage = mount(&run, 720.);
+    let config = run.link.backend().core().config();
+    let readiness = "/get/data/talk_ai_proxy_readiness";
+    if PageId::TalkAi.spec().hidden {
+        assert!(stage.find(Role::Button, &p::START.to_string()).is_none());
+        assert!(!run.received().iter().any(|e| e == readiness));
+        assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"], true);
+        return;
+    }
+    stage.frames_until("missing names", |s| s.says(&p::missing::TALK_PROXY_NAMES_REQUIRED.to_string()));
+    assert!(stage.node(Role::Button, &p::START.to_string()).is_disabled());
+    stage.click(Role::TextInput, &p::names::LABEL.to_string());
+    stage.type_text("Mio、 Mio2");
+    stage.key(Key::Enter);
+    stage.frames_until("two names", |_| config.read(keys::TALK_AI_PROXY_NAMES) == ["Mio", "Mio2"]);
+    stage.tab_to(Role::ComboBox, &p::backend::LABEL.to_string());
+    stage.key(Key::Down);
+    stage.frames_until("local server", |s| s.find(Role::TextInput, &p::local_url::LABEL.to_string()).is_some());
+    stage.click(Role::TextInput, &p::model::LABEL.to_string());
+    stage.type_text("local:1");
+    stage.key(Key::Enter);
+    stage.frames_until("saved model", |_| config.read(keys::TALK_AI_PROXY_MODEL) == "local:1");
+    let model = p::model::LABEL.to_string();
+    let error = p::model::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.frames_until("model editable", |s| !s.node(Role::TextInput, &model).is_disabled());
+    stage.click(Role::TextInput, &model);
+    stage.key(Key::End);
+    stage.type_text(" invalid");
+    stage.key(Key::Enter);
+    stage.frames_until("invalid model", |s| s.says(&error));
+    assert_eq!(config.read(keys::TALK_AI_PROXY_MODEL), "local:1");
+    assert_eq!(stage.node(Role::TextInput, &model).value(), Some("local:1 invalid"));
+    stage.click(Role::TextInput, &model);
+    stage.key(Key::Escape);
+    assert_eq!(stage.node(Role::TextInput, &model).value(), Some("local:1"));
+    assert!(!stage.says(&error));
+    let url = p::local_url::LABEL.to_string();
+    let url_error = p::local_url::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.click(Role::TextInput, &url);
+    stage.key(Key::End);
+    stage.type_text("?");
+    stage.key(Key::Enter);
+    stage.frames_until("invalid local URL", |s| s.says(&url_error));
+    stage.click(Role::TextInput, &url);
+    stage.key(Key::End);
+    stage.key(Key::Backspace);
+    stage.key(Key::Enter);
+    assert!(!stage.says(&url_error));
+    assert_eq!(stage.node(Role::TextInput, &url).value(), Some(config.read(keys::TALK_AI_PROXY_LOCAL_URL).as_str()));
+    stage.click(Role::Switch, &p::chatbox::LABEL.to_string());
+    stage.frames_until("chatbox", |_| config.read(keys::TALK_AI_PROXY_OPTIONS).chatbox);
+    let options = config.read(keys::TALK_AI_PROXY_OPTIONS);
+    assert_eq!((options.per_minute, options.auto_stop_minutes), (4, 0));
+    stage.frames_until("listening required", |s| s.says(&p::missing::TALK_PROXY_LISTENING_REQUIRED.to_string()));
+    for (action, target) in [(labels::PROXY_LISTENING, PageId::Transcription), (labels::PROXY_SPEECH, PageId::Tts)] {
+        stage.tab_to(Role::Button, &action.to_string());
+        stage.key(Key::Enter);
+        assert_eq!(stage.app.open.take(), Some(target));
+    }
+    stage.click(Role::Button, &labels::PROXY_LISTENING.to_string());
+    assert_eq!(stage.app.open.take(), Some(PageId::Transcription));
+    assert!(run.link.start_talk_ai(Consent::Audio { provider: "openai", destination: "test" }));
+    stage.frames(3);
+    assert!(stage.says(&p::OTHER_OPEN.to_string()));
+    assert!(stage.find(Role::Button, &p::START.to_string()).is_none());
+    assert!(run.link.stop_talk_ai());
+    assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"], true);
+    assert!(!run.received().iter().any(|e| e.starts_with("/set/enable/") || e.ends_with("/set/data/talk_ai_proxy_notice_ack")));
+}
+
+#[test]
+fn leaving_before_the_band_cancels_both_kinds_of_start_without_sending() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    for consent in [
+        Consent::Proxy { backend: "local", destination: "http://localhost/v1", virtual_mic_ack: true },
+        Consent::Audio { provider: "openai", destination: "test" },
+    ] {
+        stage.frames(2);
+        assert!(run.link.start_talk_ai(consent));
+        assert_eq!(run.link.talk_ai().phase, Phase::Starting);
+        stage.app.page.left(Some(&run.link));
+        assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+    }
+    assert!(!run.received().iter().any(|e| e.starts_with("/set/") && e.contains("talk_ai")));
+}
+
+#[test]
+fn restoring_a_saved_voice_clears_the_refusal_without_another_write() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, _| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        settings["TALK_AI_VOICE"] = "echo".into();
+    });
+    let mut stage = mount(&run, 900.);
+    let error = astarot_i18n::keys::talk_ai::voice::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.click(Role::TextInput, "AI voice name");
+    stage.key(Key::End);
+    stage.type_text("?");
+    stage.key(Key::Enter);
+    stage.frames_until("voice refused", |s| s.says(&error));
+    assert!(stage.node(Role::Button, "Start conversation").is_disabled());
+    stage.click(Role::TextInput, "AI voice name");
+    stage.key(Key::Escape);
+    assert_eq!(stage.node(Role::TextInput, "AI voice name").value(), Some("echo"));
+    assert!(!stage.says(&error));
+    assert!(!stage.node(Role::Button, "Start conversation").is_disabled());
+    assert_eq!(run.received().iter().filter(|e| e.as_str() == "/set/data/talk_ai_voice").count(), 1);
 }

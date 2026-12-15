@@ -109,6 +109,7 @@ pub struct Voice {
 pub struct CatalogModel {
     pub id: String,
     pub name: String,
+    pub talk_ai_languages: Vec<String>,
     pub target: String,
     pub total_bytes: u64,
     pub provider: String,
@@ -180,6 +181,11 @@ impl CatalogModel {
             .unwrap_or_default();
         Some(Self {
             name: text_of(value, "name"),
+            talk_ai_languages: if value["speech"]["default"] == false {
+                Vec::new()
+            } else {
+                texts_of(&value["profile"], "talk_ai")
+            },
             target: text_of(value, "target"),
             total_bytes: value.get("total_bytes").and_then(Value::as_u64).unwrap_or(0),
             provider: text_of(value, "provider"),

@@ -2018,7 +2018,11 @@ impl App for SettingsApp {
         // A row of the page led to another page: it is shown from the next frame, whichever of
         // the two layouts drew the page.
         if let Some(page) = self.page_to_open.take() {
-            self.frame.open_page(page);
+            if page != PageId::Transcription || self.frame.page() != PageId::TalkAi
+                || !self.frame.open_setting(crate::transcription_page::rows::LISTENING_MODEL)
+            {
+                self.frame.open_page(page);
+            }
             ui.request_repaint();
         }
         if self.frame.take_config_written() {
@@ -3926,7 +3930,9 @@ impl SettingsApp {
 
         // Talk AI stays out of navigation until its consent and stop controls ship.
         if page.id() == PageId::TalkAi && !self.hidden_in_tray && !self.window_minimized() {
-            self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref());
+            if let Some(open) = self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref()) {
+                self.page_to_open = Some(open);
+            }
         } else {
             self.talk_ai.left(self.core_link.as_deref());
         }
