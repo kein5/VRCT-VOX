@@ -77,6 +77,17 @@ pub struct TalkAiPage {
     review: Option<Review>,
     acknowledged: bool,
     source: Option<String>,
+    screen_review: Option<ScreenReview>,
+}
+
+#[derive(PartialEq)]
+struct ScreenReview {
+    generation: astarot_platform::TalkTarget,
+    destination: String,
+    source: String,
+    interval: i64,
+    edge: i64,
+    detail: String,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -293,14 +304,17 @@ impl TalkAiPage {
         self.reset_answers();
         self.source = None;
         self.proxy = Proxy::default();
+        self.screen_review = None;
     }
 
     fn poll(&mut self, link: &CoreLink) {
         self.writes.poll(link);
         if !self.open {
             self.devices.request(link, "/get/data/voice_output_devices");
-            self.catalog.request(link, "/get/data/talk_ai_catalog");
             self.sources.request(link, "/get/data/talk_ai_screen_sources");
+        }
+        if !self.open || self.writes.take_ended("talk_ai_local_vision") {
+            self.catalog.request(link, "/get/data/talk_ai_catalog");
         }
         self.devices.poll(link);
         self.catalog.poll(link);
@@ -504,10 +518,14 @@ impl TalkAiPage {
                     }
                 });
             }
-            if config.read(keys::TALK_AI_PROVIDER) == "vllm_omni" && !config.read(keys::TALK_AI_LOCAL_VISION) {
+            let provider = config.read(keys::TALK_AI_PROVIDER);
+            let vision = self.catalog.value.as_array().is_some_and(|items| items.iter()
+                .any(|e| e["id"] == provider && e["vision"] == true));
+            if !vision || (provider == "vllm_omni" && !config.read(keys::TALK_AI_LOCAL_VISION)) {
+                self.screen_review = None;
                 status_readout(ui, theme, ReadoutTone::Info, &text::badge::VOICE_ONLY.to_string());
             } else {
-                self.screen(ui, theme, page, config, edit);
+                self.screen(ui, theme, page, config, link);
             }
             self.avatar(ui, theme, page, config, edit, dialogs);
         });
@@ -648,19 +666,29 @@ impl TalkAiPage {
         }
     }
 
-    fn screen(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, edit: Option<&CoreLink>) {
+    fn screen(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>) {
+        let live = link.map(|l| l.talk_ai()).unwrap_or_default();
+        let edit = link.filter(|_| !locked(live.phase));
+        use crate::settings::talk_ai::source_label;
         use text::screen::{self, detail, interval, long_edge, source};
         setting_group(ui, theme, &screen::TITLE.to_string(), |ui| {
             status_readout(ui, theme, ReadoutTone::Info, &screen::INTRO.to_string());
             if let Some(error) = &self.sources.error {
                 status_readout(ui, theme, ReadoutTone::Failed, error);
             }
-            let options: Vec<_> = [("window", source::WINDOW), ("vr", source::VR), ("monitor", source::MONITOR)]
+            let options: Vec<_> = ["window", "vr", "monitor"]
                 .into_iter()
-                .filter(|(id, _)| self.sources.value.as_array().is_some_and(|sources| sources.iter().any(|v| v == id)))
-                .map(|(id, label)| (id.to_owned(), label.to_string()))
+                .filter(|id| self.sources.value.as_array().is_some_and(|sources| sources.iter().any(|v| v == id)))
+                .filter_map(|id| Some((id.to_owned(), source_label(id)?.to_string())))
                 .collect();
-            if let Some((first, _)) = options.first()
+            if let Some(id) = &live.screen_source {
+                self.source = Some(id.clone());
+            }
+            if !options.iter().any(|(id, _)| Some(id) == self.source.as_ref()) {
+                self.source = options.first().map(|(id, _)| id.clone());
+                self.screen_review = None;
+            }
+            if let Some(selected) = &self.source
                 && let Some(next) = choice_row(
                     ui,
                     theme,
@@ -669,9 +697,9 @@ impl TalkAiPage {
                         id: "talk_ai_screen_source",
                         label: source::LABEL,
                         description: Some(source::DESC),
-                        value: self.source.as_ref().unwrap_or(first),
+                        value: selected,
                         options: &options,
-                        disabled: edit.is_none(),
+                        disabled: edit.is_none() && !live.can_share(),
                         refusal: None,
                     },
                 )
@@ -722,7 +750,103 @@ impl TalkAiPage {
                     self.writes.send(link, id, &endpoint::set_data(id), Some(&data));
                 }
             }
+            if let Some(link) = link {
+                self.screen_controls(ui, theme, page, config, link);
+            }
         });
+    }
+
+    fn screen_controls(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: &CoreLink) {
+        use text::screen;
+        let live = link.talk_ai();
+        if !live.can_share() {
+            self.screen_review = None;
+            if live.phase == Phase::Ready && live.screen_source.is_some() {
+                let stop = ui.button(screen::STOP.to_string()).outline().response();
+                page.tab_stop(&stop);
+                if stop.clicked() {
+                    link.control_talk_ai(astarot_platform::TalkAction::Stop, live.generation);
+                }
+            } else if live.phase == Phase::Failed {
+                use astarot_core::errors::UiErrorCode;
+                use text::errors;
+                let reason = match live.error.as_deref().and_then(UiErrorCode::from_wire) {
+                    Some(UiErrorCode::TalkScreenCancelled) => errors::TALK_SCREEN_CANCELLED,
+                    Some(UiErrorCode::TalkWindowUnavailable) => errors::TALK_WINDOW_UNAVAILABLE,
+                    Some(UiErrorCode::TalkMonitorUnavailable) => errors::TALK_MONITOR_UNAVAILABLE,
+                    Some(UiErrorCode::TalkVrUnavailable) => errors::TALK_VR_UNAVAILABLE,
+                    Some(UiErrorCode::TalkScreenWorker) => errors::TALK_SCREEN_WORKER,
+                    Some(UiErrorCode::TalkScreenEncodeFailed) => errors::TALK_SCREEN_ENCODE_FAILED,
+                    _ => return,
+                };
+                status_readout(ui, theme, ReadoutTone::Warning, &reason.to_string());
+            }
+            return;
+        }
+        let provider = config.read(keys::TALK_AI_PROVIDER);
+        let Some(entry) = self.catalog.value.as_array().and_then(|items| {
+            items.iter().find(|e| e["id"] == provider && e["vision"] == true)
+        }).filter(|_| live.provider_id.as_ref() == Some(&provider)) else {
+            self.screen_review = None;
+            return;
+        };
+        let destination = if provider == "vllm_omni" {
+            config.read(keys::TALK_AI_LOCAL_URL)
+        } else {
+            entry["destination"].as_str().unwrap_or_default().to_owned()
+        };
+        let Some(source) = self.source.as_ref() else { return };
+        let Some(label) = crate::settings::talk_ai::source_label(source) else { return };
+        let ms = config.read(keys::TALK_AI_SCREEN_INTERVAL_MS);
+        let px = config.read(keys::TALK_AI_SCREEN_LONG_EDGE);
+        let review = ScreenReview {
+            generation: live.generation, destination, source: source.clone(), interval: ms, edge: px,
+            detail: config.read(keys::TALK_AI_SCREEN_DETAIL),
+        };
+        if review.destination.is_empty() {
+            self.screen_review = None;
+            return;
+        }
+        let opening = self.screen_review.as_ref() != Some(&review);
+        if opening {
+            self.screen_review = None;
+            let start = ui.button(screen::START.to_string()).outline().response();
+            page.tab_stop(&start);
+            if !start.clicked() { return; }
+            self.screen_review = Some(review);
+        }
+        let Some(review) = &self.screen_review else { return };
+        use text::screen_consent as consent;
+        ui.text(consent::TITLE.to_string()).w_fill();
+        ui.text(tr!(consent::WHAT, name = entry["name"].as_str().unwrap_or_default()).to_string()).w_fill();
+        ui.text(review.destination.clone()).w_fill();
+        ui.text(format!("{} · {label}", consent::SOURCE)).w_fill();
+        ui.text(tr!(consent::PICTURES, seconds = (ms as f64 / 1000.).to_string(), px = px.to_string()).to_string()).w_fill();
+        if source == "monitor" {
+            ui.text(consent::MONITOR.to_string()).w_fill();
+        }
+        if crate::settings::talk_ai::uses_picker() && source != "vr" {
+            let pick = if source == "monitor" { consent::PICK_MONITOR } else { consent::PICK_WINDOW };
+            ui.text(pick.to_string()).w_fill();
+            ui.text(consent::CANCEL_PICKER.to_string()).w_fill();
+        }
+        if review.destination.starts_with("ws://") && !astarot_core::net_policy::is_loopback_url(&review.destination) {
+            ui.text(consent::UNENCRYPTED.to_string()).w_fill();
+        }
+        ui.text(consent::STOP_VALUE.to_string()).w_fill();
+        let cancel = ui.key("cancel_screen", |ui| ui.button(text::consent::CANCEL.to_string()).outline().response());
+        page.tab_stop(&cancel);
+        if opening { ui.focus(&cancel); }
+        if cancel.clicked() {
+            self.screen_review = None;
+            return;
+        }
+        let agree = ui.key("share_screen", |ui| ui.button(consent::AGREE.to_string()).primary().response());
+        page.tab_stop(&agree);
+        if !opening && agree.clicked() {
+            link.confirm_screen(review.generation, &review.destination, source);
+            self.screen_review = None;
+        }
     }
 }
 

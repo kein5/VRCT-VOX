@@ -232,13 +232,14 @@ impl X11WindowCapture {
         Ok(ranked.into_iter().min().map(|(_, window)| window))
     }
 
-    fn grab(&mut self, window: Window) -> Result<Option<BgrImage>, Failure> {
-        let (conn, _) = self.connection.as_ref().expect("opened");
+    fn grab(&mut self, window: Window, sharing: bool) -> Result<Option<BgrImage>, Failure> {
+        let (conn, _) = self.connection.as_ref().ok_or_else(|| capture_error("display_unavailable"))?;
         let Some((width, height)) = Self::viewable(conn, window) else { return Ok(None) };
         let cookie = conn.get_image(ImageFormat::Z_PIXMAP, window, 0, 0, width, height, !0).map_err(|_| capture_error("get_image_failed"))?;
         let reply = match cookie.reply() {
             Ok(reply) => reply,
-            // Unmapped or resized mid-read (BadMatch): look the window up again.
+            // Unmapped or resized between the geometry check and GetImage.
+            Err(x11rb::errors::ReplyError::X11Error(e)) if sharing && e.error_kind == x11rb::protocol::ErrorKind::Match => return Ok(None),
             Err(x11rb::errors::ReplyError::X11Error(_)) => return Err(capture_error("frame_capture_failed")),
             Err(_) => {
                 self.connection = None;
@@ -326,7 +327,7 @@ impl WindowCapture for X11WindowCapture {
                 None => return Ok(None),
             },
         };
-        match self.grab(window) {
+        match self.grab(window, false) {
             Ok(Some(frame)) => {
                 self.window = Some(window);
                 Ok(Some(frame))
@@ -344,7 +345,25 @@ impl WindowCapture for X11WindowCapture {
     }
 
     fn find(&mut self) -> Result<bool, Failure> {
-        Ok(self.find_window()?.is_some())
+        self.window = self.find_window()?;
+        Ok(self.window.is_some())
+    }
+
+    fn capture_shared(&mut self) -> Result<Option<BgrImage>, Failure> {
+        // Stay on the XID selected at start. The OCR capture path can look
+        // up a new window by title, but sharing cannot transfer consent.
+        let window = self.window.ok_or_else(|| capture_error("window_lost"))?;
+        let frame = self.grab(window, true)?;
+        if frame.is_none() {
+            // GetWindowAttributes succeeds even when the window is unmapped.
+            // A destroyed window returns BadWindow instead.
+            let (conn, _) = self.connection.as_ref().ok_or_else(|| capture_error("display_unavailable"))?;
+            conn.get_window_attributes(window)
+                .map_err(|_| capture_error("display_unavailable"))?
+                .reply()
+                .map_err(|_| capture_error("window_lost"))?;
+        }
+        Ok(frame)
     }
 
     fn close(&mut self) {

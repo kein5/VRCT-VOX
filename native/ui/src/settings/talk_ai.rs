@@ -23,6 +23,23 @@ fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
     )
 }
 
+pub(crate) fn uses_picker() -> bool {
+    use astarot_platform::hotkey_x11::{this_hotkey_session, HotkeySession};
+    cfg!(target_os = "linux") && this_hotkey_session() == HotkeySession::WaylandPortal
+}
+
+pub(crate) fn source_label(id: &str) -> Option<astarot_i18n::Key> {
+    use text_ai::screen_consent as review;
+    match id {
+        "window" if uses_picker() => Some(review::SELECTED_WINDOW),
+        "monitor" if uses_picker() => Some(review::SELECTED_MONITOR),
+        "window" => Some(source::WINDOW),
+        "monitor" => Some(review::PRIMARY_MONITOR),
+        "vr" => Some(source::VR),
+        _ => None,
+    }
+}
+
 pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
     let name = s
         .provider_name
@@ -56,19 +73,11 @@ pub(crate) fn lines(s: &Snapshot) -> [String; 3] {
     } else {
         band::OUTPUT_OFF
     };
-    let screen = if !s.sending_screen {
-        band::SCREEN_OFF.to_string()
-    } else {
-        let label = match s.screen_source.as_deref() {
-            Some("window") => Some(source::WINDOW),
-            Some("monitor") => Some(source::MONITOR),
-            Some("vr") => Some(source::VR),
-            _ => None,
-        };
-        label.map_or_else(
-            || band::SCREEN_ON.to_string(),
-            |key| tr!(band::SHARING, source = key.to_string()).to_string(),
-        )
+    let screen = match s.screen_source.as_deref().and_then(source_label) {
+        Some(label) if s.sending_screen => tr!(band::SHARING, source = label.to_string()).to_string(),
+        Some(label) => tr!(text_ai::screen_consent::PREPARING, source = label.to_string()).to_string(),
+        None if s.sending_screen => band::SCREEN_ON.to_string(),
+        None => band::SCREEN_OFF.to_string(),
     };
     let screen = if s.mode == Some(Mode::Proxy) && s.phase == Phase::Ready {
         use astarot_i18n::keys::companion::talk_ai::proxy_state as state;
@@ -155,6 +164,8 @@ fn draw(ui: &mut Ui<'_>, theme: &SegalTheme, s: &Snapshot, avatar_error: Option<
 #[derive(Default)]
 pub(super) struct Indicator {
     band: Option<Instant>,
+    drawn_source: Option<String>,
+    last_poll: Option<Instant>,
     drawn: Option<(astarot_platform::TalkTarget, Phase)>,
     pub(super) pill_generation: astarot_platform::TalkTarget,
     pill: Option<Instant>,
@@ -243,6 +254,7 @@ impl SettingsApp {
             self.talk_indicator.pill = Some(Instant::now());
         } else {
             self.talk_indicator.band = Some(Instant::now());
+            self.talk_indicator.drawn_source.clone_from(&view.screen_source);
             self.talk_indicator.drawn = Some((view.generation, view.phase));
             if let Some(monitor) = ui.window_monitor() {
                 self.talk_indicator.area = Some(monitor.work_area);
@@ -274,6 +286,9 @@ impl SettingsApp {
             link.control_talk_ai(TalkAction::Stop, view.generation);
         } else if band && let Some((generation, phase)) = indicator.drawn {
             link.talk_band_shown(generation, phase);
+            if phase == Phase::Ready && let Some(source) = &indicator.drawn_source {
+                link.screen_band_shown(generation, source.clone());
+            }
         }
     }
 
@@ -287,6 +302,13 @@ impl SettingsApp {
                 app.close_window(window());
             }
             return None;
+        }
+        // The capture worker changes sending_screen without a status event.
+        if view.phase == Phase::Ready && view.screen_source.is_some()
+            && self.talk_indicator.last_poll.is_none_or(|time| time.elapsed() >= Duration::from_secs(1))
+        {
+            self.talk_indicator.last_poll = Some(Instant::now());
+            link.refresh_talk_ai();
         }
         let hidden = self.hidden_in_tray || self.closed_to_tray;
         let shown = app.is_window_visible(Window::MAIN) && !hidden && !self.main_minimized;
@@ -439,13 +461,14 @@ mod tests {
             assert!(sound.contains(&band::OUTPUT_OFF.to_string()));
             assert_eq!(screen, band::SCREEN_OFF.to_string());
             view.phase = Phase::Ready;
-            view.sending_screen = true;
-            for (id, label) in [
-                ("monitor", source::MONITOR),
-                ("window", source::WINDOW),
-                ("vr", source::VR),
-            ] {
+            for id in ["monitor", "window", "vr"] {
+                let label = source_label(id).unwrap();
+                view.sending_screen = false;
                 view.screen_source = Some(id.into());
+                assert!(lines(&view)[2].contains(&label.to_string()));
+                let pending = lines(&view);
+                view.sending_screen = true;
+                assert_ne!(lines(&view), pending);
                 assert!(lines(&view)[2].contains(&label.to_string()));
             }
             view.phase = Phase::Stopping;

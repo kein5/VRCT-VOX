@@ -582,6 +582,7 @@ codes! {
     /// The answers came faster than they could be played.
     TalkPlaybackOverrun = "talk_playback_overrun" => state(),
     /// The screen's thread could not start.
+    TalkScreenCancelled = "talk_screen_cancelled" => state(),
     TalkScreenWorker = "talk_screen_worker" => state(),
     TalkMonitorUnavailable = "talk_monitor_unavailable" => state(),
     TalkWindowUnavailable = "talk_window_unavailable" => state(),
