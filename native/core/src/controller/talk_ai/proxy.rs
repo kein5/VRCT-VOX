@@ -649,6 +649,24 @@ fn store<T>(core: &Core, key: crate::config::Setting<T>, data: &Value) -> Reply 
     }
 }
 
+fn clear_transcript(core: &Core) {
+    // Serialize with start, but release both locks before calling the UI.
+    // End may already be queued and the worker may never handle ClearTranscript.
+    let id = {
+        let _session = core.talk_ai.lock().unwrap();
+        let Some(runtime) = core.talk_proxy.get() else { return };
+        let mut shared = runtime.shared.lock().unwrap();
+        shared.transcript = Transcript::default();
+        if !shared.state.open() || shared.clearing {
+            return;
+        }
+        shared.clearing = true;
+        runtime.send(Input::ClearTranscript);
+        runtime.id
+    };
+    core.notify("talk_ai_proxy_transcript", json!({"session_id": id, "silent": 0, "entries": []}));
+}
+
 pub(super) fn add(b: &mut super::super::routes::Builder<'_>) {
     use super::super::routes::OPEN;
     for (name, key) in [
@@ -701,17 +719,7 @@ pub(super) fn add(b: &mut super::super::routes::Builder<'_>) {
         if !core.proxy_enabled() {
             return disabled();
         }
-        // Serialize with start. Readback must be empty even if End is already ahead of
-        // ClearTranscript in the worker queue. Do not republish an older worker snapshot.
-        let _session = core.talk_ai.lock().unwrap();
-        if let Some(runtime) = core.talk_proxy.get() {
-            let mut shared = runtime.shared.lock().unwrap();
-            shared.transcript = Transcript::default();
-            if shared.state.open() && !shared.clearing {
-                shared.clearing = true;
-                runtime.send(Input::ClearTranscript);
-            }
-        }
+        clear_transcript(core);
         ok(true)
     });
 }
@@ -983,7 +991,10 @@ impl Worker {
             if cleared {
                 shared.clearing = false;
             }
-            if transcript && !shared.clearing {
+            // The synchronous clear already notified the UI. Suppress snapshots
+            // from inputs ahead of the clear and the duplicate from the clear itself.
+            transcript = transcript && !shared.clearing && !cleared;
+            if transcript {
                 shared.transcript = machine.transcript().clone();
             }
             if let Some(ending) = ended {
@@ -1042,6 +1053,51 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_notifies_even_when_end_is_already_queued() {
+        use crate::controller::{Services, test_support};
+
+        #[derive(Default)]
+        struct Records(Mutex<Vec<Value>>);
+        impl crate::dispatch::Output for Records {
+            fn answer(&self, _: u16, endpoint: Option<&str>, result: &Value) {
+                if endpoint == Some("/run/talk_ai_proxy_transcript") {
+                    self.0.lock().unwrap().push(result.clone());
+                }
+            }
+            fn received(&self, _: &str, _: &Value) {}
+            fn note(&self, _: &str) {}
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = test_support::core(dir.path(), Services::default()).config().clone();
+        let records = Arc::new(Records::default());
+        let core = Core::new(config, Arc::new(crate::log::Log::disabled()), records.clone(), Services::default());
+        let mut machine = Machine::new(Settings::default(), 0);
+        machine.step(Input::Ready, 0);
+        machine.step(Input::Heard(Heard {
+            text: "Hello".into(), speakers: vec!["a".into(), "b".into()], voiced_ms: None, hint: String::new(),
+        }), 1);
+        assert_eq!(machine.transcript().silent(), 1);
+        let (sender, queue) = mpsc::channel();
+        let runtime = Arc::new(Runtime {
+            id: 42, backend: Backend::Local, sender,
+            shared: Mutex::new(Shared {
+                state: State::Listening, error: None, transcript: machine.transcript().clone(), clearing: false,
+            }),
+        });
+        *core.talk_proxy.0.lock().unwrap() = Some(runtime.clone());
+        core.stop_talk_proxy();
+        clear_transcript(&core);
+        let end = queue.try_recv().unwrap();
+        assert!(matches!(end, Input::End));
+        assert!(!machine.step(end, 2).contains(&Effect::Transcript));
+        assert!(matches!(queue.try_recv(), Ok(Input::ClearTranscript)));
+        let empty = json!({"session_id":42, "entries":[], "silent":0});
+        assert_eq!(runtime.transcript(), empty);
+        assert_eq!(*records.0.lock().unwrap(), [empty]);
+    }
 
     #[test]
     fn the_settings_take_only_what_the_proxy_can_use() {

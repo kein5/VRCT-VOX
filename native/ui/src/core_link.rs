@@ -344,7 +344,7 @@ struct State {
     changed_at: [u64; SLICES.len()],
     talk: talk_ai::Session,
     transcript_revision: u64,
-    partial_speakers: HashSet<(String, String)>,
+    partial_speakers: HashSet<(u64, String, String)>,
     next_request: u64,
     /// The requests not answered yet, with their endpoints.
     pending: HashMap<RequestId, String>,
@@ -402,6 +402,38 @@ impl State {
         }
     }
 
+    /// Listening can end without a final or discarded caption. Both replies to
+    /// controls and unsolicited connection changes carry the speaker state.
+    fn retire_speaker_partials(&mut self, line: &UiLine) -> bool {
+        if self.partial_speakers.is_empty() {
+            return false;
+        }
+        match line.endpoint.as_deref() {
+            Some("/set/disable/transcription_receive") if line.status == 200 => self.partial_speakers.clear(),
+            Some("/set/enable/transcription_receive") if line.status == 400 => {
+                let Ok(reply) = serde_json::from_str::<Value>(&line.text) else { return false };
+                if reply["result"]["error_code"] != "TRANSCRIPTION_RECEIVE_NOT_READY" {
+                    return false;
+                }
+                self.partial_speakers.clear();
+            }
+            Some("/run/stop_realtime_asr" | "/run/start_realtime_asr" | "/get/data/realtime_asr_state") if line.status == 200 => {
+                let Ok(reply) = serde_json::from_str::<Value>(&line.text) else { return false };
+                let speaker = &reply["result"]["speaker"];
+                let Some(state) = speaker["state"].as_str() else { return false };
+                let current = speaker["generation"].as_u64();
+                self.partial_speakers.retain(|(generation, namespace, _)| {
+                    current.is_some_and(|n| n < *generation)
+                        || (state == "ready" && speaker["requested"] != false
+                            && current.is_none_or(|n| n == *generation)
+                            && speaker["namespace"].as_str() == Some(namespace.as_str()))
+                });
+            }
+            _ => return false,
+        }
+        self.partial_speakers.is_empty()
+    }
+
     /// Keeps `line` when the core sent it by itself: a notification (`/run/…`) or a refusal,
     /// which no request of this app's own asked for by id. Answers whether it did.
     fn push(&mut self, line: &UiLine) -> bool {
@@ -430,12 +462,13 @@ impl State {
         }
         if line.status == 200 && endpoint == "/run/realtime_caption" && result["source"] == "speaker" {
             let key = (
+                result["generation"].as_u64().unwrap_or_default(),
                 result["namespace"].as_str().unwrap_or_default().to_owned(),
                 result["item_id"].as_str().unwrap_or_default().to_owned(),
             );
             match result["state"].as_str() {
                 Some("partial") => {
-                    self.partial_speakers.retain(|(namespace, _)| namespace == &key.0);
+                    self.partial_speakers.retain(|(generation, namespace, _)| *generation == key.0 && namespace == &key.1);
                     self.partial_speakers.insert(key);
                 }
                 Some("final" | "discarded") => {
@@ -622,12 +655,13 @@ impl Shared {
             }) {
                 state.transcript_revision += 1;
             }
+            let retired = change.line.as_ref().is_some_and(|line| state.retire_speaker_partials(line));
             let answered = change
                 .line
                 .as_ref()
                 .is_some_and(|line| state.answer(line, generation));
             let pushed = !answered && change.line.as_ref().is_some_and(|line| state.push(line));
-            if changed.is_empty() && !answered && !pushed {
+            if changed.is_empty() && !answered && !pushed && !retired {
                 return;
             }
             state.waker.clone()
@@ -1256,6 +1290,41 @@ mod tests {
             count.fetch_add(1, Ordering::SeqCst);
         }));
         (shared, wakes)
+    }
+
+    #[test]
+    fn proxy_drops_partial_speech_when_listening_stops_or_changes_connection() {
+        let (shared, wakes) = counted(0);
+        let slices = Slices::default();
+        let hear = |generation, endpoint, result, request| {
+            shared.observe(&change(generation, Changed::NOTHING, &slices, Some(line(200, endpoint, result, request))));
+        };
+        let partial = || json!({"source":"speaker", "namespace":"old", "item_id":"a", "state":"partial", "generation":4});
+        let speaking = || !shared.lock().partial_speakers.is_empty();
+        let caption = "/run/realtime_caption";
+        let state = "/get/data/realtime_asr_state";
+        hear(1, caption, partial(), None);
+        hear(2, "/run/stop_realtime_asr", json!({"speaker":{"state":"ready","namespace":"old","generation":4}}), None);
+        assert!(speaking(), "stopping only the microphone must preserve listening");
+        let before = wakes.load(Ordering::SeqCst);
+        hear(3, state, json!({"speaker":{"state":"ready","namespace":"new","generation":4}}), None);
+        assert_eq!(wakes.load(Ordering::SeqCst), before + 1);
+        assert!(!speaking(), "the new connection has no partial");
+        hear(4, caption, partial(), None);
+        hear(5, "/run/stop_realtime_asr", json!({"speaker":{"state":"idle","generation":5}}), Some("stop".into()));
+        assert!(!speaking());
+        hear(6, caption, partial(), None);
+        hear(7, state, json!({"speaker":{"state":"idle","generation":3}}), None);
+        assert!(speaking(), "a late state from an earlier generation cannot stop the current one");
+        hear(8, "/set/disable/transcription_receive", json!(false), None);
+        assert!(!speaking());
+        hear(9, caption, partial(), None);
+        hear(10, state, json!({"speaker":{"state":"ready","namespace":"old","generation":5}}), None);
+        assert!(!speaking());
+        hear(11, caption, partial(), None);
+        let failed = line(400, "/set/enable/transcription_receive", json!({"error_code":"TRANSCRIPTION_RECEIVE_NOT_READY"}), None);
+        shared.observe(&change(12, Changed::NOTHING, &slices, Some(failed)));
+        assert!(!speaking());
     }
 
     #[test]
