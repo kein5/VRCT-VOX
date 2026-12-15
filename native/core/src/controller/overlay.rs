@@ -215,6 +215,7 @@ fn warm_subtitle_fonts(vr: &VrOverlay) {
 #[allow(dead_code)]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OverlayMessage {
+    pub redraw_until: Option<std::time::Instant>,
     /// Shown on the right (sent: microphone, chat) or the left (received: speaker, OCR).
     pub received: bool,
     /// Whether the message may go to the small log too (`overlay_small_log`: the speaker only).
@@ -246,6 +247,7 @@ impl OverlayMessage {
         let only_translated = self.only_translated;
         let readings = |i: usize| self.transliteration_translation.get(i).map(Reading::list).unwrap_or_default();
         Subtitle {
+            redraw_until: self.redraw_until,
             original: (!only_translated).then(|| self.message.clone()),
             language: if only_translated { None } else { self.source_language.clone() },
             readings: Reading::list(&self.transliteration_message),

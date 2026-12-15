@@ -648,6 +648,8 @@ pub struct Translation {
 /// `original` is `None` when only translations are shown.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Subtitle {
+    /// A partial may stay on screen after this instant, but must not be drawn again.
+    pub redraw_until: Option<std::time::Instant>,
     pub original: Option<String>,
     /// The original's language (`None`: the default font).
     pub language: Option<String>,
@@ -792,7 +794,12 @@ impl Subtitles {
 
     fn render(&self, log: &LargeLog, revision: &mut u64) -> Result<LargePicture, TooLarge> {
         let names = self.names.lock().unwrap().clone();
-        let named: Vec<Entry> = log.entries.iter().chain(log.pending.iter().map(|(_, e)| e)).map(|e| LargeLog::named(e, &names)).collect();
+        // Keep the row for cleanup of the last image, but never refresh an
+        // expired partial when another message causes a redraw.
+        let now = std::time::Instant::now();
+        let pending = log.pending.iter().map(|(_, entry)| entry)
+            .filter(|entry| entry.subtitle.redraw_until.is_none_or(|deadline| now < deadline));
+        let named: Vec<Entry> = log.entries.iter().chain(pending).map(|e| LargeLog::named(e, &names)).collect();
         let all: Vec<&Entry> = named.iter().collect();
         let canvas = self.renderer.large_log(&all)?;
         *revision += 1;
@@ -1256,6 +1263,33 @@ mod tests {
         };
         assert_eq!(subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, translated, &mut show), Ok(None));
         assert_eq!(held(&subtitles).0, strings(&["m0", "m1", "m2", "m3", "m4"]));
+    }
+
+    #[test]
+    fn expiry_before_upload_keeps_the_picture_but_excludes_the_old_partial_from_redraws() {
+        let subtitles = renderer();
+        let id = caption("speaker", "n", "a");
+        let mut size = None;
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("old"), &mut |picture| {
+            size = Some((picture.canvas.width, picture.canvas.height));
+            true
+        }).unwrap();
+        assert_ne!(size.unwrap(), (1, 1));
+        // Advance the old row to its deadline without relying on a timed sleep.
+        subtitles.state.lock().unwrap().0.pending[0].1.subtitle.redraw_until = Some(std::time::Instant::now());
+        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Partial, 2, Direction::Receive, said("new"), |_| Ok(None));
+        assert_eq!(result, Ok(Some(false)));
+        subtitles.redraw_large(&mut |picture| {
+            assert_eq!((picture.canvas.width, picture.canvas.height), (1, 1));
+            true
+        }).unwrap();
+        let mut cleared = false;
+        subtitles.discard_source_captions("speaker", &mut |_| {
+            cleared = true;
+            true
+        });
+        assert!(cleared, "route cleanup must still clear the previous picture");
+        assert_eq!(subtitles.publish_caption(id, CaptionState::Final, 3, Direction::Receive, said("final"), &mut |_| true), Ok(Some(true)));
     }
 
     #[test]

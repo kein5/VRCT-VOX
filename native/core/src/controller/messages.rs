@@ -303,6 +303,7 @@ impl OverlayMessage {
             })
             .unwrap_or_default();
         super::overlay::OverlayMessage {
+            redraw_until: None,
             received: self.direction == "receive",
             small_log: self.log == OverlayLog::Small,
             message: self.message.clone().unwrap_or_default(),

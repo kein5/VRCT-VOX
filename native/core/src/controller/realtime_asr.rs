@@ -2083,7 +2083,15 @@ fn caption_message(source: Source, payload: &Value, snapshot: &Snapshot, transla
     let translated = !snapshot.translation_enabled || translate;
     let rows = if translated { payload["translations"].as_array().cloned().unwrap_or_default() } else { Vec::new() };
     let original = payload.get("original").cloned().unwrap_or_else(|| json!({ "message": payload["text"], "transliteration": [] }));
+    let redraw_until = (payload["state"] == "partial").then(|| {
+        // Preserve the original deadline, including time spent in the queue.
+        let now = Instant::now();
+        let elapsed = astarot_transcription::realtime::delivery::monotonic_ns(now);
+        let expires = payload["expires_ns"].as_u64().unwrap_or(0);
+        now + Duration::from_nanos(expires.saturating_sub(elapsed))
+    });
     super::overlay::OverlayMessage {
+        redraw_until,
         received: source == Source::Speaker,
         small_log: false,
         message: original["message"].as_str().unwrap_or("").to_string(),
@@ -2452,6 +2460,18 @@ mod tests {
         assert!(core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
         route(false);
         assert!(!core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
+    }
+
+    #[test]
+    fn only_partials_keep_the_original_deadline_for_later_redraws() {
+        let snapshot = arrived_with(false, false);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let expires = astarot_transcription::realtime::delivery::monotonic_ns(deadline);
+        for state in ["partial", "final", "translated"] {
+            let payload = json!({ "state": state, "expires_ns": expires, "text": "hello" });
+            let message = caption_message(Source::Speaker, &payload, &snapshot, true);
+            assert_eq!(message.redraw_until, (state == "partial").then_some(deadline));
+        }
     }
 
     #[test]
