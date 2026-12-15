@@ -41,7 +41,7 @@ use crate::core_link::CoreLink;
 use crate::feature_switches::{Feature, FeatureSwitches, SwitchInputs};
 use crate::hotkey_state::VisibilityPress;
 use crate::model_downloads::ModelDownloads;
-use crate::io_flow::IoFlow;
+use crate::io_flow::{IoFlow, ProjectAction};
 use crate::language_settings::LanguageSettings;
 use crate::message_box::{MessageBox, SendRules};
 use crate::notices::{Notice, NoticeTone, Notices, startup_failure_reason};
@@ -3091,7 +3091,11 @@ impl SettingsApp {
                 }
                 PanelAction::ApplyProject(_) | PanelAction::StopAll => {
                     if let Some(controller) = &self.realtime {
-                        let candidate = if let PanelAction::ApplyProject(project) = action { Some(*project) } else { None };
+                        let candidate = if let PanelAction::ApplyProject(project) = action {
+                            ProjectAction::Apply(project)
+                        } else {
+                            ProjectAction::StopAll
+                        };
                         self.io_flow.switch(controller, candidate);
                         // Start background polling even if this was the panel's last frame.
                         ui.waker().wake();

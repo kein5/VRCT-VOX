@@ -195,7 +195,7 @@ fn tick(
         core.stop_file_run(id);
     }
     if std::mem::take(&mut host.app_mut().stop_all) {
-        stops.switch(controller, None);
+        stops.switch(controller, astarot_ui::io_flow::ProjectAction::StopAll);
         host.app_mut().state_read = None;
     }
     if std::mem::take(&mut host.app_mut().recall) {

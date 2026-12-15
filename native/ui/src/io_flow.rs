@@ -22,6 +22,7 @@ use astarot_i18n::keys::io_flow as text;
 use astarot_i18n::{errors, tr};
 use serde_json::Value;
 
+use crate::core_link::project::{ProjectStop, StopProgress};
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
 
 /// How often the route map is read while the section is open.
@@ -452,11 +453,15 @@ pub enum FileAction {
     Recover(String),
 }
 
+pub enum ProjectAction {
+    Apply(Box<Project>),
+    StopAll,
+}
+
 struct Switching {
     _hold: astarot_core::controller::messages::plan::files::FileStartHold,
-    candidate: Option<Project>,
-    epoch: u64,
-    stops: Vec<RequestSlot>,
+    action: ProjectAction,
+    stop: ProjectStop,
     deadline: Instant,
 }
 
@@ -647,16 +652,18 @@ impl IoFlow {
         result.ok()
     }
 
-    pub fn switch(&mut self, controller: &RealtimeController, candidate: Option<Project>) {
-        if candidate.as_ref().is_some_and(|p| !controller.backend().core().can_select_project(p)) {
+    pub fn switch(&mut self, controller: &RealtimeController, action: ProjectAction) {
+        if let ProjectAction::Apply(project) = &action
+            && !controller.backend().core().can_select_project(project)
+        {
             self.notice = Some(text::INVALID_PROJECT);
             self.library = None;
             return;
         }
         let hold = controller.backend().core().hold_file_starts();
-        let (epoch, stops) = controller.stop_project();
+        let stop = controller.stop_project();
         self.switching =
-            Some(Switching { _hold: hold, candidate, epoch, stops, deadline: Instant::now() + Duration::from_secs(10) });
+            Some(Switching { _hold: hold, action, stop, deadline: Instant::now() + ProjectStop::TIMEOUT });
         self.notice = Some(text::STOPPING);
     }
 
@@ -666,23 +673,33 @@ impl IoFlow {
     }
 
     pub fn finish_switch(&mut self, controller: &RealtimeController) -> bool {
-        let Some(change) = &mut self.switching else { return false };
+        let Some(mut change) = self.switching.take() else { return false };
         let core = controller.backend().core();
         use crate::core_link::talk_ai::Phase;
         let talk = controller.link().talk_ai();
-        let stopping = talk.phase == Phase::Stopping;
-        let failed = (stopping && talk.error.is_some()) || change.epoch != core.delivery_epoch() || Instant::now() >= change.deadline
-            || change.stops.iter_mut().any(|slot| slot.poll(controller.link()).is_some_and(|reply| reply.outcome.is_err()));
-        if !failed && (stopping || change.stops.iter().any(RequestSlot::is_pending) || !controller.mic_stopped()) {
-            return true;
-        }
-        let stopped = !failed && matches!(talk.phase, Phase::Idle | Phase::Failed)
-            && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active() && !core.saving_files();
-        self.notice = Some(if !stopped { text::STOP_FAILED }
-            else if let Some(candidate) = change.candidate.take() {
-                if core.select_project(candidate, change.epoch) { text::APPLIED } else { text::INVALID_PROJECT }
-            } else { text::STOPPED });
-        self.switching = None;
+        let progress = change.stop.poll(controller.link(), change.deadline, &talk);
+        self.notice = Some(match progress {
+            StopProgress::Waiting => {
+                self.switching = Some(change);
+                return true;
+            }
+            StopProgress::Failed => text::STOP_FAILED,
+            StopProgress::Confirmed(_) if !controller.mic_stopped() => {
+                self.switching = Some(change);
+                return true;
+            }
+            StopProgress::Confirmed(epoch) => {
+                let stopped = matches!(talk.phase, Phase::Idle | Phase::Failed)
+                    && !core.active_features().contains(&true) && !core.recording_phrase() && !core.talk_ai_active() && !core.saving_files();
+                if !stopped {
+                    text::STOP_FAILED
+                } else if let ProjectAction::Apply(candidate) = change.action {
+                    if core.select_project(*candidate, epoch) { text::APPLIED } else { text::INVALID_PROJECT }
+                } else {
+                    text::STOPPED
+                }
+            }
+        });
         self.flow_asked = None;
         false
     }

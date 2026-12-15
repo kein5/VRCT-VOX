@@ -1258,27 +1258,10 @@ impl RealtimeController {
 
     /// Stop through the same numbered requests as the switches. No toggle can
     /// accidentally start an idle input. VR uses this path even with the panel closed.
-    pub fn stop_project(&self) -> (u64, Vec<crate::core_link::RequestSlot>) {
-        let epoch = self.backend.core().revoke_delivery();
-        let mut pending = Vec::new();
-        // The session owns the confirmation and any late start replies. Its stop
-        // also cancels consent before the indicator can start a connection.
-        if !self.link.stop_talk_ai() {
-            let mut slot = crate::core_link::RequestSlot::new();
-            slot.send(&self.link, "/set/disable/talk_ai", None);
-            pending.push(slot);
-        }
-        for endpoint in [
-            "/set/disable/transcription_receive", "/set/disable/ocr_capture",
-            "/run/stop_direct_voice", "/run/disable_tts",
-            "/set/disable/translation",
-        ] {
-            let mut slot = crate::core_link::RequestSlot::new();
-            slot.send(&self.link, endpoint, None);
-            pending.push(slot);
-        }
+    pub fn stop_project(&self) -> crate::core_link::project::ProjectStop {
+        let stop = self.link.stop_project_outputs();
         self.stop_mic_pipeline();
-        (epoch, pending)
+        stop
     }
 
     pub(crate) fn mic_stopped(&self) -> bool {

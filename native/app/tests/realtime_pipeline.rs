@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use astarot_adapters::osc::{OscArg, decode_packet};
 use astarot_app::start_realtime_controller;
+use astarot_ui::io_flow::ProjectAction;
 use astarot_audio_routing::graph::{Endpoint, OutputOption, Source as RouteSource};
 use astarot_audio_routing::identity::Device;
 use astarot_audio_routing::manager::{DeviceBackend, Topology, Watch};
@@ -766,10 +767,10 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
     use astarot_ui::core_link::talk_ai::{Consent, Phase};
     assert!(realtime.link().start_talk_ai(Consent::Audio { provider: "openai", destination: "test" }));
     assert_eq!(realtime.link().talk_ai().phase, Phase::Starting);
-    plans.switch(&realtime, Some(saved.clone()));
+    plans.switch(&realtime, ProjectAction::Apply(Box::new(saved.clone())));
     assert_eq!(realtime.link().talk_ai().phase, Phase::Idle);
     wait_until(Duration::from_secs(12), "apply stopped copy", || !plans.finish_switch(&realtime));
-    assert_eq!(core.active_project(), Some(saved));
+    assert_eq!(core.active_project(), Some(saved.clone()));
     assert!(fake_capture.opened().is_empty());
 
     // 3. Switch microphone to enumerated "Mic B" ("{b}") and enable TTS independently.
@@ -1074,7 +1075,7 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
     assert!(menu_has_transcription(&mut ctx), "speech recognition stays in the menu while running");
 
     // 10. Returning to the default must stop the same pipeline and keep the copy.
-    plans.switch(&realtime, Some(core.default_project()));
+    plans.switch(&realtime, ProjectAction::Apply(Box::new(core.default_project())));
     wait_until(Duration::from_secs(12), "return to default", || !plans.finish_switch(&realtime));
     assert_eq!(core.active_project(), None);
     assert_eq!(core.saved_projects().len(), 1);
@@ -1099,6 +1100,13 @@ fn realtime_audio_pipeline_end_to_end_with_fake_devices_and_providers() {
         assert!(!st.open.contains_key(&OverlayKind::Caption));
         assert!(st.closed_kinds.contains(&OverlayKind::Caption));
     }
+
+    // A newer delivery epoch invalidates the switch even if its stops already replied.
+    plans.switch(&realtime, ProjectAction::Apply(Box::new(saved)));
+    core.revoke_delivery();
+    assert!(!plans.finish_switch(&realtime));
+    assert_eq!(plans.stop_notice(), Some(astarot_i18n::keys::io_flow::STOP_FAILED));
+    assert_eq!(core.active_project(), None);
 
     realtime.shutdown();
     assert!(
