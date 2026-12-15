@@ -250,6 +250,7 @@ impl Session {
                 let code = error.error_code().unwrap_or("talk_request_failed").to_owned();
                 if self.view.phase == Phase::Starting {
                     self.view = Snapshot {
+                        mode: self.view.mode,
                         phase: Phase::Failed,
                         ..Default::default()
                     };
@@ -343,6 +344,7 @@ impl State {
         if let Some(id) = self.talk.audio_reply {
             self.pending.remove(&id);
         }
+        self.partial_speakers.clear();
         self.talk = Session::default();
     }
 
@@ -838,6 +840,19 @@ mod tests {
         assert_eq!(run.view().error.as_deref(), Some("lost"));
         assert!(!run.view().sending_audio);
         run.start();
+    }
+
+    #[test]
+    fn proxy_refusals_and_timeouts_stay_with_the_proxy_controls() {
+        let run = Run::ready();
+        let start = || run.begin(Consent::Proxy { backend: "local", destination: "test", virtual_mic_ack: true }).unwrap().0;
+        run.receive(Some(start()), 409, json!({"error_code":"talk_proxy_feedback"}));
+        assert_eq!(run.view().mode, Some(Mode::Proxy));
+        assert_eq!(run.view().error.as_deref(), Some("talk_proxy_feedback"));
+        run.reply(start(), json!({"mode":"proxy","session_id":2,"phase":"ready"}));
+        run.push(json!({"mode":"proxy","session_id":2,"phase":"idle","error":"talk_proxy_unattended"}));
+        assert_eq!(run.view().error.as_deref(), Some("talk_proxy_unattended"));
+        assert!(!run.view().allows(TalkAction::Resume));
     }
 
     #[test]

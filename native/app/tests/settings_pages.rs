@@ -2343,9 +2343,16 @@ fn a_feature_is_turned_on_and_the_avatar_links_names_are_checked_before_they_are
     let mut stage = stage_on(&run, PageId::ExperimentalFeatures);
     let features = |stage: &Stage<Host>| stage.app.config().read_json(keys::EXPERIMENTAL_FEATURES);
 
-    let hidden = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_proxy::LABEL.to_string();
-    assert!(stage.find(Role::Switch, &hidden).is_none());
-    // Turning on the avatar link leaves the hidden setting alone.
+    let proxy = astarot_i18n::keys::config_page::experimental_features::items::talk_ai_proxy::LABEL.to_string();
+    assert_eq!(stage.find(Role::Switch, &proxy).is_none(), PageId::TalkAi.spec().hidden);
+    if !PageId::TalkAi.spec().hidden {
+        for enabled in [false, true] {
+            stage.click(Role::Switch, &proxy);
+            stage.frames_until("the core saves the proxy switch", |stage| features(stage)["talk_ai_proxy"] == enabled);
+        }
+        assert!(!run.received().iter().any(|endpoint| endpoint == "/set/enable/talk_ai_proxy"));
+    }
+    // Turning on the avatar link leaves the proxy setting alone.
     let link_switch = avatar::LABEL.to_string();
     stage.tab_to(Role::Switch, &link_switch);
     stage.key(Key::Space);

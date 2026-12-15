@@ -4353,7 +4353,7 @@ talk_ai:
             desc: "Each answer also goes to the VRChat chatbox, after \"[AI Proxy]\"."
         transcript:
             title: "Proxy transcript"
-            desc: "What the proxy heard and answered. It is kept in memory only, and is erased when you clear it or close ASTAROT."
+            desc: "The last 100 lines stay in memory across conversations until you clear them or quit ASTAROT. Clearing the transcript leaves recent messages available for replies until this conversation ends. It also leaves copies on the clipboard and in separate message logs."
             status: "{{count}} lines · stayed quiet {{silent}} times"
             empty: "Nothing yet."
             heard: "Heard"
@@ -4370,8 +4370,10 @@ talk_ai:
             typing:
                 heard: "Someone is speaking"
                 proxy: "Deciding the answer"
-            copy: "Copy"
-            clear: "Clear"
+            show: "Show transcript"
+            hide: "Hide transcript"
+            copy: "Copy transcript"
+            clear: "Clear transcript"
         consent:
             title: "Start the proxy conversation?"
             what: "The talk AI answers people who call you by name in VRChat. {{name}} decides the answers."
@@ -4385,7 +4387,7 @@ talk_ai:
             disclosure_chatbox: "The first answer of a conversation starts by saying that an AI answers for you. Each answer also goes to the chatbox after \"[AI Proxy]\"."
             disclosure_avatar: "{{told}} An avatar made to show the parameter {{name}} shows it too."
             records: "Records"
-            records_value: "ASTAROT keeps the transcript in memory until you close the app. It saves no audio and writes no transcript to the log."
+            records_value: "ASTAROT keeps the last 100 lines in memory across conversations until you clear them or quit the app. It saves no audio or proxy transcript to disk. If you save message logs, they can include what people said."
             stop: "How to stop"
             stop_value: "Speak or send a message to take over. Mute silences the AI. To end the session, select “End proxy conversation”."
             cloud: "The cost is billed to the account of your OpenAI API key."

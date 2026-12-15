@@ -106,7 +106,7 @@ pub mod voice_settings;
 
 pub mod project;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
@@ -343,6 +343,10 @@ struct State {
     /// The generation each of [`SLICES`] last changed at.
     changed_at: [u64; SLICES.len()],
     talk: talk_ai::Session,
+    transcript_revision: u64,
+    partial_speakers: HashSet<(u64, String, String)>,
+    /// First request issued after the latest recognition connection notification.
+    asr_request_floor: u64,
     next_request: u64,
     /// The requests not answered yet, with their endpoints.
     pending: HashMap<RequestId, String>,
@@ -400,6 +404,48 @@ impl State {
         }
     }
 
+    /// Listening can end without a final or discarded caption. Both replies to
+    /// controls and unsolicited connection changes carry the speaker state.
+    fn retire_speaker_partials(&mut self, line: &UiLine) -> bool {
+        let was_speaking = !self.partial_speakers.is_empty();
+        if !was_speaking && line.endpoint.as_deref() != Some("/get/data/realtime_asr_state") {
+            return false;
+        }
+        match line.endpoint.as_deref() {
+            Some("/set/disable/transcription_receive") if line.status == 200 => self.partial_speakers.clear(),
+            Some("/set/enable/transcription_receive") if line.status == 400 => {
+                let Ok(reply) = serde_json::from_str::<Value>(&line.text) else { return false };
+                if reply["result"]["error_code"] != "TRANSCRIPTION_RECEIVE_NOT_READY" {
+                    return false;
+                }
+                self.partial_speakers.clear();
+            }
+            Some("/run/stop_realtime_asr" | "/run/start_realtime_asr" | "/get/data/realtime_asr_state") if line.status == 200 => {
+                let Ok(reply) = serde_json::from_str::<Value>(&line.text) else { return false };
+                let speaker = &reply["result"]["speaker"];
+                let Some(state) = speaker["state"].as_str() else { return false };
+                // The core announces a replacement before its first caption. Remember
+                // it even while quiet. A poll may have sampled the old namespace and
+                // still needs to answer its caller, but cannot retire the new caption.
+                if line.endpoint.as_deref() == Some("/get/data/realtime_asr_state") && reply["request_id"].is_null() {
+                    self.asr_request_floor = self.next_request;
+                }
+                let older_request = reply["request_id"].as_str().and_then(RequestId::parse)
+                    .is_some_and(|id| id.0 < self.asr_request_floor);
+                let current = speaker["generation"].as_u64();
+                self.partial_speakers.retain(|(generation, namespace, _)| {
+                    current.is_some_and(|n| n < *generation)
+                        || (older_request && current == Some(*generation))
+                        || (state == "ready" && speaker["requested"] != false
+                            && current.is_none_or(|n| n == *generation)
+                            && speaker["namespace"].as_str() == Some(namespace.as_str()))
+                });
+            }
+            _ => return false,
+        }
+        was_speaking && self.partial_speakers.is_empty()
+    }
+
     /// Keeps `line` when the core sent it by itself: a notification (`/run/…`) or a refusal,
     /// which no request of this app's own asked for by id. Answers whether it did.
     fn push(&mut self, line: &UiLine) -> bool {
@@ -420,6 +466,29 @@ impl State {
             Ok(Value::Object(mut object)) => object.remove("result").unwrap_or(Value::Null),
             _ => Value::Null,
         };
+        if line.status == 200 && endpoint == "/run/talk_ai_proxy_transcript" {
+            // Keep a change counter, never 256 copies of private text. A view reads
+            // the current record even after missing notifications or clearing it.
+            self.transcript_revision += 1;
+            return true;
+        }
+        if line.status == 200 && endpoint == "/run/realtime_caption" && result["source"] == "speaker" {
+            let key = (
+                result["generation"].as_u64().unwrap_or_default(),
+                result["namespace"].as_str().unwrap_or_default().to_owned(),
+                result["item_id"].as_str().unwrap_or_default().to_owned(),
+            );
+            match result["state"].as_str() {
+                Some("partial") => {
+                    self.partial_speakers.retain(|(generation, namespace, _)| *generation == key.0 && namespace == &key.1);
+                    self.partial_speakers.insert(key);
+                }
+                Some("final" | "discarded") => {
+                    self.partial_speakers.remove(&key);
+                }
+                _ => {}
+            }
+        }
         self.push_seq += 1;
         if self.pushes.len() == PUSHES_KEPT {
             self.pushes.pop_front();
@@ -518,6 +587,9 @@ impl Shared {
                 slices: Arc::default(),
                 changed_at: [first_generation; SLICES.len()],
                 talk: Default::default(),
+                transcript_revision: 0,
+                partial_speakers: HashSet::new(),
+                asr_request_floor: 1,
                 next_request: 1,
                 pending: HashMap::new(),
                 done: HashMap::new(),
@@ -589,12 +661,20 @@ impl Shared {
             if typed.contains(Changed::STATUS) && !state.slices.status.ready {
                 state.reset_talk();
             }
+            // Even if the user closed the view and dropped its request slot, a
+            // clear after the session ended has no separate worker notification.
+            if change.line.as_ref().is_some_and(|line| {
+                line.status == 200 && line.endpoint.as_deref() == Some("/set/data/talk_ai_proxy_clear_transcript")
+            }) {
+                state.transcript_revision += 1;
+            }
+            let retired = change.line.as_ref().is_some_and(|line| state.retire_speaker_partials(line));
             let answered = change
                 .line
                 .as_ref()
                 .is_some_and(|line| state.answer(line, generation));
             let pushed = !answered && change.line.as_ref().is_some_and(|line| state.push(line));
-            if changed.is_empty() && !answered && !pushed {
+            if changed.is_empty() && !answered && !pushed && !retired {
                 return;
             }
             state.waker.clone()
@@ -961,6 +1041,11 @@ impl CoreLink {
         self.shared.lock().latest.get(endpoint).cloned()
     }
 
+    pub(crate) fn proxy_updates(&self) -> (u64, bool) {
+        let state = self.shared.lock();
+        (state.transcript_revision, !state.partial_speakers.is_empty())
+    }
+
     pub(crate) fn take_held_mic(&self) -> String {
         std::mem::take(&mut self.shared.lock().held_mic)
     }
@@ -1218,6 +1303,93 @@ mod tests {
             count.fetch_add(1, Ordering::SeqCst);
         }));
         (shared, wakes)
+    }
+
+    #[test]
+    fn proxy_keeps_speech_from_a_replacement_connection_when_an_earlier_poll_arrives() {
+        let (shared, _) = counted(0);
+        let slices = Slices::default();
+        let state = "/get/data/realtime_asr_state";
+        let hear = |generation, endpoint, result, request| {
+            shared.observe(&change(generation, Changed::NOTHING, &slices, Some(line(200, endpoint, result, request))));
+        };
+        let ready = |namespace: &str| json!({"speaker":{
+            "state":"ready", "generation":4, "namespace":namespace, "connection_revision":0
+        }});
+        let partial = |namespace: &str| json!({
+            "source":"speaker", "generation":4, "namespace":namespace, "item_id":"1", "state":"partial"
+        });
+        let (poll, _) = shared.begin(state);
+        let sampled = ready("a");
+        // The replacement is announced before its first caption, even when A was quiet.
+        hear(1, state, ready("b"), None);
+        hear(2, "/run/realtime_caption", partial("b"), None);
+        hear(3, state, sampled, Some(poll.wire()));
+        assert_eq!(shared.lock().partial_speakers.len(), 1, "the older poll erased B's partial");
+        assert!(shared.lock().done.contains_key(&poll), "the poll must still answer its caller");
+        hear(4, state, ready("c"), None);
+        assert!(shared.lock().partial_speakers.is_empty(), "a replacement still retires B's partial");
+        hear(5, "/run/realtime_caption", partial("c"), None);
+        let (fresh, _) = shared.begin(state);
+        hear(6, state, json!({"speaker":{"generation":4,"state":"closed"}}), Some(fresh.wire()));
+        assert!(shared.lock().partial_speakers.is_empty(), "a fresh poll still reports the stop");
+    }
+
+    #[test]
+    fn proxy_drops_partial_speech_when_listening_stops_or_changes_connection() {
+        let (shared, wakes) = counted(0);
+        let slices = Slices::default();
+        let hear = |generation, endpoint, result, request| {
+            shared.observe(&change(generation, Changed::NOTHING, &slices, Some(line(200, endpoint, result, request))));
+        };
+        let partial = || json!({"source":"speaker", "namespace":"old", "item_id":"a", "state":"partial", "generation":4});
+        let speaking = || !shared.lock().partial_speakers.is_empty();
+        let caption = "/run/realtime_caption";
+        let state = "/get/data/realtime_asr_state";
+        hear(1, caption, partial(), None);
+        hear(2, "/run/stop_realtime_asr", json!({"speaker":{"state":"ready","namespace":"old","generation":4}}), None);
+        assert!(speaking(), "stopping only the microphone must preserve listening");
+        let before = wakes.load(Ordering::SeqCst);
+        hear(3, state, json!({"speaker":{"state":"ready","namespace":"new","generation":4}}), None);
+        assert_eq!(wakes.load(Ordering::SeqCst), before + 1);
+        assert!(!speaking(), "the new connection has no partial");
+        hear(4, caption, partial(), None);
+        hear(5, "/run/stop_realtime_asr", json!({"speaker":{"state":"idle","generation":5}}), Some("stop".into()));
+        assert!(!speaking());
+        hear(6, caption, partial(), None);
+        hear(7, state, json!({"speaker":{"state":"idle","generation":3}}), None);
+        assert!(speaking(), "a late state from an earlier generation cannot stop the current one");
+        hear(8, "/set/disable/transcription_receive", json!(false), None);
+        assert!(!speaking());
+        hear(9, caption, partial(), None);
+        hear(10, state, json!({"speaker":{"state":"ready","namespace":"old","generation":5}}), None);
+        assert!(!speaking());
+        hear(11, caption, partial(), None);
+        let failed = line(400, "/set/enable/transcription_receive", json!({"error_code":"TRANSCRIPTION_RECEIVE_NOT_READY"}), None);
+        shared.observe(&change(12, Changed::NOTHING, &slices, Some(failed)));
+        assert!(!speaking());
+    }
+
+    #[test]
+    fn proxy_changes_wake_the_page_without_retaining_the_record_in_push_history() {
+        let (shared, wakes) = counted(0);
+        let slices = Slices::default();
+        let update = line(200, "/run/talk_ai_proxy_transcript", json!({"entries":[{"text":"private"}]}), None);
+        shared.observe(&change(1, Changed::NOTHING, &slices, Some(update)));
+        assert_eq!(wakes.load(Ordering::SeqCst), 1);
+        let mut state = shared.lock();
+        assert_eq!(state.transcript_revision, 1);
+        assert!(state.pushes.is_empty());
+        let caption = |source, item, status| line(200, "/run/realtime_caption",
+            json!({"source":source,"item_id":item,"state":status}), None);
+        state.push(&caption("mic", "a", "partial"));
+        assert!(state.partial_speakers.is_empty());
+        state.push(&caption("speaker", "a", "partial"));
+        state.push(&caption("speaker", "b", "partial"));
+        state.push(&caption("speaker", "a", "final"));
+        assert_eq!(state.partial_speakers.len(), 1);
+        state.push(&caption("speaker", "b", "discarded"));
+        assert!(state.partial_speakers.is_empty());
     }
 
     #[test]

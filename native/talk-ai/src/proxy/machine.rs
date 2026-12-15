@@ -394,6 +394,12 @@ impl Machine {
         }
     }
 
+    /// Start with the user's record only. The engine's context, limits and timers start fresh.
+    pub fn with_transcript(mut self, transcript: Transcript) -> Self {
+        self.transcript = transcript;
+        self
+    }
+
     pub fn state(&self) -> State {
         self.state
     }
