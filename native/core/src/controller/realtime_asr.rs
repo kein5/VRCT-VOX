@@ -1920,8 +1920,7 @@ impl Core {
                     let Some(core) = weak.upgrade() else { return };
                     let state = state.as_str();
                     let live = core.output_route(route);
-                    // Check the plan ticket before drawing. Once a partial starts uploading,
-                    // the queued cleanup needs its entry to clear the picture.
+                    // Check the plan ticket before drawing a queued partial.
                     if state == "partial" && caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0) {
                         return;
                     }

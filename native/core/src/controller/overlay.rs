@@ -780,12 +780,12 @@ impl Core {
         let result = vr.subtitles.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
             let token = vr.engine.publication_token(Surface::Large);
             let sent = self.upload_large(vr, picture, token, current).map_err(|()| upload_failed = true)?;
-            // The queued route cleanup needs the pending entry for any partial
-            // that reached SteamVR, even if the route is already off.
-            if sent == Some(false) && state != CaptionState::Partial {
+            // Expiry can invalidate a partial without scheduling route cleanup.
+            // Restore the store and the picture for every cancelled upload.
+            if sent == Some(false) {
                 restore = Some(token);
             }
-            Ok(sent.is_some_and(|still_current| state == CaptionState::Partial || still_current))
+            Ok(sent == Some(true))
         });
         if result.is_err() {
             self.step("overlay: a caption update was refused");
@@ -1008,6 +1008,9 @@ mod tests {
             assert!(std::time::Instant::now() < deadline);
             std::thread::yield_now();
         }
+        let spec = &super::super::messages::REALTIME_SPEAKER;
+        let before = core.admit_message(spec, None, false).snapshot.partial_log_epoch;
+        assert_eq!(before, Some(core.partial_log_epoch()));
         let large = fake.handle("ASTAROT1").unwrap();
         fake.with(|s| s.slow_pictures = Some(std::time::Duration::from_millis(200)));
         std::thread::scope(|scope| {
@@ -1022,6 +1025,9 @@ mod tests {
             core.disable_log(super::keys::OVERLAY_LARGE_LOG, super::Surface::Large);
         });
         core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let after = core.admit_message(spec, None, false).snapshot.partial_log_epoch;
+        assert_ne!(before, after);
+        assert_eq!(after, Some(core.partial_log_epoch()));
         let vr = core.vr().unwrap();
         let mut size = None;
         vr.subtitles.redraw_large(&mut |picture| {
@@ -1034,20 +1040,25 @@ mod tests {
 
     #[test]
     fn a_cancelled_final_without_a_partial_restores_the_picture_after_upload() {
-        check_cancelled_upload(false, true);
+        check_cancelled_upload(false, Some("final"));
+    }
+
+    #[test]
+    fn an_expired_partial_restores_the_picture_without_route_cleanup() {
+        check_cancelled_upload(false, Some("partial"));
     }
 
     #[test]
     fn a_cancelled_small_log_upload_clears_the_picture() {
-        check_cancelled_upload(true, false);
+        check_cancelled_upload(true, None);
     }
 
     #[test]
     fn a_cancelled_message_restores_the_large_log_after_upload() {
-        check_cancelled_upload(false, false);
+        check_cancelled_upload(false, None);
     }
 
-    fn check_cancelled_upload(small: bool, caption: bool) {
+    fn check_cancelled_upload(small: bool, caption: Option<&str>) {
         use astarot_vr_overlay::runtime::fake::FakeVr;
         let fake = FakeVr::running();
         let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
@@ -1061,11 +1072,11 @@ mod tests {
             std::thread::yield_now();
         }
         let handle = fake.handle(if small { "ASTAROT0" } else { "ASTAROT1" }).unwrap();
-        // Invalidate the route at the first check after SteamVR received the final.
+        // Expire the update at the first check after SteamVR received the picture.
         let current = || !fake.calls_on(handle, "raw").iter().any(|call| !call.ends_with(" 1x1"));
         let message = OverlayMessage { message: "final".into(), small_log: small, received: true, ..Default::default() };
-        if caption {
-            core.show_overlay_caption("speaker", "n", "i", "final", 1, &message, &current).unwrap();
+        if let Some(state) = caption {
+            core.show_overlay_caption("speaker", "n", "i", state, 1, &message, &current).unwrap();
         } else {
             core.show_overlay_log(small, &message, &current).unwrap();
         }

@@ -508,6 +508,9 @@ pub(crate) struct Snapshot {
 
 impl Snapshot {
     pub(crate) fn capture(core: &Core, spec: &Spec, language: Option<&str>) -> Snapshot {
+        // Read the epoch before any switches. A disable during admission must
+        // invalidate this partial even if the log reopens before publication.
+        let partial_log_epoch = spec.realtime.then(|| core.partial_log_epoch());
         let _guard = core.language_lock.lock().unwrap();
         let config = core.config();
         let generation = config.history_generation();
@@ -525,8 +528,9 @@ impl Snapshot {
         Snapshot {
             source_language,
             delivery_epoch,
-            partial_log_epoch: (spec.realtime && spec.caption_route().is_none_or(|route| routes.get(route).on)
-                && config.read(keys::OVERLAY_LARGE_LOG)).then(|| core.partial_log_epoch()),
+            partial_log_epoch: partial_log_epoch.filter(|_| {
+                spec.caption_route().is_none_or(|route| routes.get(route).on) && config.read(keys::OVERLAY_LARGE_LOG)
+            }),
             engine,
             tab,
             your,
