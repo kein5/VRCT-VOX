@@ -4,7 +4,9 @@
 
 This is the list of records behind the user-facing [Platform support](../../site/en/guide/support.md) page and its Japanese version ([対応環境と検証の範囲](../../site/ja/guide/support.md)). Every cell of the matrix rests on one of the records in this list. A cell with no record says "Not verified".
 
-This list was created on 2026-11-18. Its target version is 0.9.0 (published on 2026-12-13), and it was last updated on 2026-12-13.
+This list was created on 2026-11-18. Its target version is 0.9.0 (published on 2026-12-13), and it was last updated on 2026-12-15.
+
+The [CPUI source review](../records/cpui-feature-gaps-2026-12-15.md) covers the Wayland screen picker, VR route switching and the desktop conversation log. It records the scope of 0.10.0 separately from real-PC checks.
 
 0.7.0 (published on 2026-11-28) was skipped by the decision of 2026-12-03, and the list below includes the pre-release records for both 0.7.0 and 0.8.0. Where the OS version or package format was not recorded in a pre-release note, or where a real-PC check was not run, the corresponding matrix cell keeps its earlier verified version or says "Not verified".
 
@@ -133,7 +135,9 @@ The only real-PC record for the 0.5.x Linux release files is the 0.5.2 AppImage 
 
 利用者向けの[対応環境と検証の範囲](../../site/ja/guide/support.md)（英語は[Platform support](../../site/en/guide/support.md)）の根拠にした記録の一覧です。マトリクスのどの欄もこの一覧のどれかの記録に基づきます。記録がない欄は「未検証」と書きます。
 
-作成日は 2026-11-18 です。対象の版は 0.9.0（2026-12-13 公開）で、2026-12-13 に更新しました。
+作成日は 2026-11-18 です。対象の版は 0.9.0（2026-12-13 公開）で、2026-12-15 に更新しました。
+
+[CPUIのソースの確認記録](../records/cpui-feature-gaps-2026-12-15.md)にWaylandの画面選択、VRの経路切り替え、デスクトップの会話ログについて、0.10.0の対応予定と実機での確認を分けて記載しました。
 
 0.7.0（2026-11-28 公開）は 2026-12-03 の決定で見送りましたが、0.7.0 と 0.8.0 の公開前の記録を下にまとめました。公開前の記録に OS の版や配布形式が残っていない項目や、実機で確かめていない項目は、マトリクスでは前の版の実機記録を保つか「未検証」と明記します。
 
