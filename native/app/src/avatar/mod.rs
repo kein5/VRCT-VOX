@@ -131,6 +131,62 @@ fn placement(config: &V) -> (OverlayRect, i32, bool) {
     )
 }
 
+// Multiple expressions can drive one target. Group them once so each frame
+// overwrites only those slots, leaving the model's other morphs untouched.
+type MorphTargets<'a> = HashMap<(usize, usize), Vec<(&'a str, f32)>>;
+
+fn morph_targets(morphs: &HashMap<String, Vec<model::Morph>>) -> MorphTargets<'_> {
+    let mut targets = MorphTargets::new();
+    for (name, rows) in morphs {
+        for row in rows {
+            targets
+                .entry((row.node, row.index))
+                .or_default()
+                .push((name, row.weight));
+        }
+    }
+    targets
+}
+
+fn apply_morphs(
+    w: &mut World,
+    targets: &MorphTargets<'_>,
+    values: &HashMap<String, f32>,
+    entity: impl Fn(usize) -> Option<Entity>,
+) {
+    for (&(node, index), bindings) in targets {
+        if let Some(e) = entity(node)
+            && let Some(mut weights) = w.get_mut::<MorphWeights>(e)
+            && let Some(weight) = weights.weights_mut().get_mut(index)
+        {
+            *weight = bindings
+                .iter()
+                .map(|(key, factor)| values.get(*key).copied().unwrap_or_default() * factor)
+                .sum();
+        }
+    }
+}
+
+#[test]
+fn expression_morphs_reset_without_clearing_the_models_other_weights() {
+    let mut w = World::new();
+    let e = w
+        .spawn(MorphWeights::new(vec![0.6, 0.], None).unwrap())
+        .id();
+    let row = || model::Morph {
+        node: 0,
+        index: 1,
+        weight: 0.5,
+    };
+    let morphs = HashMap::from([("happy".into(), vec![row()]), ("blink".into(), vec![row()])]);
+    let targets = morph_targets(&morphs);
+    for value in [1., 0.] {
+        let values = HashMap::from([("happy".into(), value), ("blink".into(), value)]);
+        apply_morphs(&mut w, &targets, &values, |_| Some(e));
+        assert_eq!(w.get::<MorphWeights>(e).unwrap().weights(), &[0.6, value]);
+    }
+}
+
 pub fn run() -> Result<(), Error> {
     let mut line = String::new();
     std::io::stdin()
@@ -280,6 +336,7 @@ pub fn run() -> Result<(), Error> {
     }
     springs::pose(w, true);
     let mut materials = materials::bindings(w, &model.groups);
+    let targets = morph_targets(&model.morphs);
     let rx = app.world().resource::<CapturedScreenshots>().0.clone();
     let device = app
         .world()
@@ -353,21 +410,7 @@ pub fn run() -> Result<(), Error> {
         for binding in &mut materials {
             binding.update(w, table, &values);
         }
-        for mut weights in w.query::<&mut MorphWeights>().iter_mut(w) {
-            weights.weights_mut().fill(0.);
-        }
-        for (key, value) in values {
-            for row in &model.morphs[&key] {
-                let Some(&(e, _, _)) = nodes.get(&row.node) else {
-                    continue;
-                };
-                if let Some(mut weights) = w.get_mut::<MorphWeights>(e)
-                    && let Some(weight) = weights.weights_mut().get_mut(row.index)
-                {
-                    *weight += value * row.weight;
-                }
-            }
-        }
+        apply_morphs(w, &targets, &values, |node| nodes.get(&node).map(|n| n.0));
         springs::pose(w, false);
         let entity = w.spawn(Screenshot::image(image.clone())).id();
         app.update();

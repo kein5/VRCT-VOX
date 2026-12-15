@@ -22,7 +22,9 @@ impl Motion {
     pub fn hear(&mut self, cue: V, now: f32) {
         if cue["state"] != "speaking" {
             self.queue.clear();
-            if self.cue["state"] == "speaking" {
+            if let Some(elapsed) = cue["elapsed_since_speech_ms"].as_u64() {
+                self.ended = now - elapsed as f32;
+            } else if self.cue["state"] == "speaking" {
                 self.ended = now;
             }
         } else {
@@ -150,4 +152,17 @@ fn interrupt_discards_the_rest_of_the_voice_and_closes_the_mouth() {
     m.hear(json!({"state":"listening"}), 36.);
     assert_eq!(m.frame(37.)["expressions"]["aa"], 0.);
     assert_eq!(m.frame(60.)["expressions"]["ih"], 0.);
+}
+
+#[test]
+fn replacing_the_renderer_keeps_the_original_expression_clock() {
+    let restart = |state: &str, elapsed: u64| {
+        let mut motion = Motion::default();
+        motion.hear(json!({"state":state,"emotion":"happy","emotion_weight":1,"elapsed_since_speech_ms":elapsed}),0.);
+        f(&motion.frame(100.)["expressions"]["happy"])
+    };
+    assert_eq!(restart("listening", 6000), 0.);
+    assert!(restart("listening", 3000) > 0.);
+    assert!(restart("listening", 3000) < restart("listening", 1000));
+    assert!(restart("thinking", 6000) > 0.);
 }

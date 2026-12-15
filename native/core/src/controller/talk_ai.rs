@@ -97,7 +97,8 @@ pub fn valid_avatar_model(path: &str) -> bool {
         && path.chars().count() <= AVATAR_MODEL_MAX_CHARS
         && !path.chars().any(char::is_control)
         && path.trim() == path
-        && std::path::Path::new(path).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrm"))
+        && path.len() > 4
+        && path.get(path.len() - 4..).is_some_and(|end| end.eq_ignore_ascii_case(".vrm"))
 }
 
 /// Validate a local endpoint without resolving names. The web transport repeats the LAN check
@@ -523,7 +524,22 @@ pub(super) fn add(b: &mut Builder<'_>) {
     });
     // The AI's avatar on the screen (#977). Unlike the settings above, none of these ends a
     // conversation: they change only what the avatar's window shows.
-    b.switch("talk_ai_avatar_overlay", keys::TALK_AI_AVATAR_OVERLAY, true);
+    let overlay = keys::TALK_AI_AVATAR_OVERLAY;
+    b.get("/get/data/talk_ai_avatar_overlay", OPEN, overlay);
+    b.add("/set/disable/talk_ai_avatar_overlay", OPEN, super::settings::switch(b.core, overlay, false));
+    let enable = super::settings::switch(b.core, overlay, true);
+    b.with("/set/enable/talk_ai_avatar_overlay", OPEN, move |core, data| {
+        let was_on = core.config().read(overlay);
+        let reply = enable(data);
+        if !was_on && reply.result == true {
+            let state = core.talk_ai.lock().unwrap().state.clone();
+            if let Some(state) = state {
+                let cues = Arc::clone(&state.lock().unwrap().cues);
+                cues.show_current();
+            }
+        }
+        reply
+    });
     for (name, key) in [
         ("talk_ai_avatar_model", keys::TALK_AI_AVATAR_MODEL.as_json()),
         ("talk_ai_avatar_corner", keys::TALK_AI_AVATAR_CORNER.as_json()),

@@ -48,36 +48,42 @@ pub struct LookAt {
 }
 
 impl LookAt {
-    fn read(look: &Value, groups: &Value) -> Self {
-        let expression = match look["type"].as_str() {
-            Some("bone") => false,
-            Some("expression") => true,
+    fn read(look: &Value, groups: &Value, legacy: bool) -> Self {
+        let mode = if legacy { "lookAtTypeName" } else { "type" };
+        let expression = match look[mode].as_str() {
+            Some("bone" | "Bone") => false,
+            Some("expression" | "BlendShape" | "blendShape") => true,
             _ => ["lookLeft", "lookRight", "lookUp", "lookDown"]
                 .iter()
                 .any(|k| groups.get(*k).is_some()),
         };
-        let range = |key: &str| {
+        let (input, output) = if legacy {
+            ("xRange", "yRange")
+        } else {
+            ("inputMaxValue", "outputScale")
+        };
+        let range = |direction: &str| {
+            let prefix = if legacy { "lookAt" } else { "rangeMap" };
+            let key = format!("{prefix}{direction}");
             let range_number = |name: &str| {
-                look[key][name]
+                look[&key][name]
                     .as_f64()
                     .map(|v| v as f32)
                     .filter(|v| v.is_finite())
             };
             Range {
-                input: range_number("inputMaxValue")
-                    .filter(|v| *v > 0.)
-                    .unwrap_or(90.),
-                output: range_number("outputScale")
+                input: range_number(input).filter(|v| *v > 0.).unwrap_or(90.),
+                output: range_number(output)
                     .filter(|v| *v >= 0.)
                     .unwrap_or(if expression { 1. } else { 10. }),
             }
         };
         Self {
             expression,
-            inner: range("rangeMapHorizontalInner"),
-            outer: range("rangeMapHorizontalOuter"),
-            up: range("rangeMapVerticalUp"),
-            down: range("rangeMapVerticalDown"),
+            inner: range("HorizontalInner"),
+            outer: range("HorizontalOuter"),
+            up: range("VerticalUp"),
+            down: range("VerticalDown"),
         }
     }
 
@@ -252,7 +258,11 @@ fn parse(bytes: &[u8]) -> Result<Model, Error> {
             groups = Value::Object(presets.clone())
         }
     }
-    let look = LookAt::read(&vrm["lookAt"], &groups);
+    let look = LookAt::read(
+        &vrm[if legacy { "firstPerson" } else { "lookAt" }],
+        &groups,
+        legacy,
+    );
     let head = *bones.get("head").ok_or(Invalid)?;
     let nodes = j["nodes"].as_array_mut().ok_or(Invalid)?;
     if head >= nodes.len() {
@@ -369,10 +379,12 @@ mod tests {
     }
 }
 
-#[test]
-fn rejects_non_object_materials() {
-    let doc = serde_json::json!({"extensions":{"VRMC_vrm":{"humanoid":{"humanBones":{"head":{"node":0}}}}},"nodes":[{}],"buffers":[{"byteLength":0}],"materials":[false]});
-    let data = doc.to_string();
+#[cfg(test)]
+fn glb(doc: &Value) -> Vec<u8> {
+    let mut data = doc.to_string();
+    while !data.len().is_multiple_of(4) {
+        data.push(' ');
+    }
     let mut bytes = b"glTF".to_vec();
     for n in [2, 28 + data.len() as u32, data.len() as u32] {
         bytes.extend(n.to_le_bytes());
@@ -380,7 +392,13 @@ fn rejects_non_object_materials() {
     bytes.extend(b"JSON");
     bytes.extend(data.as_bytes());
     bytes.extend(b"\0\0\0\0BIN\0");
-    assert!(matches!(parse(&bytes), Err(Invalid)));
+    bytes
+}
+
+#[test]
+fn rejects_non_object_materials() {
+    let doc = serde_json::json!({"extensions":{"VRMC_vrm":{"humanoid":{"humanBones":{"head":{"node":0}}}}},"nodes":[{}],"buffers":[{"byteLength":0}],"materials":[false]});
+    assert!(matches!(parse(&glb(&doc)), Err(Invalid)));
 }
 
 #[test]
@@ -394,6 +412,7 @@ fn a_saved_relative_path_reaches_the_local_filesystem() {
         "//host/share.vrm",
         r"\\host\share.vrm",
         " model.vrm",
+        "model.vrm/",
         "https://host/file.vrm",
     ] {
         assert!(!astarot_core::controller::talk_ai::valid_avatar_model(bad));
@@ -408,15 +427,43 @@ fn gaze_uses_the_declared_mode_and_directional_ranges() {
         "rangeMapHorizontalInner":{"inputMaxValue":60,"outputScale":8},
         "rangeMapVerticalUp":{"inputMaxValue":30,"outputScale":4},
         "rangeMapVerticalDown":{"inputMaxValue":45,"outputScale":9}});
-    let bone = LookAt::read(&spec, &serde_json::json!({"lookLeft":{}}));
+    let bone = LookAt::read(&spec, &serde_json::json!({"lookLeft":{}}), false);
     assert!(!bone.expression);
     assert_eq!(bone.map(30., 15., true), (12., 2.));
     assert_eq!(bone.map(30., -90., false), (4., -9.));
     assert_eq!(bone.map(-30., 0., true), (-4., 0.));
     spec["type"] = "expression".into();
     spec["rangeMapHorizontalOuter"]["outputScale"] = 0.5.into();
-    let expressions = LookAt::read(&spec, &Value::Null);
+    let expressions = LookAt::read(&spec, &Value::Null, false);
     assert!(expressions.expression);
     assert_eq!(expressions.map(-15., 0., true), (-0.25, 0.));
     assert_eq!(expressions.map(90., 0., false), (0.5, 0.));
+}
+
+#[test]
+fn legacy_first_person_selects_bones_or_blend_shapes_and_their_ranges() {
+    let mut first = serde_json::json!({
+        "lookAtTypeName":"Bone",
+        "lookAtHorizontalOuter":{"xRange":60,"yRange":30},
+        "lookAtHorizontalInner":{"xRange":60,"yRange":8},
+        "lookAtVerticalUp":{"xRange":20,"yRange":12},
+        "lookAtVerticalDown":{"xRange":40,"yRange":16}
+    });
+    let legacy = |first: &Value| {
+        let doc = serde_json::json!({"extensions":{"VRM":{
+            "humanoid":{"humanBones":[{"bone":"head","node":0}]},
+            "firstPerson":first,
+            "blendShapeMaster":{"blendShapeGroups":[{"presetName":"lookleft"}]}
+        }},"nodes":[{}],"buffers":[{"byteLength":0}]});
+        parse(&glb(&doc)).unwrap().look
+    };
+    let bone = legacy(&first);
+    assert!(!bone.expression);
+    assert_eq!(bone.map(90., 10., true), (30., 6.));
+    assert_eq!(bone.map(30., -20., false), (4., -8.));
+    first["lookAtTypeName"] = "BlendShape".into();
+    first["lookAtHorizontalOuter"]["yRange"] = 0.8.into();
+    let face = legacy(&first);
+    assert!(face.expression);
+    assert_eq!(face.map(-30., 0., true), (-0.4, 0.));
 }

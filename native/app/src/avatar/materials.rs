@@ -1,6 +1,10 @@
 //! MToon has no expression UV transform. Keep a copy of the affected meshes' original UVs.
 use super::{HashMap, V, f};
-use bevy::{gltf::GltfMaterialName, mesh::VertexAttributeValues, prelude::*};
+use bevy::{
+    gltf::GltfMaterialName,
+    mesh::{MeshVertexAttribute, UvChannel, VertexAttributeValues},
+    prelude::*,
+};
 use bevy_shader_mtoon::MtoonMaterial;
 
 const CHANNELS: [&str; 6] = [
@@ -72,10 +76,50 @@ impl Material {
     }
 }
 
+struct UvSet {
+    attribute: MeshVertexAttribute,
+    original: Vec<[f32; 2]>,
+}
+
+fn uv_sets(mesh: &Mesh, standard: Option<&StandardMaterial>) -> Vec<UvSet> {
+    // MToon samples UV0. Standard glTF textures can select either set and
+    // multiple textures can share a set, so transform each used set once.
+    let mut used = [standard.is_none(), false];
+    if let Some(m) = standard {
+        for (texture, channel) in [
+            (&m.base_color_texture, &m.base_color_channel),
+            (&m.emissive_texture, &m.emissive_channel),
+            (&m.metallic_roughness_texture, &m.metallic_roughness_channel),
+            (&m.normal_map_texture, &m.normal_map_channel),
+            (&m.occlusion_texture, &m.occlusion_channel),
+        ] {
+            if texture.is_some() {
+                used[usize::from(*channel == UvChannel::Uv1)] = true;
+            }
+        }
+    }
+    [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1]
+        .into_iter()
+        .zip(used)
+        .filter_map(|(attribute, used)| {
+            if !used {
+                return None;
+            }
+            let VertexAttributeValues::Float32x2(values) = mesh.attribute(attribute)? else {
+                return None;
+            };
+            Some(UvSet {
+                attribute,
+                original: values.clone(),
+            })
+        })
+        .collect()
+}
+
 pub struct Binding {
     index: usize,
     mesh: Handle<Mesh>,
-    uv: Vec<[f32; 2]>,
+    uv: Vec<UvSet>,
     last: (Vec2, Vec2),
     color: Option<(Material, Colors)>,
 }
@@ -107,16 +151,19 @@ pub fn bindings(w: &mut World, table: &V) -> Vec<Binding> {
                     .any(|b| b["material"] == index)
             })
         };
-        if !used("textureTransformBinds") && !used("materialColorBinds") {
+        let transform = used("textureTransformBinds");
+        if !transform && !used("materialColorBinds") {
             continue;
         }
-        let uv = match w
-            .resource::<Assets<Mesh>>()
-            .get(&mesh.0)
-            .and_then(|m| m.attribute(Mesh::ATTRIBUTE_UV_0))
-        {
-            Some(VertexAttributeValues::Float32x2(values)) => values.clone(),
-            _ => vec![],
+        let standard = standard.and_then(|m| {
+            w.resource::<Assets<StandardMaterial>>()
+                .get(&m.0)
+                .map(|asset| (&m.0, asset))
+        });
+        let uv = if transform && let Some(mesh) = w.resource::<Assets<Mesh>>().get(&mesh.0) {
+            uv_sets(mesh, standard.map(|(_, asset)| asset))
+        } else {
+            vec![]
         };
         let color = material
             .and_then(|m| {
@@ -126,9 +173,8 @@ pub fn bindings(w: &mut World, table: &V) -> Vec<Binding> {
                 ))
             })
             .or_else(|| {
-                let handle = standard?.0.clone();
-                let m = w.resource::<Assets<StandardMaterial>>().get(&handle)?;
-                Some((Material::Standard(handle), standard_colors(m)))
+                let (handle, m) = standard?;
+                Some((Material::Standard(handle.clone()), standard_colors(m)))
             });
         out.push(Binding {
             index,
@@ -184,13 +230,15 @@ impl Binding {
             && !self.uv.is_empty()
             && let Some(mut mesh) = w.resource_mut::<Assets<Mesh>>().get_mut(&self.mesh)
         {
-            mesh.insert_attribute(
-                Mesh::ATTRIBUTE_UV_0,
-                self.uv
-                    .iter()
-                    .map(|v| (Vec2::from(*v) * scale + offset).to_array())
-                    .collect::<Vec<_>>(),
-            );
+            for set in &self.uv {
+                mesh.insert_attribute(
+                    set.attribute,
+                    set.original
+                        .iter()
+                        .map(|v| (Vec2::from(*v) * scale + offset).to_array())
+                        .collect::<Vec<_>>(),
+                );
+            }
             self.last = (scale, offset);
         }
     }
@@ -271,5 +319,55 @@ fn standard_material_is_collected_blended_and_restored() {
             result[2],
             base[2].lerp(Vec4::new(0., 1., 0., base[2].w), weight)
         );
+    }
+}
+
+#[test]
+fn texture_transforms_follow_the_material_channel_and_restore_original_uvs() {
+    for channel in [UvChannel::Uv0, UvChannel::Uv1] {
+        let mut world = World::new();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut mesh = Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, default());
+        let attributes = [Mesh::ATTRIBUTE_UV_0, Mesh::ATTRIBUTE_UV_1];
+        let original = [[0.25, 0.5], [0.5, 0.75]];
+        for (a, point) in attributes.into_iter().zip(original) {
+            mesh.insert_attribute(a, vec![point]);
+        }
+        let handle = meshes.add(mesh);
+        world.insert_resource(meshes);
+        let mut assets = Assets::<StandardMaterial>::default();
+        let material = assets.add(StandardMaterial {
+            base_color_texture: Some(default()),
+            base_color_channel: channel.clone(),
+            ..default()
+        });
+        world.insert_resource(assets);
+        world.spawn((
+            GltfMaterialName("vrmMaterial0".into()),
+            Mesh3d(handle.clone()),
+            MeshMaterial3d(material),
+        ));
+        let table = serde_json::json!({"happy":{"textureTransformBinds":[{"material":0,"scale":[2,1],"offset":[0,0.25]}]}});
+        let mut rows = bindings(&mut world, &table);
+        for weight in [1., 0.] {
+            rows[0].update(
+                &mut world,
+                &table,
+                &HashMap::from([("happy".into(), weight)]),
+            );
+            let mesh = world.resource::<Assets<Mesh>>().get(&handle).unwrap();
+            for (i, a) in attributes.into_iter().enumerate() {
+                let [x, y] = original[i];
+                let expected = if weight == 1. && i == usize::from(channel == UvChannel::Uv1) {
+                    [x * 2., y + 0.25]
+                } else {
+                    [x, y]
+                };
+                let Some(VertexAttributeValues::Float32x2(points)) = mesh.attribute(a) else {
+                    panic!("missing UVs")
+                };
+                assert_eq!(points, &[expected]);
+            }
+        }
     }
 }

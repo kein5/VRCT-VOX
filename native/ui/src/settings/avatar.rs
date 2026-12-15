@@ -34,11 +34,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(
-        executable: &Path,
-        selection: &Value,
-        resume: Option<&Value>,
-    ) -> std::io::Result<Self> {
+    fn start(executable: &Path, selection: &Value, resume: Option<Value>) -> std::io::Result<Self> {
         let mut cmd = Command::new(executable);
         astarot_app_identity::appimage::restore_host_environment(&mut cmd);
         #[cfg(windows)]
@@ -56,7 +52,6 @@ impl Worker {
         let (wake, rx) = mpsc::sync_channel(1);
         let pending = Arc::new(Mutex::new(Pending::default()));
         let first = selection.clone();
-        let resume = resume.cloned();
         let worker = Self {
             child,
             pending: pending.clone(),
@@ -109,6 +104,7 @@ pub(super) struct Avatar {
     worker: Option<Worker>,
     retired: Option<std::thread::JoinHandle<()>>,
     latest: Option<Value>,
+    speech_ended: Option<Instant>,
     seq: u64,
     pub(super) error: Option<astarot_i18n::Key>,
 }
@@ -177,13 +173,33 @@ impl Avatar {
                 // Only the wake-up coalesces. The writer drains the queue on each wake.
                 let _ = worker.wake.as_ref().unwrap().try_send(());
             }
+            if snapshot["state"] == "speaking"
+                || self
+                    .latest
+                    .as_ref()
+                    .is_none_or(|old| old["session_id"] != id)
+            {
+                self.speech_ended = None;
+            }
+            if snapshot["state"] != "speaking" && self.speech_ended.is_none() {
+                self.speech_ended = Some(Instant::now());
+            }
             snapshot["tone"] = Value::Null;
             self.latest = Some(snapshot);
         }
     }
 
-    fn resume(&self, id: u64) -> Option<&Value> {
-        self.latest.as_ref().filter(|v| v["session_id"] == id)
+    fn resume(&self, id: u64, now: Instant) -> Option<Value> {
+        let mut state = self
+            .latest
+            .as_ref()
+            .filter(|v| v["session_id"] == id)?
+            .clone();
+        if let Some(ended) = self.speech_ended {
+            state["elapsed_since_speech_ms"] =
+                json!(now.saturating_duration_since(ended).as_millis());
+        }
+        Some(state)
     }
 
     pub(super) fn sync(
@@ -201,6 +217,7 @@ impl Avatar {
             self.selection = None;
             self.error = None;
             self.latest = None;
+            self.speech_ended = None;
             self.seq = link.push_seq();
             return;
         };
@@ -223,7 +240,7 @@ impl Avatar {
             if path.is_empty() {
                 self.error = Some(problem::AVATAR_OVERLAY_MODEL_MISSING);
             } else {
-                match Worker::start(executable, &selection, self.resume(id)) {
+                match Worker::start(executable, &selection, self.resume(id, Instant::now())) {
                     Ok(worker) => self.worker = Some(worker),
                     Err(_) => self.error = Some(problem::AVATAR_MODEL_UNREADABLE),
                 }
@@ -354,8 +371,8 @@ impl Areas {
     fn from_origin(bounds: Rect, area: Rect, scale: f32, (x, y): (f32, f32)) -> Self {
         Self {
             logical: [area.x, area.y, area.w, area.h],
-            // Winit reports a Wayland output's logical position multiplied by its scale.
-            output: [(x / scale).round() as i32, (y / scale).round() as i32],
+            // Layer-shell identifies the output by its logical origin, without work-area insets.
+            output: [bounds.x.round() as i32, bounds.y.round() as i32],
             physical: [
                 x + (area.x - bounds.x) * scale,
                 y + (area.y - bounds.y) * scale,
@@ -416,12 +433,24 @@ fn physical_origin(screens: &[(Rect, f32)], target: Rect, scale: f32) -> (f32, f
 #[test]
 fn mixed_dpi_preserves_the_screen_origin_and_scales_local_insets() {
     let main = Rect::new(0., 0., 1920., 1080.);
-    for (x, expected) in [(1920., 1920.), (-1280., -2560.)] {
+    for (x, scale, expected) in [
+        (1920., 1.5, 1920.),
+        (1920., 2., 1920.),
+        (-1280., 2., -2560.),
+    ] {
         let other = Rect::new(x, 160., 1280., 720.);
-        let origin = physical_origin(&[(main, 1.), (other, 2.)], other, 2.);
-        let a = Areas::from_origin(other, Rect::new(x + 8., 180., 1272., 700.), 2., origin);
-        assert_eq!(a.output, [(expected / 2.) as i32, 80]);
-        assert_eq!(a.physical, [expected + 16., 200., 2544., 1400.]);
+        let origin = physical_origin(&[(main, 1.), (other, scale)], other, scale);
+        let a = Areas::from_origin(other, Rect::new(x + 8., 180., 1272., 700.), scale, origin);
+        assert_eq!(a.output, [x as i32, 160]);
+        assert_eq!(
+            a.physical,
+            [
+                expected + 8. * scale,
+                160. + 20. * scale,
+                1272. * scale,
+                700. * scale
+            ]
+        );
     }
 }
 
@@ -437,10 +466,21 @@ fn switching_windows_preserves_only_the_current_sessions_state_and_feeling() {
         };
         avatar.collect(7, [push]);
         assert_eq!(avatar.seq, seq);
-        assert_eq!(
-            avatar.resume(7),
-            Some(&json!({"session_id":7,"state":state,"emotion":"happy","tone":null}))
-        );
-        assert!(avatar.resume(8).is_none());
+        let state_at_restart = avatar.resume(7, Instant::now()).unwrap();
+        assert_eq!(state_at_restart["state"], state);
+        assert_eq!(state_at_restart["emotion"], "happy");
+        assert!(state_at_restart["tone"].is_null());
+        assert!(avatar.resume(8, Instant::now()).is_none());
     }
+    let listening = |seq| crate::core_link::Push {
+        seq,
+        status: 200,
+        endpoint: "/run/talk_ai_avatar".into(),
+        result: json!({"session_id":7,"state":"listening","emotion":"happy","emotion_weight":1}),
+    };
+    avatar.collect(7, [listening(3)]);
+    let ended = avatar.speech_ended.unwrap();
+    avatar.collect(7, [listening(4)]);
+    let resumed = avatar.resume(7, ended + Duration::from_secs(6)).unwrap();
+    assert_eq!(resumed["elapsed_since_speech_ms"], 6000);
 }

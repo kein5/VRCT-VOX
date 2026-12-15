@@ -377,9 +377,8 @@ enum Source<'a> {
 /// Where the cues go: the core's notice, while the avatar is on.
 fn deliver(core: &Weak<Core>, session_id: u64, shared: &Mutex<Shared>, happening: Happening, source: Source<'_>) -> Option<u64> {
     let core = core.upgrade()?;
-    let enabled = core.config().read(keys::TALK_AI_AVATAR_OVERLAY);
     publish(shared, session_id, happening, source, |notice| {
-        if enabled {
+        if core.config().read(keys::TALK_AI_AVATAR_OVERLAY) {
             core.notify(NOTICE, notice);
         }
     })
@@ -430,6 +429,15 @@ impl Cues {
     pub(crate) fn new(session_id: u64, core: Weak<Core>) -> Cues {
         let shared = Arc::new(Mutex::new(Shared { cues: CueState::default(), last_played: None, epoch: 0 }));
         Cues { session_id, core, shared, measure: Mutex::new(None) }
+    }
+
+    /// Serialize the initial snapshot with live cues. Never replay a measured tone.
+    pub(super) fn show_current(&self) {
+        let Some(core) = self.core.upgrade() else { return };
+        let state = self.shared.lock().unwrap();
+        if state.cues.phase != Phase::Idle && core.config().read(keys::TALK_AI_AVATAR_OVERLAY) {
+            core.notify(NOTICE, state.cues.notice(self.session_id, &[]));
+        }
     }
 
     pub(crate) fn hear(&self, happening: Happening) {

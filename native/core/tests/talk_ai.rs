@@ -1194,6 +1194,8 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
     assert_eq!(ui.ok("/get/data/talk_ai_avatar_corner", None), "bottom_right");
     assert_eq!(ui.ok("/get/data/talk_ai_avatar_size", None), 40);
     for (endpoint, value) in [
+        ("/set/data/talk_ai_avatar_model", json!("model.vrm/")),
+        ("/set/data/talk_ai_avatar_model", json!("//server/share/model.vrm")),
         ("/set/data/talk_ai_avatar_model", json!("C:\\Avatars\\model.glb")),
         ("/set/data/talk_ai_avatar_model", json!("a\nb.vrm")),
         ("/set/data/talk_ai_avatar_corner", json!("top")),
@@ -1201,6 +1203,9 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
     ] {
         let refused = ui.request(endpoint, Some(value));
         assert_eq!(common::error_code(&refused), "VALIDATION_CONFIG_VALUE_INVALID", "{endpoint}");
+    }
+    for path in ["partner.vrm", "/tmp/.vrm", "Z:\\partner.VRM"] {
+        assert_eq!(ui.ok("/set/data/talk_ai_avatar_model", Some(json!(path))), path);
     }
     assert_eq!(ui.ok("/set/data/talk_ai_avatar_model", Some(json!("C:\\Avatars\\モデル.VRM"))), "C:\\Avatars\\モデル.VRM");
     assert_eq!(ui.ok("/set/data/talk_ai_avatar_corner", Some(json!("bottom_left"))), "bottom_left");
@@ -1216,15 +1221,20 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
         thread::sleep(Duration::from_millis(10));
     }
     ui.ok("/set/enable/talk_ai_audio", Some(json!({ "session_id": session_id, "indicator_visible": true })));
+    ui.wait_from(0, "sending audio", |line| {
+        line["endpoint"] == "/run/talk_ai_status" && line["result"]["sending_audio"] == true
+    });
+    ui.ok("/set/data/talk_ai_end_turn", Some(json!({ "session_id": session_id })));
     assert!(ui.on(0, "/run/talk_ai_avatar").is_empty(), "nothing while the avatar is off");
 
     // Turning it on does not end the conversation.
     let on = ui.send("/set/enable/talk_ai_avatar_overlay", None);
     ui.wait_endpoint(on, "/set/enable/talk_ai_avatar_overlay");
     assert_eq!(ui.ok("/get/data/talk_ai_status", None)["phase"], "ready");
-    go.send(()).unwrap();
     let thinking = ui.wait_from(on, "thinking", |line| line["endpoint"] == "/run/talk_ai_avatar" && line["result"]["state"] == "thinking");
     assert_eq!(thinking["result"]["session_id"], session_id);
+    assert!(thinking["result"]["tone"].is_null());
+    go.send(()).unwrap();
     let felt = ui.wait_from(on, "the emotion", |line| line["endpoint"] == "/run/talk_ai_avatar" && line["result"]["emotion"] == "happy");
     assert_eq!(felt["result"]["emotion_weight"], 1.0);
     let spoken = ui.wait_from(on, "the tone", |line| line["endpoint"] == "/run/talk_ai_avatar" && !line["result"]["tone"].is_null());
