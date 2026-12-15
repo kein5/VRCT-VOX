@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MIT
- * Copies the newest frame of one shared window into a frame file.
+ * Copies the newest frame of one shared window or monitor into a frame file.
  *
- * The desktop's ScreenCast portal lets the user pick a window; the app that
- * asked (the Tauri process) starts this helper with the portal's PipeWire
+ * The desktop's ScreenCast portal lets the user pick a source; the app that
+ * asked starts this helper with the portal's PipeWire
  * connection as stdin and the stream's node id. Chat reading only needs a few
  * frames a second, so the stream is asked for that rate (1000 / INTERVAL_MS)
  * and frames that still arrive clearly sooner are dropped here.
  *
- *   astarot-screen-capture PARENT_PID NODE_ID FRAME_PATH INTERVAL_MS
+ *   astarot-screen-capture PARENT_PID NODE_ID FRAME_PATH INTERVAL_MS [PIPEWIRE_SERIAL]
  *   stdin   the PipeWire remote from OpenPipeWireRemote (a socket)
  *   stdout  a pipe the owner only holds. Nothing is written to it: when the
  *           owner closes its end (or dies), the helper stops.
@@ -225,9 +225,14 @@ static void removed(void *data, uint32_t id) {
 }
 static const struct pw_registry_events registry_events = {PW_VERSION_REGISTRY_EVENTS, .global_remove = removed};
 
-static bool connect_stream(struct state *s, uint32_t fps) {
+static bool connect_stream(struct state *s, uint32_t fps, const char *serial) {
     struct pw_properties *props = pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
         PW_KEY_MEDIA_ROLE, "Screen", PW_KEY_NODE_NAME, "astarot.screen-capture", PW_KEY_NODE_DONT_RECONNECT, "true", NULL);
+    if (!props) return false;
+    if (serial && pw_properties_set(props, PW_KEY_TARGET_OBJECT, serial) < 0) {
+        pw_properties_free(props);
+        return false;
+    }
     s->stream = pw_stream_new(s->core, "astarot.screen-capture", props);
     if (!s->stream) return false;
     pw_stream_add_listener(s->stream, &s->stream_hook, &stream_events, s);
@@ -245,14 +250,16 @@ static bool connect_stream(struct state *s, uint32_t fps) {
             &SPA_FRACTION(1000, 1)),
         SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_CHOICE_RANGE_Fraction(&SPA_FRACTION(fps, 1), &SPA_FRACTION(1, 1),
             &SPA_FRACTION(fps, 1)))};
-    return pw_stream_connect(s->stream, PW_DIRECTION_INPUT, s->node,
+    return pw_stream_connect(s->stream, PW_DIRECTION_INPUT, serial ? PW_ID_ANY : s->node,
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS, params, 1) >= 0;
 }
 
 int main(int argc, char **argv) {
-    uint64_t parent, node, interval;
+    uint64_t parent, node, interval, serial;
     struct stat input, output;
-    if (argc != 5 || !number(argv[1], &parent) || parent <= 1 || parent > INT_MAX ||
+    const char *target = argc == 6 ? argv[5] : NULL;
+    if ((argc != 5 && argc != 6) || (target && !number(target, &serial)) ||
+        !number(argv[1], &parent) || parent <= 1 || parent > INT_MAX ||
         !number(argv[2], &node) || node >= UINT32_MAX || argv[3][0] != '/' || strlen(argv[3]) >= PATH_MAX ||
         !number(argv[4], &interval) || interval > 10000 ||
         fstat(STDIN_FILENO, &input) || !S_ISSOCK(input.st_mode) ||
@@ -288,7 +295,7 @@ int main(int argc, char **argv) {
         if (s.registry) pw_registry_add_listener(s.registry, &s.registry_hook, &registry_events, &s);
         pw_loop_add_signal(loop, SIGTERM, signal_stop, &s); pw_loop_add_signal(loop, SIGINT, signal_stop, &s);
         if (!s.registry || !pw_loop_add_io(loop, STDOUT_FILENO, SPA_IO_ERR | SPA_IO_HUP, false, owner_gone, &s) ||
-            !connect_stream(&s, fps)) {
+            !connect_stream(&s, fps, target)) {
             fprintf(stderr, "screen_capture_stream_error\n");
         } else {
             pw_main_loop_run(s.loop);

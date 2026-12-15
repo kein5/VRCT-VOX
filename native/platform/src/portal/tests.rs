@@ -411,3 +411,5 @@ fn rebind_ignores_an_unrelated_backend_until_discovery_finishes() {
         assert_eq!(task.join().unwrap(), Err(Error::Cancelled));
     });
 }
+
+mod talk_screen;

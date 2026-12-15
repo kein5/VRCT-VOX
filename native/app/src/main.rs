@@ -144,6 +144,8 @@ fn main() -> Result<(), cpui::Error> {
     // The install an update leaves for the app's end is finished after the core has stopped.
     let installer = Arc::clone(&updater);
     let services = Services { software_updates: Arc::clone(&updater) as Arc<dyn SoftwareUpdates>, ..Services::default() };
+    #[cfg(target_os = "linux")]
+    let services = astarot_app::talk_screen::install(services, &folders.app_dir);
     let (realtime, vr_panel_worker) = vr_panel::start(
         build_environment(&folders, version),
         use_memory_secrets,

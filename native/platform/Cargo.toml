@@ -23,7 +23,7 @@ zbus = { workspace = true }
 serde = { workspace = true }
 astarot-error-codes = { path = "../error-codes" }
 
-[target.'cfg(target_os = "linux")'.dev-dependencies]
+# A private directory for each screen share.
 tempfile = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
