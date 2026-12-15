@@ -1955,20 +1955,46 @@ fn shutdown_immediately_after_caption_overlay_disable_still_persists_false() {
 }
 
 mod support;
+#[path = "support/talk_page.rs"]
+mod talk_page;
 
 // CT-17 (docs/spec/contracts.md): run the desktop band, core and real WebSocket
 // transport together. Only the microphone, speaker and peer are stand-ins.
 #[test]
 fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
+    check_talk_bands(false);
+}
+
+#[test]
+fn talk_ai_reviews_the_screen_separately_and_waits_for_the_source_band() {
+    check_talk_bands(true);
+}
+
+fn check_talk_bands(share: bool) {
+    use astarot_core::controller::talk_ai::{BgrImage, ScreenReader};
     use astarot_ui::core_link::talk_ai::{Consent, Phase};
+    use cpui::accesskit::Role;
     use support::{Run, Stage, eventually};
     use tungstenite::Message;
+
+    let _language = astarot_i18n::testing::use_language("en");
+    struct Mirror;
+    impl ScreenReader for Mirror {
+        fn frame(&mut self) -> Result<Option<BgrImage>, &'static str> {
+            Ok(Some(BgrImage::filled(32, 16, 128)))
+        }
+    }
 
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
     let capture = FakeCapture::default();
     let run = Run::start_with(|settings, services| {
+        settings["TALK_AI_LOCAL_VISION"] = share.into();
+        services.talk_ai.screen = Arc::new(|source, _| {
+            assert_eq!(source, "vr");
+            Ok(Box::new(Mirror))
+        });
         settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
         settings["TALK_AI_LOCAL_URL"] = address.clone().into();
         services.audio = Arc::new(FakeAudio::with_mics(&[("Mic A", "{a}")], Some("{a}"), &[]));
@@ -2019,9 +2045,43 @@ fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
     stage.app.sync_talk_band(true);
     assert_eq!(read(socket.read().unwrap())["type"], "input_audio_buffer.append");
     eventually("sending", || link.talk_ai().sending_audio);
-    stage.app.sync_talk_band(true);
-    stage.app.sync_talk_band(false);
-    eventually("stop on indicator loss", || link.talk_ai().phase == Phase::Idle);
+    if share {
+        let mut page = talk_page::mount(&run, 900.);
+        let start = "Start screen sharing";
+        page.frames_until("screen controls", |s| s.find(Role::Button, start).is_some());
+        page.tab_to(Role::ComboBox, "Screen to show");
+        page.key(cpui::Key::Down);
+        page.click(Role::Button, start);
+        assert!(page.says("Headset view"));
+        assert_eq!(page.focused(), Some((Role::Button, "Cancel".into())));
+        page.key(cpui::Key::Enter);
+        assert!(page.find(Role::Button, "Agree and share").is_none());
+        assert!(link.talk_ai().sending_audio);
+        assert!(link.talk_ai().screen_source.is_none());
+        page.click(Role::Button, start);
+        stage.frames(1);
+        page.click(Role::Button, "Agree and share");
+        stage.app.sync_talk_band(true); // The earlier band showed audio alone.
+        stage.frames(1);
+        assert!(stage.says("Preparing to share Headset view"));
+        assert!(!run.received().iter().any(|name| name == "/set/enable/talk_ai_screen"));
+        stage.app.sync_talk_band(true);
+        stage.app.sync_talk_band(true);
+        eventually("screen sharing", || {
+            link.refresh_talk_ai();
+            link.talk_ai().sending_screen
+        });
+        page.frames(3);
+        page.click(Role::Button, "Stop sharing (ends the conversation)");
+        eventually("stop sharing", || link.talk_ai().phase == Phase::Idle);
+        for endpoint in ["/set/enable/talk_ai_screen", "/set/disable/talk_ai_screen"] {
+            assert_eq!(run.received().iter().filter(|name| *name == endpoint).count(), 1);
+        }
+    } else {
+        stage.app.sync_talk_band(true);
+        stage.app.sync_talk_band(false);
+        eventually("stop on indicator loss", || link.talk_ai().phase == Phase::Idle);
+    }
     assert_eq!(capture.opened().len(), 1);
     assert_eq!(run.received().iter().filter(|name| *name == "/set/enable/talk_ai_audio").count(), 1);
 }

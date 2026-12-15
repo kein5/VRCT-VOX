@@ -3,57 +3,14 @@
 mod support;
 
 use astarot_core::config::keys;
-use astarot_ui::core_link::{
-    CoreLink,
-    talk_ai::{Consent, Phase},
-};
-use astarot_ui::settings_frame::{FrameContext, PageId, SettingsFrame};
-use astarot_ui::talk_ai_page::TalkAiPage;
-use cpui::{App, Key, Ui, accesskit::Role};
-use segal_cpui::SegalTheme;
+use astarot_ui::core_link::talk_ai::{Consent, Phase};
+use astarot_ui::settings_frame::PageId;
+use cpui::{Key, accesskit::Role};
 use std::sync::Arc;
-use support::{Run, Stage};
-
-struct Host {
-    frame: SettingsFrame,
-    open: Option<PageId>,
-    theme: SegalTheme,
-    page: TalkAiPage,
-    link: Arc<CoreLink>,
-}
-
-impl App for Host {
-    fn ui(&mut self, ui: &mut Ui<'_>) {
-        let config = self.link.backend().core().config();
-        let cx = FrameContext {
-            theme: &self.theme,
-            config,
-            core: Some(&self.link),
-            width: ui.window_size().0,
-            in_scroll: false,
-            absent_sections: &[],
-            kept_pages: &[],
-        };
-        self.frame.show(ui, &cx, &mut |ui, page| {
-            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link)) {
-                self.open = Some(target);
-            }
-        });
-    }
-}
-
-fn mount(run: &Run, width: f32) -> Stage<Host> {
-    run.ready();
-    let theme = SegalTheme::dark_studio().with_reduced_motion(true);
-    let host = Host { frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
-    let features = run.link.backend().core().config().read_json(keys::EXPERIMENTAL_FEATURES);
-    let height = if features["talk_ai_proxy"] == true { 4200. } else { 2000. };
-    let mut stage = Stage::new(host, theme.to_cpui_theme(), width, height);
-    stage.frames_until("provider catalog", |s| {
-        s.find(Role::ComboBox, &astarot_i18n::keys::cpui::settings::talk_ai::PROVIDER.to_string()).is_some()
-    });
-    stage
-}
+use support::Run;
+#[path = "support/talk_page.rs"]
+mod talk_page;
+use talk_page::mount;
 
 #[test]
 fn changing_partner_clears_the_voice_and_never_starts_a_session() {

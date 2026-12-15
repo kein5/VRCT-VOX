@@ -99,6 +99,11 @@ impl Snapshot {
         }
     }
 
+    pub(crate) fn can_share(&self) -> bool {
+        self.mode == Some(Mode::Direct) && self.phase == Phase::Ready && self.session_id.is_some()
+            && self.screen_source.is_none() && !self.sending_screen && !self.share_output && !self.game_shared && !self.stream_shared
+    }
+
     fn active(&self) -> bool {
         matches!(self.phase, Phase::Connecting | Phase::Ready)
     }
@@ -128,6 +133,7 @@ pub enum Consent<'a> {
 
 enum Command {
     Band(TalkTarget, Phase),
+    ScreenBand(TalkTarget, String),
     Refresh,
     Control(TalkAction, TalkTarget),
 }
@@ -137,6 +143,8 @@ pub(super) struct Session {
     view: Snapshot,
     // No IPC until the main window has drawn this generation's band.
     consent: Option<(&'static str, Value)>,
+    screen_consent: Option<String>,
+    screen_reply: Option<RequestId>,
     audio_requested: bool,
     audio_reply: Option<RequestId>,
     start_failed: bool,
@@ -147,6 +155,16 @@ pub(super) struct Session {
 }
 
 impl Session {
+    fn confirm_screen(&mut self, generation: TalkTarget, destination: &str, source: &str) -> bool {
+        if self.view.generation != generation || !self.view.can_share()
+            || !matches!(source, "window" | "vr" | "monitor") || destination.is_empty() {
+            return false;
+        }
+        self.view.screen_source = Some(source.to_owned());
+        self.screen_consent = Some(destination.to_owned());
+        true
+    }
+
     fn notify(&mut self, next: Snapshot) {
         if self.consent.is_some() || self.view.mode != next.mode
             || (self.view.mode == Some(Mode::Direct) && next.provider_id != self.view.provider_id)
@@ -165,7 +183,12 @@ impl Session {
         }
     }
 
-    fn update(&mut self, next: Snapshot) {
+    fn update(&mut self, mut next: Snapshot) {
+        // Sharing never ends independently. A microphone event or earlier poll
+        // can still carry a snapshot taken before the screen request.
+        if next.active() && next.screen_source.is_none() {
+            next.screen_source.clone_from(&self.view.screen_source);
+        }
         if self.view.phase == Phase::Stopping && !next.active() {
             self.view = Snapshot::default();
         } else if self.view.active() && !(self.view.phase == Phase::Ready && next.phase == Phase::Connecting) {
@@ -175,6 +198,27 @@ impl Session {
     }
 
     pub(super) fn answer(&mut self, id: RequestId, outcome: &Result<Value, CoreError>) -> bool {
+        if self.screen_reply == Some(id) {
+            self.screen_reply = None;
+            match outcome {
+                Ok(value) => {
+                    if let Some(next) = Snapshot::read(value).filter(|s| s.session_id == self.view.session_id
+                        && s.mode == self.view.mode && s.provider_id == self.view.provider_id
+                        && (!s.active() || s.screen_source == self.view.screen_source)) {
+                        if !next.active() {
+                            self.update(next);
+                        }
+                    } else {
+                        self.start_failed = true;
+                    }
+                }
+                Err(error) => {
+                    self.view.screen_source = None;
+                    self.view.control_error = Some(error.error_code().unwrap_or("talk_request_failed").to_owned());
+                }
+            }
+            return true;
+        }
         if self.audio_reply == Some(id) {
             self.audio_reply = None;
             // The first microphone block can beat this reply. Never overwrite a
@@ -272,6 +316,10 @@ impl State {
 
     pub(super) fn clear_inactive_control(&mut self) {
         if !self.talk.view.active() {
+            self.talk.screen_consent = None;
+            if let Some(id) = self.talk.screen_reply.take() {
+                self.pending.remove(&id);
+            }
             if let Some(id) = self.talk.audio_reply.take() {
                 self.pending.remove(&id);
             }
@@ -287,6 +335,9 @@ impl State {
             self.pending.remove(&id);
         }
         if let Some(id) = self.talk.control {
+            self.pending.remove(&id);
+        }
+        if let Some(id) = self.talk.screen_reply {
             self.pending.remove(&id);
         }
         if let Some(id) = self.talk.audio_reply {
@@ -378,6 +429,17 @@ impl State {
                     _ => return None,
                 }
             }
+            Command::ScreenBand(generation, source) if generation == view.generation
+                && view.phase == Phase::Ready && view.screen_source.as_ref() == Some(&source) => {
+                let destination = self.talk.screen_consent.take()?;
+                let endpoint = "/set/enable/talk_ai_screen";
+                let data = json!({"session_id": view.session_id?, "destination": destination,
+                    "source": source, "consent": {"screen": true}, "indicator_visible": true});
+                let id = self.allocate_id();
+                self.talk.screen_reply = Some(id);
+                self.pending.insert(id, endpoint.to_owned());
+                return Some((id, endpoint, data));
+            }
             Command::Refresh if view.active() && self.talk.pending.is_none() => {
                 ("/get/data/talk_ai_status", Value::Null)
             }
@@ -403,11 +465,13 @@ impl State {
                 view.phase = Phase::Stopping;
                 view.error = None;
 
-                let endpoint = match view.mode? {
-                    Mode::Direct => "/set/disable/talk_ai",
-                    Mode::Proxy => "/set/disable/talk_ai_proxy",
-                };
-                (endpoint, Value::Null)
+                match view.mode? {
+                    Mode::Direct if view.screen_source.is_some() && self.talk.screen_consent.is_none()
+                        && self.talk.screen_reply.is_none() && !self.talk.start_failed =>
+                        ("/set/disable/talk_ai_screen", json!({"session_id": view.session_id?})),
+                    Mode::Direct => ("/set/disable/talk_ai", Value::Null),
+                    Mode::Proxy => ("/set/disable/talk_ai_proxy", Value::Null),
+                }
             }
             _ => return None,
         };
@@ -444,6 +508,17 @@ impl CoreLink {
         if cancelled {
             self.shared.wake();
         }
+    }
+
+    pub(crate) fn confirm_screen(&self, generation: TalkTarget, destination: &str, source: &str) {
+        let accepted = self.shared.lock().talk.confirm_screen(generation, destination, source);
+        if accepted {
+            self.shared.wake();
+        }
+    }
+
+    pub(crate) fn screen_band_shown(&self, generation: TalkTarget, source: String) {
+        self.talk_command(Command::ScreenBand(generation, source));
     }
 
     pub(crate) fn talk_band_shown(&self, generation: TalkTarget, phase: Phase) {
@@ -610,6 +685,51 @@ mod tests {
             assert_eq!(run.view(), Snapshot::default());
             previous = generation;
         }
+    }
+
+    #[test]
+    fn screen_consent_is_bound_to_one_source_and_generation_even_across_stale_reads() {
+        let run = Run::ready();
+        let mut previous = TalkTarget::default();
+        for (id, source) in [(1, "window"), (2, "vr"), (3, "monitor")] {
+            run.reply(run.start(), status(id, "ready"));
+            let generation = run.view().generation;
+            let shown = |target, source: &str| run.send(Command::ScreenBand(target, source.into()));
+            assert!(shown(generation, source).is_none());
+            let confirm = |target, source| run.0.lock().talk.confirm_screen(target, "test", source);
+            assert!(!confirm(previous, source));
+            assert!(!confirm(generation, "other"));
+            assert!(confirm(generation, source));
+            assert!(!confirm(generation, source));
+            run.push(status(id, "ready"));
+            assert!(shown(previous, source).is_none());
+            assert!(shown(generation, "other").is_none());
+            let (request, endpoint, data) = shown(generation, source).unwrap();
+            assert_eq!(endpoint, "/set/enable/talk_ai_screen");
+            assert_eq!(data, json!({"session_id":id, "destination":"test", "source":source,
+                "consent":{"screen":true}, "indicator_visible":true}));
+            assert!(shown(generation, source).is_none());
+            let (stop, endpoint, _) = run.send(Command::Control(TalkAction::Stop, generation)).unwrap();
+            assert_eq!(endpoint, "/set/disable/talk_ai");
+            run.reply(stop, json!({"phase":"idle"}));
+            run.reply(request, status(id, "ready"));
+            assert_eq!(run.view(), Snapshot::default());
+            previous = generation;
+        }
+    }
+
+    #[test]
+    fn screen_sharing_is_unavailable_with_public_answers_or_proxy_mode() {
+        let mut view = Snapshot::read(&status(1, "ready")).unwrap();
+        assert!(view.can_share());
+        view.game_shared = true;
+        assert!(!view.can_share());
+        view.game_shared = false;
+        view.stream_shared = true;
+        assert!(!view.can_share());
+        view.stream_shared = false;
+        view.mode = Some(Mode::Proxy);
+        assert!(!view.can_share());
     }
 
     #[test]

@@ -277,7 +277,7 @@ fn screen_requires_separate_consent_and_keeps_only_the_latest_jpeg() {
                 .unwrap();
             let pixels =
                 image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
-            assert_eq!((pixels.width(), pixels.height()), (1024, 512));
+            assert_eq!((pixels.width(), pixels.height()), (768, 384));
         }
         let previous = read(&mut socket);
         assert_eq!(
@@ -303,6 +303,7 @@ fn screen_requires_separate_consent_and_keeps_only_the_latest_jpeg() {
         "/set/data/talk_ai_auth_key",
         Some(json!("test-loopback-key")),
     );
+    ui.ok("/set/data/talk_ai_screen_long_edge", Some(json!(768)));
     ui.ok("/set/data/talk_ai_screen_detail", Some(json!("low")));
     ui.ok("/set/data/talk_ai_screen_interval_ms", Some(json!(250)));
     let started = ui.ok(
@@ -839,6 +840,58 @@ fn the_local_server_is_checked_only_on_request_and_says_why_it_did_not_answer() 
     );
     ui.ok("/set/disable/talk_ai", None);
     server.join().unwrap();
+    ui.stop();
+}
+
+#[test]
+fn screen_picker_cancellation_source_loss_and_stop_end_the_conversation() {
+    use astarot_core::controller::talk_ai::{BgrImage, ScreenReader};
+    use std::{sync::Arc, thread, time::{Duration, Instant}};
+
+    struct Source(bool);
+    impl ScreenReader for Source {
+        fn frame(&mut self) -> Result<Option<BgrImage>, &'static str> {
+            if self.0 { Err("talk_window_unavailable") } else { Ok(None) }
+        }
+    }
+    let mut setup = Setup::default();
+    setup.services.talk_ai.screen = Arc::new(|source, _| match source {
+        "monitor" => Err(astarot_core::errors::UiErrorCode::TalkScreenCancelled.as_str()),
+        "window" => Ok(Box::new(Source(true))),
+        "vr" => Ok(Box::new(Source(false))),
+        _ => panic!("unexpected source"),
+    });
+    let ui = Ui::with(setup);
+    ui.ready();
+    ui.ok("/set/enable/talk_ai_local_vision", None);
+    for (source, error) in [("monitor", "talk_screen_cancelled"), ("window", "talk_window_unavailable"), ("vr", "")] {
+        let (id, server) = connect_local(&ui);
+        let destination = ui.ok("/get/data/talk_ai_local_url", None);
+        let mut request = json!({"session_id":id, "destination":destination, "source":source, "indicator_visible":true});
+        assert_eq!(common::error_code(&ui.request("/set/enable/talk_ai_screen", Some(request.clone()))), "talk_consent_required");
+        request["consent"] = json!({"screen":true});
+        ui.ok("/set/enable/talk_ai_screen", Some(request));
+        if error.is_empty() {
+            let stop = |session| ui.ok("/set/disable/talk_ai_screen", Some(json!({"session_id":session})));
+            assert_eq!(stop(json!(0))["phase"], "ready");
+            assert_eq!(stop(id)["phase"], "idle");
+        } else {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                let status = ui.ok("/get/data/talk_ai_status", None);
+                if status["phase"] == "failed" {
+                    assert_eq!(status["error"], error);
+                    assert_eq!(status["sending_screen"], false);
+                    assert_eq!(status["sending_audio"], false);
+                    assert!(status["screen_source"].is_null());
+                    break;
+                }
+                assert!(Instant::now() < deadline, "{status}");
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+        server.join().unwrap();
+    }
     ui.stop();
 }
 
