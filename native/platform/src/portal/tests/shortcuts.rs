@@ -111,6 +111,15 @@ impl Desktop {
     fn bind_keys(&mut self, trigger: &str, code: u32, items: &[(&str, &str)]) -> OwnedObjectPath {
         let register = self.call("Register", "org.freedesktop.host.portal.Registry");
         run(self.service.reply(&register.header(), &()));
+        self.bind_registered(trigger, code, items)
+    }
+
+    fn bind_registered(
+        &mut self,
+        trigger: &str,
+        code: u32,
+        items: &[(&str, &str)],
+    ) -> OwnedObjectPath {
         let version = self.call("Get", "org.freedesktop.DBus.Properties");
         run(self.service.reply(&version.header(), &Variant::from(2u32)));
         let (msg, handles) = self.create(KEYS);
@@ -184,6 +193,10 @@ fn only_current_grants_fire_once_per_press_and_edits_replace_the_whole_session()
         &[(STOP, "Meta+S"), ("legacy", "Alt+F1"), (INTERRUPT, "")],
     );
     client.assigned(STOP, "Meta+S");
+    // The worker publishes Active before it drains the signal queue. A later
+    // update on that same stream proves it passed the pre-bind activation.
+    desktop.changed(&old, &[(STOP, "Super+S")]);
+    client.assigned(STOP, "Super+S");
     assert!(
         client.presses.try_recv().is_err(),
         "a press before BindShortcuts completed"
@@ -193,7 +206,7 @@ fn only_current_grants_fire_once_per_press_and_edits_replace_the_whole_session()
     desktop.key(&old, STOP, "Activated");
     desktop.key(&old, STOP, "Activated");
     desktop.key(&old, STOP, "Deactivated");
-    desktop.changed(&old, &[(INTERRUPT, "Alt+I")]);
+    desktop.changed(&old, &[(STOP, ""), (INTERRUPT, "Alt+I")]);
     client.assigned(INTERRUPT, "Alt+I");
     assert_eq!(client.presses.try_iter().collect::<Vec<_>>(), [STOP]);
     client.keys.pause();
@@ -206,7 +219,7 @@ fn only_current_grants_fire_once_per_press_and_edits_replace_the_whole_session()
     client.assigned(INTERRUPT, "Ctrl+I");
     client.keys.replace(batch("Ctrl+S"));
     desktop.key(&old, INTERRUPT, "Activated");
-    desktop.changed(&old, &[(STOP, "Alt+S")]);
+    desktop.changed(&old, &[(INTERRUPT, ""), (STOP, "Alt+S")]);
     client.assigned(STOP, "Alt+S");
     assert_eq!(client.presses.try_iter().collect::<Vec<_>>(), [INTERRUPT]);
     client.keys.replace(batch("Alt+PageUp"));
@@ -216,7 +229,7 @@ fn only_current_grants_fire_once_per_press_and_edits_replace_the_whole_session()
     desktop.key(&old, STOP, "Activated");
     desktop.changed(&old, &[(INTERRUPT, "Old key")]);
     desktop.key(&new, STOP, "Activated");
-    desktop.changed(&new, &[]);
+    desktop.changed(&new, &[(STOP, "")]);
     client.wait(ShortcutStatus::Active {
         configurable: true,
         assigned: HashMap::new().into(),
@@ -308,8 +321,176 @@ fn registration_failure_is_distinct_from_a_cancelled_permission_dialog() {
     let register = desktop.call("Register", "org.freedesktop.host.portal.Registry");
     run(desktop.service.reply_error(
         &register.header(),
-        "org.freedesktop.DBus.Error.UnknownMethod",
+        "org.freedesktop.DBus.Error.AccessDenied",
         &(),
     ));
     client.wait(ShortcutStatus::RegistrationFailed);
+}
+
+#[test]
+fn legacy_portal_binds_without_registry_and_accepts_only_current_grants() {
+    let mut desktop = Desktop::new();
+    let client = Client::new(&desktop);
+    client.keys.replace(batch("Ctrl+S"));
+    let register = desktop.call("Register", "org.freedesktop.host.portal.Registry");
+    run(desktop.service.reply_error(
+        &register.header(),
+        "org.freedesktop.DBus.Error.UnknownInterface",
+        &(),
+    ));
+    let path = desktop.bind_registered("CTRL+s", 0, &[(STOP, "Ctrl+S")]);
+    client.assigned(STOP, "Ctrl+S");
+    desktop.key(&path, INTERRUPT, "Activated");
+    desktop.key(&path, STOP, "Activated");
+    desktop.changed(&path, &[(STOP, "Meta+S")]);
+    client.assigned(STOP, "Meta+S");
+    assert_eq!(client.presses.try_iter().collect::<Vec<_>>(), [STOP]);
+    drop(client);
+    desktop.close(SESSION, &path);
+}
+
+#[test]
+fn changes_leave_other_grants_and_held_keys_alone() {
+    let mut desktop = Desktop::new();
+    let client = Client::new(&desktop);
+    client.keys.replace(batch("Ctrl+S"));
+    let path = desktop.bind_keys("CTRL+s", 0, &[(STOP, "Ctrl+S"), (INTERRUPT, "Alt+I")]);
+    desktop.changed(&path, &[(INTERRUPT, "Ctrl+I"), ("legacy", "Alt+F1")]);
+    client.wait(ShortcutStatus::Active {
+        configurable: true,
+        assigned: HashMap::from([
+            (STOP.into(), "Ctrl+S".into()),
+            (INTERRUPT.into(), "Ctrl+I".into()),
+        ])
+        .into(),
+    });
+    desktop.key(&path, STOP, "Activated");
+    desktop.key(&path, INTERRUPT, "Activated");
+    desktop.changed(&path, &[]);
+    desktop.changed(&path, &[(INTERRUPT, "")]);
+    client.assigned(STOP, "Ctrl+S");
+    desktop.key(&path, STOP, "Activated");
+    desktop.key(&path, STOP, "Deactivated");
+    desktop.key(&path, STOP, "Activated");
+    desktop.key(&path, INTERRUPT, "Activated");
+    desktop.changed(&path, &[(INTERRUPT, "Meta+I"), (STOP, "")]);
+    client.assigned(INTERRUPT, "Meta+I");
+    desktop.key(&path, INTERRUPT, "Activated");
+    desktop.changed(&path, &[(INTERRUPT, "Super+I")]);
+    client.assigned(INTERRUPT, "Super+I");
+    assert_eq!(
+        client.presses.try_iter().collect::<Vec<_>>(),
+        [STOP, INTERRUPT, STOP, INTERRUPT]
+    );
+    drop(client);
+    desktop.close(SESSION, &path);
+}
+
+#[test]
+fn editing_suppresses_presses_but_releases_and_new_presses_do_not_wait_for_configure() {
+    let mut desktop = Desktop::new();
+    let client = Client::new(&desktop);
+    client.keys.replace(batch("Ctrl+S"));
+    let path = desktop.bind_keys("CTRL+s", 0, &[(STOP, "Ctrl+S")]);
+    client.assigned(STOP, "Ctrl+S");
+    client.keys.pause();
+    client.keys.configure();
+    let configure = desktop.call("ConfigureShortcuts", KEYS.interface());
+    desktop.key(&path, STOP, "Activated");
+    desktop.key(&path, STOP, "Deactivated");
+    desktop.changed(&path, &[(STOP, "Meta+S")]);
+    client.assigned(STOP, "Meta+S");
+    client.keys.replace(batch("Ctrl+S"));
+    desktop.key(&path, STOP, "Activated");
+    desktop.changed(&path, &[(STOP, "Super+S")]);
+    client.assigned(STOP, "Super+S");
+    assert_eq!(client.presses.try_iter().collect::<Vec<_>>(), [STOP]);
+    run(desktop.service.reply(&configure.header(), &()));
+    drop(client);
+    desktop.close(SESSION, &path);
+}
+
+#[test]
+fn configure_retries_transient_errors_but_disables_an_unsupported_method() {
+    let mut desktop = Desktop::new();
+    let client = Client::new(&desktop);
+    client.keys.replace(batch("Ctrl+S"));
+    let path = desktop.bind_keys("CTRL+s", 0, &[(STOP, "Ctrl+S")]);
+    client.assigned(STOP, "Ctrl+S");
+    client.keys.pause();
+    client.keys.configure();
+    let first = desktop.call("ConfigureShortcuts", KEYS.interface());
+    run(desktop
+        .service
+        .reply_error(&first.header(), "org.freedesktop.DBus.Error.NoReply", &()));
+    desktop.changed(&path, &[(STOP, "Meta+S")]);
+    client.assigned(STOP, "Meta+S");
+    client.keys.configure();
+    let second = desktop.call("ConfigureShortcuts", KEYS.interface());
+    run(desktop.service.reply_error(
+        &second.header(),
+        "org.freedesktop.DBus.Error.UnknownMethod",
+        &(),
+    ));
+    client.wait(ShortcutStatus::Active {
+        configurable: false,
+        assigned: HashMap::from([(STOP.into(), "Meta+S".into())]).into(),
+    });
+    drop(client);
+    desktop.close(SESSION, &path);
+}
+
+#[test]
+fn resuming_skips_queued_presses_but_keeps_releases_and_later_activations() {
+    let mut desktop = Desktop::new();
+    let address = desktop.address.clone();
+    let (opened, connection) = mpsc::channel();
+    let (woke, updates) = mpsc::channel();
+    let (resume, blocked) = mpsc::channel();
+    let blocked = Mutex::new(blocked);
+    let (press, presses) = mpsc::channel();
+    let keys = PortalHotkeys::spawn(
+        Arc::new(move |id| {
+            let _ = press.send(id.0.clone());
+        }),
+        Arc::new(move || {
+            let _ = woke.send(());
+            // Hold the worker after publishing each update so that a press
+            // can be received on the bus but still be waiting in its queue.
+            let _ = blocked
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
+        }),
+        move |check| {
+            let pair = Portal::connect(
+                KEYS,
+                deadline(),
+                check,
+                Builder::address(address.as_str()).build(),
+            )?;
+            opened.send(pair.0.connection().clone()).unwrap();
+            Ok(pair)
+        },
+        Duration::ZERO,
+    )
+    .unwrap();
+    keys.replace(batch("Ctrl+S"));
+    let path = desktop.bind_keys("CTRL+s", 0, &[(STOP, "Ctrl+S")]);
+    let connection = connection.recv_timeout(Duration::from_secs(10)).unwrap();
+    updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    keys.pause();
+    desktop.key(&path, STOP, "Activated");
+    desktop.key(&path, STOP, "Deactivated");
+    flush(&desktop.service);
+    flush(&connection);
+    keys.replace(batch("Ctrl+S"));
+    desktop.key(&path, STOP, "Activated");
+    desktop.changed(&path, &[(STOP, "Meta+S")]);
+    resume.send(()).unwrap();
+    updates.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(presses.try_iter().collect::<Vec<_>>(), [STOP]);
+    drop(keys);
+    resume.send(()).unwrap();
+    desktop.close(SESSION, &path);
 }

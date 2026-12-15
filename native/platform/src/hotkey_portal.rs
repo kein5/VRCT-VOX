@@ -1,12 +1,12 @@
 //! Wayland global keys. Only the worker owns portal sessions. A new batch
 //! invalidates the old one immediately, even during a permission dialog.
 use crate::hotkey::{DesktopShortcuts, ShortcutStatus};
-use crate::portal::{DESKTOP, Error, Event, Feature, Portal, Signals};
+use crate::portal::{DESKTOP, Error, Event, Feature, Portal, Signals, unsupported_method};
 use crate::wait::wait_until;
 use crate::{AppWaker, Chord, HotkeyBinding, HotkeyError, HotkeyHandler, HotkeyId, HotkeyService};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::{Future, poll_fn};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, Weak, mpsc};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
@@ -28,6 +28,7 @@ struct State {
     revision: u64,
     batch: Batch,
     paused: bool,
+    inbox: Weak<Mutex<Inbox>>,
     configure: bool,
     status: ShortcutStatus,
 }
@@ -159,7 +160,12 @@ impl HotkeyService for PortalHotkeys {
 impl DesktopShortcuts for PortalHotkeys {
     fn replace(&self, bindings: Batch) {
         let mut state = self.state.lock().unwrap();
-        state.paused = false;
+        if state.paused {
+            if let Some(inbox) = state.inbox.upgrade() {
+                inbox.lock().unwrap().finish_edit();
+            }
+            state.paused = false;
+        }
         // A language change updates the next dialog's labels, but does not
         // warrant another permission prompt (especially after cancellation).
         let changed = state
@@ -188,6 +194,39 @@ impl DesktopShortcuts for PortalHotkeys {
 
 fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(180)
+}
+
+/// A signal may already have arrived when the UI resumes shortcuts.
+/// Mark those events as paused without discarding releases or changes.
+struct Inbox {
+    signals: Signals,
+    during_edit: VecDeque<Event>,
+}
+
+impl Inbox {
+    fn finish_edit(&mut self) {
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        // Only poll what is already buffered. Bound the work on the UI thread.
+        for _ in 0..self.signals.signal_capacity() {
+            let Poll::Ready(event) = std::pin::pin!(self.signals.next_event()).poll(&mut cx) else {
+                break;
+            };
+            let ended = matches!(event, Event::Closed | Event::Lost);
+            self.during_edit.push_back(event);
+            if ended {
+                break;
+            }
+        }
+    }
+
+    fn poll(&mut self, cx: &mut std::task::Context<'_>, paused: bool) -> Poll<(Event, bool)> {
+        if let Some(event) = self.during_edit.pop_front() {
+            return Poll::Ready((event, true));
+        }
+        std::pin::pin!(self.signals.next_event())
+            .poll(cx)
+            .map(|event| (event, paused))
+    }
 }
 
 struct Job<'a> {
@@ -272,7 +311,12 @@ impl Job<'_> {
         })
     }
 
-    fn session(&self, mut bus: Portal, mut signals: Signals, batch: &Batch) -> Result<(), Error> {
+    fn session(&self, mut bus: Portal, signals: Signals, batch: &Batch) -> Result<(), Error> {
+        let inbox = Arc::new(Mutex::new(Inbox {
+            signals,
+            during_edit: VecDeque::new(),
+        }));
+        self.state.lock().unwrap().inbox = Arc::downgrade(&inbox);
         let Bound {
             session,
             mut configurable,
@@ -286,55 +330,67 @@ impl Job<'_> {
             configurable,
             assigned: assigned.clone(),
         });
+        // Keep polling the signal stream during ConfigureShortcuts. Blocking
+        // here would replay keys pressed in the editor after the page closed.
+        let configure = || async {
+            bus.connection()
+                .call_method(
+                    Some(bus.destination()),
+                    DESKTOP,
+                    Some(INTERFACE),
+                    "ConfigureShortcuts",
+                    &(&session, "", HashMap::<&str, Variant>::new()),
+                )
+                .await
+        };
+        let mut pending = None;
         loop {
-            // wait_until polls even on a quiet bus, including for configure and cancellation.
             let event = {
-                let mut next = std::pin::pin!(signals.next_event());
                 wait_until(
                     Instant::now() + Duration::from_secs(86400),
                     check,
                     poll_fn(|cx| {
-                        if std::mem::take(&mut self.state.lock().unwrap().configure) {
-                            Poll::Ready(None)
-                        } else {
-                            next.as_mut().poll(cx).map(Some)
+                        let requested = std::mem::take(&mut self.state.lock().unwrap().configure);
+                        if requested && configurable && pending.is_none() {
+                            pending = Some((
+                                Instant::now() + Duration::from_secs(5),
+                                Box::pin(configure()),
+                            ));
                         }
+                        if let Some((until, call)) = pending.as_mut() {
+                            let reply = call.as_mut().poll(cx);
+                            if reply.is_ready() || Instant::now() >= *until {
+                                pending = None;
+                                if let Poll::Ready(Err(e)) = reply
+                                    && unsupported_method(&e)
+                                {
+                                    return Poll::Ready(None);
+                                }
+                            }
+                        }
+                        // Read the pause flag and dequeue under the same lock
+                        // as the resume checkpoint. Poll once, never wait here.
+                        let state = self.state.lock().unwrap();
+                        inbox.lock().unwrap().poll(cx, state.paused).map(Some)
                     }),
                 )
             };
-            let message = match event {
+            let (message, paused) = match event {
                 Err(Error::Timeout) => continue,
                 Err(e) => return Err(e),
                 Ok(None) => {
-                    if configurable
-                        && !matches!(
-                            wait_until(
-                                Instant::now() + Duration::from_secs(5),
-                                check,
-                                bus.connection().call_method(
-                                    Some(bus.destination()),
-                                    DESKTOP,
-                                    Some(INTERFACE),
-                                    "ConfigureShortcuts",
-                                    &(&session, "", HashMap::<&str, Variant>::new())
-                                )
-                            ),
-                            Ok(Ok(_))
-                        )
-                    {
-                        configurable = false;
-                        self.publish(ShortcutStatus::Active {
-                            configurable,
-                            assigned: assigned.clone(),
-                        });
-                    }
+                    configurable = false;
+                    self.publish(ShortcutStatus::Active {
+                        configurable,
+                        assigned: assigned.clone(),
+                    });
                     continue;
                 }
-                Ok(Some(Event::Lost | Event::Closed)) => {
+                Ok(Some((Event::Lost | Event::Closed, _))) => {
                     self.publish(ShortcutStatus::Pending);
                     return Ok(());
                 }
-                Ok(Some(Event::Signal(message))) => message,
+                Ok(Some((Event::Signal(message), paused))) => (message, paused),
             };
             let header = message.header();
             if message.recv_position() <= bound_at
@@ -350,10 +406,10 @@ impl Job<'_> {
                     else {
                         continue;
                     };
-                    if !signals.is_current(&path) {
+                    if path != session {
                         continue;
                     }
-                    assigned = Arc::new(descriptions(keys, batch));
+                    apply_changes(Arc::make_mut(&mut assigned), keys, batch);
                     held.retain(|id| assigned.contains_key(id));
                     self.publish(ShortcutStatus::Active {
                         configurable,
@@ -368,14 +424,14 @@ impl Job<'_> {
                     else {
                         continue;
                     };
-                    if !signals.is_current(&path) || !assigned.contains_key(&id) {
+                    if path != session || !assigned.contains_key(&id) {
                         continue;
                     }
                     if member == "Deactivated" {
                         held.remove(&id);
                     } else if held.insert(id.clone()) {
                         let state = self.state.lock().unwrap();
-                        if state.revision == self.revision && !state.paused {
+                        if state.revision == self.revision && !paused && !state.paused {
                             drop(state);
                             (self.handler)(&HotkeyId(id));
                         }
@@ -395,14 +451,31 @@ fn shortcuts(mut results: Properties) -> Result<Shortcuts, Error> {
 }
 
 fn descriptions(entries: Shortcuts, batch: &Batch) -> HashMap<String, String> {
-    entries
-        .into_iter()
-        .filter(|(id, _)| batch.iter().any(|(b, _)| b.id.0 == *id))
-        .filter_map(|(id, mut props)| {
-            let text = String::try_from(props.remove("trigger_description")?).ok()?;
-            (!text.trim().is_empty()).then_some((id, text))
-        })
-        .collect()
+    let mut assigned = HashMap::new();
+    apply_changes(&mut assigned, entries, batch);
+    assigned
+}
+
+/// ShortcutsChanged only describes changed IDs. An entry without a
+/// usable trigger clears that ID. Omitted IDs keep their grants.
+fn apply_changes(assigned: &mut HashMap<String, String>, entries: Shortcuts, batch: &Batch) {
+    for (id, mut props) in entries {
+        if !batch.iter().any(|(binding, _)| binding.id.0 == id) {
+            continue;
+        }
+        match props
+            .remove("trigger_description")
+            .and_then(|value| String::try_from(value).ok())
+            .filter(|text| !text.trim().is_empty())
+        {
+            Some(text) => {
+                assigned.insert(id, text);
+            }
+            None => {
+                assigned.remove(&id);
+            }
+        }
+    }
 }
 
 const SYMBOL_KEYS: [(char, &str); 11] = [
