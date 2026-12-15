@@ -229,6 +229,32 @@ The Tauri app through 0.8.x bundled three.js (MIT, three.js authors) and
 @pixiv/three-vrm with its packages (MIT, pixiv Inc.) for the AI avatar
 window (#977). The CPUI app does not bundle these libraries.
 
+## Talk AI desktop avatar
+
+Bevy, bevy_vrm and bevy_shader_mtoon render the local VRM file that the
+user selects. The packages include their Rust license texts and no avatar model.
+The following notice covers the MikkTSpace code in bevy_mikktspace.
+
+```text
+Copyright (C) 2011 by Morten S. Mikkelsen
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
+
 ## Rust crates in VRCT-VOX builds
 
 The application, the RVC worker (`astarot-rvc-worker`) and the VOICEVOX worker

@@ -4,6 +4,7 @@
 //! (no WebView IPC or JSON line protocol). Layout is based on the 860×640 Dark Studio PoC
 //! settings prototype while keeping every control backed by real persisted settings.
 
+mod avatar;
 pub(crate) mod talk_ai;
 
 use std::path::{Path, PathBuf};
@@ -222,6 +223,7 @@ pub struct SettingsApp {
     /// are not seen meanwhile.
     main_minimized: bool,
     talk_indicator: talk_ai::Indicator,
+    avatar: avatar::Avatar,
     /// The main window, drawn with the keyboard while still read as minimized, has woken the
     /// app once since it was minimized.
     restore_woken: bool,
@@ -574,6 +576,7 @@ impl SettingsApp {
             hidden_in_tray: false,
             main_minimized: false,
             talk_indicator: Default::default(),
+            avatar: Default::default(),
             restore_woken: false,
             close_config_on_exit: true,
             place_saver: Mutex::new(PlaceSaver::default()),
@@ -3930,7 +3933,7 @@ impl SettingsApp {
 
         // Talk AI stays out of navigation until its consent and stop controls ship.
         if page.id() == PageId::TalkAi && !self.hidden_in_tray && !self.window_minimized() {
-            if let Some(open) = self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref()) {
+            if let Some(open) = self.talk_ai.show(ui, theme, page, &self.config, self.core_link.as_deref(), self.platform.dialogs.as_ref()) {
                 self.page_to_open = Some(open);
             }
         } else {

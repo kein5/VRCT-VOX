@@ -294,6 +294,12 @@ impl X11OverlayBackend {
         had_caption: bool,
         spec: &OverlayWindowSpec,
     ) -> Result<bool, OverlayError> {
+        if let Some(frame) = &spec.frame {
+            if depth != 32 {
+                return Err(OverlayError::Unsupported("ARGB avatar"));
+            }
+            return self.install_pixels(win, gc, depth, visual, frame);
+        }
         let Some(caption_text) = spec.caption_text.as_deref() else {
             if had_caption {
                 self.conn
@@ -331,6 +337,10 @@ impl X11OverlayBackend {
             spec.transparent && depth == 32,
             spec.font_path.as_deref(),
         );
+        self.install_pixels(win, gc, depth, visual, &surface)
+    }
+
+    fn install_pixels(&self, win: Window, gc: xproto::Gcontext, depth: u8, visual: Visualid, surface: &CaptionSurface) -> Result<bool, OverlayError> {
         let width = u16::try_from(surface.width)
             .map_err(|_| OverlayError::Backend("x11 pixmap width overflow".to_string()))?;
         let height = u16::try_from(surface.height)
@@ -353,7 +363,7 @@ impl X11OverlayBackend {
             gc,
             depth,
             visual,
-            &surface,
+            surface,
         )
         .and_then(|()| {
             self.conn

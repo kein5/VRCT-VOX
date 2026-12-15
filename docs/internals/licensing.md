@@ -950,6 +950,10 @@ The CPUI app uses `trimasel-conversion` and `trimasel-platform` on both platform
 
 PR #2220 removed the Tauri and React desktop UI, including the avatar window that used three.js and @pixiv/three-vrm. Its Playwright and Storybook projects also went away. The older entries about those dependencies and build commands document previous packages. CPUI credits VOICEVOX in `native/ui/src/about_page.rs`.
 
+## CPUI desktop avatar (2026-12-15)
+
+The desktop executable renders a local VRM in a child process with Bevy 0.20.0, bevy_vrm 0.5.0 and bevy_shader_mtoon 0.5.0 (MIT or Apache-2.0). It ships no model. The [license register](../../licenses/rust/supplements.json) records the upstream sources for crates whose packages omit the texts. For constgebra 0.1.4 we chose Apache-2.0 from the two licenses in its manifest. [NOTICE](../../NOTICE.md) includes the Zlib notice from the source of bevy_mikktspace 1.0.0.
+
 ---
 
 # 配布境界と原典（日本語版）
@@ -1900,3 +1904,7 @@ CPUIのアプリは両OSで`trimasel-conversion`と`trimasel-platform`を使う�
 ## デスクトップ画面の依存関係の削除（2026-12-14）
 
 PR #2220でTauriとReactのデスクトップ画面を削除しました。three.jsと@pixiv/three-vrmを使うアバター画面も対象です。旧画面のPlaywrightとStorybookのプロジェクトも削除しました。これらの依存関係とビルドコマンドに関する以前の記録は旧版のものです。CPUI版でVOICEVOXのクレジットを表示する箇所は`native/ui/src/about_page.rs`です。
+
+## CPUI版のAIの姿（2026-12-15）
+
+デスクトップアプリは子プロセスで手元のVRMを描画します。Bevy 0.20.0、bevy_vrm 0.5.0、bevy_shader_mtoon 0.5.0を使います（MITまたはApache-2.0）。モデルは同梱しません。クレートにライセンス本文がない場合は[台帳](../../licenses/rust/supplements.json)に本文の入手先を記録しました。constgebra 0.1.4はマニフェストに記載された2つのライセンスからApache-2.0を選びました。bevy_mikktspace 1.0.0のソースにあるZlibの表示は[NOTICE](../../NOTICE.md)に収録しました。

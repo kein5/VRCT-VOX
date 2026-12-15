@@ -20,6 +20,8 @@ use crate::settings_frame::{PageId, PageUi};
 mod proxy;
 use proxy::Proxy;
 
+mod avatar;
+
 const PROVIDER: &str = "talk_ai_provider";
 const VOICE: &str = "talk_ai_voice";
 const INSTRUCTIONS: &str = "talk_ai_instructions";
@@ -60,6 +62,7 @@ impl Read {
 pub struct TalkAiPage {
     open: bool,
     proxy: Proxy,
+    picker_error: Option<Key>,
     writes: Writes,
     fields: Texts,
     catalog: Read,
@@ -352,7 +355,7 @@ impl TalkAiPage {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>) -> Option<PageId> {
+    pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>, dialogs: &dyn astarot_platform::DialogService) -> Option<PageId> {
         let mut open = None;
         let ready = link.filter(|link| link.is_ready());
         if let Some(link) = ready {
@@ -506,6 +509,7 @@ impl TalkAiPage {
             } else {
                 self.screen(ui, theme, page, config, edit);
             }
+            self.avatar(ui, theme, page, config, edit, dialogs);
         });
         open
     }
@@ -722,7 +726,7 @@ impl TalkAiPage {
     }
 }
 
-fn numbers(saved: i64, choices: [i64; 5], label: impl Fn(i64) -> String) -> Vec<(String, String)> {
+fn numbers<const N: usize>(saved: i64, choices: [i64; N], label: impl Fn(i64) -> String) -> Vec<(String, String)> {
     let mut values = choices.to_vec();
     if !values.contains(&saved) {
         values.push(saved);

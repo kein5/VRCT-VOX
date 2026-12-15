@@ -198,6 +198,123 @@
         "LICENSE": "https://github.com/kein5/trimasel/blob/30fe6dbd95ee07f95f4dd1d0ffc88baac6366774/LICENSE"
       },
       "note": "The workspace root carries the MIT license."
+    },
+    "accesskit-0.24.1": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-APACHE",
+        "AUTHORS": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/AUTHORS",
+        "LICENSE.chromium": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE.chromium"
+      },
+      "note": "Published from a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969. Use the matching upstream repository texts."
+    },
+    "bevy_shader_mtoon-0.5.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-APACHE"
+      },
+      "note": "Published from 3c46eab833f8a63d934835606dc63141d11aa24c. Use the matching upstream repository texts."
+    },
+    "bevy_vrm-0.5.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-APACHE"
+      },
+      "note": "Published from 3c46eab833f8a63d934835606dc63141d11aa24c. Use the matching upstream repository texts."
+    },
+    "constgebra-0.1.4": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-APACHE": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      },
+      "note": "Published from eae8e094e5779f42f1db2a7adf9036aa33744bc8. Use Apache-2.0 under the MIT OR Apache-2.0 declaration. Neither the published archive nor its source tree includes LICENSE or NOTICE."
+    },
+    "encase_derive-0.12.1": {
+      "license": "MIT-0",
+      "files": {
+        "LICENSE": "https://raw.githubusercontent.com/teoxoy/encase/561121cd17298355de74c07a7206eb8329fd8347/LICENSE"
+      },
+      "note": "Published from 561121cd17298355de74c07a7206eb8329fd8347. Use the matching upstream repository texts."
+    },
+    "encase_derive_impl-0.12.1": {
+      "license": "MIT-0",
+      "files": {
+        "LICENSE": "https://raw.githubusercontent.com/teoxoy/encase/561121cd17298355de74c07a7206eb8329fd8347/LICENSE"
+      },
+      "note": "Published from 561121cd17298355de74c07a7206eb8329fd8347. Use the matching upstream repository texts."
+    },
+    "mutants-0.0.3": {
+      "license": "MIT",
+      "files": {
+        "LICENSE": "https://raw.githubusercontent.com/sourcefrog/cargo-mutants/9685de346012afb9c379432eaf9c6960e22185df/LICENSE"
+      },
+      "note": "Published from 9685de346012afb9c379432eaf9c6960e22185df. Use the matching upstream repository texts."
+    },
+    "profiling-1.0.18": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE"
+      },
+      "note": "Published from 8271551172eb6fa4cba47369aedd93790c623df9. Use the matching upstream repository texts."
+    },
+    "serde_vrm-0.5.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/unavi-xyz/bevy_vrm/3c46eab833f8a63d934835606dc63141d11aa24c/LICENSE-APACHE"
+      },
+      "note": "Published from 3c46eab833f8a63d934835606dc63141d11aa24c. Use the matching upstream repository texts."
+    },
+    "spirv-0.4.0+sdk-1.4.341.0": {
+      "license": "Apache-2.0",
+      "files": {
+        "LICENSE": "https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE"
+      },
+      "note": "Published from 8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4. Use the matching upstream repository texts."
+    },
+    "wesl-0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-APACHE"
+      },
+      "note": "Published from 3ab716c0910e77f30c20415c9263cfaf6994f777. Use the matching upstream repository texts."
+    },
+    "wesl-core-0.1.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3840691945a378d433c7d8653da9cf03e5ff8a81/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3840691945a378d433c7d8653da9cf03e5ff8a81/LICENSE-APACHE"
+      },
+      "note": "Published from 3840691945a378d433c7d8653da9cf03e5ff8a81. Use the matching upstream repository texts."
+    },
+    "wesl-macros-0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-APACHE"
+      },
+      "note": "Published from 3ab716c0910e77f30c20415c9263cfaf6994f777. Use the matching upstream repository texts."
+    },
+    "wgsl-parse-0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-APACHE"
+      },
+      "note": "Published from 3ab716c0910e77f30c20415c9263cfaf6994f777. Use the matching upstream repository texts."
+    },
+    "wgsl-types-0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "files": {
+        "LICENSE-MIT": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-MIT",
+        "LICENSE-APACHE": "https://raw.githubusercontent.com/webgpu-tools/wesl-rs/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-APACHE"
+      },
+      "note": "Published from 3ab716c0910e77f30c20415c9263cfaf6994f777. Use the matching upstream repository texts."
     }
   }
 }

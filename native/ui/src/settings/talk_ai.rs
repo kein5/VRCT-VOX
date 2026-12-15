@@ -157,6 +157,7 @@ pub(super) struct Indicator {
     opening: Option<Instant>,
     restoring: Option<Instant>,
     area: Option<Rect>,
+    monitor: Option<cpui::Monitor>,
     awaiting_band: Option<Instant>,
 }
 
@@ -241,10 +242,14 @@ impl SettingsApp {
             self.talk_indicator.drawn = Some((view.generation, view.phase));
             if let Some(monitor) = ui.window_monitor() {
                 self.talk_indicator.area = Some(monitor.work_area);
+                self.talk_indicator.monitor = Some(monitor);
             }
         }
         if ui.key(view.generation, |ui| draw(ui, &self.theme, &view)) {
             link.control_talk_ai(TalkAction::Stop, view.generation);
+        }
+        if !pill && view.mode == Some(Mode::Direct) && let Some(error) = self.avatar.error {
+            ui.text(error.to_string()).text_size(self.theme.typography.description).text_color(self.theme.palette.state_warning).w_fill();
         }
     }
 
@@ -253,6 +258,7 @@ impl SettingsApp {
     pub fn sync_talk_band(&mut self, main_visible: bool) {
         let Some(link) = &self.core_link else { return };
         let view = link.talk_ai();
+        self.avatar.sync(link, &self.config, &view, self.talk_indicator.monitor, self.ended);
         if !visible(&view) || view.phase == Phase::Stopping {
             return;
         }
@@ -323,7 +329,7 @@ impl SettingsApp {
             }
             Action::Wait => {}
         }
-        Some(TICK)
+        Some(if self.avatar.running() { Duration::from_millis(40) } else { TICK })
     }
 }
 

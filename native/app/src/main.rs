@@ -32,11 +32,15 @@ use astarot_platform::{
 use astarot_ui::SettingsApp;
 
 mod vr_panel;
+mod avatar;
 
 fn main() -> Result<(), cpui::Error> {
     // SAFETY: invoked at process start before any threads or ONNX Runtime initialization,
     // so ONNX Runtime never sends usage telemetry.
     unsafe { astarot_core::shipped_libraries::disable_onnx_runtime_telemetry() };
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--talk-avatar")) {
+        std::process::exit(avatar::run().err().map_or(0, |e| e as i32));
+    }
     // Whether the run before could not put an update in place: this run says so. The mark goes
     // out of the environment, so that nothing this run starts carries it.
     // SAFETY: as above, before any other thread starts.
@@ -225,6 +229,7 @@ fn main() -> Result<(), cpui::Error> {
     let (options, _theme, font_config) = build_window_options(&config, &platform, font_strategy);
     let options = open_at(options, opening);
     let mut app = SettingsApp::new(config, platform, font_config)
+        .with_avatar_renderer(std::env::current_exe().unwrap_or_default())
         .with_realtime(Arc::clone(&realtime))
         .with_developer_tools(developer_tools)
         // To open the window again where closing to the tray closes it.

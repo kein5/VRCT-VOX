@@ -19,6 +19,7 @@ struct Host {
     open: Option<PageId>,
     theme: SegalTheme,
     page: TalkAiPage,
+    dialogs: astarot_platform::QueuedDialogs,
     link: Arc<CoreLink>,
 }
 
@@ -35,7 +36,7 @@ impl App for Host {
             kept_pages: &[],
         };
         self.frame.show(ui, &cx, &mut |ui, page| {
-            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link)) {
+            if let Some(target) = self.page.show(ui, &self.theme, page, config, Some(&self.link), &self.dialogs) {
                 self.open = Some(target);
             }
         });
@@ -45,7 +46,7 @@ impl App for Host {
 fn mount(run: &Run, width: f32) -> Stage<Host> {
     run.ready();
     let theme = SegalTheme::dark_studio().with_reduced_motion(true);
-    let host = Host { frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
+    let host = Host { dialogs: astarot_platform::QueuedDialogs::new(), frame: SettingsFrame::new(), open: None, theme, page: TalkAiPage::default(), link: run.link.clone() };
     let features = run.link.backend().core().config().read_json(keys::EXPERIMENTAL_FEATURES);
     let height = if features["talk_ai_proxy"] == true { 4200. } else { 2000. };
     let mut stage = Stage::new(host, theme.to_cpui_theme(), width, height);
@@ -401,4 +402,30 @@ fn restoring_a_saved_voice_clears_the_refusal_without_another_write() {
     assert!(!stage.says(&error));
     assert!(!stage.node(Role::Button, "Start conversation").is_disabled());
     assert_eq!(run.received().iter().filter(|e| e.as_str() == "/set/data/talk_ai_voice").count(), 1);
+}
+
+#[test]
+fn choosing_an_avatar_saves_only_the_file_and_keeps_conversation_off() {
+    use astarot_platform::{DialogOutcome, DialogService, MAIN_WINDOW_SCOPE};
+    use astarot_i18n::keys::talk_ai::avatar::{corner,enable,model,size};
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    let config = run.link.backend().core().config();
+    stage.tab_to(Role::Button, &model::CHOOSE.to_string());
+    stage.key(Key::Enter);
+    let (key, request) = stage.app.dialogs.next_request(MAIN_WINDOW_SCOPE).unwrap();
+    assert_eq!(request.filters[0].extensions, ["vrm"]);
+    stage.app.dialogs.finish(&key, DialogOutcome::Picked(vec!["partner.vrm".into()]));
+    stage.frames_until("save VRM", |_| config.read(keys::TALK_AI_AVATAR_MODEL) == "partner.vrm");
+    assert!(!config.read(keys::TALK_AI_AVATAR_OVERLAY));
+    stage.click(Role::Switch, &enable::LABEL.to_string());
+    stage.frames_until("enable avatar", |_| config.read(keys::TALK_AI_AVATAR_OVERLAY));
+    stage.tab_to(Role::ComboBox, &corner::LABEL.to_string());
+    stage.key(Key::Down);
+    stage.frames_until("left", |_| config.read(keys::TALK_AI_AVATAR_CORNER) == "bottom_left");
+    stage.tab_to(Role::ComboBox, &size::LABEL.to_string());
+    stage.key(Key::Down);
+    stage.frames_until("large", |_| config.read(keys::TALK_AI_AVATAR_SIZE) == 60);
+    assert_eq!(run.link.talk_ai().phase, Phase::Idle);
 }

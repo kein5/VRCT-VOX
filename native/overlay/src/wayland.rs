@@ -111,18 +111,23 @@ pub fn compute_layer_placement(spec: &OverlayWindowSpec) -> LayerPlacement {
     };
     // A window kept off the bottom edge: the compositor knows the output's size, this side
     // does not, and a top margin taken from an assumed size could put it below a smaller output.
-    // Anchored to the bottom edge alone, it is centred across the output.
+    // Captions are centred. The avatar is also anchored to its selected side.
     if let Some(margin) = spec.bottom_margin {
+        let avatar = spec.kind == OverlayKind::Avatar;
         return LayerPlacement {
             layer,
-            anchor: Anchor::BOTTOM,
+            anchor: Anchor::BOTTOM | match (avatar, spec.avatar_left) {
+                (true, true) => Anchor::LEFT,
+                (true, false) => Anchor::RIGHT,
+                _ => Anchor::empty(),
+            },
             margin_top: 0,
-            margin_right: 0,
+            margin_right: if avatar && !spec.avatar_left { margin } else { 0 },
             margin_bottom: margin.max(0),
-            margin_left: 0,
+            margin_left: if avatar && spec.avatar_left { margin } else { 0 },
             width: spec.bounds.width.max(1),
             height: spec.bounds.height.max(1),
-            exclusive_zone: -1,
+            exclusive_zone: if avatar { 0 } else { -1 },
             keyboard_interactivity: KeyboardInteractivity::None,
         };
     }
@@ -280,6 +285,7 @@ impl WaylandWorkerState {
         let height = entry.height.max(1);
         self.renderer.set_style(entry.spec.caption_style.clone().unwrap_or_default());
         let rendered = match entry.spec.caption_text.as_deref() {
+            _ if entry.spec.frame.is_some() => entry.spec.frame.as_deref().unwrap().clone(),
             Some(text) => self.renderer.render_caption(
                 text,
                 width,
@@ -963,6 +969,22 @@ mod tests {
         assert_eq!(placed2.layer, Layer::Top);
         assert_eq!(placed2.width, 1);
         assert_eq!(placed2.height, 1);
+    }
+
+    #[test]
+    fn avatar_frames_anchor_to_the_selected_corner_without_taking_keyboard_focus() {
+        let mut spec = OverlayWindowSpec::avatar_default(OverlayRect { x: 0, y: 0, width: 3, height: 4 });
+        spec.bottom_margin = Some(20);
+        assert!(spec.set_avatar_frame(vec![0; 47]).is_err());
+        spec.set_avatar_frame(vec![0; 48]).unwrap();
+        for (left, side) in [(true, Anchor::LEFT), (false, Anchor::RIGHT)] {
+            spec.avatar_left = left;
+            let placed = compute_layer_placement(&spec);
+            assert_eq!(placed.anchor, Anchor::BOTTOM | side);
+            assert_eq!(placed.keyboard_interactivity, KeyboardInteractivity::None);
+            assert_eq!(placed.margin_bottom, 20);
+            assert_eq!(placed.exclusive_zone, 0);
+        }
     }
 
     #[test]

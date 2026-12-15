@@ -4082,6 +4082,7 @@ talk_ai:
             label: "Show the AI's avatar during a conversation"
             desc: "While you talk with Talk AI, the avatar stands in a corner of the screen. Clicks go through it to the window below. It does not show during a proxy conversation."
         model:
+            choose: "Choose a VRM file"
             label: "VRM file"
             desc: "The model to show (a .vrm file). ASTAROT only reads the file on your PC and sends it nowhere. Check the model's terms of use to see whether you may use it."
             placeholder: "Choose a VRM file or enter its path"
@@ -4100,14 +4101,14 @@ talk_ai:
             value: "{{percent}}% of the screen's height"
             default: "{{percent}}% of the screen's height (default)"
         note: "The face follows the emoji in the answer's words (the emoji Irodori-TTS reads) and how loud and high the answer's voice is. The avatar shows on the PC's screen only, not in VR."
-        # The avatar's window could not show the model (src-tauri/src/avatar_overlay.rs, scene.ts).
+        # The avatar's window could not show the model (native/app/src/avatar).
         problem:
             avatar_overlay_model_missing: "The AI's avatar's VRM file was not found. Choose the file again under Talk AI → The AI's avatar in Settings."
-            avatar_overlay_model_too_large: "The AI's avatar's VRM file is too large (up to 256 MB). Choose a smaller model."
+            avatar_overlay_model_too_large: "The AI's avatar's VRM file is too large (up to 256 MiB). Choose a smaller model."
             avatar_overlay_model_unreadable: "The AI's avatar's VRM file could not be read. Check that no other app holds it open."
             avatar_overlay_model_invalid: "The chosen file is not a VRM file. Choose a .vrm file."
             avatar_model_not_vrm: "The chosen file could not be read as a VRM model. Choose a VRM 0.x or 1.0 file."
-            avatar_model_external_image: "This VRM file uses images outside the file. Choose a VRM that carries its images inside it."
+            avatar_model_external_image: "Choose a VRM file with all images and model data embedded."
             avatar_model_images_too_large: "This VRM file's images are too large to show (up to 8192 pixels each way). Choose a model with smaller textures."
             avatar_model_unreadable: "The AI's avatar could not be shown. The VRM file may be damaged, or your PC cannot draw it."
             other: "The AI's avatar could not be shown."

@@ -1,0 +1,427 @@
+//! The app starts this mode only for a direct conversation. The private pipe carries
+//! the local file selection once, then facial cues. Closing it ends the worker.
+mod materials;
+mod model;
+mod motion;
+mod springs;
+use astarot_overlay::{OverlayRect, OverlayWindowSpec, default_overlay_backend};
+use bevy::asset::io::{
+    AssetSourceBuilder, AssetSourceId,
+    memory::{Dir, MemoryAssetReader},
+};
+use bevy::{
+    camera::RenderTarget,
+    core_pipeline::tonemapping::Tonemapping,
+    mesh::morph::MorphWeights,
+    prelude::*,
+    render::{
+        RenderPlugin,
+        render_resource::TextureFormat,
+        view::screenshot::{CapturedScreenshots, Screenshot},
+    },
+    time::TimeUpdateStrategy,
+    window::ExitCondition,
+};
+use bevy_vrm::{VrmPlugins, instance::VrmInstance};
+use model::Error;
+use serde_json::{Value as V, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use std::{io::BufRead, time::Instant};
+fn f(x: &V) -> f32 {
+    x.as_f64().unwrap_or_default() as f32
+}
+fn mix(table: &V, input: &V) -> HashMap<String, f32> {
+    let mut out = HashMap::new();
+    let mut mouth = 1f32;
+    let mut blink = 1f32;
+    for (k, g) in table.as_object().unwrap() {
+        let mut w = f(&input[k]).clamp(0., 1.);
+        if g["isBinary"] == true {
+            w = if w > 0.5 { 1. } else { 0. }
+        }
+        let cut = |v: &V| match v.as_str() {
+            Some("block") if w > 0. => 1.,
+            Some("blend") => w,
+            _ => 0.,
+        };
+        mouth -= cut(&g["overrideMouth"]);
+        blink -= cut(&g["overrideBlink"]);
+        out.insert(k.clone(), w);
+    }
+    for (k, w) in &mut out {
+        *w *= match k.as_str() {
+            "aa" | "ih" | "ou" | "ee" | "oh" => mouth.max(0.),
+            "blink" | "blinkLeft" | "blinkRight" => blink.max(0.),
+            _ => 1.,
+        };
+        if table[k.as_str()]["isBinary"] == true && *w < 1. {
+            *w = 0.
+        }
+    }
+    out
+}
+
+fn placement(config: &V) -> (OverlayRect, i32, bool) {
+    let area = &config["area"];
+    let screen = f(&area[3]).clamp(100., 16384.);
+    let margin = (screen * 0.02) as i32;
+    let height = (screen * f(&config["size"]).clamp(20., 80.) / 100.) as u32;
+    let width = (height * 3 / 4).min((f(&area[2]) - 2. * margin as f32).max(1.) as u32);
+    let left = config["left"] == true;
+    let x = f(&area[0]) as i32
+        + if left {
+            margin
+        } else {
+            f(&area[2]) as i32 - margin - width as i32
+        };
+    let y = (f(&area[1]) + screen) as i32 - height as i32 - margin;
+    (
+        OverlayRect {
+            x,
+            y,
+            width,
+            height,
+        },
+        margin,
+        left,
+    )
+}
+
+pub fn run() -> Result<(), Error> {
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .map_err(|_| Error::Read)?;
+    let mut config: V = serde_json::from_str(&line).map_err(|_| Error::Invalid)?;
+    let clock = Instant::now();
+    let motion = Arc::new(Mutex::new(motion::Motion::default()));
+    let input = motion.clone();
+    let reader = std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if let Ok(cue) = serde_json::from_str(&line) {
+                input
+                    .lock()
+                    .unwrap()
+                    .hear(cue, clock.elapsed().as_secs_f32() * 1000.);
+            }
+        }
+    });
+    let model = model::load(config["path"].as_str().ok_or(Error::Invalid)?)?;
+    let mut backend = default_overlay_backend().map_err(|_| Error::Display)?;
+    if config["area"].is_null() {
+        let area = backend.work_area().ok_or(Error::Display)?;
+        config["area"] = json!([area.x, area.y, area.width, area.height]);
+    }
+    // CPUI measures the work area in logical pixels. Layer-shell also uses logical
+    // coordinates, whereas X11 and the layered Windows bitmap use physical pixels.
+    if backend.work_area().is_some()
+        && let Some(scale) = config["area"][4].as_f64()
+    {
+        for i in 0..4 {
+            config["area"][i] = json!((f(&config["area"][i]) * scale as f32).round());
+        }
+    }
+    let (bounds, margin, left) = placement(&config);
+    let mut spec = OverlayWindowSpec::avatar_default(bounds);
+    spec.bottom_margin = Some(margin);
+    spec.avatar_left = left;
+
+    let path = "model.vrm";
+    let root = Dir::default();
+    root.insert_asset(std::path::Path::new(path), model.bytes);
+    let mut app = App::new();
+    app.register_asset_source(
+        AssetSourceId::Default,
+        AssetSourceBuilder::new(move || Box::new(MemoryAssetReader { root: root.clone() })),
+    );
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: None,
+                exit_condition: ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                synchronous_pipeline_compilation: true,
+                ..default()
+            }),
+    )
+    .add_plugins(VrmPlugins)
+    .add_systems(PreUpdate, springs::claim)
+    .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        40,
+    )))
+    .insert_resource(GlobalAmbientLight {
+        brightness: 500.,
+        ..default()
+    })
+    .insert_resource(ClearColor(Color::NONE));
+    app.finish();
+    app.cleanup();
+    let w = app.world_mut();
+    let image = w
+        .resource_mut::<Assets<Image>>()
+        .add(Image::new_target_texture(
+            bounds.width,
+            bounds.height,
+            TextureFormat::Rgba8UnormSrgb,
+            None,
+        ));
+    w.spawn((
+        Camera3d::default(),
+        RenderTarget::from(image.clone()),
+        Projection::Perspective(PerspectiveProjection {
+            fov: 22f32.to_radians(),
+            ..default()
+        }),
+        Transform::default(),
+        Tonemapping::None,
+        bevy::core_pipeline::tonemapping::DebandDither::Disabled,
+    ));
+    w.spawn((
+        DirectionalLight {
+            illuminance: 3000.,
+            ..default()
+        },
+        bevy_shader_mtoon::MtoonSun,
+        Transform::from_xyz(0.6, 1.6, 2.).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+    let asset = w.resource::<AssetServer>().load(path);
+    w.spawn((
+        VrmInstance(asset.clone()),
+        Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+        Visibility::default(),
+    ));
+
+    let loading = Instant::now();
+    loop {
+        if reader.is_finished() {
+            return Ok(());
+        }
+        app.update();
+        let w = app.world_mut();
+        if w.resource::<AssetServer>()
+            .load_state(asset.id())
+            .is_failed()
+            || loading.elapsed() > Duration::from_secs(30)
+        {
+            return Err(Error::Invalid);
+        }
+        if w.query::<&Mesh3d>().iter(w).next().is_some() {
+            break;
+        }
+    }
+    for _ in 0..8 {
+        app.update()
+    }
+    let w = app.world_mut();
+    let nodes: HashMap<usize, _> = w
+        .query::<(Entity, &Name, &Transform, &GlobalTransform)>()
+        .iter(w)
+        .filter_map(|(e, n, t, g)| {
+            Some((
+                n.strip_prefix("vrmNode")?.parse().ok()?,
+                (e, t.rotation, g.rotation()),
+            ))
+        })
+        .collect();
+
+    let head = nodes.get(&model.head).ok_or(Error::Invalid)?.0;
+    let origin = w
+        .get::<GlobalTransform>(head)
+        .ok_or(Error::Invalid)?
+        .translation();
+    let pos = origin + Vec3::new(0., -0.08, 0.35 / 11f32.to_radians().tan());
+    for mut camera in w
+        .query_filtered::<&mut Transform, With<Camera3d>>()
+        .iter_mut(w)
+    {
+        camera.translation = pos;
+    }
+    let bone = |k: &str| model.bones.get(k).and_then(|n| nodes.get(n)).copied();
+    for (key, angle) in [("leftUpperArm", -1.2), ("rightUpperArm", 1.2)] {
+        if let Some((e, r, g)) = bone(key) {
+            w.get_mut::<Transform>(e).unwrap().rotation =
+                r * g.inverse() * Quat::from_rotation_z(angle) * g;
+        }
+    }
+    springs::pose(w, true);
+    let mut materials = materials::bindings(w, &model.groups);
+    let rx = app.world().resource::<CapturedScreenshots>().0.clone();
+    let device = app
+        .world()
+        .resource::<bevy::render::renderer::RenderDevice>()
+        .clone();
+
+    let mut opened = false;
+    loop {
+        if reader.is_finished() {
+            if opened {
+                backend
+                    .close(astarot_overlay::OverlayKind::Avatar)
+                    .map_err(|_| Error::Display)?;
+            }
+            return Ok(());
+        }
+        let start = Instant::now();
+        let frame = motion
+            .lock()
+            .unwrap()
+            .frame(clock.elapsed().as_secs_f32() * 1000.);
+        let w = app.world_mut();
+        let mut input = frame["expressions"].clone();
+        let up = f(&input["lookUp"]);
+        input["lookUp"] = json!(0.);
+        let h = &frame["head"];
+        let sign = if model.legacy { -1. } else { 1. };
+        let turn = |a: f32| {
+            Quat::from_euler(
+                EulerRot::XYZ,
+                sign * f(&h["pitch"]) * a,
+                f(&h["yaw"]) * a,
+                sign * f(&h["roll"]) * a,
+            )
+        };
+        let chest = Quat::from_rotation_x(sign * f(&frame["chest"]["pitch"]));
+        let mut apply = |k: &str, q: Quat| {
+            let Some((e, r, g)) = bone(k) else { return };
+            w.get_mut::<Transform>(e).unwrap().rotation = r * g.inverse() * q * g;
+        };
+        apply("head", turn(2. / 3.));
+        apply("neck", turn(1. / 3.));
+        apply("chest", chest);
+        let q = chest * turn(1. / 3.) * turn(2. / 3.);
+        let d = q.inverse() * (pos + Vec3::new(up * 0.6, up * 0.5, 0.) - origin) - Vec3::Y * 0.06;
+        let yaw = d.x.atan2(d.z);
+        let pitch = d.y.atan2(d.x.hypot(d.z));
+        let table = &model.groups;
+        if table.get("lookLeft").is_some() || table.get("lookUp").is_some() {
+            input[if yaw > 0. { "lookLeft" } else { "lookRight" }] =
+                json!(yaw.abs().to_degrees() / 90.);
+            input[if pitch > 0. { "lookUp" } else { "lookDown" }] =
+                json!(pitch.abs().to_degrees() / 90.);
+        } else {
+            for eye in ["leftEye", "rightEye"] {
+                apply(
+                    eye,
+                    Quat::from_euler(EulerRot::YXZ, yaw / 9., -pitch / 9., 0.),
+                );
+            }
+        }
+        input["blinkLeft"] = input["blink"].clone();
+        input["blinkRight"] = input["blink"].clone();
+        let values = mix(table, &input);
+        for binding in &mut materials {
+            binding.update(w, table, &values);
+        }
+        for mut weights in w.query::<&mut MorphWeights>().iter_mut(w) {
+            weights.weights_mut().fill(0.);
+        }
+        for (key, value) in values {
+            for row in &model.morphs[&key] {
+                let Some(&(e, _, _)) = nodes.get(&row.node) else {
+                    continue;
+                };
+                if let Some(mut weights) = w.get_mut::<MorphWeights>(e)
+                    && let Some(weight) = weights.weights_mut().get_mut(row.index)
+                {
+                    *weight += value * row.weight;
+                }
+            }
+        }
+        springs::pose(w, false);
+        let entity = w.spawn(Screenshot::image(image.clone())).id();
+        app.update();
+        let (id, shot) = loop {
+            device
+                .poll(bevy::render::render_resource::PollType::Poll)
+                .map_err(|_| Error::Display)?;
+            if let Ok(v) = rx.lock().unwrap().recv_timeout(Duration::from_micros(200)) {
+                break v;
+            }
+            if start.elapsed() >= Duration::from_secs(3) {
+                return Err(Error::Display);
+            }
+        };
+        if id != entity || shot.texture_descriptor.format != TextureFormat::Rgba8UnormSrgb {
+            return Err(Error::Display);
+        }
+
+        let mut pixels = shot.data.ok_or(Error::Display)?;
+        convert(&mut pixels);
+        spec.set_avatar_frame(pixels).map_err(|_| Error::Display)?;
+        if opened {
+            backend.update(&spec)
+        } else {
+            backend.open(&spec)
+        }
+        .map_err(|_| Error::Display)?;
+        opened = true;
+        app.world_mut().despawn(entity);
+        std::thread::sleep(Duration::from_millis(40).saturating_sub(start.elapsed()));
+    }
+}
+fn convert(buf: &mut [u8]) {
+    for p in buf.chunks_exact_mut(4) {
+        p.swap(0, 2);
+        let a = p[3];
+        if a != 255 {
+            for c in &mut p[..3] {
+                *c = ((*c as u16 * a as u16 + 127) / 255) as u8;
+            }
+        }
+    }
+}
+#[test]
+fn alpha() {
+    let mut p = [255, 128, 0, 128, 23, 42, 51, 0, 1, 2, 3, 255];
+    convert(&mut p);
+    assert_eq!(p, [0, 64, 128, 128, 0, 0, 0, 0, 3, 2, 1, 255]);
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_corners_use_the_monitor_work_area_and_saved_height() {
+        for size in [20, 25, 40, 60, 80] {
+            for left in [true, false] {
+                let (rect, margin, _) =
+                    placement(&json!({"area":[-1920,30,1920,1000],"size":size,"left":left}));
+                assert_eq!(rect.height, size * 10);
+                assert_eq!(rect.width, rect.height * 3 / 4);
+                assert_eq!(
+                    rect.x,
+                    if left {
+                        -1920 + margin
+                    } else {
+                        -margin - rect.width as i32
+                    }
+                );
+                assert_eq!(rect.y + rect.height as i32, 1030 - margin);
+            }
+        }
+    }
+
+    #[test]
+    fn overrides() {
+        let g =
+            json!({"happy":{"overrideBlink":"blend","overrideMouth":"block"},"blink":{},"aa":{}});
+        let v = mix(&g, &json!({"blink":0.8,"aa":1,"happy":0.25,"surprised":1}));
+        assert_eq!(v["aa"], 0.);
+        assert!((v["blink"] - 0.6).abs() < 1e-6);
+        assert!(!v.contains_key("surprised"));
+    }
+    #[test]
+    fn threshold() {
+        let g = json!({"happy":{"isBinary":true,"overrideBlink":"block"},"blink":{}});
+        for (x, y) in [(0.49, 0.), (0.5, 0.), (0.51, 1.)] {
+            let v = mix(&g, &json!({"happy":x,"blink":1}));
+            assert_eq!(v["happy"], y);
+            assert_eq!(v["blink"], 1. - y);
+        }
+    }
+}

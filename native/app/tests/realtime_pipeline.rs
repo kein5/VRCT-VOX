@@ -1964,11 +1964,16 @@ fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
     use support::{Run, Stage, eventually};
     use tungstenite::Message;
 
+    let folder = tempfile::tempdir().unwrap();
+    let broken = folder.path().join("broken.vrm");
+    std::fs::write(&broken, b"invalid").unwrap();
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
     let capture = FakeCapture::default();
     let run = Run::start_with(|settings, services| {
+        settings["TALK_AI_AVATAR_OVERLAY"] = true.into();
+        settings["TALK_AI_AVATAR_MODEL"] = json!(broken);
         settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
         settings["TALK_AI_LOCAL_URL"] = address.clone().into();
         services.audio = Arc::new(FakeAudio::with_mics(&[("Mic A", "{a}")], Some("{a}"), &[]));
@@ -1980,6 +1985,7 @@ fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
     let link = &run.link;
     let app = SettingsApp::new(Arc::clone(link.backend().core().config()), Platform::noop("test", true), FontConfig::default())
         .with_close_config_on_exit(false)
+        .with_avatar_renderer(env!("CARGO_BIN_EXE_astarot-app").into())
         .with_bench_disabled()
         .with_core_link(Arc::clone(link));
     let theme = app.theme().to_cpui_theme();
@@ -2019,7 +2025,13 @@ fn talk_ai_waits_for_each_band_before_connecting_and_recording() {
     stage.app.sync_talk_band(true);
     assert_eq!(read(socket.read().unwrap())["type"], "input_audio_buffer.append");
     eventually("sending", || link.talk_ai().sending_audio);
-    stage.app.sync_talk_band(true);
+    let error = astarot_i18n::keys::talk_ai::avatar::problem::AVATAR_MODEL_NOT_VRM.to_string();
+    stage.frames_until("the broken model reports an error without stopping audio", |stage| {
+        stage.app.sync_talk_band(true);
+        stage.says(&error)
+    });
+    assert_eq!(link.talk_ai().phase, Phase::Ready);
+    assert!(link.talk_ai().sending_audio);
     stage.app.sync_talk_band(false);
     eventually("stop on indicator loss", || link.talk_ai().phase == Phase::Idle);
     assert_eq!(capture.opened().len(), 1);
