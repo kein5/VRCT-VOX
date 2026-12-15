@@ -648,6 +648,8 @@ pub struct Translation {
 /// `original` is `None` when only translations are shown.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Subtitle {
+    /// A partial may stay on screen after this instant, but must not be drawn again.
+    pub redraw_until: Option<std::time::Instant>,
     pub original: Option<String>,
     /// The original's language (`None`: the default font).
     pub language: Option<String>,
@@ -792,11 +794,24 @@ impl Subtitles {
 
     fn render(&self, log: &LargeLog, revision: &mut u64) -> Result<LargePicture, TooLarge> {
         let names = self.names.lock().unwrap().clone();
-        let named: Vec<Entry> = log.entries.iter().chain(log.pending.iter().map(|(_, e)| e)).map(|e| LargeLog::named(e, &names)).collect();
+        // Keep the row for cleanup of the last image, but never refresh an
+        // expired partial when another message causes a redraw.
+        let now = std::time::Instant::now();
+        let pending = log.pending.iter().map(|(_, entry)| entry)
+            .filter(|entry| entry.subtitle.redraw_until.is_none_or(|deadline| now < deadline));
+        let named: Vec<Entry> = log.entries.iter().chain(pending).map(|e| LargeLog::named(e, &names)).collect();
         let all: Vec<&Entry> = named.iter().collect();
         let canvas = self.renderer.large_log(&all)?;
         *revision += 1;
         Ok(LargePicture { canvas, revision: *revision })
+    }
+
+    /// Redraw the latest history when an upload reached SteamVR but was cancelled
+    /// before it could enter the history. Serialize with other large-log updates.
+    pub fn redraw_large(&self, publish: Publish) -> Result<bool, TooLarge> {
+        let mut guard = self.state.lock().unwrap();
+        let (log, counter) = &mut *guard;
+        Ok(publish(&self.render(log, counter)?))
     }
 
     /// Whether a picture is still the newest version of the large log (`isCurrentLargeLog`).
@@ -838,6 +853,24 @@ impl Subtitles {
         direction: Direction,
         subtitle: Subtitle,
         publish: Publish,
+    ) -> Result<Option<bool>, InvalidCaption> {
+        self.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
+            if publish(picture) { Ok(Some(true)) } else { Err(()) }
+        })
+    }
+
+    /// The callback returns the upload outcome from Overlay::upload_image.
+    /// Cancellation before upload keeps the previous picture. After upload,
+    /// rollback must also remove the superseded partial before redrawing.
+    /// Only an actual rendering or upload failure ends the utterance.
+    pub fn try_publish_caption(
+        &self,
+        id: CaptionId,
+        state: CaptionState,
+        revision: u64,
+        direction: Direction,
+        subtitle: Subtitle,
+        publish: impl FnOnce(&LargePicture) -> Result<Option<bool>, ()>,
     ) -> Result<Option<bool>, InvalidCaption> {
         if !matches!(id.0.as_str(), "mic" | "speaker") || id.1.is_empty() || id.2.is_empty() || revision < 1 {
             return Err(InvalidCaption);
@@ -881,19 +914,32 @@ impl Subtitles {
             }
         }
         trim(&mut log.entries);
-        let shown = match self.render(log, counter) {
-            Ok(picture) => publish(&picture),
-            Err(_) => false,
-        };
-        if !shown {
+        let shown = self.render(log, counter).map_err(|_| ()).and_then(|picture| publish(&picture));
+        if shown != Ok(Some(true)) {
             guard.0 = checkpoint;
             guard.1 += 1;
+            if shown == Ok(None) {
+                return Ok(Some(false));
+            }
             let (log, _) = &mut *guard;
             log.pending.retain(|(k, _)| *k != id);
+            if shown == Ok(Some(false)) {
+                return Ok(Some(false));
+            }
             let last = log.latest(&id).map_or(0, |v| v.0);
             log.remember(id, revision.max(last), CaptionState::Discarded);
         }
-        Ok(Some(shown))
+        Ok(Some(shown.is_ok()))
+    }
+
+    /// Forget unfinished rows without drawing or ending their utterances.
+    /// A later final can still enter the history when the log is enabled again.
+    pub fn clear_partials(&self) {
+        let mut guard = self.state.lock().unwrap();
+        if !guard.0.pending.is_empty() {
+            guard.0.pending.clear();
+            guard.1 += 1;
+        }
     }
 
     /// Drops the pending captions of a source's namespace and offers the picture
@@ -1152,6 +1198,19 @@ mod tests {
     }
 
     #[test]
+    fn clearing_partials_preserves_history_and_accepts_a_later_final() {
+        let subtitles = renderer();
+        let mut show = |_: &LargePicture| true;
+        let id = caption("speaker", "n", "b");
+        subtitles.publish_caption(caption("mic", "n", "a"), CaptionState::Final, 1, Direction::Send, said("a"), &mut show).unwrap();
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("b"), &mut show).unwrap();
+        subtitles.clear_partials();
+        assert_eq!(held(&subtitles), (strings(&["a"]), strings(&[])));
+        subtitles.publish_caption(id, CaptionState::Final, 2, Direction::Receive, said("b!"), &mut show).unwrap();
+        assert_eq!(held(&subtitles), (strings(&["a", "b!"]), strings(&[])));
+    }
+
+    #[test]
     fn discarding_a_source_drops_its_pending_captions_in_every_namespace() {
         // #1077: the other party's subtitles whose route was turned off.
         let subtitles = renderer();
@@ -1204,6 +1263,62 @@ mod tests {
         };
         assert_eq!(subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, translated, &mut show), Ok(None));
         assert_eq!(held(&subtitles).0, strings(&["m0", "m1", "m2", "m3", "m4"]));
+    }
+
+    #[test]
+    fn expiry_before_upload_keeps_the_picture_but_excludes_the_old_partial_from_redraws() {
+        let subtitles = renderer();
+        let id = caption("speaker", "n", "a");
+        let mut size = None;
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("old"), &mut |picture| {
+            size = Some((picture.canvas.width, picture.canvas.height));
+            true
+        }).unwrap();
+        assert_ne!(size.unwrap(), (1, 1));
+        // Advance the old row to its deadline without relying on a timed sleep.
+        subtitles.state.lock().unwrap().0.pending[0].1.subtitle.redraw_until = Some(std::time::Instant::now());
+        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Partial, 2, Direction::Receive, said("new"), |_| Ok(None));
+        assert_eq!(result, Ok(Some(false)));
+        subtitles.redraw_large(&mut |picture| {
+            assert_eq!((picture.canvas.width, picture.canvas.height), (1, 1));
+            true
+        }).unwrap();
+        let mut cleared = false;
+        subtitles.discard_source_captions("speaker", &mut |_| {
+            cleared = true;
+            true
+        });
+        assert!(cleared, "route cleanup must still clear the previous picture");
+        assert_eq!(subtitles.publish_caption(id, CaptionState::Final, 3, Direction::Receive, said("final"), &mut |_| true), Ok(Some(true)));
+    }
+
+    #[test]
+    fn an_expired_upload_removes_only_its_own_partial_and_allows_a_final() {
+        let subtitles = renderer();
+        let mut show = |_: &LargePicture| true;
+        let id = caption("speaker", "n", "a");
+        subtitles.publish_caption(caption("mic", "n", "a"), CaptionState::Final, 1, Direction::Send, said("kept"), &mut show).unwrap();
+        subtitles.publish_caption(caption("speaker", "n", "b"), CaptionState::Partial, 1, Direction::Receive, said("other"), &mut show).unwrap();
+        subtitles.publish_caption(id.clone(), CaptionState::Partial, 1, Direction::Receive, said("old"), &mut show).unwrap();
+        let update = |sent| subtitles.try_publish_caption(id.clone(), CaptionState::Partial, 2, Direction::Receive, said("new"), |_| Ok(sent));
+        assert_eq!(update(None), Ok(Some(false)));
+        assert_eq!(held(&subtitles), (strings(&["kept"]), strings(&["other", "old"])));
+        assert_eq!(update(Some(false)), Ok(Some(false)));
+        assert_eq!(held(&subtitles), (strings(&["kept"]), strings(&["other"])));
+        subtitles.publish_caption(id, CaptionState::Final, 3, Direction::Receive, said("final"), &mut show).unwrap();
+        assert_eq!(held(&subtitles), (strings(&["kept", "final"]), strings(&["other"])));
+    }
+
+    #[test]
+    fn cancelling_a_final_during_render_keeps_its_translation_eligible() {
+        let subtitles = renderer();
+        let id = caption("speaker", "n", "f");
+        let result = subtitles.try_publish_caption(id.clone(), CaptionState::Final, 1, Direction::Receive, said("original"), |_| Ok(None));
+        assert_eq!(result, Ok(Some(false)));
+        assert_eq!(held(&subtitles), (vec![], vec![]));
+        let translated = subtitles.publish_caption(id, CaptionState::Translated, 2, Direction::Receive, said("translated"), &mut |_| true);
+        assert_eq!(translated, Ok(Some(true)));
+        assert_eq!(held(&subtitles).0, strings(&["translated"]));
     }
 
     #[test]

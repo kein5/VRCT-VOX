@@ -48,8 +48,8 @@ pub trait Osc: Send + Sync {
     fn send_typing(&self, typing: bool) -> io::Result<()>;
     /// Sends one avatar parameter's value to its address (#382).
     fn send_parameter(&self, address: &str, value: OscArg) -> io::Result<()>;
-    /// Sends chatbox text; `current` is asked right before sending. True when sent.
-    fn send_message(&self, text: &str, notification: bool, current: Option<&dyn Fn() -> bool>) -> io::Result<bool>;
+    /// Chooses the chatbox text right before sending. True when sent.
+    fn send_message_with(&self, notification: bool, message: &dyn Fn() -> Option<String>) -> io::Result<bool>;
     /// Starts receiving `targets` (and OSCQuery) when the destination is this PC and OSCQuery
     /// is allowed.
     fn receive(&self, targets: Vec<(String, Target)>) -> Result<(), OscError>;
@@ -86,8 +86,8 @@ impl Osc for OscHandler {
         OscHandler::send_parameter(self, address, value)
     }
 
-    fn send_message(&self, text: &str, notification: bool, current: Option<&dyn Fn() -> bool>) -> io::Result<bool> {
-        OscHandler::send_message(self, text, notification, current)
+    fn send_message_with(&self, notification: bool, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
+        OscHandler::send_message_with(self, notification, message)
     }
 
     fn receive(&self, targets: Vec<(String, Target)>) -> Result<(), OscError> {
@@ -314,9 +314,9 @@ impl Core {
     }
 
     /// The message pipeline's outputs: the chatbox, the WebSocket clients, mic mute sync.
-    pub(crate) fn chatbox_send(&self, text: &str, current: &dyn Fn() -> bool) -> io::Result<bool> {
+    pub(crate) fn chatbox_send(&self, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
         match self.adapters() {
-            Some(adapters) => adapters.send_chatbox(text, current),
+            Some(adapters) => adapters.send_chatbox(message),
             None => Ok(false),
         }
     }

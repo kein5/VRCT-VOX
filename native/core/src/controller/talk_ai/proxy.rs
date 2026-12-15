@@ -1005,7 +1005,7 @@ impl Worker {
             let _ = self.sender.send(Input::PlaybackEnded { turn, completed: false });
         }
         if self.chatbox {
-            let _ = core.chatbox_send(&format!("[AI Proxy] {reply}"), &|| true);
+            let _ = core.chatbox_send(&|| Some(format!("[AI Proxy] {reply}")));
         }
     }
 

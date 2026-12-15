@@ -24,7 +24,7 @@ use crate::errors::{ErrorReply, UiErrorCode};
 use crate::protocol::Reply;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use astarot_vr_overlay::engine::{self, Event, Options, Overlay, PANEL_ANCHORS, Surface, WindowSettings};
 use astarot_vr_overlay::fonts::{FontLibrary, valid_family_name};
@@ -77,6 +77,7 @@ pub(crate) struct VrOverlay {
     fonts_warmed: AtomicBool,
     /// Draws the realtime captions on the large log.
     captions: CaptionWorker,
+    partial_epoch: AtomicU64,
 }
 
 /// A realtime caption waiting to be drawn on the large log.
@@ -111,10 +112,18 @@ struct CaptionWorker {
 
 impl CaptionWorker {
     fn push(&self, job: CaptionJob) {
+        self.enqueue(job, None);
+    }
+
+    fn enqueue(&self, job: CaptionJob, clear_source: Option<&str>) {
         let (lock, wake) = &*self.queue;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
         if queue.closed {
             return;
+        }
+        if let Some(source) = clear_source {
+            // A new partial after reopening must never inherit a position before cleanup.
+            queue.jobs.retain(|(_, old)| old.partial_of.as_ref().is_none_or(|id| id.0 != source));
         }
         queue.last += 1;
         let number = queue.last;
@@ -206,6 +215,7 @@ fn warm_subtitle_fonts(vr: &VrOverlay) {
 #[allow(dead_code)]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OverlayMessage {
+    pub redraw_until: Option<std::time::Instant>,
     /// Shown on the right (sent: microphone, chat) or the left (received: speaker, OCR).
     pub received: bool,
     /// Whether the message may go to the small log too (`overlay_small_log`: the speaker only).
@@ -237,6 +247,7 @@ impl OverlayMessage {
         let only_translated = self.only_translated;
         let readings = |i: usize| self.transliteration_translation.get(i).map(Reading::list).unwrap_or_default();
         Subtitle {
+            redraw_until: self.redraw_until,
             original: (!only_translated).then(|| self.message.clone()),
             language: if only_translated { None } else { self.source_language.clone() },
             readings: Reading::list(&self.transliteration_message),
@@ -325,6 +336,7 @@ impl Core {
             supported,
             fonts_warmed: AtomicBool::new(false),
             captions: CaptionWorker::default(),
+            partial_epoch: AtomicU64::new(0),
         });
     }
 
@@ -411,10 +423,20 @@ impl Core {
         ok(self.config().read_json(key))
     }
 
+    pub(crate) fn partial_log_epoch(&self) -> u64 {
+        self.vr().map_or(0, |vr| vr.partial_epoch.load(Ordering::Acquire))
+    }
+
     fn disable_log(&self, key: Setting<bool>, surface: Surface) -> Reply {
         if self.config().read(key) {
             let _ = self.config().write(key, false);
             if let Some(vr) = self.vr() {
+                if surface == Surface::Large {
+                    // Invalidate waiting partials, then synchronize with any upload
+                    // holding the history lock before clearing the surface.
+                    vr.partial_epoch.fetch_add(1, Ordering::AcqRel);
+                    vr.subtitles.clear_partials();
+                }
                 vr.engine.clear_image(surface);
             }
             self.sync_overlay_running();
@@ -605,24 +627,27 @@ impl Core {
     }
 
     fn publish_large(&self, vr: &VrOverlay, picture: &LargePicture, current: &dyn Fn() -> bool) -> bool {
-        self.try_publish_large(vr, picture, current).unwrap_or(false)
+        let token = vr.engine.publication_token(Surface::Large);
+        self.upload_large(vr, picture, token, current) == Ok(Some(true))
     }
 
-    /// [`Self::publish_large`] that says when the upload failed (`Err`), not only cancelled.
-    fn try_publish_large(&self, vr: &VrOverlay, picture: &LargePicture, current: &dyn Fn() -> bool) -> Result<bool, ()> {
-        let token = vr.engine.publication_token(Surface::Large);
-        let current = || current() && self.config().read(keys::OVERLAY_LARGE_LOG);
-        if !current() {
-            return Ok(false);
-        }
+    fn upload_large(&self, vr: &VrOverlay, picture: &LargePicture, token: engine::Token, current: &dyn Fn() -> bool)
+    -> Result<Option<bool>, ()> {
         let canvas = &picture.canvas;
-        match vr.engine.update_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, &current) {
-            Ok(shown) => Ok(shown),
-            Err(_) => {
-                self.step("overlay: showing the large log failed");
-                Err(())
-            }
-        }
+        let still = || current() && self.config().read(keys::OVERLAY_LARGE_LOG);
+        vr.engine.upload_image(Surface::Large, &canvas.pixels, canvas.width, canvas.height, token, &still)
+            .map_err(|_| self.step("overlay: showing the large log failed"))
+    }
+
+    // After the store rolls back a cancelled upload, redraw its latest history.
+    // Reuse the upload token so a newer clear always wins.
+    fn restore_large(&self, vr: &VrOverlay, token: engine::Token) -> Result<(), ()> {
+        let mut result = Ok(None);
+        vr.subtitles.redraw_large(&mut |picture| {
+            result = self.upload_large(vr, picture, token, &|| true);
+            result == Ok(Some(true))
+        }).map_err(|_| ())?;
+        result.map(|_| ())
     }
 
     /// Shows a sent, received or read message on the logs that are on (the message pipeline's
@@ -668,18 +693,24 @@ impl Core {
         }
         if large && config.read(keys::OVERLAY_LARGE_LOG) && vr.engine.initialized() && current() {
             let direction = if message.received { Direction::Receive } else { Direction::Send };
-            let upload_failed = std::cell::Cell::new(false);
+            let mut restore = None;
             let published = vr.subtitles.publish_message(direction, subtitle, &mut |picture| {
-                self.try_publish_large(vr, picture, current).unwrap_or_else(|()| {
-                    upload_failed.set(true);
-                    false
-                })
+                let token = vr.engine.publication_token(Surface::Large);
+                match self.upload_large(vr, picture, token, current) {
+                    Ok(Some(true)) => return true,
+                    Ok(Some(false)) => restore = Some(token),
+                    Ok(None) => (),
+                    Err(()) => failed = true,
+                }
+                false
             });
+            if let Some(token) = restore {
+                self.restore_large(vr, token)?;
+            }
             if published.is_err() {
                 self.step("overlay: the large log's picture is too large");
                 failed = true;
             }
-            failed |= upload_failed.get();
         }
         if failed { Err(()) } else { Ok(()) }
     }
@@ -746,18 +777,26 @@ impl Core {
         let id: CaptionId = (source.to_string(), namespace.to_string(), item.to_string());
         let direction = if source == "mic" { Direction::Send } else { Direction::Receive };
         let subtitle = message.subtitle();
-        let upload_failed = std::cell::Cell::new(false);
-        let result = vr.subtitles.publish_caption(id, state, revision, direction, subtitle, &mut |picture| {
-            self.try_publish_large(vr, picture, current).unwrap_or_else(|()| {
-                upload_failed.set(true);
-                false
-            })
+        let mut upload_failed = false;
+        let mut restore = None;
+        let result = vr.subtitles.try_publish_caption(id, state, revision, direction, subtitle, |picture| {
+            let token = vr.engine.publication_token(Surface::Large);
+            let sent = self.upload_large(vr, picture, token, current).map_err(|()| upload_failed = true)?;
+            // Expiry can invalidate a partial without scheduling route cleanup.
+            // Restore the store and the picture for every cancelled upload.
+            if sent == Some(false) {
+                restore = Some(token);
+            }
+            Ok(sent)
         });
         if result.is_err() {
             self.step("overlay: a caption update was refused");
             return Err(());
         }
-        if upload_failed.get() { Err(()) } else { Ok(()) }
+        if let Some(token) = restore {
+            self.restore_large(vr, token)?;
+        }
+        if upload_failed { Err(()) } else { Ok(()) }
     }
 
     /// The names the user gave the voices of a realtime session (#447): the large log draws
@@ -778,12 +817,14 @@ impl Core {
     /// route to the subtitles is off (#1077): a partial drawn before stays no longer. It runs on
     /// the caption thread, after the captions queued before it.
     pub(crate) fn discard_overlay_source_captions(self: &Arc<Self>, source: &'static str) {
+        let Some(vr) = self.vr() else { return };
         let core = Arc::downgrade(self);
-        self.draw_after_captions(Box::new(move || {
+        let draw = Box::new(move || {
             let Some(core) = core.upgrade() else { return };
             let Some(vr) = core.vr() else { return };
             vr.subtitles.discard_source_captions(source, &mut |picture| core.publish_large(vr, picture, &|| true));
-        }));
+        });
+        vr.captions.enqueue(CaptionJob { partial_of: None, draw }, Some(source));
     }
 
     /// What the overlay's thread reports (`_onOverlayFailure`, `_onVrPanelLayout`,
@@ -952,6 +993,133 @@ mod tests {
         assert_eq!(all.readings[0].hepburn, "konnichiha");
         let only = OverlayMessage { only_translated: true, ..message }.subtitle();
         assert_eq!((only.original, only.language), (None, None));
+    }
+
+    #[test]
+    fn disabling_the_large_log_during_upload_forgets_the_partial() {
+        use astarot_vr_overlay::runtime::fake::FakeVr;
+        let fake = FakeVr::running();
+        let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), services);
+        let _ = super::super::routes(&core);
+        core.enable_log(super::keys::OVERLAY_SMALL_LOG);
+        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !fake.built() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let spec = &super::super::messages::REALTIME_SPEAKER;
+        let before = core.admit_message(spec, None, false).snapshot.partial_log_epoch;
+        assert_eq!(before, Some(core.partial_log_epoch()));
+        let large = fake.handle("ASTAROT1").unwrap();
+        fake.with(|s| s.slow_pictures = Some(std::time::Duration::from_millis(200)));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let message = OverlayMessage { message: "partial".into(), ..Default::default() };
+                core.show_overlay_caption("speaker", "n", "i", "partial", 1, &message, &|| true).unwrap();
+            });
+            while !fake.with(|s| s.captions.iter().any(|&(handle, _, h)| handle == large && h > 1)) {
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::yield_now();
+            }
+            core.disable_log(super::keys::OVERLAY_LARGE_LOG, super::Surface::Large);
+        });
+        core.enable_log(super::keys::OVERLAY_LARGE_LOG);
+        let after = core.admit_message(spec, None, false).snapshot.partial_log_epoch;
+        assert_ne!(before, after);
+        assert_eq!(after, Some(core.partial_log_epoch()));
+        let vr = core.vr().unwrap();
+        let mut size = None;
+        vr.subtitles.redraw_large(&mut |picture| {
+            size = Some((picture.canvas.width, picture.canvas.height));
+            true
+        }).unwrap();
+        core.stop_overlay();
+        assert_eq!(size, Some((1, 1)));
+    }
+
+    #[test]
+    fn a_cancelled_final_without_a_partial_restores_the_picture_after_upload() {
+        check_cancelled_upload(false, Some("final"));
+    }
+
+    #[test]
+    fn an_expired_partial_restores_the_picture_without_route_cleanup() {
+        check_cancelled_upload(false, Some("partial"));
+    }
+
+    #[test]
+    fn a_cancelled_small_log_upload_clears_the_picture() {
+        check_cancelled_upload(true, None);
+    }
+
+    #[test]
+    fn a_cancelled_message_restores_the_large_log_after_upload() {
+        check_cancelled_upload(false, None);
+    }
+
+    fn check_cancelled_upload(small: bool, caption: Option<&str>) {
+        use astarot_vr_overlay::runtime::fake::FakeVr;
+        let fake = FakeVr::running();
+        let services = super::super::Services::default().with(|s| s.vr.runtime = std::sync::Arc::new(fake.clone()));
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), services);
+        let _ = super::super::routes(&core);
+        core.enable_log(if small { super::keys::OVERLAY_SMALL_LOG } else { super::keys::OVERLAY_LARGE_LOG });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !fake.built() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        let handle = fake.handle(if small { "ASTAROT0" } else { "ASTAROT1" }).unwrap();
+        // A previous partial of this utterance is already visible when the
+        // next revision expires. Neither revision should survive the redraw.
+        if caption == Some("partial") {
+            let first = OverlayMessage { message: "earlier".into(), received: true, ..Default::default() };
+            core.show_overlay_caption("speaker", "n", "i", "partial", 1, &first, &|| true).unwrap();
+            assert!(!fake.calls_on(handle, "raw").last().unwrap().ends_with(" 1x1"));
+        }
+        let before = fake.calls_on(handle, "raw").len();
+        let current = || fake.calls_on(handle, "raw").len() == before;
+        let message = OverlayMessage { message: "final".into(), small_log: small, received: true, ..Default::default() };
+        if let Some(state) = caption {
+            core.show_overlay_caption("speaker", "n", "i", state, 2, &message, &current).unwrap();
+        } else {
+            core.show_overlay_log(small, &message, &current).unwrap();
+        }
+        let calls = fake.calls_on(handle, "raw");
+        core.stop_overlay();
+        assert!(calls[before..].iter().any(|call| !call.ends_with(" 1x1")));
+        assert!(calls.last().unwrap().ends_with(" 1x1"), "{calls:?}");
+    }
+
+    #[test]
+    fn a_new_partial_stays_after_the_route_cleanup() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), super::super::Services::default());
+        let _ = super::super::routes(&core);
+        let (release, held) = channel();
+        core.draw_after_captions(Box::new(move || held.recv_timeout(Duration::from_secs(10)).unwrap()));
+        let (sent, drawn) = channel();
+        let partial = |name: &'static str| {
+            let sent = sent.clone();
+            core.queue_overlay_caption(super::CaptionJob {
+                partial_of: Some(("speaker".into(), "n".into(), "a".into())),
+                draw: Box::new(move || sent.send(name).unwrap()),
+            });
+        };
+        partial("old");
+        core.discard_overlay_source_captions("speaker");
+        let marker = sent.clone();
+        core.draw_after_captions(Box::new(move || marker.send("cleared").unwrap()));
+        partial("new");
+        release.send(()).unwrap();
+        assert_eq!(drawn.recv_timeout(Duration::from_secs(5)).unwrap(), "cleared");
+        assert_eq!(drawn.recv_timeout(Duration::from_secs(5)).unwrap(), "new");
     }
 
     #[test]
