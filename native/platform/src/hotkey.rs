@@ -35,8 +35,32 @@ impl std::fmt::Display for HotkeyError {
 
 impl std::error::Error for HotkeyError {}
 
+/// A portal accepts one complete set per session. The desktop can change it later.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ShortcutStatus {
+    #[default]
+    Empty,
+    Pending,
+    Cancelled,
+    RegistrationFailed,
+    Unavailable,
+    Active {
+        configurable: bool,
+        assigned: std::sync::Arc<std::collections::HashMap<String, String>>,
+    },
+}
+
+pub trait DesktopShortcuts {
+    fn replace(&self, bindings: Vec<(HotkeyBinding, String)>);
+    fn pause(&self);
+    fn status(&self) -> ShortcutStatus;
+    fn retry(&self);
+    fn configure(&self);
+}
+
 /// OS global shortcut registration boundary (Win32 `RegisterHotKey` / XDG GlobalShortcuts portal).
 pub trait HotkeyService: Send + Sync {
+    fn desktop(&self) -> Option<&dyn DesktopShortcuts> { None }
     fn is_supported(&self) -> bool;
     fn register(&self, binding: HotkeyBinding) -> Result<(), HotkeyError>;
     fn unregister(&self, id: &HotkeyId) -> Result<(), HotkeyError>;

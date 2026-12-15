@@ -48,7 +48,7 @@ Windows records that give the OS version come from Windows 11 Insider Preview bu
 
 | Desktop | Real PC | Notes |
 |---|---|---|
-| KDE Plasma (Wayland) | 0.5.2: start, drawing and the settings screen of the AppImage | The app can run on Wayland or XWayland. Global hotkeys are unavailable in a Wayland session |
+| KDE Plasma (Wayland) | 0.5.2: start, drawing and the settings screen of the AppImage | The app can run on Wayland or XWayland. Version 0.9.0 has no Wayland hotkeys. Development builds use the desktop's GlobalShortcuts portal. Key delivery is unverified |
 | GNOME and other desktops | Not verified | Where the tray cannot be shown, closing the main window quits the app |
 | X11 session | Not verified | CI runs on a virtual X11 display with no window manager |
 

@@ -4645,7 +4645,16 @@ cpui:
             color_invalid: "Enter a color as # and six hex digits, such as #a47af5."
         # The Hotkeys page (native/ui/src/hotkeys_page.rs).
         hotkeys:
-            # Where the session gives the app no global keys (a Wayland session, for now).
+            desktop_hint: "When you leave this page, ASTAROT asks the desktop to assign the keys you chose."
+            desktop_pending: "Waiting for the desktop to assign keys…"
+            desktop_configure: "Change desktop shortcuts"
+            desktop_settings: "To change the assigned keys, open your desktop's shortcut settings."
+            desktop_cancelled: "Hotkey registration was cancelled."
+            desktop_id_failed: "The desktop could not register ASTAROT's app ID."
+            desktop_failed: "The desktop could not register hotkeys."
+            desktop_retry: "Retry hotkey registration"
+            desktop_assigned: "Desktop shortcut: {{keys}}"
+            desktop_unassigned: "No key assigned by the desktop"
             unsupported: "Hotkeys do not work in this session yet. The keys you set here are saved."
             # The button of a row while it waits for keys.
             quick_chat_conflict: "Ctrl+Shift+Q is already assigned to “{{action}}”. Choose another shortcut for Quick Chat."

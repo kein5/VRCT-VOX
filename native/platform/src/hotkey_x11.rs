@@ -102,8 +102,7 @@ pub enum HotkeySession {
     /// Key grabs on the root window (`X11Hotkeys`).
     X11,
     /// The desktop's shortcut portal (XDG GlobalShortcuts): the desktop binds the keys and
-    /// reports the presses. Its backend belongs beside this one (`hotkey_portal`) and is not
-    /// written yet, so a Wayland session has no hotkeys for now.
+    /// reports the presses.
     WaylandPortal,
     /// No display: nothing to bind keys with.
     Headless,

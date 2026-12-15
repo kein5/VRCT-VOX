@@ -415,6 +415,7 @@ impl SavedPhrasesPage {
                         .text_size(theme.typography.description)
                         .text_color(theme.palette.description_text);
                 }
+                crate::hotkeys_page::desktop_controls(ui, theme, page, hotkeys);
                 if hotkeys.is_supported() {
                     status_readout(ui, theme, ReadoutTone::Info, &hotkeys_text::DISABLED_NOTICE.to_string());
                 } else {

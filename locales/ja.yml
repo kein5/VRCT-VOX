@@ -4631,7 +4631,16 @@ cpui:
             color_invalid: "色は # と16進数6桁で入力してください（例: #a47af5）。"
         # ホットキーのページ（native/ui/src/hotkeys_page.rs）。
         hotkeys:
-            # アプリがキーを受け取れないセッション（いまは Wayland のセッション）。
+            desktop_hint: "このページを閉じると、希望するキーをデスクトップに登録します。"
+            desktop_pending: "デスクトップでの割り当てを待っています…"
+            desktop_configure: "デスクトップのショートカットを変更"
+            desktop_settings: "割り当てを変えるには、デスクトップのショートカット設定を開いてください。"
+            desktop_cancelled: "ホットキーの登録をキャンセルしました。"
+            desktop_id_failed: "デスクトップにASTAROTのアプリIDを登録できませんでした。"
+            desktop_failed: "デスクトップにホットキーを登録できませんでした。"
+            desktop_retry: "ホットキーを再登録"
+            desktop_assigned: "デスクトップの割り当ては「{{keys}}」です。"
+            desktop_unassigned: "デスクトップでの割り当てなし"
             unsupported: "このセッションでは、まだホットキーが使えません。ここで決めたキーは保存されます。"
             # キーを待っている間のボタン。
             quick_chat_conflict: "Ctrl+Shift+Qは「{{action}}」に割り当て済みです。小窓を開くには別のキーを選んでください。"

@@ -486,6 +486,10 @@ impl State {
 }
 
 impl CoreLink {
+    pub fn talk_target(&self) -> TalkTarget {
+        self.shared.lock().talk.view.generation
+    }
+
     pub fn talk_ai(&self) -> Snapshot {
         self.shared.lock().talk.view.clone()
     }
