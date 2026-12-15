@@ -314,6 +314,33 @@ fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigati
     stage.type_text("local:1");
     stage.key(Key::Enter);
     stage.frames_until("saved model", |_| config.read(keys::TALK_AI_PROXY_MODEL) == "local:1");
+    let model = p::model::LABEL.to_string();
+    let error = p::model::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.frames_until("model editable", |s| !s.node(Role::TextInput, &model).is_disabled());
+    stage.click(Role::TextInput, &model);
+    stage.key(Key::End);
+    stage.type_text(" invalid");
+    stage.key(Key::Enter);
+    stage.frames_until("invalid model", |s| s.says(&error));
+    assert_eq!(config.read(keys::TALK_AI_PROXY_MODEL), "local:1");
+    assert_eq!(stage.node(Role::TextInput, &model).value(), Some("local:1 invalid"));
+    stage.click(Role::TextInput, &model);
+    stage.key(Key::Escape);
+    assert_eq!(stage.node(Role::TextInput, &model).value(), Some("local:1"));
+    assert!(!stage.says(&error));
+    let url = p::local_url::LABEL.to_string();
+    let url_error = p::local_url::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.click(Role::TextInput, &url);
+    stage.key(Key::End);
+    stage.type_text("?");
+    stage.key(Key::Enter);
+    stage.frames_until("invalid local URL", |s| s.says(&url_error));
+    stage.click(Role::TextInput, &url);
+    stage.key(Key::End);
+    stage.key(Key::Backspace);
+    stage.key(Key::Enter);
+    assert!(!stage.says(&url_error));
+    assert_eq!(stage.node(Role::TextInput, &url).value(), Some(config.read(keys::TALK_AI_PROXY_LOCAL_URL).as_str()));
     stage.click(Role::Switch, &p::chatbox::LABEL.to_string());
     stage.frames_until("chatbox", |_| config.read(keys::TALK_AI_PROXY_OPTIONS).chatbox);
     let options = config.read(keys::TALK_AI_PROXY_OPTIONS);
@@ -333,4 +360,45 @@ fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigati
     assert!(run.link.stop_talk_ai());
     assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"], true);
     assert!(!run.received().iter().any(|e| e.starts_with("/set/enable/") || e.ends_with("/set/data/talk_ai_proxy_notice_ack")));
+}
+
+#[test]
+fn leaving_before_the_band_cancels_both_kinds_of_start_without_sending() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start();
+    let mut stage = mount(&run, 900.);
+    for consent in [
+        Consent::Proxy { backend: "local", destination: "http://localhost/v1", virtual_mic_ack: true },
+        Consent::Audio { provider: "openai", destination: "test" },
+    ] {
+        stage.frames(2);
+        assert!(run.link.start_talk_ai(consent));
+        assert_eq!(run.link.talk_ai().phase, Phase::Starting);
+        stage.app.page.left(Some(&run.link));
+        assert_eq!(run.link.talk_ai().phase, Phase::Idle);
+    }
+    assert!(!run.received().iter().any(|e| e.starts_with("/set/") && e.contains("talk_ai")));
+}
+
+#[test]
+fn restoring_a_saved_voice_clears_the_refusal_without_another_write() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, _| {
+        settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
+        settings["TALK_AI_VOICE"] = "echo".into();
+    });
+    let mut stage = mount(&run, 900.);
+    let error = astarot_i18n::keys::talk_ai::voice::errors::TALK_SETTINGS_INVALID.to_string();
+    stage.click(Role::TextInput, "AI voice name");
+    stage.key(Key::End);
+    stage.type_text("?");
+    stage.key(Key::Enter);
+    stage.frames_until("voice refused", |s| s.says(&error));
+    assert!(stage.node(Role::Button, "Start conversation").is_disabled());
+    stage.click(Role::TextInput, "AI voice name");
+    stage.key(Key::Escape);
+    assert_eq!(stage.node(Role::TextInput, "AI voice name").value(), Some("echo"));
+    assert!(!stage.says(&error));
+    assert!(!stage.node(Role::Button, "Start conversation").is_disabled());
+    assert_eq!(run.received().iter().filter(|e| e.as_str() == "/set/data/talk_ai_voice").count(), 1);
 }

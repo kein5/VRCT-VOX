@@ -295,6 +295,16 @@ impl State {
         self.talk = Session::default();
     }
 
+    // Starting also covers a request already sent to the core. Only a consent
+    // still held here can be withdrawn without ending an active conversation.
+    fn cancel_unsubmitted_talk(&mut self) -> bool {
+        if self.talk.consent.is_none() {
+            return false;
+        }
+        self.reset_talk();
+        true
+    }
+
     fn confirm_talk(&mut self, consent: Consent<'_>) -> bool {
         if self.exit_code.is_some() || !self.slices.status.ready
             || !matches!(self.talk.view.phase, Phase::Idle | Phase::Failed) {
@@ -427,6 +437,15 @@ impl CoreLink {
         accepted
     }
 
+    pub(crate) fn cancel_unsubmitted_talk(&self) {
+        let order = self.talk_commands.lock().unwrap();
+        let cancelled = self.shared.lock().cancel_unsubmitted_talk();
+        drop(order);
+        if cancelled {
+            self.shared.wake();
+        }
+    }
+
     pub(crate) fn talk_band_shown(&self, generation: TalkTarget, phase: Phase) {
         self.talk_command(Command::Band(generation, phase));
     }
@@ -454,9 +473,8 @@ impl CoreLink {
         let order = self.talk_commands.lock().unwrap();
         let mut state = self.shared.lock();
         if let Command::Control(TalkAction::Stop, generation) = command
-            && generation == state.talk.view.generation && state.talk.consent.is_some()
+            && generation == state.talk.view.generation && state.cancel_unsubmitted_talk()
         {
-            state.reset_talk();
             drop(state);
             drop(order);
             self.shared.wake();
@@ -822,6 +840,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn leaving_revokes_only_a_start_that_has_not_crossed_the_band() {
+        let run = Run::ready();
+        let proxy = || Consent::Proxy { backend: "local", destination: "test", virtual_mic_ack: true };
+        assert!(run.confirm(proxy()));
+        let old = run.view().generation;
+        assert!(run.0.lock().cancel_unsubmitted_talk());
+        assert!(run.send(Command::Band(old, Phase::Starting)).is_none());
+        assert!(run.confirm(proxy()));
+        assert!(run.send(Command::Band(old, Phase::Starting)).is_none());
+        let start = run.band().unwrap().0;
+        assert!(!run.0.lock().cancel_unsubmitted_talk());
+        run.reply(start, json!({"mode":"proxy","session_id":12,"phase":"ready"}));
+        assert!(!run.0.lock().cancel_unsubmitted_talk());
+        assert_eq!(run.view().phase, Phase::Ready);
     }
 
     #[test]

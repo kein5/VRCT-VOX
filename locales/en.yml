@@ -4377,7 +4377,7 @@ talk_ai:
             disclosure_chatbox: "The first answer of a conversation starts by saying that an AI answers for you. Each answer also goes to the chatbox after \"[AI Proxy]\"."
             disclosure_avatar: "{{told}} An avatar made to show the parameter {{name}} shows it too."
             records: "Records"
-            records_value: "ASTAROT keeps the transcript in memory until you clear it or close the app. It saves no audio and writes no transcript to the log."
+            records_value: "ASTAROT keeps the transcript in memory until you close the app. It saves no audio and writes no transcript to the log."
             stop: "How to stop"
             stop_value: "Speak or send a message to take over. Mute silences the AI. To end the session, select “End proxy conversation”."
             cloud: "The cost is billed to the account of your OpenAI API key."

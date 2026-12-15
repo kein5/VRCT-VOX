@@ -135,6 +135,18 @@ impl TalkAiPage {
         config: &Config,
         link: &CoreLink,
     ) -> Option<PageId> {
+        let mut changed = false;
+        for id in [NAMES, NOTE, MODEL, URL, BACKEND, OPTIONS, ACK] {
+            if self.writes.take_ended(id) {
+                changed = true;
+                if matches!(id, NAMES | NOTE | MODEL | URL) && self.writes.refusal(id).is_none() {
+                    self.fields.sent(id);
+                }
+            }
+        }
+        if changed {
+            self.proxy.invalidate();
+        }
         let now = Instant::now();
         status_readout(ui, theme, ReadoutTone::Info, &p::LEAD.to_string());
         let backend = config.read(keys::TALK_AI_PROXY_BACKEND);
@@ -189,14 +201,8 @@ impl TalkAiPage {
             open = Some(PageId::Tts);
         }
 
-        let mut changed = false;
-        for id in [NAMES, NOTE, MODEL, URL, BACKEND, OPTIONS, ACK] {
-            changed |= self.writes.take_ended(id);
-        }
-        if changed || self.writes.has_pending() {
-            self.proxy.invalidate();
-        }
         if self.writes.has_pending() {
+            self.proxy.invalidate();
             ui.request_repaint();
             return open;
         }

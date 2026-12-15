@@ -212,6 +212,7 @@ impl TalkAiPage {
         let blocked = missing.is_some() || self.writes.has_pending() || self.proxy.review.is_some()
             || review.destination.is_empty()
             || (review.provider == "vllm_omni" && self.fields.text(URL) != Some(&review.destination))
+            || [INSTRUCTIONS, VOICE, MODEL].iter().any(|id| self.fields.is_changed(id))
             || [INSTRUCTIONS, VOICE, MODEL, PROVIDER, OPENAI_KEY, GEMINI_KEY]
                 .iter()
                 .any(|id| self.fields.problem(id).is_some() || self.writes.refusal(id).is_some());
@@ -277,6 +278,9 @@ impl TalkAiPage {
         if !std::mem::take(&mut self.open) {
             return;
         }
+        if let Some(link) = link {
+            link.cancel_unsubmitted_talk();
+        }
         for (id, value) in self.fields.take_left() {
             self.save(link, id, value);
         }
@@ -307,10 +311,12 @@ impl TalkAiPage {
             }
             read.poll(link);
         }
-        // Keep a rejected address visible for correction. Escape restores the
-        // saved address and makes it eligible for an explicit check again.
-        if self.writes.take_ended(URL) && self.writes.refusal(URL).is_none() {
-            self.fields.sent(URL);
+        // Keep rejected text editable. Only a successful write replaces it
+        // with the core's saved value. Secrets are erased on submission.
+        for id in [URL, MODEL, VOICE, INSTRUCTIONS] {
+            if self.writes.take_ended(id) && self.writes.refusal(id).is_none() {
+                self.fields.sent(id);
+            }
         }
         self.check.poll(link);
         self.open = true;
@@ -330,9 +336,7 @@ impl TalkAiPage {
                 self.fields.set_problem(id, Some(tr!(text::proxy::names::errors::OVER_LIMIT, count = names.len()).to_string()));
                 return;
             }
-            if self.writes.send(link, id, &endpoint::set_data(id), Some(&json!(names))) {
-                self.fields.sent(id);
-            }
+            self.writes.send(link, id, &endpoint::set_data(id), Some(&json!(names)));
             return;
         }
         if matches!(id, INSTRUCTIONS | proxy::NOTE) {
@@ -343,19 +347,20 @@ impl TalkAiPage {
                 return;
             }
         }
-        if self.writes.send(link, id, &endpoint::set_data(id), Some(&json!(value))) && id != URL {
+        if self.writes.send(link, id, &endpoint::set_data(id), Some(&json!(value))) && matches!(id, OPENAI_KEY | GEMINI_KEY) {
             self.fields.sent(id);
         }
     }
 
     pub fn show(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: Option<&CoreLink>) -> Option<PageId> {
         let mut open = None;
-        let link = link.filter(|link| link.is_ready());
-        if let Some(link) = link {
+        let ready = link.filter(|link| link.is_ready());
+        if let Some(link) = ready {
             self.poll(link);
         } else {
-            self.left(None);
+            self.left(link);
         }
+        let link = ready;
         let busy = link.is_some_and(|link| locked(link.talk_ai().phase));
         let edit = link.filter(|_| !busy);
         if busy {
@@ -565,6 +570,9 @@ impl TalkAiPage {
                         }
                     }
                 }
+                if key.is_none() && !pending && self.fields.text(id) == Some(saved) {
+                    self.writes.clear_refusal(id);
+                }
                 let problem = match (id, self.writes.refusal_code(id)) {
                     (proxy::NAMES, Some("talk_settings_invalid")) => Some(text::proxy::names::errors::TALK_SETTINGS_INVALID),
                     (proxy::MODEL, Some("talk_settings_invalid")) => Some(text::proxy::model::errors::TALK_SETTINGS_INVALID),
@@ -596,8 +604,6 @@ impl TalkAiPage {
         let dirty = self.fields.text(URL) != Some(url) || self.writes.is_pending(URL);
         if dirty {
             self.check = Read::default();
-        } else {
-            self.writes.clear_refusal(URL);
         }
         let pending = self.check.slot.is_pending();
         let disabled = edit.is_none() || dirty || pending;
