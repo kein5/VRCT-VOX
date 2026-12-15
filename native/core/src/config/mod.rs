@@ -14,6 +14,7 @@
 pub mod bootstrap;
 mod objects;
 mod persistence;
+pub(crate) mod project_file;
 pub mod schema;
 pub mod secrets;
 pub mod window_placement;

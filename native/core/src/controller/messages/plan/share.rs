@@ -1,65 +1,13 @@
 //! A shared plan describes fixed, typed edges. Machine bindings and free text never cross this boundary.
 use super::*;
+use crate::config::project_file;
 use std::{
-    fs,
-    io::{self, ErrorKind::InvalidData, Read},
+    io::{self, ErrorKind::InvalidData},
     path::Path,
 };
 
-const LIMIT: u64 = 65536;
-
-/// Check the handle we will read, even if another writer replaces the directory entry.
-fn open_plan(path: &Path) -> io::Result<fs::File> {
-    let mut options = fs::File::options();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        // Never wait for a FIFO writer or follow a substituted final symlink.
-        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
-        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let file = options.open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > LIMIT {
-        return Err(InvalidData.into());
-    }
-    Ok(file)
-}
-
-fn fields(value: &Value) -> usize {
-    match value {
-        Value::Object(map) => map.len() + map.values().map(fields).sum::<usize>(),
-        Value::Array(list) => list.iter().map(fields).sum(),
-        _ => 0,
-    }
-}
-
-fn member_count(bytes: &[u8]) -> usize {
-    let mut quoted = false;
-    let mut count = 0;
-    let mut iter = bytes.iter();
-    while let Some(byte) = iter.next() {
-        match *byte {
-            b'"' => quoted = !quoted,
-            b'\\' if quoted => {
-                iter.next();
-            }
-            b':' if !quoted => count += 1,
-            _ => {}
-        }
-    }
-    count
-}
-
 impl Project {
-    fn portable(&self, core: &Core) -> bool {
-        let engines = core.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST");
+    pub(super) fn portable(&self, engines: &Value) -> bool {
         self.unresolved.is_empty()
             && TABS.contains(&self.tab.as_str())
             && self.valid_files()
@@ -78,7 +26,7 @@ impl Project {
             })
     }
 
-    fn share(&self) -> Value {
+    pub(super) fn share(&self) -> Value {
         json!({"format":"astarot-routes-1","tab":self.tab,"routes":self.routes.to_stored(),
                "own":self.own.to_stored(),"targets":self.targets.to_stored(),"engines":self.engines.to_stored(),"files":self.files})
     }
@@ -86,7 +34,7 @@ impl Project {
 
 impl Core {
     pub fn shared_plan(&self, project: &Project) -> io::Result<String> {
-        if !project.portable(self) {
+        if !project.portable(&self.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST")) {
             return Err(InvalidData.into());
         }
         Ok(serde_json::to_string_pretty(&project.share())?)
@@ -104,46 +52,42 @@ impl Core {
     }
 
     pub fn import_plan(&self, path: &Path, name: String) -> io::Result<Project> {
-        let mut bytes = Vec::new();
-        open_plan(path)?.take(LIMIT + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > LIMIT {
-            return Err(InvalidData.into());
-        }
-        let data: Value = serde_json::from_slice(&bytes)?;
-        // A fixed document cannot have two definitions for the same edge.
-        // Every colon outside strings belongs to exactly one object member.
-        if member_count(&bytes) != fields(&data) {
-            return Err(InvalidData.into());
-        }
-        let project = Project {
-            id: 0,
-            revision: 0,
-            name,
-            tab: data["tab"].as_str().ok_or(InvalidData)?.into(),
-            routes: RouteSwitches::from_stored(&data["routes"]),
-            own: YourLanguages::from_stored(&data["own"]),
-            targets: TargetLanguages::from_stored(&data["targets"]),
-            engines: TabEngines::from_stored(&data["engines"]),
-            files: serde_json::from_value(data["files"].clone())?,
-            unresolved: vec![],
-        };
-        // Reconstruct every edge. No user-defined endpoints, loops or extra fields.
-        if !project.portable(self) || project.share() != data {
-            return Err(InvalidData.into());
-        }
-        self.save_project(project)
+        let data = project_file::read(path)?;
+        self.save_project(decode_preset(&data, name, &self.config().get("SELECTABLE_TRANSLATION_ENGINE_LIST"))?)
     }
+}
+
+pub(super) fn decode_preset(data: &Value, name: String, engines: &Value) -> io::Result<Project> {
+    let project = Project {
+        id: 0,
+        revision: 0,
+        name,
+        tab: data["tab"].as_str().ok_or(InvalidData)?.into(),
+        routes: RouteSwitches::from_stored(&data["routes"]),
+        own: YourLanguages::from_stored(&data["own"]),
+        targets: TargetLanguages::from_stored(&data["targets"]),
+        engines: TabEngines::from_stored(&data["engines"]),
+        files: serde_json::from_value(data["files"].clone())?,
+        unresolved: vec![],
+    };
+    // Reconstruct every edge. No user-defined endpoints, loops or extra fields.
+    if !project.portable(engines) || project.share() != *data {
+        return Err(InvalidData.into());
+    }
+    Ok(project)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::controller::{Services, test_support::core};
+    use std::fs;
 
     #[cfg(target_os = "linux")]
     #[test]
     fn import_rejects_a_pipe_without_a_writer_and_reads_only_the_checked_file() {
-        use std::os::unix::fs::symlink;
+        use project_file::open_plan;
+        use std::{io::Read, os::unix::fs::symlink};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("incoming.json");
         let original = dir.path().join("original.json");

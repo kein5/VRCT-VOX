@@ -32,7 +32,7 @@ NATIVE_CRATES = ("native/app-identity", "native/net-transport", "native/server-r
                  "native/ops", "native/audio-routing", "native/adapters", "native/translation",
                  "native/transcription", "native/openvr-client", "native/onnx-runtime", "native/vr-overlay", "native/voice-conversion",
                  "native/translate-onnx", "native/tts", "native/core", "native/ocr-runtime", "native/rvc-runtime",
-                 "native/talk-ai", "native/error-codes", "native/model-catalog",
+                 "native/talk-ai", "native/error-codes", "native/graph-cli", "native/model-catalog",
                  "native/llama-server", "native/voicevox",
                  "native/platform", "native/i18n", "native/segal-cpui", "native/ui", "native/ui-vr",
                  "native/overlay", "native/app")

@@ -16,6 +16,7 @@ members = [
     "native/audio-routing",
     "native/core",
     "native/error-codes",
+    "native/graph-cli",
     "native/i18n",
     "native/llama-server",
     "native/model-catalog",

@@ -5,6 +5,7 @@
 
 pub mod conversation;
 pub mod files;
+pub mod graph;
 mod share;
 
 use super::{CHAT, MIC, OCR, REALTIME_MIC, REALTIME_SPEAKER, SPEAKER, Setting, Snapshot, Source, Spec};
@@ -275,12 +276,7 @@ impl Core {
     }
 
     fn read_project(&self, id: u64) -> Option<Project> {
-        let path = self.project_path(id);
-        let metadata = std::fs::symlink_metadata(&path).ok()?;
-        if !metadata.is_file() || metadata.len() > 65536 {
-            return None;
-        }
-        let data: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        let data = crate::config::project_file::read(&self.project_path(id)).ok()?;
         Project::decode(&data).filter(|item| item.id == id && id != 0 && item.revision > 0)
     }
 
@@ -333,7 +329,7 @@ impl Core {
         };
         draft.revision = draft.revision.checked_add(1).ok_or(ErrorKind::InvalidData)?;
         let data = draft.encode();
-        if crate::config::to_python_json(&data).len() > 65536 {
+        if crate::config::to_python_json(&data).len() as u64 > crate::config::project_file::LIMIT {
             return Err(ErrorKind::FileTooLarge.into());
         }
         crate::config::write_project(&self.project_path(draft.id), expected.as_ref(), &data)?;
@@ -436,6 +432,20 @@ mod tests {
         assert!(!core.select_project(core.default_project(), epoch));
         drop(second);
         assert!(core.select_project(core.default_project(), epoch));
+    }
+
+    #[test]
+    fn duplicate_project_keys_are_broken_before_selection_or_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path(), Services::default());
+        let saved = core.save_project(core.default_project().duplicate("Demo".into())).unwrap();
+        let path = core.project_path(saved.id);
+        let duplicate = saved.encode().to_string().replacen('{', r#"{"revision":1,"#, 1);
+        std::fs::write(&path, &duplicate).unwrap();
+        assert!(core.saved_projects().is_empty());
+        assert_eq!(core.broken_plans(), [saved.id]);
+        assert!(!core.can_select_project(&saved));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), duplicate);
     }
 
     #[test]
