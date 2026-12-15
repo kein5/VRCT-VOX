@@ -102,6 +102,7 @@
 
 pub mod output;
 pub mod talk_ai;
+pub mod voice_settings;
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;

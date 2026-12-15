@@ -34,6 +34,7 @@ use segal_cpui::{ReadoutTone, SegalTheme, SwitchOptions, scaled_switch, setting_
 use serde_json::{Value, json};
 
 use crate::core_link::{CoreLink, RequestSlot, endpoint};
+use crate::core_link::voice_settings::Routing;
 use crate::setting_rows::{ChoiceRow, TextSpec, Texts, Writes, choice_row, land, page_pointer, said_under, text_field};
 use crate::settings_frame::{PageId, PageUi, sections};
 
@@ -631,7 +632,7 @@ impl RvcPage {
                             && let Some(link) = link
                         {
                             // Only the routing: the core keeps the other saved fields as they are.
-                            self.writes.send(link, "rvc.route", &endpoint::set_data("voice_settings"), Some(&json!({ "routing": "managed" })));
+                            Routing::Managed.write(link, &mut self.writes, "rvc.route");
                         }
                         said_under(ui, theme, None, self.writes.refusal("rvc.route"));
                     }
