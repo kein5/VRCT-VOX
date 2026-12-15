@@ -15,17 +15,42 @@ use astarot_platform::{HotkeyHandler, HotkeyService, NoopHotkeys};
 /// Capture the target on the hotkey thread. The UI can drain its inbox after
 /// this conversation has ended and the next one has already started.
 pub fn command_for(id: &astarot_platform::HotkeyId, link: &astarot_ui::core_link::CoreLink) -> astarot_platform::AppCommand {
+    command_for_target(id, link.talk_target())
+}
+
+fn command_for_target(id: &astarot_platform::HotkeyId, target: astarot_platform::TalkTarget) -> astarot_platform::AppCommand {
     use astarot_platform::{AppCommand, TalkAction};
     match TalkAction::from_hotkey(&id.0) {
-        Some(action) => AppCommand::Talk(action, link.talk_ai().generation),
+        Some(action) => AppCommand::Talk(action, target),
         None => AppCommand::Hotkey(id.clone()),
     }
 }
 
-/// Starts the hotkey backend of this OS. `handler` is called on the backend's own thread with
-/// the id of each hotkey pressed. Where there is no backend, or it could not start, the service
-/// answers every registration with [`HotkeyError::Unsupported`](astarot_platform::HotkeyError::Unsupported).
-pub fn install_hotkeys(handler: HotkeyHandler, _wake: astarot_platform::AppWaker) -> Arc<dyn HotkeyService> {
+/// Start the OS backend and queue each press with its conversation target.
+pub fn install_hotkeys(
+    commands: Arc<astarot_platform::AppCommands>,
+    link: std::sync::Weak<astarot_ui::core_link::CoreLink>,
+) -> Arc<dyn HotkeyService> {
+    #[cfg(target_os = "linux")]
+    {
+        use astarot_platform::hotkey_x11::{HotkeySession, this_hotkey_session};
+        if this_hotkey_session() == HotkeySession::WaylandPortal {
+            let shortcuts = commands.clone();
+            return match astarot_platform::hotkey_portal::PortalHotkeys::start(
+                Arc::new(move |id, target| commands.send(command_for_target(id, target))),
+                Arc::new(move || link.upgrade().map(|link| link.talk_target()).unwrap_or_default()),
+                Arc::new(move || shortcuts.wake()),
+            ) {
+                Some(service) => Arc::new(service),
+                None => Arc::new(NoopHotkeys),
+            };
+        }
+    }
+    let handler: HotkeyHandler = Arc::new(move |id| {
+        if let Some(link) = link.upgrade() {
+            commands.send(command_for(id, &link));
+        }
+    });
     #[cfg(windows)]
     {
         match win32::Win32Hotkeys::start(handler) {
@@ -35,13 +60,6 @@ pub fn install_hotkeys(handler: HotkeyHandler, _wake: astarot_platform::AppWaker
     }
     #[cfg(target_os = "linux")]
     {
-        use astarot_platform::hotkey_x11::{HotkeySession, this_hotkey_session};
-        if this_hotkey_session() == HotkeySession::WaylandPortal {
-            return match astarot_platform::hotkey_portal::PortalHotkeys::start(handler, _wake) {
-                Some(service) => Arc::new(service),
-                None => Arc::new(NoopHotkeys),
-            };
-        }
         match astarot_platform::hotkey_x11::X11Hotkeys::start(handler) {
             Some(hotkeys) => Arc::new(hotkeys),
             None => Arc::new(NoopHotkeys),

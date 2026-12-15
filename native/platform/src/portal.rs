@@ -118,10 +118,6 @@ pub enum Event {
 }
 
 impl Signals {
-    pub(crate) fn signal_capacity(&self) -> usize {
-        self.signals.max_queued().get()
-    }
-
     pub fn is_current(&self, path: &OwnedObjectPath) -> bool {
         self.state
             .lock()

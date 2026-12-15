@@ -163,14 +163,7 @@ fn main() -> Result<(), cpui::Error> {
 
     // Global hotkeys: a press leaves its action in the inbox for the UI thread. Only the
     // actions the screen can carry out are bound, from the keys the settings hold.
-    let pressed = Arc::clone(&platform.commands);
-    let link = Arc::downgrade(realtime.link());
-    let shortcuts = Arc::clone(&platform.commands);
-    platform.hotkeys = install_hotkeys(Arc::new(move |id| {
-        if let Some(link) = link.upgrade() {
-            pressed.send(astarot_app::hotkeys::command_for(id, &link));
-        }
-    }), Arc::new(move || shortcuts.wake()));
+    platform.hotkeys = install_hotkeys(Arc::clone(&platform.commands), Arc::downgrade(realtime.link()));
     if platform.hotkeys.is_supported() {
         let saved = config.hotkeys().hotkeys;
         for (action, error) in bind_saved_hotkeys(platform.hotkeys.as_ref(), &saved, &astarot_ui::hotkeys_page::served_actions(&config)) {

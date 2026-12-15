@@ -3,15 +3,19 @@
 use crate::hotkey::{DesktopShortcuts, ShortcutStatus};
 use crate::portal::{DESKTOP, Error, Event, Feature, Portal, Signals, unsupported_method};
 use crate::wait::wait_until;
-use crate::{AppWaker, Chord, HotkeyBinding, HotkeyError, HotkeyHandler, HotkeyId, HotkeyService};
-use std::collections::{HashMap, HashSet, VecDeque};
+use crate::{
+    AppWaker, Chord, HotkeyBinding, HotkeyError, HotkeyId, HotkeyService, TalkAction, TalkTarget,
+};
+use std::collections::{HashMap, HashSet};
 use std::future::{Future, poll_fn};
-use std::sync::{Arc, Mutex, Weak, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 const INTERFACE: &str = Feature::GlobalShortcuts.interface();
+type Handler = Arc<dyn Fn(&HotkeyId, TalkTarget) + Send + Sync>;
+type Target = Arc<dyn Fn() -> TalkTarget + Send + Sync>;
 type Batch = Vec<(HotkeyBinding, String)>;
 type Properties = HashMap<String, OwnedVariant>;
 type Shortcuts = Vec<(String, Properties)>;
@@ -28,7 +32,7 @@ struct State {
     revision: u64,
     batch: Batch,
     paused: bool,
-    inbox: Weak<Mutex<Inbox>>,
+    edit_epoch: u64,
     configure: bool,
     status: ShortcutStatus,
 }
@@ -39,9 +43,10 @@ pub struct PortalHotkeys {
 }
 
 impl PortalHotkeys {
-    pub fn start(handler: HotkeyHandler, wake: AppWaker) -> Option<Self> {
+    pub fn start(handler: Handler, target: Target, wake: AppWaker) -> Option<Self> {
         Self::spawn(
             handler,
+            target,
             wake,
             |check| Portal::open(Feature::GlobalShortcuts, deadline, check),
             Duration::from_secs(3),
@@ -49,7 +54,8 @@ impl PortalHotkeys {
     }
 
     pub(crate) fn spawn(
-        handler: HotkeyHandler,
+        handler: Handler,
+        target: Target,
         wake: AppWaker,
         open: impl Fn(&dyn Fn() -> Result<(), Error>) -> Result<(Portal, Signals), Error>
         + Send
@@ -67,14 +73,18 @@ impl PortalHotkeys {
                         state: &worker,
                         revision,
                         handler: &handler,
+                        target: &target,
                         wake: &wake,
                     };
-                    let batch = worker.lock().unwrap().batch.clone();
-                    if batch.is_empty() || job.check().is_err() {
-                        continue;
-                    }
                     let mut last_loss = None;
                     loop {
+                        let batch = {
+                            let state = worker.lock().unwrap();
+                            if state.revision != revision || state.batch.is_empty() {
+                                break;
+                            }
+                            state.batch.clone()
+                        };
                         let check = || job.check();
                         let result = open(&check)
                             .and_then(|(bus, signals)| job.session(bus, signals, &batch));
@@ -161,9 +171,7 @@ impl DesktopShortcuts for PortalHotkeys {
     fn replace(&self, bindings: Batch) {
         let mut state = self.state.lock().unwrap();
         if state.paused {
-            if let Some(inbox) = state.inbox.upgrade() {
-                inbox.lock().unwrap().finish_edit();
-            }
+            state.edit_epoch += 1;
             state.paused = false;
         }
         // A language change updates the next dialog's labels, but does not
@@ -196,43 +204,19 @@ fn deadline() -> Instant {
     Instant::now() + Duration::from_secs(180)
 }
 
-/// A signal may already have arrived when the UI resumes shortcuts.
-/// Mark those events as paused without discarding releases or changes.
-struct Inbox {
-    signals: Signals,
-    during_edit: VecDeque<Event>,
-}
-
-impl Inbox {
-    fn finish_edit(&mut self) {
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        // Only poll what is already buffered. Bound the work on the UI thread.
-        for _ in 0..self.signals.signal_capacity() {
-            let Poll::Ready(event) = std::pin::pin!(self.signals.next_event()).poll(&mut cx) else {
-                break;
-            };
-            let ended = matches!(event, Event::Closed | Event::Lost);
-            self.during_edit.push_back(event);
-            if ended {
-                break;
-            }
-        }
-    }
-
-    fn poll(&mut self, cx: &mut std::task::Context<'_>, paused: bool) -> Poll<(Event, bool)> {
-        if let Some(event) = self.during_edit.pop_front() {
-            return Poll::Ready((event, true));
-        }
-        std::pin::pin!(self.signals.next_event())
-            .poll(cx)
-            .map(|event| (event, paused))
-    }
+// Portal timestamps have no specified clock origin. A reply from the same
+// owner orders signals already in transit without comparing unrelated clocks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Context {
+    edit_epoch: u64,
+    target: TalkTarget,
 }
 
 struct Job<'a> {
     state: &'a Mutex<State>,
     revision: u64,
-    handler: &'a HotkeyHandler,
+    handler: &'a Handler,
+    target: &'a Target,
     wake: &'a AppWaker,
 }
 
@@ -248,6 +232,15 @@ impl Job<'_> {
     fn publish(&self, status: ShortcutStatus) {
         let mut state = self.state.lock().unwrap();
         if state.revision == self.revision {
+            if !matches!(
+                status,
+                ShortcutStatus::Active {
+                    configurable: true,
+                    ..
+                }
+            ) {
+                state.configure = false;
+            }
             state.status = status;
             drop(state);
             (self.wake)();
@@ -311,12 +304,20 @@ impl Job<'_> {
         })
     }
 
-    fn session(&self, mut bus: Portal, signals: Signals, batch: &Batch) -> Result<(), Error> {
-        let inbox = Arc::new(Mutex::new(Inbox {
-            signals,
-            during_edit: VecDeque::new(),
-        }));
-        self.state.lock().unwrap().inbox = Arc::downgrade(&inbox);
+    fn session(&self, mut bus: Portal, mut signals: Signals, batch: &Batch) -> Result<(), Error> {
+        let has_talk = batch
+            .iter()
+            .any(|(key, _)| TalkAction::from_hotkey(&key.id.0).is_some());
+        let context = || {
+            let edit_epoch = self.state.lock().unwrap().edit_epoch;
+            let target = if has_talk {
+                (self.target)()
+            } else {
+                TalkTarget::default()
+            };
+            Context { edit_epoch, target }
+        };
+        let mut active = context();
         let Bound {
             session,
             mut configurable,
@@ -324,6 +325,20 @@ impl Job<'_> {
             bound_at,
         } = self.bind(&mut bus, batch)?;
         bus.identify_backends();
+        let mut resumed_at = bound_at;
+        let mut target_at = bound_at;
+        let mut checkpoint = None;
+        let synchronize = || async {
+            bus.connection()
+                .call_method(
+                    Some(bus.destination()),
+                    DESKTOP,
+                    Some("org.freedesktop.DBus.Properties"),
+                    "Get",
+                    &(INTERFACE, "version"),
+                )
+                .await
+        };
         let check = || self.check();
         let mut held = HashSet::new();
         self.publish(ShortcutStatus::Active {
@@ -350,8 +365,10 @@ impl Job<'_> {
                     Instant::now() + Duration::from_secs(86400),
                     check,
                     poll_fn(|cx| {
-                        let requested = std::mem::take(&mut self.state.lock().unwrap().configure);
-                        if requested && configurable && pending.is_none() {
+                        if configurable
+                            && pending.is_none()
+                            && std::mem::take(&mut self.state.lock().unwrap().configure)
+                        {
                             pending = Some((
                                 Instant::now() + Duration::from_secs(5),
                                 Box::pin(configure()),
@@ -368,14 +385,39 @@ impl Job<'_> {
                                 }
                             }
                         }
-                        // Read the pause flag and dequeue under the same lock
-                        // as the resume checkpoint. Poll once, never wait here.
-                        let state = self.state.lock().unwrap();
-                        inbox.lock().unwrap().poll(cx, state.paused).map(Some)
+                        // Keep draining signals while waiting. A new conversation
+                        // needs a boundary only for its own controls.
+                        let now = context();
+                        if now != active && checkpoint.is_none() {
+                            checkpoint = Some((
+                                now,
+                                Instant::now() + Duration::from_secs(5),
+                                Box::pin(synchronize()),
+                            ));
+                        }
+                        // If both are ready, compare their receive positions.
+                        let event = std::pin::pin!(signals.next_event()).poll(cx);
+                        if let Some((snapshot, until, call)) = checkpoint.as_mut() {
+                            match call.as_mut().poll(cx) {
+                                Poll::Ready(Ok(reply)) => {
+                                    if active.edit_epoch != snapshot.edit_epoch {
+                                        resumed_at = reply.recv_position();
+                                    }
+                                    if active.target != snapshot.target {
+                                        target_at = reply.recv_position();
+                                    }
+                                    active = *snapshot;
+                                    checkpoint = None;
+                                }
+                                Poll::Pending if Instant::now() < *until => {}
+                                _ => return Poll::Ready(Some(Event::Lost)),
+                            }
+                        }
+                        event.map(Some)
                     }),
                 )
             };
-            let (message, paused) = match event {
+            let message = match event {
                 Err(Error::Timeout) => continue,
                 Err(e) => return Err(e),
                 Ok(None) => {
@@ -386,11 +428,11 @@ impl Job<'_> {
                     });
                     continue;
                 }
-                Ok(Some((Event::Lost | Event::Closed, _))) => {
+                Ok(Some(Event::Lost | Event::Closed)) => {
                     self.publish(ShortcutStatus::Pending);
                     return Ok(());
                 }
-                Ok(Some((Event::Signal(message), paused))) => (message, paused),
+                Ok(Some(Event::Signal(message))) => message,
             };
             let header = message.header();
             if message.recv_position() <= bound_at
@@ -431,10 +473,21 @@ impl Job<'_> {
                         held.remove(&id);
                     } else if held.insert(id.clone()) {
                         let state = self.state.lock().unwrap();
-                        if state.revision == self.revision && !paused && !state.paused {
-                            drop(state);
-                            (self.handler)(&HotkeyId(id));
+                        if state.revision != self.revision
+                            || state.paused
+                            || state.edit_epoch != active.edit_epoch
+                            || message.recv_position() <= resumed_at
+                        {
+                            continue;
                         }
+                        drop(state);
+                        if TalkAction::from_hotkey(&id).is_some()
+                            && (message.recv_position() <= target_at
+                                || active.target != (self.target)())
+                        {
+                            continue;
+                        }
+                        (self.handler)(&HotkeyId(id), active.target);
                     }
                 }
                 _ => {}
