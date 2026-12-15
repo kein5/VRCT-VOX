@@ -354,6 +354,7 @@ fn speech_settings_only_a_newer_version_reads_stay_as_they_were_and_an_older_one
 
 const EXPERIMENTAL_DEFAULT: &str = r#"    "EXPERIMENTAL_FEATURES": {
         "saved_phrases": false,
+        "talk_ai_conversation": false,
         "talk_ai_proxy": false,
         "avatar_parameters": false
     },"#;
@@ -444,6 +445,7 @@ fn saved_objects_of_the_store_endpoints_keep_their_checks_form_and_a_change_keep
         entry(dir.path(), "EXPERIMENTAL_FEATURES"),
         r#"    "EXPERIMENTAL_FEATURES": {
         "saved_phrases": false,
+        "talk_ai_conversation": false,
         "talk_ai_proxy": false,
         "avatar_parameters": true
     },"#
@@ -508,7 +510,7 @@ fn saved_objects_of_the_store_endpoints_keep_their_checks_form_and_a_change_keep
     // The pages send what they change; a format comes whole, in the order the page gives it.
     run(dir.path(), None, |ui| {
         let features = ui.ok("/set/data/experimental_features", Some(json!({ "talk_ai_proxy": true })));
-        assert_eq!(features, json!({ "saved_phrases": false, "talk_ai_proxy": true, "avatar_parameters": true }));
+        assert_eq!(features, json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": true, "avatar_parameters": true }));
         let avatar = ui.ok("/set/data/avatar_parameters", Some(json!({ "names": { "rvc": "Avatar/RVC" }, "proxy": false })));
         assert_eq!((avatar["proxy"].clone(), avatar["names"]["rvc"].clone()), (json!(false), json!("Avatar/RVC")));
         let send = json!({
@@ -533,6 +535,7 @@ fn saved_objects_of_the_store_endpoints_keep_their_checks_form_and_a_change_keep
         entry(dir.path(), "EXPERIMENTAL_FEATURES"),
         r#"    "EXPERIMENTAL_FEATURES": {
         "saved_phrases": false,
+        "talk_ai_conversation": false,
         "talk_ai_proxy": true,
         "avatar_parameters": true
     },"#

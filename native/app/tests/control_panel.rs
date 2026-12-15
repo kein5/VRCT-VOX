@@ -948,6 +948,7 @@ fn talk_ai_stop_from_hotkey_and_tray_ends_only_the_selected_conversation() {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = format!("ws://{}/v1/realtime", listener.local_addr().unwrap());
     let run = Run::start_with(|_, settings, _| {
+        settings["EXPERIMENTAL_FEATURES"] = serde_json::json!({"talk_ai_conversation": true});
         settings["TALK_AI_PROVIDER"] = "vllm_omni".into();
         settings["TALK_AI_LOCAL_URL"] = address.clone().into();
     });

@@ -251,13 +251,7 @@ fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigati
     });
     let mut stage = mount(&run, 720.);
     let config = run.link.backend().core().config();
-    let readiness = "/get/data/talk_ai_proxy_readiness";
-    if PageId::TalkAi.spec().hidden {
-        assert!(stage.find(Role::Button, &p::START.to_string()).is_none());
-        assert!(!run.received().iter().any(|e| e == readiness));
-        assert_eq!(config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"], true);
-        return;
-    }
+    stage.frames_until("missing names", |s| s.says(&p::missing::TALK_PROXY_NAMES_REQUIRED.to_string()));
     assert!(!run.received().iter().any(|e| e.ends_with("talk_ai_proxy_transcript")));
     stage.click(Role::Button, &p::transcript::SHOW.to_string());
     stage.frames_until("empty transcript", |s| s.says(&p::transcript::EMPTY.to_string()));
@@ -268,7 +262,6 @@ fn proxy_settings_preserve_the_switch_and_never_start_from_readiness_or_navigati
     stage.click(Role::Button, &p::transcript::HIDE.to_string());
     stage.frames(2);
     assert!(stage.find(Role::Button, &p::transcript::CLEAR.to_string()).is_none());
-    stage.frames_until("missing names", |s| s.says(&p::missing::TALK_PROXY_NAMES_REQUIRED.to_string()));
     assert!(stage.node(Role::Button, &p::START.to_string()).is_disabled());
     stage.click(Role::TextInput, &p::names::LABEL.to_string());
     stage.type_text("Mio、 Mio2");

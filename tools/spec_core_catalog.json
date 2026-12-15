@@ -4753,6 +4753,7 @@
       "kind": "immediate",
       "default": {
         "saved_phrases": false,
+        "talk_ai_conversation": false,
         "talk_ai_proxy": false,
         "avatar_parameters": false
       }

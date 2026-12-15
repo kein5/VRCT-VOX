@@ -215,9 +215,9 @@ The CPUI control panel keeps the selected plan and Stop all beside the speech co
 
 The file controls list each input and format. Only the active copy offers to start saving. The desktop panel and the VR log show when saving is on and keep Stop saving beside Stop all. The sharing controls show the JSON before export.
 
-Only builds with `astarot-ui/talk-preview` show the Talk AI settings page. Game and Stream are uses. Each has its own device picker with the same options. Both start on the local system output. The review lists the service address and each use with its device. A virtual microphone requires an extra acknowledgement, even for Game. Local playback needs only the usual consent to send microphone audio to the service. Changing either device clears the acknowledgement. Cancelling, leaving the page or starting a conversation resets the choices.
+Talk AI starts off. Its switch under Experimental explains where voice and screen images go and how charges depend on the service plan. Turning it on shows the page, hotkeys and proxy switch. Each conversation still needs consent. Game and Stream are uses. Each has its own device picker with the same options. Both start on the local system output. The review lists the service address and each use with its device. A virtual microphone requires an extra acknowledgement, even for Game. Local playback needs only the usual consent to send microphone audio to the service. Changing either device clears the acknowledgement. Cancelling, leaving the page or starting a conversation resets the choices.
 
-The preview shows proxy settings only when the saved experimental feature is on. The switch stays hidden. Opening the page checks readiness without starting speech recognition or text to speech. A new notice version requires all three confirmations again. Saving them does not start a session. Each start requires a separate review of what the service receives and explicit consent to play answers into the virtual microphone. Leaving the page or changing the reviewed settings clears that consent.
+Proxy settings appear only when both switches are on. Opening the page checks readiness without starting speech recognition or text to speech. A new notice version requires all three confirmations again. Saving them does not start a session. Each start requires a separate review of what the service receives and explicit consent to play answers into the virtual microphone. Leaving the page or changing the reviewed settings clears that consent.
 
 Screen sharing needs a connected service that accepts images and local playback for all answers. Each time, the review shows the source, destination, interval and maximum image size. Cancel has focus and keeps the voice conversation open. The band names the source while preparing to share and says when images are going out. Cancelling in the desktop picker, losing the source or stopping sharing ends the conversation.
 
@@ -473,9 +473,9 @@ CPUIのコントロールパネルでは、音声の操作欄に適用中の計�
 
 ファイルの保存欄には入力元と形式を並べます。保存を開始できるのは適用中のコピーだけです。保存中はデスクトップのパネルとVRのログに「保存中」と表示し、「すべて停止」の横に「保存を停止」を置きます。共有欄では書き出す前にJSONの内容を表示します。
 
-`astarot-ui/talk-preview`を有効にしたビルドでのみ、おしゃべりAIの設定ページを表示します。用途はゲームと配信です。用途ごとに同じ機器の一覧から出力先を選べます。初期値はどちらも手元のシステム出力です。開始前に接続先のアドレスと用途ごとの機器を示します。ゲームでも仮想マイクを選ぶと、応答を流すための同意が別に必要です。手元の再生にはマイク音声をサービスに送る通常の同意だけが必要です。どちらかの機器を変えたら共有の同意を取り直します。取り消したとき、ページを離れたとき、対話を始めたときに選択を初期値に戻します。
+おしゃべりAIは既定でオフです。「実験的機能」のスイッチに音声と画像の送信先を示し、料金は契約によって変わることを伝えます。オンにすると設定ページ、ホットキー、代理会話のスイッチが現れます。会話を始めるたびに同意を取ります。用途はゲームと配信です。用途ごとに同じ機器の一覧から出力先を選べます。初期値はどちらも手元のシステム出力です。開始前に接続先のアドレスと用途ごとの機器を示します。ゲームでも仮想マイクを選ぶと、応答を流すための同意が別に必要です。手元の再生にはマイク音声をサービスに送る通常の同意だけが必要です。どちらかの機器を変えたら共有の同意を取り直します。取り消したとき、ページを離れたとき、対話を始めたときに選択を初期値に戻します。
 
-プレビューでは、保存済みの実験的機能がオンのときだけ代理会話の設定を表示します。スイッチは非表示のままです。ページを開くと準備状況を確かめます。音声認識や読み上げは開始しません。初回の説明の版が変わると、3項目をもう一度確認します。確認を保存しても代理会話は始まりません。始めるたびにサービスへ送る内容を確かめ、仮想マイクに答えを流すことに同意します。ページを離れるか、確認した設定を変えると同意は取り消されます。
+両方のスイッチをオンにすると代理会話の設定が現れます。ページを開くと準備状況を確かめます。音声認識や読み上げは開始しません。初回の説明の版が変わると、3項目をもう一度確認します。確認を保存しても代理会話は始まりません。始めるたびにサービスへ送る内容を確かめ、仮想マイクに答えを流すことに同意します。ページを離れるか、確認した設定を変えると同意は取り消されます。
 
 画面を共有できるのは、画像を受け取れる相手に接続し、応答を手元だけで再生するときです。共有のたびに共有元と送り先、送る間隔、画像の最大サイズを示します。最初に「キャンセル」にフォーカスを置きます。ここで取り消すと音声の対話は続きます。帯には準備中から共有元を表示し、画像の送信が始まったら共有中と示します。デスクトップの画面選択で取り消したときや共有元がなくなったとき、共有をやめたときは対話も終わります。
 

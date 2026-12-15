@@ -1,4 +1,4 @@
-//! Preview of Talk AI. Only explicit confirmation can start a conversation.
+//! Talk AI settings. Only explicit confirmation can start a conversation.
 //! The output choice and sharing acknowledgement expire with this visit or start.
 use astarot_core::config::{Config, keys};
 use astarot_i18n::{
@@ -388,7 +388,7 @@ impl TalkAiPage {
             self.fields = Texts::default();
             self.check = Read::default();
         }
-        let proxy_enabled = cfg!(feature = "talk-preview") && crate::hotkeys_page::proxy_enabled(config);
+        let proxy_enabled = config.read(keys::EXPERIMENTAL_FEATURES).talk_ai_proxy_enabled();
         if !proxy_enabled {
             self.transcript = Default::default();
         }

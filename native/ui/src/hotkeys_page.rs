@@ -48,14 +48,13 @@ pub const SERVED: [&str; 13] = [
     "talk_ai_resume",
 ];
 
-pub(crate) fn proxy_enabled(config: &Config) -> bool {
-    config.read_json(keys::EXPERIMENTAL_FEATURES)["talk_ai_proxy"] == true
-}
-
-/// Resume and the saved phrases are bound only while their features are on.
+/// Bind Talk AI and saved phrases only while their features are on.
 pub fn served_actions(config: &Config) -> Vec<&'static str> {
     let mut served = SERVED.to_vec();
-    if !proxy_enabled(config) {
+    let features = config.read(keys::EXPERIMENTAL_FEATURES);
+    if !features.talk_ai_enabled() {
+        served.retain(|action| !TALK_AI_HOTKEYS.contains(action));
+    } else if !features.talk_ai_proxy_enabled() {
         served.retain(|&action| action != "talk_ai_resume");
     }
     if crate::saved_phrases_page::is_on(config) {
@@ -491,22 +490,25 @@ impl HotkeysPage {
                     }
                 });
             });
-            page.section(ui, sections::HOTKEYS_TALK, |ui, page| {
-                let title = astarot_i18n::keys::config_page::side_menu_labels::TALK_AI.to_string();
-                setting_group(ui, theme, &title, |ui| {
-                    for action in TALK_AI_HOTKEYS {
-                        if action == "talk_ai_resume" {
-                            if proxy_enabled(config) {
-                                page.section(ui, sections::HOTKEYS_PROXY, |ui, page| {
-                                    self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
-                                });
+            let features = config.read(keys::EXPERIMENTAL_FEATURES);
+            if features.talk_ai_enabled() {
+                page.section(ui, sections::HOTKEYS_TALK, |ui, page| {
+                    let title = astarot_i18n::keys::config_page::side_menu_labels::TALK_AI.to_string();
+                    setting_group(ui, theme, &title, |ui| {
+                        for action in TALK_AI_HOTKEYS {
+                            if action == "talk_ai_resume" {
+                                if features.talk_ai_proxy_enabled() {
+                                    page.section(ui, sections::HOTKEYS_PROXY, |ui, page| {
+                                        self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
+                                    });
+                                }
+                            } else {
+                                self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
                             }
-                        } else {
-                            self.row(ui, theme, page, action, &saved, link, hotkeys, ready, busy);
                         }
-                    }
+                    });
                 });
-            });
+            }
             page.section(ui, sections::HOTKEYS_TOGGLES, |ui, page| {
                 setting_group(ui, theme, &text::SECTION_LABEL_TOGGLES.to_string(), |ui| {
                     for action in TOGGLES {

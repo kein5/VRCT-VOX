@@ -276,7 +276,7 @@ fn eventually(what: &str, mut condition: impl FnMut() -> bool, explain: impl FnO
 fn talk_ai_shares_the_cores_refusal_without_requesting_media() {
     use astarot_ui::core_link::talk_ai::{Consent, Phase, Snapshot};
 
-    let run = Run::start(json!({}));
+    let run = Run::start(json!({"EXPERIMENTAL_FEATURES": {"talk_ai_conversation": true}}));
     run.ready();
     let other = Arc::clone(&run.link);
     assert_eq!(other.talk_ai(), Snapshot::default());

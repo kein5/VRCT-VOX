@@ -246,10 +246,7 @@ fn invalid(code: &str) -> Reply {
 fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let _admission = core.delivery.begin_start();
     let mut session = core.talk_ai.lock().unwrap();
-    // Talk AI graduated from the experimental features (#388): no switch gates it any more. What
-    // still gates a conversation is the user's consent to the destination below, every time. While
-    // the app is closing, none starts.
-    if core.shutdown_requested() {
+    if core.shutdown_requested() || !core.config().read(keys::EXPERIMENTAL_FEATURES).talk_ai_enabled() {
         return Reply::conflict(UiErrorCode::TalkDisabled.as_str());
     }
     if session.open() || core.talk_proxy_open() {

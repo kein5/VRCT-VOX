@@ -631,10 +631,8 @@ fn the_remaining_switches_and_choices() {
 fn experimental_features_are_all_off_and_a_bad_value_is_refused() {
     // The listed features start off; the check itself is also tested
     // with made-up ids in src/config/schema.rs.
-    // The tray companion and Talk AI graduated (#355, #388): every id saved for them is dropped.
-    // The saved phrases (#445), the talk AI's proxy conversation (#1563) and the avatar link (#382)
-    // are on trial.
-    let off = json!({ "saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false });
+    // Old tray and Talk AI flags cannot opt users in to the new features.
+    let off = json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": false, "avatar_parameters": false });
     let ui = Ui::with(Setup { saved: Some(json!({ "EXPERIMENTAL_FEATURES": { "graduated_long_ago": true, "talk_ai": true } })), ..Setup::default() });
     let snapshot = ui.ready();
     assert_eq!(snapshot["/get/data/experimental_features"], off, "an id no longer listed is dropped");
@@ -646,7 +644,7 @@ fn experimental_features_are_all_off_and_a_bad_value_is_refused() {
     // The tray companion and Talk AI graduated (#355, #388): their old ids are not features any more.
     assert_eq!(ui.ok("/set/data/experimental_features", Some(json!({ "tray_companion": true }))), off);
     assert_eq!(ui.ok("/set/data/experimental_features", Some(json!({ "talk_ai": true }))), off);
-    let on = json!({ "saved_phrases": true, "talk_ai_proxy": false, "avatar_parameters": false });
+    let on = json!({ "saved_phrases": true, "talk_ai_conversation": false, "talk_ai_proxy": false, "avatar_parameters": false });
     assert_eq!(ui.ok("/set/data/experimental_features", Some(json!({ "saved_phrases": true }))), on);
     ui.ok("/run/shutdown", None);
     assert_eq!(ui.saved()["EXPERIMENTAL_FEATURES"], on);
@@ -870,7 +868,7 @@ fn the_tray_companions_hexagram_is_a_switch_of_its_own_and_starts_off() {
     assert_eq!(ui.ok("/get/data/tray_companion_hexagram", None), json!(true));
     ui.ok("/run/shutdown", None);
     assert_eq!(ui.saved()["TRAY_COMPANION_HEXAGRAM"], json!(true));
-    assert_eq!(ui.saved()["EXPERIMENTAL_FEATURES"], json!({ "saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false }));
+    assert_eq!(ui.saved()["EXPERIMENTAL_FEATURES"], json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": false, "avatar_parameters": false }));
     ui.stop();
 }
 
@@ -882,10 +880,10 @@ fn a_tray_companion_turned_on_while_it_was_experimental_keeps_its_hexagram() {
     let ui = Ui::with(Setup { saved: Some(json!({ "EXPERIMENTAL_FEATURES": { "tray_companion": true, "talk_ai": true } })), ..Setup::default() });
     let snapshot = ui.ready();
     assert_eq!(snapshot["/get/data/tray_companion_hexagram"], json!(true));
-    assert_eq!(snapshot["/get/data/experimental_features"], json!({ "saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false }));
+    assert_eq!(snapshot["/get/data/experimental_features"], json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": false, "avatar_parameters": false }));
     ui.ok("/run/shutdown", None);
     assert_eq!(ui.saved()["TRAY_COMPANION_HEXAGRAM"], json!(true));
-    assert_eq!(ui.saved()["EXPERIMENTAL_FEATURES"], json!({ "saved_phrases": false, "talk_ai_proxy": false, "avatar_parameters": false }));
+    assert_eq!(ui.saved()["EXPERIMENTAL_FEATURES"], json!({ "saved_phrases": false, "talk_ai_conversation": false, "talk_ai_proxy": false, "avatar_parameters": false }));
     ui.stop();
 
     // Off there, absent, or a file that names the setting itself: nothing is carried over.

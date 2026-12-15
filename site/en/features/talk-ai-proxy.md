@@ -4,7 +4,24 @@ route: talk-ai-proxy
 
 # Proxy conversation (experimental)
 
-Use 0.8.0 for Talk AI and proxy conversation. Neither feature works in 0.9.0.
+In builds with the experimental Talk AI switch, open Settings → Experimental and turn on Talk AI. If Experimental is missing, select More pages. This adds the Talk AI page and a separate switch for proxy conversation. Neither switch starts a conversation. Turning Talk AI off ends either kind of conversation.
+
+- **Direct conversation.** ASTAROT sends your microphone audio and instructions to the service you choose. Sharing screen images requires separate consent.
+- **Proxy conversation.** ASTAROT sends the service a transcript of recent speech around you, along with the names you answer to and your note. It sends no microphone audio or screen images.
+
+Charges depend on your plan with the service.
+
+## Start proxy conversation in builds with the Talk AI switch
+
+1. Turn on "Talk AI proxy conversation" under Settings → Experimental. End any direct conversation.
+2. Open Settings → Talk AI → Proxy conversation. Enter at least one name under "Call names". Choose a service and enter the model name. For OpenAI, enter your OpenAI API key on the Talk AI page. For a local server, check the server address.
+3. Turn on speech recognition for game audio and text to speech. Send speech to a virtual microphone. Choose a different device for listening so the AI does not hear its own answers.
+4. Return to "Proxy conversation" and select "Start proxy conversation". If you see the first-time notice, read and check all three items, select "Save these confirmations", then select "Start proxy conversation" again.
+5. Check where the transcript goes and who can hear the answers. The AI answers automatically. If you agree, check the box to send answers to your virtual microphone and select "Agree and start". To stop, select "End proxy conversation".
+
+## Earlier versions
+
+Version 0.9.0 has neither feature. The rest of this page describes version 0.8.0.
 
 While you are away from your desk or busy, the [Talk AI](./talk-ai) can answer people who call you by name in VRChat, on your behalf and in your own voice. It says that an AI answers for you, makes no promises for you, and stays quiet when it is not sure. It answers without asking you each time, so read this page before you turn it on. To talk directly with the AI by voice or show it your screen, see [Talk AI](./talk-ai).
 

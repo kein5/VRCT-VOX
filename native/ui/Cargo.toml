@@ -9,10 +9,6 @@ publish = false
 [lib]
 name = "astarot_ui"
 
-[features]
-# Internal preview only. Keep the unfinished settings page out of packages.
-talk-preview = []
-
 [dependencies]
 astarot-app-identity = { path = "../app-identity" }
 astarot-core = { path = "../core", default-features = false }

@@ -6,7 +6,7 @@ use serde_json::json;
 #[test]
 // CT-17 (docs/spec/contracts.md): the service must see no connection before the band.
 fn every_service_refuses_missing_consent_or_an_unpainted_band_before_connecting() {
-    let ui = Ui::with(Setup::default());
+    let ui = crate::enabled(Setup::default());
     let catalog = ui.ok("/get/data/talk_ai_catalog", None);
     for provider in ["openai", "gemini", "vllm_omni"] {
         ui.ok("/set/data/talk_ai_provider", Some(json!(provider)));
@@ -27,11 +27,25 @@ fn every_service_refuses_missing_consent_or_an_unpainted_band_before_connecting(
     ui.stop();
 }
 
-/// Talk AI graduated from the experimental features (#388): no switch comes first, and the consent
-/// to the selected destination is still asked for every conversation.
+fn enabled(setup: Setup) -> Ui {
+    let ui = Ui::with(setup);
+    ui.ok("/set/data/experimental_features", Some(json!({"talk_ai_conversation": true})));
+    ui
+}
+
+#[test]
+fn turning_off_talk_ai_ends_the_session_and_refuses_another_start() {
+    let (ui, _, server) = ready_conversation(Setup::default());
+    ui.ok("/set/data/experimental_features", Some(json!({"talk_ai_conversation": false})));
+    assert_eq!(ui.ok("/get/data/talk_ai_status", None)["phase"], "idle");
+    assert_eq!(common::error_code(&ui.request("/set/enable/talk_ai", None)), "talk_disabled");
+    server.join().unwrap();
+    ui.stop();
+}
+
 #[test]
 fn a_conversation_requires_fresh_consent_for_the_selected_destination() {
-    let ui = Ui::with(Setup::default());
+    let ui = crate::enabled(Setup::default());
     let catalog = ui.ok("/get/data/talk_ai_catalog", None);
     assert_eq!(catalog[0]["vision"], true);
     let consent = json!({
@@ -63,7 +77,7 @@ fn a_conversation_requires_fresh_consent_for_the_selected_destination() {
 
 #[test]
 fn the_key_stays_in_the_credential_store_and_the_api_returns_presence_only() {
-    let ui = Ui::with(Setup::default());
+    let ui = crate::enabled(Setup::default());
     let key = "test-credential-never-log";
     let configured = json!({ "configured": true, "stored": true });
     assert_eq!(
@@ -79,7 +93,7 @@ fn the_key_stays_in_the_credential_store_and_the_api_returns_presence_only() {
 
 #[test]
 fn the_local_catalog_address_rejects_public_hosts_and_inline_keys() {
-    let ui = Ui::with(Setup::default());
+    let ui = crate::enabled(Setup::default());
     for url in [
         "ws://8.8.8.8/v1/realtime",
         "wss://example.com/v1/realtime",
@@ -153,7 +167,7 @@ fn audio_waits_for_the_indicator_then_captures_and_plays_on_the_local_output() {
     let mut setup = Setup::default();
     setup.services.transcription.capture = fake_capture.factory();
     setup.services.voice = fake_voice.platform();
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
@@ -297,7 +311,7 @@ fn screen_requires_separate_consent_and_keeps_only_the_latest_jpeg() {
             Ok(Box::new(Monitor))
         })
     };
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     ui.ok(
         "/set/data/talk_ai_auth_key",
@@ -404,7 +418,7 @@ fn the_local_server_sees_the_screen_once_the_user_says_its_model_takes_images() 
 
     let mut setup = Setup::default();
     setup.services.talk_ai.screen = Arc::new(|_, _| Ok(Box::new(Monitor)));
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
@@ -504,7 +518,7 @@ fn the_status_says_when_the_answer_goes_into_the_virtual_microphone() {
     let mut setup = Setup::default();
     setup.services.transcription.capture = fake_capture.factory();
     setup.services.voice = FakeVoice::new().platform();
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
@@ -724,7 +738,7 @@ fn gemini_live_needs_its_own_key_and_a_model_and_takes_the_voice_and_instruction
 
     let mut setup = Setup::default();
     setup.services.talk_ai.gemini_url = Box::leak(address.clone().into_boxed_str());
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     let catalog = ui.ok("/get/data/talk_ai_catalog", None);
     let gemini = catalog.as_array().unwrap().iter().find(|item| item["id"] == "gemini").unwrap().clone();
@@ -779,7 +793,7 @@ fn the_local_server_is_checked_only_on_request_and_says_why_it_did_not_answer() 
     use std::{net::TcpListener, thread, time::Duration};
     use tungstenite::Message;
 
-    let ui = Ui::with(Setup::default());
+    let ui = crate::enabled(Setup::default());
     ui.ready();
     let listen = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let address = format!("ws://{}/v1/realtime", listen.local_addr().unwrap());
@@ -872,7 +886,7 @@ fn screen_picker_cancellation_source_loss_and_stop_end_the_conversation() {
         "vr" => Ok(Box::new(Source { empty: empty.clone(), destroyed: Arc::default() })),
         _ => panic!("unexpected source"),
     });
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     ui.ok("/set/data/talk_ai_screen_interval_ms", Some(json!(250)));
     ui.ok("/set/enable/talk_ai_local_vision", None);
@@ -921,7 +935,7 @@ fn screen_picker_cancellation_source_loss_and_stop_end_the_conversation() {
 /// A conversation with a local stand-in service (vLLM-Omni) that is ready for its voice, on a core
 /// started with `setup`. The service's thread ends with the conversation.
 fn ready_conversation(setup: Setup) -> (Ui, serde_json::Value, std::thread::JoinHandle<()>) {
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     let (id, server) = connect_local(&ui);
     (ui, id, server)
@@ -956,7 +970,7 @@ fn connect_local(ui: &Ui) -> (serde_json::Value, std::thread::JoinHandle<()>) {
 /// Opens a conversation with the local server at `address` and waits until it is ready: the window
 /// and the conversation's id.
 fn open_conversation(setup: Setup, address: &str) -> (Ui, serde_json::Value) {
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     let id = connect_to(&ui, address);
     (ui, id)
@@ -1186,7 +1200,7 @@ fn the_avatar_hears_the_state_the_emotion_and_the_tone_only_while_it_is_on() {
     let mut setup = Setup::default();
     setup.services.transcription.capture = fake_capture.factory();
     setup.services.voice = fake_voice.platform();
-    let ui = Ui::with(setup);
+    let ui = crate::enabled(setup);
     ui.ready();
     // The avatar's settings: off by default, and kept as they are checked.
     assert_eq!(ui.ok("/get/data/talk_ai_avatar_overlay", None), false);
@@ -1299,7 +1313,7 @@ mod handover {
         configure(&mut setup.services.transcription.realtime_limits);
         let voice = FakeVoice::new();
         setup.services.voice = voice.platform();
-        let ui = Ui::with(setup);
+        let ui = crate::enabled(setup);
         ui.ready();
         (ui, capture, asr, voice, chatbox)
     }
@@ -1605,7 +1619,7 @@ fn planned_answers_reach_only_the_confirmed_outputs() {
         let mut setup = Setup::default();
         setup.services.transcription.capture = capture.factory();
         setup.services.voice = voice.platform();
-        let ui = Ui::with(setup);
+        let ui = crate::enabled(setup);
         ui.ready();
         ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
         ui.ok("/set/data/talk_ai_local_url", Some(json!(address)));
@@ -1650,7 +1664,7 @@ fn planned_answers_reach_only_the_confirmed_outputs() {
 // AC-09/10: untrusted requests cannot turn a private answer into a post or a stream.
 #[test]
 fn invalid_answer_plans_are_refused_before_connecting() {
-    let ui = Ui::start();
+    let ui = enabled(Setup::default());
     ui.ready();
     ui.ok("/set/data/talk_ai_provider", Some(json!("vllm_omni")));
     let address = ui.ok("/get/data/talk_ai_local_url", None);

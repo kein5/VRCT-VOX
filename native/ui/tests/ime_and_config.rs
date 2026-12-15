@@ -1634,7 +1634,7 @@ fn the_controls_of_a_row_with_a_description_carry_it() {
     // Every use, and the experimental pages, so that every page is in the settings.
     config.write(keys::USAGE_PRESETS, vec!["all".to_string()]).expect("uses");
     config
-        .write_json(keys::EXPERIMENTAL_FEATURES, json!({ "saved_phrases": true, "talk_ai_proxy": true, "avatar_parameters": true }))
+        .write_json(keys::EXPERIMENTAL_FEATURES, json!({ "saved_phrases": true, "talk_ai_conversation": true, "talk_ai_proxy": true, "avatar_parameters": true }))
         .expect("features");
     let font_config = FontConfig::default();
     let font_set = font_config.to_cpui_font_set();
@@ -1724,11 +1724,11 @@ fn settings_top_bar_shows_stop_mute_and_applies_now_and_hides_diagnostic_footer_
     let nodes = ctx.accessibility().nodes;
     assert!(!nodes.iter().any(|(_, n)| n.value() == Some("このページの変更はすぐに反映されます")));
 
-    // Only preview builds allow navigation to Talk AI.
+    // A direct link cannot bypass the experimental switch.
     app.settings_frame_mut().open_page(PageId::TalkAi);
     let _ = ctx.frame(&mut target, &mut app);
     let _ = ctx.frame(&mut target, &mut app);
-    assert_eq!(app.settings_frame().page(), if cfg!(feature = "talk-preview") { PageId::TalkAi } else { PageId::Translation });
+    assert_eq!(app.settings_frame().page(), PageId::ExperimentalFeatures);
 
     // When a save/load error exists, the footer appears with the failure readout.
     let err_dir = tempfile::tempdir().expect("err tempdir");

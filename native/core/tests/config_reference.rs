@@ -197,9 +197,9 @@ fn without_core_additions(mut saved: Map<String, Value>) -> Map<String, Value> {
     // EXPERIMENTAL_FEATURES.tray_companion. It goes back there before comparing.
     let tray_companion = saved.shift_remove("TRAY_COMPANION_HEXAGRAM");
     if let Some(Value::Object(features)) = saved.get_mut("EXPERIMENTAL_FEATURES") {
-        // The saved phrases (#445), the proxy conversation (#1563) and the avatar link (#382) are the
-        // core's own features on trial; Talk AI graduated (#388).
+        // Python had none of these switches. A migration must leave Talk AI off (#2197).
         features.shift_remove("saved_phrases");
+        assert_eq!(features.shift_remove("talk_ai_conversation"), Some(Value::Bool(false)));
         features.shift_remove("talk_ai_proxy");
         features.shift_remove("avatar_parameters");
         if let Some(on) = tray_companion {

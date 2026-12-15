@@ -1518,6 +1518,10 @@ config_page:
                 page:
                     label: "定型文のページ"
                     desc: "メニューの「会話の基本」のおしゃべりAIの後ろに加わるページです。文とそのホットキーを書きます。"
+            talk_ai_conversation:
+                label: "おしゃべりAI"
+                lead: "AIと声で会話できます。会話を始めると、選んだ接続先（OpenAI Realtime、Gemini Live、または指定したvLLM-Omniサーバー）にマイクの音声を送ります。画面の画像は共有中だけ送ります。料金は接続先との契約によって変わります。"
+                desc: "設定に「おしゃべりAI」のページとホットキーが加わります。会話を始めるたびに送信内容を確認します。オンにしただけでは録音も接続も始まりません。"
             talk_ai_proxy:
                 label: "おしゃべりAIの代理会話"
                 lead: "おしゃべりAIのページに「代理会話」の節が加わります。オンにするだけでは、聞き取りも読み上げも始まりません。"
@@ -4390,8 +4394,7 @@ talk_ai:
         other: "うまくいきませんでした（{{code}}）。"
         talk_request_failed: "うまくいきませんでした。もう一度試してください。"
         backend_unavailable: "ASTAROTの処理部分に届きませんでした。アプリを起動し直してください。"
-        # Only while the app is closing: no switch turns Talk AI on or off (#388).
-        talk_disabled: "アプリを終了しているところなので、おしゃべりAIを始められません。"
+        talk_disabled: "おしゃべりAIがオフか、アプリが終了処理中です。「設定」→「実験的機能」で「おしゃべりAI」を確認してください。"
         talk_already_running: "すでに対話しています。"
         talk_consent_required: "同意を確かめられませんでした。もう一度始めてください。"
         talk_key_required: "OpenAIのAPIキーがありません。「OpenAIのAPIキー」に入れてください。"
@@ -4437,7 +4440,7 @@ talk_ai:
         talk_event_without_type: "相手のサービスから読めない応答が届きました。"
         talk_event_bad_audio: "相手のサービスから読めない音声が届きました。"
         # The proxy conversation (#1563).
-        talk_proxy_disabled: "代理会話はオフです。「実験的機能」でオンにしてください。"
+        talk_proxy_disabled: "「設定」→「実験的機能」で「おしゃべりAI」と「おしゃべりAIの代理会話」をオンにしてください。"
         talk_proxy_consent_required: "同意を確かめられませんでした。もう一度始めてください。"
         talk_proxy_notice_required: "初回の説明を読んでチェックしてから、もう一度始めてください。"
         talk_proxy_worker: "代理会話を始められませんでした。"

@@ -317,10 +317,14 @@ pub fn routes(core: &Arc<Core>) -> Routes {
     b.add("/set/data/saved_phrases", OPEN, saved_phrases);
     b.get("/get/data/experimental_features", OPEN, keys::EXPERIMENTAL_FEATURES);
     let experimental = store(core, keys::EXPERIMENTAL_FEATURES, UiErrorCode::ValidationConfigValueInvalid);
-    // Turning proxy conversation off ends its open session at once (#1563).
+    // Turning off Talk AI also ends an open proxy conversation.
     b.with("/set/data/experimental_features", OPEN, move |core, data| {
         let reply = experimental(data);
-        core.stop_talk_proxy_unless_enabled();
+        if core.config().read(keys::EXPERIMENTAL_FEATURES).talk_ai_enabled() {
+            core.stop_talk_proxy_unless_enabled();
+        } else {
+            core.stop_talk_ai();
+        }
         reply
     });
     // The route switches the VR panel turns (#1077): which outputs take their input, and whether
