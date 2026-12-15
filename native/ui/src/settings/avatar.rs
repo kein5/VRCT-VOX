@@ -34,7 +34,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(executable: &Path, selection: &Value) -> std::io::Result<Self> {
+    fn start(
+        executable: &Path,
+        selection: &Value,
+        resume: Option<&Value>,
+    ) -> std::io::Result<Self> {
         let mut cmd = Command::new(executable);
         astarot_app_identity::appimage::restore_host_environment(&mut cmd);
         #[cfg(windows)]
@@ -52,6 +56,7 @@ impl Worker {
         let (wake, rx) = mpsc::sync_channel(1);
         let pending = Arc::new(Mutex::new(Pending::default()));
         let first = selection.clone();
+        let resume = resume.cloned();
         let worker = Self {
             child,
             pending: pending.clone(),
@@ -61,6 +66,11 @@ impl Worker {
             .name("avatar-cues".into())
             .spawn(move || {
                 if writeln!(pipe, "{first}").is_err() {
+                    return;
+                }
+                if let Some(state) = resume
+                    && writeln!(pipe, "{state}").is_err()
+                {
                     return;
                 }
                 for () in rx {
@@ -97,7 +107,8 @@ pub(super) struct Avatar {
     executable: Option<PathBuf>,
     selection: Option<Value>,
     worker: Option<Worker>,
-    retired: Vec<std::thread::JoinHandle<()>>,
+    retired: Option<std::thread::JoinHandle<()>>,
+    latest: Option<Value>,
     seq: u64,
     pub(super) error: Option<astarot_i18n::Key>,
 }
@@ -120,7 +131,7 @@ impl SettingsApp {
 impl Drop for Avatar {
     fn drop(&mut self) {
         drop(self.worker.take());
-        for task in self.retired.drain(..) {
+        if let Some(task) = self.retired.take() {
             let _ = task.join();
         }
     }
@@ -128,19 +139,53 @@ impl Drop for Avatar {
 
 impl Avatar {
     fn retire(&mut self) {
-        self.retired.retain(|task| !task.is_finished());
+        if self.retired.as_ref().is_some_and(|task| task.is_finished()) {
+            self.retired.take();
+        }
         if let Some(worker) = self.worker.take()
             && let Ok(task) = std::thread::Builder::new()
                 .name("avatar-exit".into())
                 .spawn(move || drop(worker))
         {
-            self.retired.push(task);
+            self.retired = Some(task);
         }
+    }
+
+    fn ready_to_replace(&mut self) -> bool {
+        self.retire();
+        self.selection = None;
+        self.error = None;
+        self.retired.is_none()
     }
 
     pub(super) fn running(&self) -> bool {
         self.worker.is_some()
+            || self
+                .retired
+                .as_ref()
+                .is_some_and(|task| !task.is_finished())
     }
+    fn collect(&mut self, id: u64, pushes: impl IntoIterator<Item = crate::core_link::Push>) {
+        for push in pushes {
+            self.seq = push.seq;
+            if !current_cue(&push, id) {
+                continue;
+            }
+            let mut snapshot = push.result;
+            if let Some(worker) = &self.worker {
+                worker.pending.lock().unwrap().push(snapshot.clone());
+                // Only the wake-up coalesces. The writer drains the queue on each wake.
+                let _ = worker.wake.as_ref().unwrap().try_send(());
+            }
+            snapshot["tone"] = Value::Null;
+            self.latest = Some(snapshot);
+        }
+    }
+
+    fn resume(&self, id: u64) -> Option<&Value> {
+        self.latest.as_ref().filter(|v| v["session_id"] == id)
+    }
+
     pub(super) fn sync(
         &mut self,
         link: &CoreLink,
@@ -155,28 +200,37 @@ impl Avatar {
             self.retire();
             self.selection = None;
             self.error = None;
+            self.latest = None;
             self.seq = link.push_seq();
             return;
         };
         let path = config.read(keys::TALK_AI_AVATAR_MODEL);
-        let selection = json!({"session":id,"path":path,"size":config.read(keys::TALK_AI_AVATAR_SIZE),
-            "left":config.read(keys::TALK_AI_AVATAR_CORNER)=="bottom_left","area":areas.map(|a|a.logical),"physical":areas.map(|a|a.physical)});
+        let selection = json!({
+            "session":id, "path":path, "size":config.read(keys::TALK_AI_AVATAR_SIZE),
+            "left":config.read(keys::TALK_AI_AVATAR_CORNER)=="bottom_left",
+            "area":areas.map(|a|a.logical), "physical":areas.map(|a|a.physical),
+            "output":areas.map(|a|a.output)
+        });
         if self.selection.as_ref() != Some(&selection) {
-            self.retire();
+            if !self.ready_to_replace() {
+                // No second window while the previous renderer drains or times out.
+                self.collect(id, link.pushes_since(self.seq));
+                return;
+            }
             let Some(executable) = &self.executable else {
                 return;
             };
-            self.error = None;
             if path.is_empty() {
                 self.error = Some(problem::AVATAR_OVERLAY_MODEL_MISSING);
             } else {
-                match Worker::start(executable, &selection) {
+                match Worker::start(executable, &selection, self.resume(id)) {
                     Ok(worker) => self.worker = Some(worker),
                     Err(_) => self.error = Some(problem::AVATAR_MODEL_UNREADABLE),
                 }
             }
             self.selection = Some(selection);
         }
+        self.collect(id, link.pushes_since(self.seq));
         let Some(worker) = &mut self.worker else {
             return;
         };
@@ -194,14 +248,6 @@ impl Avatar {
                 });
                 self.retire();
                 return;
-            }
-        }
-        for push in link.pushes_since(self.seq) {
-            self.seq = push.seq;
-            if current_cue(&push, id) {
-                worker.pending.lock().unwrap().push(push.result);
-                // Only the wake-up coalesces. The writer drains the queue on each wake.
-                let _ = worker.wake.as_ref().unwrap().try_send(());
             }
         }
     }
@@ -272,7 +318,9 @@ fn leaving_waits_for_an_already_retired_renderer() {
     };
     let pid = worker.child.id();
     avatar.worker = Some(worker);
-    avatar.retire();
+    assert!(!avatar.ready_to_replace());
+    assert!(!avatar.ready_to_replace());
+    assert!(avatar.running() && avatar.worker.is_none());
     drop(avatar);
     assert!(!Path::new(&format!("/proc/{pid}")).exists());
 }
@@ -281,6 +329,7 @@ fn leaving_waits_for_an_already_retired_renderer() {
 pub(super) struct Areas {
     logical: [f32; 4],
     physical: [f32; 4],
+    output: [i32; 2],
 }
 
 impl Areas {
@@ -305,6 +354,8 @@ impl Areas {
     fn from_origin(bounds: Rect, area: Rect, scale: f32, (x, y): (f32, f32)) -> Self {
         Self {
             logical: [area.x, area.y, area.w, area.h],
+            // Winit reports a Wayland output's logical position multiplied by its scale.
+            output: [(x / scale).round() as i32, (y / scale).round() as i32],
             physical: [
                 x + (area.x - bounds.x) * scale,
                 y + (area.y - bounds.y) * scale,
@@ -369,6 +420,27 @@ fn mixed_dpi_preserves_the_screen_origin_and_scales_local_insets() {
         let other = Rect::new(x, 160., 1280., 720.);
         let origin = physical_origin(&[(main, 1.), (other, 2.)], other, 2.);
         let a = Areas::from_origin(other, Rect::new(x + 8., 180., 1272., 700.), 2., origin);
+        assert_eq!(a.output, [(expected / 2.) as i32, 80]);
         assert_eq!(a.physical, [expected + 16., 200., 2544., 1400.]);
+    }
+}
+
+#[test]
+fn switching_windows_preserves_only_the_current_sessions_state_and_feeling() {
+    let mut avatar = Avatar::default();
+    for (seq, state) in [(1, "thinking"), (2, "speaking")] {
+        let push = crate::core_link::Push {
+            seq,
+            status: 200,
+            endpoint: "/run/talk_ai_avatar".into(),
+            result: json!({"session_id":7,"state":state,"emotion":"happy","tone":{"level":[1]}}),
+        };
+        avatar.collect(7, [push]);
+        assert_eq!(avatar.seq, seq);
+        assert_eq!(
+            avatar.resume(7),
+            Some(&json!({"session_id":7,"state":state,"emotion":"happy","tone":null}))
+        );
+        assert!(avatar.resume(8).is_none());
     }
 }

@@ -418,13 +418,20 @@ impl WaylandWorkerState {
         validate_spec_against_capabilities(&spec, WAYLAND_OVERLAY_CAPABILITIES)?;
 
         let placement = compute_layer_placement(&spec);
+        let output = spec.output_origin.map(|origin| {
+            self.output_state.outputs().find(|output| {
+                self.output_state.info(output).is_some_and(|info| {
+                    info.logical_position.unwrap_or(info.location) == origin
+                })
+            }).ok_or_else(|| OverlayError::Backend("Wayland target output is unavailable".into()))
+        }).transpose()?;
         let wl_surface = self.compositor.create_surface(&self.qh);
         let layer = self.layer_shell.create_layer_surface(
             &self.qh,
             wl_surface,
             placement.layer,
             Some(layer_namespace(spec.kind)),
-            None,
+            output.as_ref(),
         );
         Self::apply_layer_props(&self.compositor, &layer, &spec, false)?;
         // Initial bufferless commit triggers the compositor's configure event.
@@ -836,7 +843,7 @@ fn run_wayland_worker(
     open_kinds: Arc<Mutex<BTreeMap<OverlayKind, OverlayWindowSpec>>>,
     ready_tx: mpsc::SyncSender<Result<(), WaylandConnectError>>,
 ) {
-    let (globals, event_queue) = match registry_queue_init::<WaylandWorkerState>(&conn) {
+    let (globals, mut event_queue) = match registry_queue_init::<WaylandWorkerState>(&conn) {
         Ok(pair) => pair,
         Err(err) => {
             let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
@@ -894,13 +901,6 @@ fn run_wayland_worker(
     let loop_handle = event_loop.handle();
     let loop_signal = event_loop.get_signal();
 
-    if let Err(err) = WaylandSource::new(conn.clone(), event_queue).insert(loop_handle.clone()) {
-        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
-            "wayland calloop source insert failed: {err}"
-        ))));
-        return;
-    }
-
     if let Err(err) = loop_handle.insert_source(cmd_rx, |event, _, state| match event {
         channel::Event::Msg(cmd) => state.handle_command(cmd),
         channel::Event::Closed => state.handle_command(WaylandCommand::Shutdown),
@@ -925,6 +925,23 @@ fn run_wayland_worker(
         open_kinds,
         loop_signal,
     };
+
+    // OutputState bound wl_output and xdg-output after registry discovery.
+    // Read the initial locations before accepting the first Open command.
+    if state.output_state.outputs().next().is_some()
+        && let Err(err) = event_queue.roundtrip(&mut state)
+    {
+        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
+            "wayland output discovery failed: {err}"
+        ))));
+        return;
+    }
+    if let Err(err) = WaylandSource::new(state.conn.clone(), event_queue).insert(loop_handle.clone()) {
+        let _ = ready_tx.send(Err(WaylandConnectError::Backend(format!(
+            "wayland calloop source insert failed: {err}"
+        ))));
+        return;
+    }
 
     let _ = ready_tx.send(Ok(()));
     let _ = event_loop.run(None, &mut state, |state| {

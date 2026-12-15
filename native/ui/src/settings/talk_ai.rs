@@ -16,6 +16,12 @@ pub(crate) fn visible(s: &Snapshot) -> bool {
     !matches!(s.phase, Phase::Idle | Phase::Failed)
 }
 
+fn pill_size(mode: Option<Mode>, factor: f32) -> (f32, f32) {
+    // The user can enable the avatar after the non-resizable pill opens.
+    let extra = if mode == Some(Mode::Proxy) { 0. } else { AVATAR_ERROR_HEIGHT };
+    (SIZE.0 * factor, (SIZE.1 + extra) * factor)
+}
+
 fn position(area: Rect, size: (f32, f32)) -> (f32, f32) {
     (
         area.x + (area.w - size.0 - 12.).max(0.),
@@ -327,13 +333,7 @@ impl SettingsApp {
             Action::Open => {
                 let mut options = self.main_window_options.clone().unwrap_or_default();
                 let factor = (self.theme.ui_scaling_percent as f32 / 100.).max(1.);
-                // The renderer may fail after the non-resizable pill opens.
-                let extra = if view.mode == Some(Mode::Direct) && self.config.read(keys::TALK_AI_AVATAR_OVERLAY) {
-                    AVATAR_ERROR_HEIGHT
-                } else {
-                    0.
-                };
-                options.size = (SIZE.0 * factor, (SIZE.1 + extra) * factor);
+                options.size = pill_size(view.mode, factor);
                 options.min_size = None;
                 options.max_size = None;
                 options.title = text_ai::indicator::TITLE.to_string();
@@ -530,19 +530,22 @@ mod tests {
             let _language = astarot_i18n::testing::use_language(language);
             let theme = SegalTheme::dark_studio();
             let mut ctx = Context::new(theme.to_cpui_theme());
-            let mut target = Offscreen::new(SIZE.0, SIZE.1 + AVATAR_ERROR_HEIGHT, 1.).unwrap();
+            let (width, height) = pill_size(Some(Mode::Direct), 1.);
+            let mut target = Offscreen::new(width, height, 1.).unwrap();
             let error = text_ai::avatar::problem::AVATAR_MODEL_IMAGES_TOO_LARGE;
             let mut host = Host {
                 theme,
                 view: Snapshot {phase: Phase::Ready, mode: Some(Mode::Direct), ..Default::default()},
-                error: Some(error),
+                error: None,
                 pressed: false,
             };
+            for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
+            host.error = Some(error);
             for _ in 0..3 { let _ = ctx.frame(&mut target, &mut host); }
             let label = error.to_string();
             assert!(ctx.accessibility().nodes.iter().any(|(_, n)|
                 (n.label() == Some(&label) || n.value() == Some(&label))
-                && n.bounds().is_some_and(|r| r.y1 <= f64::from(SIZE.1 + AVATAR_ERROR_HEIGHT) && r.x1 <= f64::from(SIZE.0 + 1.))));
+                && n.bounds().is_some_and(|r| r.y1 <= f64::from(height) && r.x1 <= f64::from(width + 1.))));
         }
     }
 

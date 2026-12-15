@@ -157,6 +157,7 @@ pub fn run() -> Result<(), Error> {
     let mut spec = OverlayWindowSpec::avatar_default(bounds);
     spec.bottom_margin = Some(margin);
     spec.avatar_left = left;
+    spec.output_origin = serde_json::from_value(config["output"].clone()).ok();
 
     let path = "model.vrm";
     let root = Dir::default();
@@ -324,26 +325,28 @@ pub fn run() -> Result<(), Error> {
         apply("chest", chest);
         let q = chest * turn(1. / 3.) * turn(2. / 3.);
         let d = q.inverse() * (pos + Vec3::new(up * 0.6, up * 0.5, 0.) - origin) - Vec3::Y * 0.06;
-        let yaw = d.x.atan2(d.z);
-        let pitch = d.y.atan2(d.x.hypot(d.z));
+        let yaw = d.x.atan2(d.z).to_degrees();
+        let pitch = d.y.atan2(d.x.hypot(d.z)).to_degrees();
         let table = &model.groups;
-        let morph = ["lookLeft", "lookRight", "lookUp", "lookDown"]
-            .iter()
-            .any(|k| table.get(*k).is_some());
-        if morph {
-            input[if yaw > 0. { "lookLeft" } else { "lookRight" }] =
-                json!(yaw.abs().to_degrees() / 90.);
-            input[if pitch > 0. { "lookUp" } else { "lookDown" }] =
-                json!(pitch.abs().to_degrees() / 90.);
+        if model.look.expression {
+            let (horizontal, vertical) = model.look.map(yaw, pitch, true);
+            input[if yaw > 0. { "lookLeft" } else { "lookRight" }] = json!(horizontal.abs());
+            input[if pitch > 0. { "lookUp" } else { "lookDown" }] = json!(vertical.abs());
         }
         input["blinkLeft"] = input["blink"].clone();
         input["blinkRight"] = input["blink"].clone();
         let (values, gaze) = mix(table, &input);
-        if !morph {
+        if !model.look.expression {
             for eye in ["leftEye", "rightEye"] {
+                let (horizontal, vertical) = model.look.map(yaw, pitch, eye == "leftEye");
                 apply(
                     eye,
-                    Quat::from_euler(EulerRot::YXZ, yaw * gaze / 9., -pitch * gaze / 9., 0.),
+                    Quat::from_euler(
+                        EulerRot::YXZ,
+                        horizontal.to_radians() * gaze,
+                        -vertical.to_radians() * gaze,
+                        0.,
+                    ),
                 );
             }
         }

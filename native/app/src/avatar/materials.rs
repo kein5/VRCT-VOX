@@ -36,21 +36,58 @@ fn set_colors(m: &mut MtoonMaterial, values: Colors) {
     m.matcap_factor = matcap.truncate();
 }
 
+enum Material {
+    Toon(Handle<MtoonMaterial>),
+    Standard(Handle<StandardMaterial>),
+}
+
+fn standard_colors(m: &StandardMaterial) -> Colors {
+    let mut values = [Vec4::ZERO; 6];
+    values[0] = m.base_color.to_linear().to_vec4();
+    values[2] = m.emissive.to_vec4();
+    values
+}
+
+impl Material {
+    fn apply(&self, w: &mut World, value: Colors) {
+        match self {
+            Self::Toon(handle) => {
+                if let Some(mut m) = w.resource_mut::<Assets<MtoonMaterial>>().get_mut(handle)
+                    && colors(&m) != value
+                {
+                    set_colors(&mut m, value);
+                }
+            }
+            Self::Standard(handle) => {
+                if let Some(mut m) = w.resource_mut::<Assets<StandardMaterial>>().get_mut(handle) {
+                    if m.base_color.to_linear().to_vec4() != value[0] {
+                        m.base_color = Color::from(LinearRgba::from_vec4(value[0]));
+                    }
+                    if m.emissive.to_vec4() != value[2] {
+                        m.emissive = LinearRgba::from_vec4(value[2]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub struct Binding {
     index: usize,
     mesh: Handle<Mesh>,
     uv: Vec<[f32; 2]>,
     last: (Vec2, Vec2),
-    color: Option<(Handle<MtoonMaterial>, Colors)>,
+    color: Option<(Material, Colors)>,
 }
 
 pub fn bindings(w: &mut World, table: &V) -> Vec<Binding> {
     let mut out = vec![];
-    for (name, mesh, material) in w
+    for (name, mesh, material, standard) in w
         .query::<(
             &GltfMaterialName,
             &Mesh3d,
             Option<&MeshMaterial3d<MtoonMaterial>>,
+            Option<&MeshMaterial3d<StandardMaterial>>,
         )>()
         .iter(w)
     {
@@ -81,12 +118,18 @@ pub fn bindings(w: &mut World, table: &V) -> Vec<Binding> {
             Some(VertexAttributeValues::Float32x2(values)) => values.clone(),
             _ => vec![],
         };
-        let color = material.and_then(|m| {
-            Some((
-                m.0.clone(),
-                colors(w.resource::<Assets<MtoonMaterial>>().get(&m.0)?),
-            ))
-        });
+        let color = material
+            .and_then(|m| {
+                Some((
+                    Material::Toon(m.0.clone()),
+                    colors(w.resource::<Assets<MtoonMaterial>>().get(&m.0)?),
+                ))
+            })
+            .or_else(|| {
+                let handle = standard?.0.clone();
+                let m = w.resource::<Assets<StandardMaterial>>().get(&handle)?;
+                Some((Material::Standard(handle), standard_colors(m)))
+            });
         out.push(Binding {
             index,
             mesh: mesh.0.clone(),
@@ -134,11 +177,8 @@ impl Binding {
                 }
             }
         }
-        if let (Some((handle, _)), Some(value)) = (&self.color, color)
-            && let Some(mut material) = w.resource_mut::<Assets<MtoonMaterial>>().get_mut(handle)
-            && colors(&material) != value
-        {
-            set_colors(&mut material, value);
+        if let (Some((material, _)), Some(value)) = (&self.color, color) {
+            material.apply(w, value);
         }
         if self.last != (scale, offset)
             && !self.uv.is_empty()
@@ -170,7 +210,7 @@ fn each_mtoon_channel_blends_from_and_returns_to_its_original_color() {
         mesh: default(),
         uv: vec![],
         last: (Vec2::ONE, Vec2::ZERO),
-        color: Some((handle.clone(), original)),
+        color: Some((Material::Toon(handle.clone()), original)),
     };
     for (i, kind) in CHANNELS.iter().enumerate() {
         let table = serde_json::json!({"happy":{"materialColorBinds":[{"material":0,"type":kind,"targetValue":[1,0,0,1]}]}});
@@ -192,5 +232,44 @@ fn each_mtoon_channel_blends_from_and_returns_to_its_original_color() {
                 expected
             );
         }
+    }
+}
+
+#[test]
+fn standard_material_is_collected_blended_and_restored() {
+    let mut world = World::new();
+    world.init_resource::<Assets<Mesh>>();
+    let mut assets = Assets::<StandardMaterial>::default();
+    let material = StandardMaterial::default();
+    let base = standard_colors(&material);
+    let handle = assets.add(material);
+    world.insert_resource(assets);
+    world.spawn((
+        GltfMaterialName("vrmMaterial0".into()),
+        Mesh3d::default(),
+        MeshMaterial3d(handle.clone()),
+    ));
+    let table = serde_json::json!({"happy":{"materialColorBinds":[
+        {"material":0,"type":"color","targetValue":[1,0,0,1]},
+        {"material":0,"type":"emissionColor","targetValue":[0,1,0,1]}]}});
+    let mut rows = bindings(&mut world, &table);
+    assert_eq!(rows.len(), 1);
+    for weight in [0.5, 0.] {
+        rows[0].update(
+            &mut world,
+            &table,
+            &HashMap::from([("happy".into(), weight)]),
+        );
+        let result = standard_colors(
+            world
+                .resource::<Assets<StandardMaterial>>()
+                .get(&handle)
+                .unwrap(),
+        );
+        assert_eq!(result[0], base[0].lerp(Vec4::new(1., 0., 0., 1.), weight));
+        assert_eq!(
+            result[2],
+            base[2].lerp(Vec4::new(0., 1., 0., base[2].w), weight)
+        );
     }
 }

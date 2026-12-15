@@ -87,13 +87,17 @@ pub(crate) const AVATAR_MODEL_MAX_CHARS: usize = 1024;
 /// The avatar's VRM file (#977): empty for none, or a path on the user's PC that ends in `.vrm`, on
 /// one line. The file is read only by the avatar's window, when it opens; whether it exists then is
 /// not checked here.
-pub(crate) fn valid_avatar_model(path: &str) -> bool {
-    path.is_empty()
-        || (path.chars().count() <= AVATAR_MODEL_MAX_CHARS
-            && !path.chars().any(char::is_control)
-            && path.trim() == path
-            && path.len() > 4
-            && path.get(path.len() - 4..).is_some_and(|end| end.eq_ignore_ascii_case(".vrm")))
+pub fn valid_avatar_model(path: &str) -> bool {
+    if path.is_empty() {
+        return true;
+    }
+    let network = matches!(path.as_bytes(), [b'/' | b'\\', b'/' | b'\\', ..]);
+    !network
+        && !path.contains("://")
+        && path.chars().count() <= AVATAR_MODEL_MAX_CHARS
+        && !path.chars().any(char::is_control)
+        && path.trim() == path
+        && std::path::Path::new(path).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("vrm"))
 }
 
 /// Validate a local endpoint without resolving names. The web transport repeats the LAN check
@@ -319,7 +323,6 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
                 Update::Event(Event::UserSpeaking) => Some(avatar_cues::Happening::UserSpeaking),
                 Update::Event(Event::AnswerStarted) => Some(avatar_cues::Happening::Answering),
                 Update::Event(Event::Transcript { text, .. }) => Some(avatar_cues::Happening::Transcript(text.clone())),
-                Update::Event(Event::StopPlayback) => Some(avatar_cues::Happening::Quiet),
                 Update::Event(Event::AnswerDone { .. }) => Some(avatar_cues::Happening::AnswerDone),
                 Update::Event(Event::Audio { .. }) => Some(avatar_cues::Happening::AudioCame),
                 Update::Closed(_) => Some(avatar_cues::Happening::Closed),
@@ -335,6 +338,10 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
                     if let Some(audio) = &state.audio {
                         audio.interrupt();
                     }
+                    // Invalidate queued chunks before publishing the end of speech.
+                    drop(state);
+                    cues.hear(avatar_cues::Happening::Quiet);
+                    return;
                 }
                 Update::Event(Event::Audio { item_id, pcm }) => {
                     if let Some(audio) = &state.audio {

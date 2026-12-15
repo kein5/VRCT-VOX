@@ -87,6 +87,8 @@ pub struct OverlayWindowSpec {
     /// A validated, premultiplied BGRA frame shared with the window thread.
     frame: Option<std::sync::Arc<caption::CaptionSurface>>,
     pub avatar_left: bool,
+    /// Logical origin of the Wayland output. None lets the compositor choose.
+    pub output_origin: Option<(i32, i32)>,
 }
 
 impl OverlayWindowSpec {
@@ -119,6 +121,7 @@ impl OverlayWindowSpec {
             bottom_margin: None,
             frame: None,
             avatar_left: false,
+            output_origin: None,
         }
     }
 
@@ -140,6 +143,7 @@ impl OverlayWindowSpec {
             bottom_margin: None,
             frame: None,
             avatar_left: false,
+            output_origin: None,
         }
     }
 
@@ -161,6 +165,7 @@ impl OverlayWindowSpec {
             bottom_margin: None,
             frame: None,
             avatar_left: false,
+            output_origin: None,
         }
     }
 

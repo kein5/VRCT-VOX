@@ -372,7 +372,11 @@ fn choosing_an_avatar_saves_only_the_file_and_keeps_conversation_off() {
     stage.key(Key::Enter);
     let (key, request) = stage.app.dialogs.next_request(MAIN_WINDOW_SCOPE).unwrap();
     assert_eq!(request.filters[0].extensions, ["vrm"]);
+    assert!(run.link.start_talk_ai(Consent::Audio { provider: "openai", destination: "test" }));
     stage.app.dialogs.finish(&key, DialogOutcome::Picked(vec!["partner.vrm".into()]));
+    stage.frames(3);
+    assert!(config.read(keys::TALK_AI_AVATAR_MODEL).is_empty());
+    assert!(run.link.stop_talk_ai());
     stage.frames_until("save VRM", |_| config.read(keys::TALK_AI_AVATAR_MODEL) == "partner.vrm");
     assert!(!config.read(keys::TALK_AI_AVATAR_OVERLAY));
     stage.click(Role::Switch, &enable::LABEL.to_string());

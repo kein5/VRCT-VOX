@@ -27,7 +27,75 @@ pub struct Morph {
     pub weight: f32,
 }
 
+#[derive(Clone, Copy)]
+struct Range {
+    input: f32,
+    output: f32,
+}
+
+impl Range {
+    fn map(self, degrees: f32) -> f32 {
+        (degrees / self.input).clamp(-1., 1.) * self.output
+    }
+}
+
+pub struct LookAt {
+    pub expression: bool,
+    inner: Range,
+    outer: Range,
+    up: Range,
+    down: Range,
+}
+
+impl LookAt {
+    fn read(look: &Value, groups: &Value) -> Self {
+        let expression = match look["type"].as_str() {
+            Some("bone") => false,
+            Some("expression") => true,
+            _ => ["lookLeft", "lookRight", "lookUp", "lookDown"]
+                .iter()
+                .any(|k| groups.get(*k).is_some()),
+        };
+        let range = |key: &str| {
+            let range_number = |name: &str| {
+                look[key][name]
+                    .as_f64()
+                    .map(|v| v as f32)
+                    .filter(|v| v.is_finite())
+            };
+            Range {
+                input: range_number("inputMaxValue")
+                    .filter(|v| *v > 0.)
+                    .unwrap_or(90.),
+                output: range_number("outputScale")
+                    .filter(|v| *v >= 0.)
+                    .unwrap_or(if expression { 1. } else { 10. }),
+            }
+        };
+        Self {
+            expression,
+            inner: range("rangeMapHorizontalInner"),
+            outer: range("rangeMapHorizontalOuter"),
+            up: range("rangeMapVerticalUp"),
+            down: range("rangeMapVerticalDown"),
+        }
+    }
+
+    // Both inputs are in degrees, positive towards the model's left and up.
+    // Expression gaze uses the outer range for both horizontal directions.
+    pub fn map(&self, yaw: f32, pitch: f32, left: bool) -> (f32, f32) {
+        let horizontal = if self.expression || left == (yaw > 0.) {
+            self.outer
+        } else {
+            self.inner
+        };
+        let vertical = if pitch > 0. { self.up } else { self.down };
+        (horizontal.map(yaw), vertical.map(pitch))
+    }
+}
+
 pub struct Model {
+    pub look: LookAt,
     pub morphs: HashMap<String, Vec<Morph>>,
     pub bytes: Vec<u8>,
     pub head: usize,
@@ -38,13 +106,7 @@ pub struct Model {
 
 pub fn load(path: &str) -> Result<Model, Error> {
     let p = Path::new(path);
-    if !p.is_absolute()
-        || path.starts_with("\\\\")
-        || path.starts_with("//")
-        || path.chars().count() > 1024
-        || path.chars().any(char::is_control)
-        || !p.extension().is_some_and(|v| v.eq_ignore_ascii_case("vrm"))
-    {
+    if path.is_empty() || !astarot_core::controller::talk_ai::valid_avatar_model(path) {
         return Err(Invalid);
     }
     let meta = p.metadata().map_err(|e| match e.kind() {
@@ -190,6 +252,7 @@ fn parse(bytes: &[u8]) -> Result<Model, Error> {
             groups = Value::Object(presets.clone())
         }
     }
+    let look = LookAt::read(&vrm["lookAt"], &groups);
     let head = *bones.get("head").ok_or(Invalid)?;
     let nodes = j["nodes"].as_array_mut().ok_or(Invalid)?;
     if head >= nodes.len() {
@@ -267,6 +330,7 @@ fn parse(bytes: &[u8]) -> Result<Model, Error> {
     let len = out.len() as u32;
     out[8..12].copy_from_slice(&len.to_le_bytes());
     Ok(Model {
+        look,
         morphs,
         bytes: out,
         head,
@@ -317,4 +381,42 @@ fn rejects_non_object_materials() {
     bytes.extend(data.as_bytes());
     bytes.extend(b"\0\0\0\0BIN\0");
     assert!(matches!(parse(&bytes), Err(Invalid)));
+}
+
+#[test]
+fn a_saved_relative_path_reaches_the_local_filesystem() {
+    let relative = "nonexistent-partner-for-avatar-test.vrm";
+    assert!(astarot_core::controller::talk_ai::valid_avatar_model(
+        relative
+    ));
+    assert!(matches!(load(relative), Err(Missing)));
+    for bad in [
+        "//host/share.vrm",
+        r"\\host\share.vrm",
+        " model.vrm",
+        "https://host/file.vrm",
+    ] {
+        assert!(!astarot_core::controller::talk_ai::valid_avatar_model(bad));
+        assert!(matches!(load(bad), Err(Invalid)));
+    }
+}
+
+#[test]
+fn gaze_uses_the_declared_mode_and_directional_ranges() {
+    let mut spec = serde_json::json!({"type":"bone",
+        "rangeMapHorizontalOuter":{"inputMaxValue":30,"outputScale":12},
+        "rangeMapHorizontalInner":{"inputMaxValue":60,"outputScale":8},
+        "rangeMapVerticalUp":{"inputMaxValue":30,"outputScale":4},
+        "rangeMapVerticalDown":{"inputMaxValue":45,"outputScale":9}});
+    let bone = LookAt::read(&spec, &serde_json::json!({"lookLeft":{}}));
+    assert!(!bone.expression);
+    assert_eq!(bone.map(30., 15., true), (12., 2.));
+    assert_eq!(bone.map(30., -90., false), (4., -9.));
+    assert_eq!(bone.map(-30., 0., true), (-4., 0.));
+    spec["type"] = "expression".into();
+    spec["rangeMapHorizontalOuter"]["outputScale"] = 0.5.into();
+    let expressions = LookAt::read(&spec, &Value::Null);
+    assert!(expressions.expression);
+    assert_eq!(expressions.map(-15., 0., true), (-0.25, 0.));
+    assert_eq!(expressions.map(90., 0., false), (0.5, 0.));
 }

@@ -19,8 +19,8 @@ impl TalkAiPage {
     ) {
         use text_avatar::{corner, enable, model, size};
         let key = DialogKey::new(FILE);
-        if let Some(answer) = dialogs.take_outcome(&key)
-            && let Some(link) = edit
+        if let Some(link) = edit
+            && let Some(answer) = dialogs.take_outcome(&key)
         {
             self.picker_error = match answer {
                 DialogOutcome::Picked(paths) => match paths.first().and_then(|p| p.to_str()) {
@@ -28,7 +28,7 @@ impl TalkAiPage {
                     Some(path) if !path.to_ascii_lowercase().ends_with(".vrm") => {
                         Some(model::NOT_VRM)
                     }
-                    Some(path) if path.trim() == path && !path.chars().any(char::is_control) => {
+                    Some(path) if astarot_core::controller::talk_ai::valid_avatar_model(path) => {
                         self.writes
                             .send(link, FILE, &endpoint::set_data(FILE), Some(&json!(path)));
                         None
