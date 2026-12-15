@@ -924,6 +924,13 @@ impl Overlay {
     /// again, then gives the error.
     pub fn update_image(&self, surface: Surface, rgba: &[u8], width: u32, height: u32, token: Token, current: &dyn Fn() -> bool)
     -> Result<bool, VrError> {
+        Ok(self.upload_image(surface, rgba, width, height, token, current)?.unwrap_or(false))
+    }
+
+    /// None if cancelled before upload. Some records that SteamVR received the
+    /// picture and whether it was still current when the upload finished.
+    pub fn upload_image(&self, surface: Surface, rgba: &[u8], width: u32, height: u32, token: Token, current: &dyn Fn() -> bool)
+    -> Result<Option<bool>, VrError> {
         let valid = |state: &State| {
             !state.start_cancelled
                 && Token(state.publication_generation, state.output_generations[surface.index()]) == token
@@ -933,7 +940,7 @@ impl Overlay {
             {
                 let mut state = self.lock();
                 if !valid(&state) || !state.initialized {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let handle = state.handles[&surface];
                 let result = state.session.as_mut().expect("initialized").set_caption(handle, rgba, width, height);
@@ -945,12 +952,20 @@ impl Overlay {
                         state.fade[index] = 1.0;
                         let (opacity, fadeout) = (state.settings[index].opacity, state.settings[index].fadeout_duration);
                         let _ = if fadeout != 0.0 { self.update_alpha(&mut state, surface, Instant::now()) } else { self.set_alpha(&mut state, surface, opacity) };
-                        return Ok(valid(&state));
+                        let still_current = valid(&state);
+                        if !still_current && surface == Surface::Small {
+                            // Small logs have no history. Blank this upload before
+                            // another publisher can replace it under the same lock.
+                            let result = self.blank_image(&mut state, surface);
+                            self.flush(state);
+                            result?;
+                        }
+                        return Ok(Some(still_current));
                     }
                     Err(error) => {
                         self.log(&format!("overlay: uploading {} subtitle {width}x{height} failed: {error}", surface.key()));
                         if !valid(&state) {
-                            return Ok(false);
+                            return Ok(None);
                         }
                         if attempt == 1 {
                             return Err(error);
@@ -969,29 +984,34 @@ impl Overlay {
                 state = self.shared.wake.wait_timeout(state, Duration::from_millis(100)).unwrap_or_else(|e| e.into_inner()).0;
             }
             if !valid(&state) {
-                return Ok(false);
+                return Ok(None);
             }
             if !state.initialized {
                 return Err(VrError("overlay reinitialization timed out".into()));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Clears a subtitle overlay and makes pictures on their way stale (`clearImage`).
     pub fn clear_image(&self, surface: Surface) {
         let mut state = self.lock();
         state.output_generations[surface.index()] += 1;
-        input::forget_image(&mut state, surface);
+        let _ = self.blank_image(&mut state, surface);
+        self.flush(state);
+    }
+
+    fn blank_image(&self, state: &mut State, surface: Surface) -> Result<(), VrError> {
+        input::forget_image(state, surface);
         if state.initialized {
             let handle = state.handles[&surface];
-            let cleared = state.session.as_mut().expect("initialized").set_caption(handle, &[0; 4], 1, 1);
-            if let Err(error) = cleared {
+            if let Err(error) = state.session.as_mut().expect("initialized").set_caption(handle, &[0; 4], 1, 1) {
                 self.log(&format!("overlay: clearing {} subtitle failed: {error}", surface.key()));
-                self.report_failure(&mut state, "runtime");
+                self.report_failure(state, "runtime");
+                return Err(error);
             }
         }
-        self.flush(state);
+        Ok(())
     }
 
     // ---- settings --------------------------------------------------------------------

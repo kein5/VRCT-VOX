@@ -438,12 +438,12 @@ impl Adapters {
 
     /// Sends chatbox text with the notification sound as set (`model.oscSendMessage`). `false`
     /// when `current` said no or nothing could be opened.
-    pub(crate) fn send_chatbox(&self, text: &str, current: &dyn Fn() -> bool) -> std::io::Result<bool> {
+    pub(crate) fn send_chatbox(&self, message: &dyn Fn() -> Option<String>) -> std::io::Result<bool> {
         if self.shutting_down() {
             return Ok(false);
         }
         let Some(osc) = self.osc() else { return Ok(false) };
-        osc.send_message(text, self.config.read(keys::NOTIFICATION_VRC_SFX), Some(current))
+        osc.send_message_with(self.config.read(keys::NOTIFICATION_VRC_SFX), message)
     }
 
     fn held_back(&self, state: &MuteState) -> bool {

@@ -58,6 +58,7 @@ impl LocalTranslation for NoModel {
 struct Run {
     ui: Ui,
     fake: FakeProviders,
+    osc: common::fake_osc::Opened,
     chatbox: UdpSocket,
     websocket_port: u16,
     clipboard: Arc<Mutex<Vec<String>>>,
@@ -90,9 +91,10 @@ fn start_route(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<
     object.entry("AUTH_KEYS").or_insert(json!({ "DeepL_API": deepl_key() }));
     let clipboard = Arc::new(Mutex::new(Vec::new()));
     let copied = Arc::clone(&clipboard);
+    let (factory, osc) = common::fake_osc::factory(false);
     let mut services = Services::default().with(|s| {
         if let Some(planned) = planned { s.transcription.caption_plan = planned; }
-        s.adapters.osc = common::fake_osc::factory(false).0;
+        s.adapters.osc = factory;
         s.translation.transport = http::loopback_only();
         s.translation.endpoints = Endpoints::all_at(&fake.url());
         s.translation.local = Arc::new(|_| Arc::new(NoModel) as Arc<dyn LocalTranslation>);
@@ -107,7 +109,7 @@ fn start_route(saved: Value, tokenizer: Option<Arc<dyn Tokenizer>>, dir: Option<
     }
     let ui = Ui::with(Setup { saved: Some(saved), services, dir, ..Setup::default() });
     ui.ready();
-    Run { ui, fake, chatbox, websocket_port, clipboard }
+    Run { ui, fake, osc, chatbox, websocket_port, clipboard }
 }
 
 impl Run {
@@ -1266,4 +1268,99 @@ fn imported_outputs_do_not_grant_public_delivery_or_record_unconfirmed_lines() {
     names.sort();
     assert_eq!(names.len(), 2, "{names:?}");
     assert_eq!(std::fs::read_to_string(&names[0]).unwrap(), "local\n");
+}
+
+#[test]
+fn output_routes_are_read_after_translation_and_between_logs() {
+    for planned in [false, true] {
+        let run = start_route(json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_LARGE_LOG": true}), None, None, Some(planned));
+        run.translate_with_deepl();
+        let core = run.ui.backend.core().clone();
+        let config = core.config();
+        config.set("ENABLE_TRANSCRIPTION_SEND", json!(true)).unwrap();
+        config.set("ENABLE_TRANSCRIPTION_RECEIVE", json!(true)).unwrap();
+        config.set("ENABLE_OCR_CAPTURE", json!(true)).unwrap();
+        let logs = Arc::new(Mutex::new(Vec::new()));
+        let seen = logs.clone();
+        let settings = config.clone();
+        core.set_message_hooks(Some(Arc::new(move |event: &OverlayMessage| {
+            if event.kind == "speaker" {
+                settings.set("ROUTE_SWITCHES", json!({"speaker_caption":{"on":false}})).unwrap();
+            }
+            seen.lock().unwrap().push((event.kind, event.log));
+            Ok(())
+        })), None);
+        for (source, text, route, on) in [(Source::Mic, "朝", "mic_chatbox", true), (Source::Ocr, "morning", "ocr_caption", false)] {
+            config.set("ROUTE_SWITCHES", json!({(route):{"on":!on}})).unwrap();
+            let before = run.fake.seen_under(TRANSLATE).len();
+            let release = hold_translation(&run.fake, text);
+            let worker = core.clone();
+            let delivery = std::thread::spawn(move || worker.deliver_transcription(source, heard(text, if on { "Japanese" } else { "English" }), None));
+            eventually("translating", || run.fake.seen_under(TRANSLATE).len() > before);
+            config.set("ROUTE_SWITCHES", json!({(route):{"on":on}})).unwrap();
+            release.send(()).unwrap();
+            assert!(delivery.join().unwrap());
+        }
+        assert!(run.chatbox_text(Duration::from_secs(2)).unwrap().contains('朝'));
+        core.deliver_transcription(Source::Speaker, heard("evening", "English"), None);
+        assert_eq!(*logs.lock().unwrap(), [("mic", OverlayLog::Large), ("speaker", OverlayLog::Small)]);
+        run.ui.stop();
+    }
+}
+
+#[test]
+fn disabling_only_translation_while_osc_waits_sends_the_original() {
+    let run = start(json!({"SEND_ONLY_TRANSLATED_MESSAGES": true}), None);
+    run.translate_with_deepl();
+    let osc = run.osc.last();
+    osc.hold_sends(true);
+    let mark = run.ui.send("/run/send_message_box", Some(json!({"id": "held", "message": "朝"})));
+    eventually("the translated chat waiting for OSC", || osc.sends_waiting.load(std::sync::atomic::Ordering::SeqCst) == 1);
+    run.ui.backend.core().config().set("ROUTE_SWITCHES", json!({"chat_chatbox":{"translate":false}})).unwrap();
+    osc.hold_sends(false);
+    let answer = run.ui.wait_endpoint(mark, "/run/send_message_box");
+    assert_eq!(answer["result"]["translations"][0]["message"], "deepl-free:EN-US:朝");
+    assert_ne!(answer["result"]["delivery_reason"], "vrchat_off");
+    assert_eq!(run.chatbox_text(Duration::from_secs(2)).as_deref(), Some("朝"));
+    run.ui.stop();
+}
+
+#[test]
+fn queued_small_log_uses_the_translation_switch_at_draw_time() {
+    use astarot_core::controller::messages::REALTIME_SPEAKER;
+    let run = start(json!({"OVERLAY_SMALL_LOG": true, "OVERLAY_SHOW_ONLY_TRANSLATED_MESSAGES": true}), None);
+    let core = run.ui.backend.core();
+    core.config().set("ENABLE_TRANSCRIPTION_RECEIVE", json!(true)).unwrap();
+    run.translate_with_deepl();
+    let route = |translate: bool| {
+        run.ui.ok("/set/data/route_switches", Some(json!({"speaker_caption": {"translate": translate}})));
+    };
+    for translate in [false, true] {
+        route(!translate);
+        let (entered, waiting) = channel();
+        let (resume, held) = channel();
+        let held = Mutex::new(held);
+        core.set_message_hooks(Some(Arc::new(move |_| {
+            entered.send(()).unwrap();
+            let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(10));
+            Ok(())
+        })), None);
+        core.process_message(&REALTIME_SPEAKER, "block", Some("English"), None, None, None).unwrap();
+        waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (shown, pictures) = channel();
+        core.set_message_hooks(Some(Arc::new(move |event| {
+            shown.send(event.clone()).unwrap();
+            Ok(())
+        })), None);
+        core.process_message(&REALTIME_SPEAKER, "hello", Some("English"), None, None, None).unwrap();
+        route(translate);
+        resume.send(()).unwrap();
+        let queued = core.overlay_captions_queued();
+        eventually("small log processed", || core.overlay_captions_drawn(queued));
+        let event = pictures.try_recv().expect("the queued final was dropped");
+        assert_eq!(event.message.as_deref(), (!translate).then_some("hello"));
+        assert_eq!(event.translations.len(), usize::from(translate));
+        assert_eq!(event.only_translated, translate);
+    }
+    run.ui.stop();
 }

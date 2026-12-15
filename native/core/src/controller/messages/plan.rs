@@ -54,45 +54,24 @@ impl Input {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Chatbox {
-    Off,
-    Original,
-    WithTranslation,
-}
-
-#[derive(Clone, Copy, Debug)]
 pub(super) struct Plan {
     pub confirm: bool,
     pub history_source: &'static str,
     pub translate: bool,
     pub speech: bool,
-    pub chatbox: Option<(Setting<bool>, Chatbox)>,
+    pub chatbox: Option<Setting<bool>>,
 }
 
 impl Plan {
     pub(super) fn resolve(spec: &Spec, snapshot: &Snapshot) -> Option<Self> {
         let input = Input::from_spec(spec)?;
-        let chatbox = spec.chatbox.map(|gate| (gate, Chatbox::resolve(spec, snapshot)));
         Some(Self {
             confirm: matches!(input, Input::Recorder) && spec.push.is_some(),
             history_source: input.spec().kind,
             translate: snapshot.translation_enabled,
             speech: matches!(input, Input::Typed | Input::Recorder | Input::RealtimeMic),
-            chatbox,
+            chatbox: spec.chatbox,
         })
-    }
-}
-
-impl Chatbox {
-    pub(super) fn resolve(spec: &Spec, snapshot: &Snapshot) -> Self {
-        let route = spec.chatbox_route();
-        if !snapshot.route_on(route) {
-            Self::Off
-        } else if snapshot.route_translates(route) {
-            Self::WithTranslation
-        } else {
-            Self::Original
-        }
     }
 }
 
@@ -407,6 +386,17 @@ impl Core {
         matches!(self.talk_ai_status()["phase"].as_str(), Some("connecting" | "ready"))
     }
 
+    /// A live device switch can open during translation, but cannot widen the selected plan.
+    pub(crate) fn output_route(&self, route: Option<&str>) -> crate::config::RouteSwitch {
+        let Some(id) = route else { return Default::default() };
+        let selected = self.delivery.selected.read().unwrap();
+        let mut routes = self.config().read(crate::config::keys::ROUTE_SWITCHES);
+        if let Some(project) = selected.as_ref() {
+            routes.limit_to(&project.routes);
+        }
+        routes.get(id)
+    }
+
     pub(crate) fn delivery_inputs(&self) -> DeliveryInputs {
         let selected = self.delivery.selected.read().unwrap();
         let epoch = self.delivery_epoch();
@@ -471,14 +461,14 @@ mod tests {
             copy.tab = "2".into();
             let saved = core.save_project(copy).unwrap();
             let previous = core.admit_message(&CHAT, None, true);
-            assert!(previous.snapshot.route_on(Some("chat_chatbox")));
+            assert!(core.output_route(Some("chat_chatbox")).on);
             assert_eq!(previous.plan.is_some(), planned);
             assert!(core.select_project(saved.clone(), core.delivery_epoch()));
             assert!(!core.delivery.current(previous.snapshot.delivery_epoch));
             let admitted = core.admit_message(&CHAT, None, true);
-            assert!(!admitted.snapshot.route_on(Some("chat_chatbox")));
+            assert!(!core.output_route(Some("chat_chatbox")).on);
             assert_eq!(admitted.snapshot.tab, "2");
-            assert!(core.admit_message(&MIC, None, true).snapshot.route_on(Some("mic_chatbox")));
+            assert!(core.output_route(Some("mic_chatbox")).on);
             assert_eq!(core.default_project(), original);
             let mut targets = original.targets.clone();
             *targets.tab_mut("3").unwrap().get_mut("1").unwrap() = crate::config::LanguageChoice::new("French", "France", true);
@@ -498,7 +488,7 @@ mod tests {
             assert!(core.select_project(original, core.delivery_epoch()));
             assert_eq!(core.active_project(), None);
             assert_eq!(core.saved_projects(), [next]);
-            assert!(core.admit_message(&CHAT, None, true).snapshot.route_on(Some("chat_chatbox")));
+            assert!(core.output_route(Some("chat_chatbox")).on);
         }
     }
 

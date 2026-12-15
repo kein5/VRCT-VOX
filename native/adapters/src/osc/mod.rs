@@ -614,13 +614,19 @@ impl OscHandler {
         if message.is_empty() {
             return Ok(false);
         }
+        self.send_message_with(notification, &|| current.is_none_or(|check| check()).then(|| message.to_owned()))
+    }
+
+    /// Choose the text under the lifecycle lock. A disabled destination returns None.
+    pub fn send_message_with(&self, notification: bool, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
         let _gate = self.gate.acquire(None);
-        if self.is_shut_down() || !current.is_none_or(|current| current()) {
+        if self.is_shut_down() {
             return Ok(false);
         }
+        let Some(text) = message().filter(|text| !text.is_empty()) else { return Ok(false) };
         self.state().client.send(&OscMessage::new(
             CHATBOX_INPUT,
-            vec![OscArg::String(message.to_string()), OscArg::Bool(true), OscArg::Bool(notification)],
+            vec![OscArg::String(text), OscArg::Bool(true), OscArg::Bool(notification)],
         ))?;
         Ok(true)
     }

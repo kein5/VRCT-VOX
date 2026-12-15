@@ -1810,14 +1810,15 @@ impl Core {
                         let (current, admitted) = (current.clone(), admitted.clone());
                         let ticket = ticket.clone();
                         let guard: super::messages::Guard = Arc::new(move || {
-                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && valid() && admitted()
+                            ticket.as_ref().is_none_or(|t| t.strong_count() != 0) && current() && admitted()
                         });
                         let id = format!("{}:{}", update.namespace, update.item_id);
                         let arrived = speech_update(update);
                         let received_ns = arrived.received_ns;
                         let mic_voice = voice_snapshot.lock().unwrap().take().map(|snapshot| super::messages::MicVoice { snapshot, update: arrived });
                         let voices = super::messages::Voices { session: update.namespace.clone(), speakers: update.speakers.clone(), voiced_ms, hint: hint.clone() };
-                        Ok(core.process_realtime(spec(source), &update.text, id, guard, arrival, mic_voice, received_ns, voices, &*output))
+                        let delivery = super::messages::RealtimeOutput { send: &*output, valid };
+                        Ok(core.process_realtime(spec(source), &update.text, id, guard, arrival, mic_voice, received_ns, voices, delivery))
                     })
                 };
                 Admission { publish, process, admitted, quiet, held }
@@ -1862,6 +1863,11 @@ impl Core {
         })
     }
 
+    fn caption_allowed(&self, source: Source, state: &str, snapshot: &Snapshot) -> bool {
+        state != "partial" || (snapshot.partial_log_epoch == Some(self.partial_log_epoch())
+            && self.output_route(spec(source).caption_route()).on)
+    }
+
     /// `publish` of `_startRealtime`: a caption row to the UI and the VR large log, drawn with
     /// the settings its update arrived with. The picture is queued for the caption worker (#861),
     /// so that this loop goes on reading the recognition's updates, and the row goes after it.
@@ -1892,18 +1898,18 @@ impl Core {
         if source == Source::Mic && payload["state"] == "partial" {
             self.proxy_user_spoke();
         }
-        // The other party's subtitles follow their route's switch (#1077). While it is off, a
-        // partial is not drawn, and any other update of the utterance discards it, so that a
-        // partial drawn before the switch went off does not stay.
-        let route_on = snapshot.route_on(spec(source).caption_route());
+        // Switching the route off clears pending partials separately (#1077). Skipping a
+        // final here must leave its translation eligible if the route comes back on.
+        let route = spec(source).caption_route();
         let state = payload["state"].as_str().unwrap_or("").to_string();
-        if self.config().read(keys::OVERLAY_LARGE_LOG) && (route_on || state != "partial") {
-            let state = if route_on { state } else { "discarded".to_string() };
+        // Cleanup cannot remove partials received after it was queued. Keep
+        // those updates on the desktop only while the subtitle route is off.
+        if self.config().read(keys::OVERLAY_LARGE_LOG) && self.caption_allowed(source, &state, snapshot) {
             let namespace = payload["namespace"].as_str().unwrap_or("").to_string();
             let item = payload["item_id"].as_str().unwrap_or("").to_string();
             let expires = payload["expires_ns"].as_u64().unwrap_or(0);
             let revision = payload["revision"].as_u64().unwrap_or(0);
-            let message = caption_message(source, &payload, snapshot);
+            let snapshot = snapshot.clone();
             let partial_of = (state == "partial").then(|| (source.as_str().to_string(), namespace.clone(), item.clone()));
             let (weak, session) = (Arc::downgrade(self), session.clone());
             let (current, admitted) = (current.clone(), admitted.clone());
@@ -1912,33 +1918,25 @@ impl Core {
                 partial_of,
                 draw: Box::new(move || {
                     let Some(core) = weak.upgrade() else { return };
-                    // The caption was current and admitted when it was published. A partial
-                    // still needs its session: drawn after the session ended, it would stay, as
-                    // the end discarded the partials already. A final, a translation or a
-                    // discard is drawn as it would have been at once, even when listening stopped
-                    // meanwhile (the captions shown stay).
-                    // A partial whose route is off by the time its turn comes is not drawn: the
-                    // route's switch may have discarded the partials (`discard_overlay_source_captions`,
-                    // #1077) before this one was queued. The route is read once, here on the caption
-                    // thread, before the drawing starts; turned off after, its discard is queued
-                    // behind this drawing and takes the partial away again.
-                    // Check the plan here too, never midway through the upload:
-                    // cancelling after the pixels reached VR would roll back the
-                    // pending row that the queued discard needs to remove.
-                    if state != "discarded" && epoch != core.delivery_epoch() { return; }
-                    if state == "partial"
-                        && (caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0)
-                            || !spec(source).caption_route().is_none_or(|id| core.config().read(keys::ROUTE_SWITCHES).get(id).on))
-                    {
+                    let state = state.as_str();
+                    let live = core.output_route(route);
+                    // Check the plan ticket before drawing a queued partial.
+                    if state == "partial" && caption.as_ref().is_some_and(|ticket| ticket.strong_count() == 0) {
+                        return;
+                    }
+                    if state != "discarded" && !live.on {
                         return;
                     }
                     let still = || {
                         core.config().read(keys::OVERLAY_LARGE_LOG)
-                            && (state != "partial" || (current() && admitted() && session.is_current(&namespace)))
-                            && (state == "discarded"
-                                || astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires)
+                            && (state == "discarded" || (epoch == core.delivery_epoch()
+                                && (state != "partial" || snapshot.partial_log_epoch == Some(core.partial_log_epoch()))
+                                && core.output_route(route).on
+                                && current() && admitted() && session.is_current(&namespace)
+                                && astarot_transcription::realtime::delivery::monotonic_ns(Instant::now()) < expires))
                     };
-                    let shown = core.show_overlay_caption(source.as_str(), &namespace, &item, &state, revision, &message, &still);
+                    let message = caption_message(source, &payload, &snapshot, live.translate);
+                    let shown = core.show_overlay_caption(source.as_str(), &namespace, &item, state, revision, &message, &still);
                     // A failed caption is told like a failed output of a message (`_runMessageSink`
                     // "overlay_large"); the caption still reaches the UI and the final goes on.
                     if shown.is_err() {
@@ -2080,13 +2078,20 @@ pub(crate) fn add(b: &mut Builder<'_>) {
 /// language, the names of the translations and "only the translations" come from the snapshot
 /// the caption's update arrived with, not from the settings when it is drawn (decision 80).
 /// The destinations are the targets for the microphone and the own languages for the speaker.
-fn caption_message(source: Source, payload: &Value, snapshot: &Snapshot) -> super::overlay::OverlayMessage {
+fn caption_message(source: Source, payload: &Value, snapshot: &Snapshot, translate: bool) -> super::overlay::OverlayMessage {
     // The other party's subtitles without their route's translation show the original alone (#1077).
-    let route = spec(source).caption_route();
-    let translated = !snapshot.route_drops_translation(route);
+    let translated = !snapshot.translation_enabled || translate;
     let rows = if translated { payload["translations"].as_array().cloned().unwrap_or_default() } else { Vec::new() };
     let original = payload.get("original").cloned().unwrap_or_else(|| json!({ "message": payload["text"], "transliteration": [] }));
+    let redraw_until = (payload["state"] == "partial").then(|| {
+        // Preserve the original deadline, including time spent in the queue.
+        let now = Instant::now();
+        let elapsed = astarot_transcription::realtime::delivery::monotonic_ns(now);
+        let expires = payload["expires_ns"].as_u64().unwrap_or(0);
+        now + Duration::from_nanos(expires.saturating_sub(elapsed))
+    });
     super::overlay::OverlayMessage {
+        redraw_until,
         received: source == Source::Speaker,
         small_log: false,
         message: original["message"].as_str().unwrap_or("").to_string(),
@@ -2421,6 +2426,7 @@ mod tests {
         let slots = |slots: Value| TargetLanguages::from_stored(&json!({ "1": slots })).tab("1").clone();
         Snapshot {
             delivery_epoch: 0,
+            partial_log_epoch: Some(0),
             tab: "1".into(),
             source_language: Some("Japanese".into()),
             your: slots(json!({ "1": slot("Japanese", true), "2": slot("French", true), "3": slot("Korean", false) })),
@@ -2435,7 +2441,36 @@ mod tests {
             format_parts: crate::config::SettingValue::from_stored(&Value::Null),
             multi_target,
             history_generation: 0,
-            routes: crate::config::RouteSwitches::default(),
+        }
+    }
+
+    #[test]
+    fn a_partial_admitted_while_off_stays_off_when_published_after_reopening() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core(dir.path());
+        core.config().write(keys::OVERLAY_LARGE_LOG, true).unwrap();
+        let route = |on: bool| core.config().set("ROUTE_SWITCHES", json!({"speaker_caption": {"on": on}})).unwrap();
+        route(false);
+        let arrival = core.admit_message(&REALTIME_SPEAKER, None, false);
+        route(true);
+        assert!(!core.caption_allowed(Source::Speaker, "partial", &arrival.snapshot));
+        assert!(core.caption_allowed(Source::Speaker, "final", &arrival.snapshot));
+        assert!(core.caption_allowed(Source::Speaker, "translated", &arrival.snapshot));
+        let next = core.admit_message(&REALTIME_SPEAKER, None, false);
+        assert!(core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
+        route(false);
+        assert!(!core.caption_allowed(Source::Speaker, "partial", &next.snapshot));
+    }
+
+    #[test]
+    fn only_partials_keep_the_original_deadline_for_later_redraws() {
+        let snapshot = arrived_with(false, false);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let expires = astarot_transcription::realtime::delivery::monotonic_ns(deadline);
+        for state in ["partial", "final", "translated"] {
+            let payload = json!({ "state": state, "expires_ns": expires, "text": "hello" });
+            let message = caption_message(Source::Speaker, &payload, &snapshot, true);
+            assert_eq!(message.redraw_until, (state == "partial").then_some(deadline));
         }
     }
 
@@ -2449,20 +2484,20 @@ mod tests {
             "translations": [{ "message": "Hello", "transliteration": [] }, { "message": "Hallo", "transliteration": [] }],
             "speakers": [],
         });
-        let mic = caption_message(Source::Mic, &translated, &arrived_with(true, false));
+        let mic = caption_message(Source::Mic, &translated, &arrived_with(true, false), true);
         assert_eq!(mic.target_languages, ["English", "German"]);
         assert_eq!((mic.source_language.as_deref(), mic.only_translated, mic.received), (Some("Japanese"), false, false));
         assert_eq!(mic.translations, ["Hello", "Hallo"]);
 
         // The speaker's destinations are the own languages; "only the translations" is the one
         // the utterance arrived with.
-        let speaker = caption_message(Source::Speaker, &translated, &arrived_with(false, true));
+        let speaker = caption_message(Source::Speaker, &translated, &arrived_with(false, true), true);
         assert_eq!(speaker.target_languages, ["Japanese", "French"]);
         assert!(speaker.only_translated && speaker.received);
 
         // A final shown before its translation has the recognised text only.
         let final_ = json!({ "state": "final", "text": "こんにちは", "translations": [] });
-        let shown = caption_message(Source::Mic, &final_, &arrived_with(true, false));
+        let shown = caption_message(Source::Mic, &final_, &arrived_with(true, false), true);
         assert_eq!((shown.message.as_str(), shown.translations.len()), ("こんにちは", 0));
     }
 
