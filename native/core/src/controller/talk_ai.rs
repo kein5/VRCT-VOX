@@ -526,7 +526,6 @@ pub(super) fn add(b: &mut Builder<'_>) {
     // conversation: they change only what the avatar's window shows.
     let overlay = keys::TALK_AI_AVATAR_OVERLAY;
     b.get("/get/data/talk_ai_avatar_overlay", OPEN, overlay);
-    b.add("/set/disable/talk_ai_avatar_overlay", OPEN, super::settings::switch(b.core, overlay, false));
     let enable = super::settings::switch(b.core, overlay, true);
     b.with("/set/enable/talk_ai_avatar_overlay", OPEN, move |core, data| {
         let was_on = core.config().read(overlay);
@@ -540,6 +539,7 @@ pub(super) fn add(b: &mut Builder<'_>) {
         }
         reply
     });
+    b.add("/set/disable/talk_ai_avatar_overlay", OPEN, super::settings::switch(b.core, overlay, false));
     for (name, key) in [
         ("talk_ai_avatar_model", keys::TALK_AI_AVATAR_MODEL.as_json()),
         ("talk_ai_avatar_corner", keys::TALK_AI_AVATAR_CORNER.as_json()),
