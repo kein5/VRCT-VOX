@@ -345,6 +345,8 @@ struct State {
     talk: talk_ai::Session,
     transcript_revision: u64,
     partial_speakers: HashSet<(u64, String, String)>,
+    /// First request issued after the latest recognition connection notification.
+    asr_request_floor: u64,
     next_request: u64,
     /// The requests not answered yet, with their endpoints.
     pending: HashMap<RequestId, String>,
@@ -405,7 +407,8 @@ impl State {
     /// Listening can end without a final or discarded caption. Both replies to
     /// controls and unsolicited connection changes carry the speaker state.
     fn retire_speaker_partials(&mut self, line: &UiLine) -> bool {
-        if self.partial_speakers.is_empty() {
+        let was_speaking = !self.partial_speakers.is_empty();
+        if !was_speaking && line.endpoint.as_deref() != Some("/get/data/realtime_asr_state") {
             return false;
         }
         match line.endpoint.as_deref() {
@@ -421,9 +424,18 @@ impl State {
                 let Ok(reply) = serde_json::from_str::<Value>(&line.text) else { return false };
                 let speaker = &reply["result"]["speaker"];
                 let Some(state) = speaker["state"].as_str() else { return false };
+                // The core announces a replacement before its first caption. Remember
+                // it even while quiet. A poll may have sampled the old namespace and
+                // still needs to answer its caller, but cannot retire the new caption.
+                if line.endpoint.as_deref() == Some("/get/data/realtime_asr_state") && reply["request_id"].is_null() {
+                    self.asr_request_floor = self.next_request;
+                }
+                let older_request = reply["request_id"].as_str().and_then(RequestId::parse)
+                    .is_some_and(|id| id.0 < self.asr_request_floor);
                 let current = speaker["generation"].as_u64();
                 self.partial_speakers.retain(|(generation, namespace, _)| {
                     current.is_some_and(|n| n < *generation)
+                        || (older_request && current == Some(*generation))
                         || (state == "ready" && speaker["requested"] != false
                             && current.is_none_or(|n| n == *generation)
                             && speaker["namespace"].as_str() == Some(namespace.as_str()))
@@ -431,7 +443,7 @@ impl State {
             }
             _ => return false,
         }
-        self.partial_speakers.is_empty()
+        was_speaking && self.partial_speakers.is_empty()
     }
 
     /// Keeps `line` when the core sent it by itself: a notification (`/run/…`) or a refusal,
@@ -577,6 +589,7 @@ impl Shared {
                 talk: Default::default(),
                 transcript_revision: 0,
                 partial_speakers: HashSet::new(),
+                asr_request_floor: 1,
                 next_request: 1,
                 pending: HashMap::new(),
                 done: HashMap::new(),
@@ -1290,6 +1303,36 @@ mod tests {
             count.fetch_add(1, Ordering::SeqCst);
         }));
         (shared, wakes)
+    }
+
+    #[test]
+    fn proxy_keeps_speech_from_a_replacement_connection_when_an_earlier_poll_arrives() {
+        let (shared, _) = counted(0);
+        let slices = Slices::default();
+        let state = "/get/data/realtime_asr_state";
+        let hear = |generation, endpoint, result, request| {
+            shared.observe(&change(generation, Changed::NOTHING, &slices, Some(line(200, endpoint, result, request))));
+        };
+        let ready = |namespace: &str| json!({"speaker":{
+            "state":"ready", "generation":4, "namespace":namespace, "connection_revision":0
+        }});
+        let partial = |namespace: &str| json!({
+            "source":"speaker", "generation":4, "namespace":namespace, "item_id":"1", "state":"partial"
+        });
+        let (poll, _) = shared.begin(state);
+        let sampled = ready("a");
+        // The replacement is announced before its first caption, even when A was quiet.
+        hear(1, state, ready("b"), None);
+        hear(2, "/run/realtime_caption", partial("b"), None);
+        hear(3, state, sampled, Some(poll.wire()));
+        assert_eq!(shared.lock().partial_speakers.len(), 1, "the older poll erased B's partial");
+        assert!(shared.lock().done.contains_key(&poll), "the poll must still answer its caller");
+        hear(4, state, ready("c"), None);
+        assert!(shared.lock().partial_speakers.is_empty(), "a replacement still retires B's partial");
+        hear(5, "/run/realtime_caption", partial("c"), None);
+        let (fresh, _) = shared.begin(state);
+        hear(6, state, json!({"speaker":{"generation":4,"state":"closed"}}), Some(fresh.wire()));
+        assert!(shared.lock().partial_speakers.is_empty(), "a fresh poll still reports the stop");
     }
 
     #[test]
