@@ -13,7 +13,11 @@ for (const lang of ['en', 'ja']) {
     assert.ok(videos?.length)
     for (const video of videos) {
       assert.match(video, /\bcontrols\b/)
-      assert.match(video, /\bposter=/)
+      for (const attribute of ['src', 'poster']) {
+        const path = video.match(new RegExp(` ${attribute}="/astarot/(motion/[^"]+)"`))?.[1]
+        assert.ok(path, video)
+        assert.ok((await readFile(new URL(`../${path}`, root))).length, path)
+      }
       assert.doesNotMatch(video, /\bautoplay\b/i)
     }
   })
