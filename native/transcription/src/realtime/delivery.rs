@@ -378,6 +378,10 @@ impl Delivery {
                     self.settle(&update, "not_delivered", Some(reason), None);
                     continue;
                 }
+                if self.inner.session.uses_caption_child() {
+                    self.settle(&update, "not_delivered", Some("captions_only"), None);
+                    continue;
+                }
                 if admission.quiet {
                     self.settle(&update, "not_delivered", Some("quiet"), None);
                     continue;

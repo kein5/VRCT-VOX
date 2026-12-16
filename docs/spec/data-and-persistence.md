@@ -184,6 +184,8 @@ When saved settings exist and their `VOICE_SETTINGS` lacks one of these fields, 
 
 ### Speech recognition server
 
+The optional microphone caption worker keeps consent beside `config.json` in `mic-caption-worker.json`. A missing file or `false` selects direct recognition. An approval identifies the microphone recognition node for captions, the worker protocol, the app version, the server URL and the model ID. Changing the server or model clears the approval to `null`. A mismatch or invalid record blocks microphone recognition until the user reviews access. Plans and presets cannot grant access. Only the caption sink runs in this mode. A worker failure stops this branch and reports `mic_caption_worker_failed` to the microphone switch. It does not restart or switch to direct recognition.
+
 `server` in `REALTIME_ASR_SETTINGS` says whether the local speech recognition (speech.cpp) uses the bundled server (`bundled`) or an external server (`external`). The default for new settings is `bundled` (#1266), as for the TTS servers. Before that, the default was `external`, connecting to the default `base_url`, `http://127.0.0.1:8080`, and a saved value without `server` was read as `external`.
 
 When saved settings exist and their `REALTIME_ASR_SETTINGS` does not choose `bundled` itself, `server` is set to `external` (the core's `Config::migrate_realtime_server`). This covers a missing `REALTIME_ASR_SETTINGS`, one without `server`, and one the core cannot read. It keeps people who used an external server with the earlier default from being moved to the bundled server by an update. The rest of the saved value is not changed. Settings with nothing saved, and files that cannot be read, are treated like a new install and stay `bundled`. No step is recorded. With the bundled server and no models yet, `/get/data/vad_available` is `false` until the recognition and VAD models are set, and the settings screen opens the models' setup.
@@ -793,6 +795,8 @@ RVCの変換でマイクの音声を区切る長さは、`DIRECT_VOICE_SETTINGS`
 保存した設定があり、その`VOICE_SETTINGS`にこの項目がないときは、その項目を`external`にする（中核の`Config::migrate_speech_servers`、Pythonの`Config._migrateSpeechServers`）。前の版の既定のまま外部サーバーを使っていた人が、更新で同梱サーバーに移らないようにするためである。`VOICE_SETTINGS`がない設定や、オブジェクトでない設定も同じに扱う。2つの項目は別々に決め、保存してある値は変えない。何も保存していない設定と読めないファイルは新しく入れたときと同じで、`bundled`のままになる。段階は記録しない（[config.json](#configjson)）。
 
 ### 音声認識のサーバー
+
+マイクの字幕を別プロセスで処理する許可は、`config.json`と同じ場所の`mic-caption-worker.json`に保存します。ファイルがない場合と値が`false`の場合は直接接続します。許可には字幕用のマイク認識ノード、通信の版、アプリの版、サーバーのURL、モデルIDを記録します。サーバーやモデルを変えると許可の値を`null`に戻します。記録が一致しない場合や壊れている場合は、利用者が許可を見直すまでマイク認識を始めません。プランやプリセットからは許可できません。別プロセスで処理するときの出力は字幕だけです。子プロセスの障害時はこの枝を止め、マイク入力のスイッチに`mic_caption_worker_failed`を通知します。自動で再起動したり直接接続に切り替えたりしません。
 
 `REALTIME_ASR_SETTINGS`の`server`は、ローカルの音声認識（speech.cpp）が同梱サーバー（`bundled`）を使うか、外部サーバー（`external`）を使うかを表す。新しい設定の既定は、読み上げのサーバーと同じく`bundled`である（#1266）。それまでの既定は`external`で、既定の`base_url`の`http://127.0.0.1:8080`へつないでいた。`server`のない保存値も`external`として読んでいた。
 

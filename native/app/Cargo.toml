@@ -29,6 +29,7 @@ bevy_shader_mtoon = "=0.5.0"
 image = { workspace = true, features = ["jpeg", "png"] }
 astarot-app-identity = { path = "../app-identity" }
 astarot-error-codes = { path = "../error-codes" }
+astarot-transcription = { path = "../transcription" }
 astarot-core = { path = "../core", default-features = false, features = ["onnx-translation"] }
 astarot-i18n = { path = "../i18n" }
 astarot-ops = { path = "../ops" }
@@ -75,7 +76,6 @@ tungstenite = { workspace = true, features = ["handshake"] }
 astarot-adapters = { path = "../adapters" }
 astarot-audio-routing = { path = "../audio-routing", default-features = false }
 astarot-test-fakes = { path = "../test-fakes" }
-astarot-transcription = { path = "../transcription" }
 astarot-translation = { path = "../translation", features = ["fake-server"] }
 astarot-voice-conversion = { path = "../voice-conversion" }
 tempfile = { workspace = true }

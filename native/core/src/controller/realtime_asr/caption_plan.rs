@@ -189,7 +189,8 @@ impl Runtime {
     // Called once per owner. Neither worker is joined here. Admission waits on
     // the runtime lock until both branches have been installed.
     pub(super) fn launch(&mut self, session: &Session, delivery: &Delivery, captions: bool) -> bool {
-        if self.plan.resolve(FinalText).is_err() {
+        let external = session.uses_caption_child();
+        if (external && !captions) || (!external && self.plan.resolve(FinalText).is_err()) {
             return false;
         }
         let open = |resource| {
@@ -208,7 +209,7 @@ impl Runtime {
         if captions && self.start(Captions, open, close).is_err() {
             return false;
         }
-        if self.start(FinalText, open, close).is_err() {
+        if !external && self.start(FinalText, open, close).is_err() {
             self.stop(Captions, close);
             return false;
         }
@@ -246,14 +247,22 @@ fn disconnect(delivery: &Delivery, resource: Resource) {
 
 impl Core {
     /// Withdraw the caption provider for this planned session only. The
-    /// microphone switch continues to own the ordinary final-message sink.
+    /// microphone stays on only when the final-message sink shares it.
     pub fn stop_planned_mic_captions(self: &Arc<Self>) -> bool {
-        let state = self.realtime().state();
+        let mut state = self.realtime().state();
         let Some(owner) = &state.owners[index(Source::Mic)] else { return false };
         let Some(plan) = &owner.plan else { return false };
         let mut runtime = plan.lock().unwrap_or_else(|e| e.into_inner());
         if !runtime.leases.contains_key(&Captions) {
             return false;
+        }
+        if owner.session.uses_caption_child() {
+            // The last sink is going away by request, not because the worker failed.
+            drop(runtime);
+            self.invalidate_locked(&mut state, Source::Mic);
+            drop(state);
+            self.publish_realtime_toggle(Source::Mic, None);
+            return true;
         }
         runtime.revoke(CaptionView, |resource| disconnect(&owner.delivery, resource));
         drop(runtime);

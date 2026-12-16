@@ -696,6 +696,7 @@ dependencies = [
  "astarot-audio-routing",
  "astarot-error-codes",
  "astarot-net-transport",
+ "astarot-ops",
  "astarot-test-fakes",
  "astarot-translation",
  "serde_json",

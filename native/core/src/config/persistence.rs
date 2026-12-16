@@ -1287,6 +1287,25 @@ pub(crate) fn write_project_checked<E: From<io::Error>>(
     Ok(replace_locked(path, value)?)
 }
 
+/// Repair only the malformed bytes seen by the permission screen. Keep the original
+/// in place until atomic replacement, since a missing decision allows direct recognition.
+pub(crate) fn repair_caption_permission(path: &Path, expected: &[u8], value: &Value) -> io::Result<()> {
+    let _lock = lock::FileLock::for_save(&path.with_file_name("config.json.lock"))?;
+    let bytes = super::project_file::read_bytes(path)?;
+    if bytes != expected || super::project_file::parse_json(&bytes).is_ok() {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    let backup = path.with_extension(format!("json.unreadable-{}-{}", local_stamp(), random_suffix()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(backup)?;
+    file.write_all(&bytes)?;
+    file.sync_all()?;
+    replace_locked(path, value)
+}
+
 fn replace_locked(path: &Path, value: &Value) -> io::Result<()> {
     let directory = path.parent().unwrap_or(Path::new("."));
     remove_leftover_temporaries(path);
