@@ -161,7 +161,7 @@ export function recommend(downloads, os, arch = 'x64') {
 export function detectPlatform(nav) {
   const agent = nav?.userAgent ?? ''
   const hint = nav?.userAgentData?.platform ?? ''
-  const arch = /aarch64|arm64/i.test(agent) ? 'arm64' : 'x64'
+  const arch = /aarch64|arm64/i.test(`${agent} ${nav?.platform ?? ''}`) ? 'arm64' : 'x64'
   if (nav?.userAgentData?.mobile || /Android|iPhone|iPad|iPod|CrOS/i.test(agent)) return { os: 'other', arch }
   const text = `${hint} ${agent} ${nav?.platform ?? ''}`
   if (/Windows|Win32|Win64/i.test(text)) return { os: 'windows', arch }
