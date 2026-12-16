@@ -1,7 +1,9 @@
 // Run with node --test theme/guide.test.mjs after building the guide.
 import assert from 'node:assert/strict'
-import { readFile, readdir } from 'node:fs/promises'
+import { access, readFile, readdir } from 'node:fs/promises'
 import { test } from 'node:test'
+
+const site = 'https://kein5.github.io/astarot/'
 
 for (const lang of ['en', 'ja']) {
   const root = new URL(`../dist/${lang}/`, import.meta.url)
@@ -19,12 +21,20 @@ for (const lang of ['en', 'ja']) {
   })
 
   test(`${lang} pages link to published translations and identify their own URL`, async () => {
+    const other = lang === 'en' ? 'ja' : 'en'
     for (const file of await readdir(root, { recursive: true })) {
       if (!file.endsWith('.html')) continue
       const html = await readFile(new URL(file, root), 'utf8')
       assert.doesNotMatch(html, /<a\b[^>]*hreflang="mul"/, file)
-      const path = file.replaceAll('\\', '/').replace(/index\.html$/, '').replace(/\.html$/, '')
-      const url = `https://kein5.github.io/astarot/${lang}/${path}`
+      const relative = file.replaceAll('\\', '/')
+      await access(new URL(`../${other}/${relative}`, root))
+      const path = relative.replace(/index\.html$/, '').replace(/\.html$/, '')
+      const url = `${site}${lang}/${path}`
+      const alternate = `${site}${other}/${path}`
+      assert.ok(
+        html.includes(`rel="alternate" hreflang="${other}" href="${alternate}"`),
+        `${url} should link to ${alternate}`,
+      )
       assert.ok(html.includes(`rel="canonical" href="${url}"`), file)
       assert.match(html, /<meta name="description" content="[^"]+"/, file)
     }
