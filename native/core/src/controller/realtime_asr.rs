@@ -1288,8 +1288,16 @@ impl Core {
     pub(crate) fn enable_realtime_toggle(self: &Arc<Self>, source: Source, on: TranscriptionOn, losses: u64, microphone: &Ticket<'_>) -> Reply {
         let i = index(source);
         let declined = self.transcription().resume_declined(source, on.settings_resume, losses);
-        let blocked = {
+        let (expected, active, blocked) = {
             let mut state = self.realtime().state();
+            let expected = match on.generation {
+                RealtimeGeneration::Unstamped => state.generation[i],
+                RealtimeGeneration::At(generation) => generation,
+                RealtimeGeneration::Unreadable => return Reply::error(not_ready(source, UiErrorCode::RealtimeStartInvalid.as_str())),
+            };
+            if state.closed || expected != state.generation[i] {
+                return Reply::error(not_ready(source, UiErrorCode::RealtimeStaleStart.as_str()));
+            }
             state.paused[i] = false;
             if source == Source::Mic && state.manual_mic_start {
                 if on.settings_resume {
@@ -1299,23 +1307,12 @@ impl Core {
                 state.manual_mic_start = false;
             }
             let stopped = std::mem::take(&mut state.refused[i]);
-            if on.settings_resume { stopped } else { [false; 2] }
+            let blocked = if on.settings_resume { stopped } else { [false; 2] };
+            (expected, Self::realtime_active(&state, source), blocked)
         };
         if declined {
             return ok(json!(self.publish_realtime_toggle_shown(source, None)));
         }
-        let (expected, active) = {
-            let state = self.realtime().state();
-            let expected = match on.generation {
-                RealtimeGeneration::Unstamped => state.generation[i],
-                RealtimeGeneration::At(generation) => generation,
-                RealtimeGeneration::Unreadable => return Reply::error(not_ready(source, UiErrorCode::RealtimeStartInvalid.as_str())),
-            };
-            if state.closed || expected != state.generation[i] {
-                return Reply::error(not_ready(source, UiErrorCode::RealtimeStaleStart.as_str()));
-            }
-            (expected, Self::realtime_active(&state, source))
-        };
         // Only a start that turned Mic input on counts as its start (#1999). One that found a
         // session running may have come between a loss's count and the loss's stop of it.
         let turned_on = !active;
@@ -2176,6 +2173,29 @@ fn given_hint(options: &Options) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_on_cannot_allow_settings_to_resume_the_mic_after_a_permission_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::test_support::core(dir.path(), super::super::Services::default());
+        let _ = super::super::routes(&core);
+        core.config().write(keys::SELECTED_TRANSCRIPTION_ENGINE, Some(crate::languages::LOCAL_SPEECH_ENGINE.to_string())).unwrap();
+        let mic = Source::Mic;
+        let i = index(mic);
+        let queued = TranscriptionOn {
+            settings_resume: false,
+            generation: RealtimeGeneration::At(core.realtime().state().generation[i]),
+            mute_sync_losses: None,
+        };
+        assert!(core.set_caption_permission(&core.caption_permission(), false));
+        let current = RealtimeGeneration::At(core.realtime().state().generation[i]);
+        assert_eq!(core.set_enable_transcription(mic, queued), Reply::error(not_ready(mic, UiErrorCode::RealtimeStaleStart.as_str())));
+        assert!(core.realtime().state().manual_mic_start);
+        let resume = TranscriptionOn { settings_resume: true, generation: current, ..queued };
+        assert_eq!(core.set_enable_transcription(mic, resume), ok(json!(false)));
+        assert!(core.realtime().state().manual_mic_start);
+        assert!(!core.realtime().state().requested[i]);
+    }
 
     #[test]
     fn a_late_settings_resume_cannot_reverse_the_pages_newer_notice() {
