@@ -530,3 +530,33 @@ fn stopping_waits_for_the_thread_but_not_past_its_time() {
     assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     release.send(()).unwrap();
 }
+
+#[test]
+fn selected_images_replace_only_images_and_recheck_permission_before_writing() {
+    let (service, app) = App::ready(Kind::Gemini);
+    app.faults.lock().unwrap().hold_reads = true;
+    eventually("hold the socket", || app.faults.lock().unwrap().holding);
+    let writes = Arc::new(AtomicUsize::new(0));
+    let image = |n, allowed| {
+        let writes = writes.clone();
+        SelectedImage {
+            jpeg: vec![n],
+            current: Box::new(move || allowed),
+            sent: Box::new(move || { writes.fetch_add(1, Ordering::SeqCst); }),
+        }
+    };
+    for n in 0..100 {
+        assert!(app.talk().select_image(image(n, true)));
+    }
+    assert!(app.talk().send_audio(pcm(20)));
+    app.faults.lock().unwrap().hold_reads = false;
+    service.sent("audio was not displaced", |m| Kind::Gemini.is_audio(m));
+    let video = service.sent("latest image", |m| m["realtimeInput"]["video"].is_object());
+    assert_eq!(video["realtimeInput"]["video"]["data"], STANDARD.encode([99]));
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+    assert!(app.talk().select_image(image(101, false)));
+    let (tx, rx) = mpsc::channel();
+    app.talk().interrupt_then(move || { tx.send(()).unwrap(); });
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(writes.load(Ordering::SeqCst), 1);
+}

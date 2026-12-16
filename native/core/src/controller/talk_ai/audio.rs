@@ -35,6 +35,7 @@ struct Chunk {
 pub(super) struct Audio {
     stopped: AtomicBool,
     sending: AtomicBool,
+    review: Option<Arc<Mutex<super::review::Review>>>,
     /// The answer is played into the virtual microphone, where others hear it.
     shares_output: bool,
     epoch: Option<u64>,
@@ -47,6 +48,18 @@ pub(super) struct Audio {
 }
 
 impl Audio {
+    fn enqueue(&self, block: &[i16], send: impl FnOnce() -> bool) {
+        // The nonblocking queue write and speech detection must be on the same side
+        // of request_reply's lock. A failed write must not count as speech.
+        if let Some(review) = &self.review {
+            let mut review = review.lock().unwrap();
+            let sent = send();
+            review.samples(block, sent);
+        } else {
+            send();
+        }
+    }
+
     fn playback_result(&self) -> Result<(), &'static str> {
         if self.overrun.load(Ordering::Acquire) {
             Err(UiErrorCode::TalkPlaybackOverrun.as_str())
@@ -216,6 +229,7 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let audio = Arc::new(Audio {
         stopped: AtomicBool::new(false),
         sending: AtomicBool::new(false),
+        review: Some(state.lock().unwrap().review.clone()),
         planned_return: handover.is_some(),
         shares_output: destination.iter().any(|d| matches!(d, Destination::Virtual(_))),
         epoch,
@@ -283,6 +297,7 @@ pub(super) fn control(core: &Core, data: &Value, end_turn: bool) -> Reply {
         // The user's turn is over: the avatar thinks until the answer plays (#977).
         state.cues.hear(super::avatar_cues::Happening::TurnEnded);
     } else {
+        state.review.lock().unwrap().discard();
         talk.interrupt_then(audio.begin_interrupt());
         // The user stopped the answer: the avatar listens again, whether or not audio played.
         state.cues.hear(super::avatar_cues::Happening::Stopped);
@@ -437,6 +452,7 @@ fn run(
                         return false;
                     }
                     if app.mic_held_back() {
+                        if let Some(review) = &audio.review { review.lock().unwrap().silence(); }
                         resample = None;
                         pending.clear();
                         return true;
@@ -463,7 +479,8 @@ fn run(
                         if audio.stopped.load(Ordering::Acquire) || audio.epoch.is_some_and(|e| app.delivery_epoch() != e) {
                             return false;
                         }
-                        talk.send_audio(pcm::bytes(block));
+                        let bytes = pcm::bytes(block);
+                        audio.enqueue(block, || talk.send_audio(bytes));
                     }
                     let consumed = pending.len() / FRAME * FRAME;
                     pending.drain(..consumed);
@@ -598,6 +615,9 @@ fn play(
             _ if token.is_set() || audio.stopped.load(Ordering::Acquire) => continue,
             _ => return Err(UiErrorCode::TalkOutputFailed.as_str()),
         };
+        if bytes == 0 && !muted && let Some(review) = &audio.review {
+            review.lock().unwrap().mark("play");
+        }
         // A muted chunk counts as played for the avatar too, without a tone: it speaks with its
         // mouth shut and listens again once the answer is over, rather than thinking on.
         audio.cues.played(chunk.generation, || audio.generation(), if muted { &[] } else { &chunk.bytes }, RATE);
@@ -618,6 +638,7 @@ mod tests {
         let audio = Arc::new(Audio {
             stopped: AtomicBool::new(false),
             sending: AtomicBool::new(false),
+            review: None,
             shares_output: false,
             epoch: None,
             planned_return: false,
@@ -627,6 +648,25 @@ mod tests {
             cues: Arc::new(super::super::avatar_cues::Cues::new(1, Weak::new())),
         });
         (audio, chunks)
+    }
+
+    #[test]
+    fn a_request_cannot_split_enqueue_from_speech_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::tests::core(dir.path());
+        core.config()
+            .write_json(crate::config::keys::EXPERIMENTAL_FEATURES, json!({"talk_ai_conversation":true})).unwrap();
+        let review = Arc::new(Mutex::new(super::super::review::Review::new(&core, 1)));
+        review.lock().unwrap().begin();
+        let (mut audio, _chunks) = waiting();
+        Arc::get_mut(&mut audio).unwrap().review = Some(review.clone());
+        for sent in [false, true] {
+            audio.enqueue(&[3000; 480], || {
+                assert!(matches!(review.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+                sent
+            });
+            assert_eq!(review.lock().unwrap().speaking(), sent);
+        }
     }
 
     #[test]

@@ -31,6 +31,14 @@ Before starting the conversation, go to "The AI's avatar" and select "Choose a V
 
 Cancelling the system picker or stopping screen sharing ends the conversation.
 
+### Review a reply for VRChat
+
+In a direct Gemini Live conversation with local playback, share the VRChat window. On Wayland, choose that window each time. Images go out while you speak. You can separately allow large scene changes during silence after the first image. Stopping sharing ends the conversation.
+
+1. On the Talk AI page, check the local OSC address, port and notification sound. Allow OSC for this conversation. Leave chatbox sending enabled in VRChat settings.
+2. Select "Request a draft for my next question" and ask for a short reply. Check the text for private details. Discard it, or edit it and review the result.
+3. Select "Send this message to VRChat" within a minute of the draft appearing. A successful send means the computer wrote a UDP packet. Check VRChat for the message. ASTAROT never retries automatically.
+
 ## Earlier versions
 
 Version 0.9.0 has neither feature. The rest of this page describes version 0.8.0.
