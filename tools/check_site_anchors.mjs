@@ -47,11 +47,12 @@ for (const [from, { html, ids }] of pages) {
         if (!page.ids.has(id)) failures.push(`${from}: #${id} is not a heading in ${target}`);
     }
 }
-// Opened from outside the site: src-ui/logics/ui_configs.ts (the app's help, setup and model
-// links; each model setting opens its own heading of custom-models), README.md,
-// docs/readmes/README.ja.md and SUPPORT.md.
+// Keep links from released apps, README.md, docs/readmes/README.ja.md and SUPPORT.md working.
 const OUTSIDE = {
     "index.html": [],
+    "guide/tasks.html": [],
+    "guide/install.html": [],
+    "guide/code-signing.html": [],
     "guide/troubleshooting.html": [],
     "guide/first-setup.html": [],
     "guide/custom-models.html": ["tts", "asr", "whisper-server", "rvc", "seed-vc", "translation"],
