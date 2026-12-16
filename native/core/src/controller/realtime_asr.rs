@@ -100,7 +100,7 @@ struct Prepared {
 }
 
 struct State {
-    grant: Option<Value>,
+    grant: permission::Decision,
     manual_mic_start: bool,
     settings: RealtimeAsrSettings,
     generation: [u64; 2],

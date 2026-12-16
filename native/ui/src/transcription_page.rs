@@ -613,6 +613,7 @@ impl TranscriptionPage {
     fn caption_access(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: &CoreLink) {
         let core = link.backend().core();
         let grant = core.caption_permission();
+        let show_revoke = grant.selected || grant.needs_repair;
         let mut pending = self.writes.is_pending(rows::SERVER);
         if config.get("REALTIME_ASR_SETTINGS")["server"] == "external" {
             for (id, label, saved) in [
@@ -632,7 +633,7 @@ impl TranscriptionPage {
                 }
                 pending |= self.writes.is_pending(id) || self.texts.is_changed(id);
             }
-        } else if !grant.selected {
+        } else if !show_revoke {
             return;
         }
         let description = if grant.available {
@@ -641,11 +642,11 @@ impl TranscriptionPage {
             own_text::CAPTION_UNAVAILABLE.to_string()
         };
         describe(ui, theme, &description);
-        if grant.selected && !grant.approved {
+        if show_revoke && !grant.approved {
             note(ui, theme, &astarot_i18n::keys::cpui::realtime::CAPTION_PERMISSION_REQUIRED.to_string(), true);
         }
         for (allow, label) in [(true, own_text::CAPTION_ALLOW), (false, own_text::CAPTION_REVOKE)] {
-            if (allow && (!grant.available || grant.approved)) || (!allow && !grant.selected) {
+            if (allow && (!grant.available || grant.approved)) || (!allow && !show_revoke) {
                 continue;
             }
             let off = pending && allow;

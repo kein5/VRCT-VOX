@@ -2747,3 +2747,29 @@ fn microphone_caption_permission_is_local_and_keyboard_operable() {
     assert_eq!(run.read("realtime_asr_state")["mic"]["requested"], false);
     assert!(run.link.shutdown(TIMEOUT));
 }
+
+#[test]
+fn microphone_caption_permission_can_be_repaired_from_the_keyboard() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, _| {
+        settings["REALTIME_ASR_SETTINGS"] = serde_json::json!({
+            "server":"external", "base_url":"http://127.0.0.1:8080", "model":"local-test"
+        });
+    });
+    run.ready();
+    let path = run.link.backend().core().config().environment().state_dir.join("mic-caption-worker.json");
+    let mut run = run;
+    for (allow, label) in [(true, "Allow for captions only"), (false, "Revoke and use direct recognition")] {
+        std::fs::write(&path, b"{").unwrap();
+        run = run.restart();
+        let mut stage = stage_on(&run, PageId::Transcription);
+        let core = run.link.backend().core();
+        assert!(core.caption_permission().needs_repair);
+        stage.tab_to(Role::Button, label);
+        stage.key(Key::Space);
+        stage.frames_until("permission repaired", |_| !core.caption_permission().needs_repair);
+        assert_eq!(core.caption_permission().approved, allow);
+        assert_eq!(run.read("realtime_asr_state")["mic"]["requested"], false);
+    }
+    assert!(run.link.shutdown(TIMEOUT));
+}
