@@ -23,7 +23,9 @@ Use - for graph JSON on stdin. Before applying a saved plan, match the
 translation engine on its selected tab to the same tab in the app.
 FORMAT is txt, srt, translated_srt or wav. SOURCE defaults to mic.
 Example: graph set 1 translate.tab=2 route.mic_chatbox.translate=false
-Experimental file mode only. No plan is activated."#;
+Experimental file mode only. No plan is activated.
+Exit codes: 0 success, 2 usage, 3 invalid input or plan, 4 conflict,
+5 live mode unavailable, 6 lock timeout or I/O error."#;
 
 #[derive(Debug)]
 enum Error {
@@ -45,7 +47,7 @@ impl Error {
             Usage => (2, "Usage", "Invalid arguments. Run astarot-graph --help."),
             Error::Plan(e) => match e {
                 NotFound => (3, "NotFound", "No such plan."),
-                RevisionConflict => (4, "RevisionConflict", "Plan changed. Read it again before editing."),
+                RevisionConflict => (4, "RevisionConflict", "The plan or its name changed. Check plan list before retrying."),
                 OutputExists => (4, "OutputExists", "Choose a new preset file."),
                 UnresolvedNodes => (3, "UnresolvedNodes", "Unknown or invalid plan. The original is read-only."),
                 ValidationFailed(_) => (3, "ValidationFailed", "Validation failed."),
@@ -110,6 +112,7 @@ impl Args {
     fn parse(args: Vec<String>) -> Result<Self> {
         let mut a = Self::default();
         let mut iter = args.into_iter();
+        let mut mode = None;
         while let Some(arg) = iter.next() {
             let mut value = || iter.next().filter(|v| !v.is_empty() && !v.starts_with("--")).ok_or(Usage);
             match arg.as_str() {
@@ -123,17 +126,17 @@ impl Args {
                 "--raw" => a.raw = true,
                 "--dry-run" => a.dry = true,
                 "--json" => (),
-                "--mode" => match value()?.as_str() {
-                    "file" => (),
-                    "live" => return Err(PlanError::LiveUnavailable.into()),
-                    _ => return Err(Usage),
-                },
+                "--mode" => once(&mut mode, value()?)?,
                 "-" => a.words.push(arg),
                 s if s.starts_with('-') => return Err(Usage),
                 _ => a.words.push(arg),
             }
         }
-        Ok(a)
+        match mode.as_deref() {
+            None | Some("file") => Ok(a),
+            Some("live") => Err(PlanError::LiveUnavailable.into()),
+            _ => Err(Usage),
+        }
     }
 
     fn request(&self, library: &Library, observed: &mut Option<u64>) -> Result<Request> {
@@ -305,6 +308,37 @@ fn running(_: &Path) -> bool {
     }
 }
 
+fn execute(library: &Library, a: &Args, request: Request, observed: Option<u64>) -> Result<Response> {
+    let source = match &request {
+        Request::SavePlan { id, .. } | Request::MutateGraph { id, .. } => Some(*id),
+        _ => None,
+    };
+    Ok(library.execute_checked(request, a.rev.or(observed), a.dry, || {
+        let Some(id) = source else { return Ok(()) };
+        let selector = a.words.get(2).ok_or(PlanError::RevisionConflict)?;
+        if selector.starts_with("id:") {
+            return Ok(());
+        }
+        let mut revision = None;
+        match resolve(library, selector, &mut revision) {
+            Ok(current) if id == current && observed == revision => Ok(()),
+            Err(Error::Plan(PlanError::Io)) => Err(PlanError::Io),
+            _ => Err(PlanError::RevisionConflict),
+        }
+    })?)
+}
+
+fn preset_warning(location: Option<&Path>, json_mode: bool) -> Value {
+    let message = match location {
+        Some(path) => format!("Preset published at {}. The destination changed.", path.display()),
+        None => "Preset published. Its current location could not be verified.".into(),
+    };
+    if !json_mode {
+        eprintln!("{message}");
+    }
+    json!({"code":"PresetPublished","message":message,"path":location.and_then(Path::to_str)})
+}
+
 fn run(args: Vec<String>, json_mode: bool) -> Result<()> {
     let a = Args::parse(args)?;
     if a.help {
@@ -339,9 +373,13 @@ fn run(args: Vec<String>, json_mode: bool) -> Result<()> {
     {
         return Err(PlanError::RevisionConflict.into());
     }
-    let response = library.execute(request, a.rev.or(observed), a.dry)?;
-    if export && let Response::Document(data) = &response {
-        graph::write_preset(a.preset.as_deref().ok_or(Usage)?, data, a.dry)?;
+    let response = execute(&library, &a, request, observed)?;
+    let mut warning = None;
+    if export
+        && let Response::Document(data) = &response
+        && let graph::PresetLocation::Changed(location) = graph::write_preset(a.preset.as_deref().ok_or(Usage)?, data, a.dry)?
+    {
+        warning = Some(preset_warning(location.as_deref(), json_mode));
     }
     if update && !a.dry {
         if let Response::Document(data) = &response
@@ -355,10 +393,16 @@ fn run(args: Vec<String>, json_mode: bool) -> Result<()> {
             eprintln!(
                 "ASTAROT is running. Reopen the plan list, match the selected tab's translation engine and reapply the plan."
             );
+        } else {
+            eprintln!("If ASTAROT is running, reopen the plan list and reapply the plan.");
         }
     }
     let text = if json_mode {
-        json!({"ok":true,"schema":"graph-cli-exp-1","data":response}).to_string()
+        let mut result = json!({"ok":true,"schema":"graph-cli-exp-1","data":response});
+        if let Some(warning) = warning {
+            result["warning"] = warning;
+        }
+        result.to_string()
     } else if let Response::Plans(rows) = response {
         let mut text = String::from("ID\tREV\tSCHEMA\tSTATUS\tNAME");
         for row in rows {
@@ -433,5 +477,46 @@ mod tests {
         assert_eq!(resolve_candidates(&library, &plans, Some(1), "01", &mut observed).unwrap(), 1);
         assert_eq!(resolve_candidates(&library, &plans, None, "1", &mut observed).unwrap(), 2);
         assert_eq!(observed, Some(1));
+    }
+
+    #[test]
+    fn another_plan_claiming_the_name_blocks_the_pending_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library { directory: dir.path() };
+        for name in ["other", "target", "target"] {
+            library.execute(Request::SavePlan { id: 0, name: name.into() }, None, false).unwrap();
+        }
+        let list = || {
+            let Response::Plans(rows) = library.execute(Request::ListPlans, None, false).unwrap() else { unreachable!() };
+            rows
+        };
+        // Read row 1 before the renames and the rest afterwards. At every
+        // instant at least two rows have the name, but this list shows one.
+        let mut rows = list();
+        let rename = |id, name: &str| Request::MutateGraph { id, ops: vec![Edit::Set { key: "plan.name".into(), value: name.into() }] };
+        library.execute(rename(1, "target"), None, false).unwrap();
+        library.execute(rename(3, "other"), None, false).unwrap();
+        rows.truncate(2);
+        rows.extend(list().into_iter().skip(2));
+        let args = Args::parse(["graph", "set", "name:target", "plan.name=changed"].map(String::from).to_vec()).unwrap();
+        let mut observed = None;
+        let selected = resolve_candidates(&library, &rows, None, "target", &mut observed).unwrap();
+        let request = rename(selected, "changed");
+        let result = execute(&library, &args, request, observed);
+        assert!(matches!(result, Err(Error::Plan(PlanError::RevisionConflict))), "{result:?}");
+        let Response::Document(plan) = library.execute(Request::GetPlan(2), None, false).unwrap() else { panic!() };
+        assert_eq!(plan["name"], "target");
+        assert_eq!(plan["revision"], 1);
+        let explicit = Args::parse(["graph", "set", "id:2", "plan.name=changed"].map(String::from).to_vec()).unwrap();
+        let request = explicit.request(&library, &mut None).unwrap();
+        execute(&library, &explicit, request, None).unwrap();
+    }
+
+    #[test]
+    fn published_warning_only_reports_a_verified_path() {
+        let warning = preset_warning(Some(Path::new("moved/demo.json")), true);
+        assert_eq!(warning["code"], "PresetPublished");
+        assert_eq!(warning["path"], "moved/demo.json");
+        assert_eq!(preset_warning(None, true)["path"], Value::Null);
     }
 }
