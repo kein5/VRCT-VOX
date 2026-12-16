@@ -411,7 +411,7 @@ fn create_relative(parent: &File, name: &std::ffi::OsStr) -> io::Result<File> {
 
 #[cfg(test)]
 fn export(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-    export_to(path, &Destination::prepare(export_parent(path))?, write)
+    export_to(path, &Destination::prepare(export_parent(path))?, write).map(|_| ())
 }
 
 /// Named fallback for filesystems without anonymous files or hard links.
@@ -432,13 +432,28 @@ fn rename_preset(parent: &File, part: &Path, target: &Path) -> io::Result<()> {
     if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
+#[derive(Debug, PartialEq)]
+pub enum PresetLocation {
+    Requested,
+    Changed(Option<PathBuf>),
+}
+
+#[cfg(target_os = "linux")]
+fn published_location(selected: &Folder, file: &File, target: &Path) -> PresetLocation {
+    // check_location returns only the basename when it cannot verify a path.
+    match selected.check_location(file, target) {
+        None => PresetLocation::Requested,
+        Some(path) => PresetLocation::Changed(path.is_absolute().then_some(path)),
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn publish_linux(
     selected: &Folder,
     target: &Path,
     anonymous: io::Result<File>,
     write: impl FnOnce(&mut File) -> io::Result<()>,
-) -> io::Result<()> {
+) -> io::Result<PresetLocation> {
     let (mut file, part) = match anonymous {
         Ok(file) => (file, None),
         Err(err) if matches!(err.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EINVAL | libc::EISDIR)) => {
@@ -459,11 +474,7 @@ fn publish_linux(
         } else {
             link_handle(&file, target)?;
         }
-        verify(&file, target)?;
-        if selected.check_location(&file, target).is_some() {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(())
+        Ok(published_location(selected, &file, target))
     })();
     if result.is_err() && let Some(part) = part {
         let _ = cleanup(&file, &part);
@@ -471,7 +482,11 @@ fn publish_linux(
     result
 }
 
-pub(super) fn export_to(path: &Path, destination: &Destination, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+pub(super) fn export_to(
+    path: &Path,
+    destination: &Destination,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<PresetLocation> {
     let parent = export_parent(path);
     let selected = destination.confirm(parent)?;
     #[cfg(target_os = "linux")]
@@ -501,13 +516,13 @@ pub(super) fn export_to(path: &Path, destination: &Destination, write: impl FnOn
         if result.is_err() {
             let _ = delete_on_close(&file);
         }
-        result
+        result.map(|_| PresetLocation::Requested)
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         let mut file = create_part(path)?;
         write(&mut file)?;
-        file.sync_all()
+        file.sync_all().map(|_| PresetLocation::Requested)
     }
 }
 
@@ -766,5 +781,28 @@ mod tests {
         let target = path.join("recording");
         assert!(link(&file, &part, &target).is_err());
         assert!(!target.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn published_preset_reports_the_moved_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("selected");
+        let moved = root.path().join("moved");
+        fs::create_dir(&parent).unwrap();
+        let selected = Folder::select(&parent).unwrap();
+        let target = selected.path(&selected._selected).join("plan.json");
+        let part = parent.join("temp");
+        fs::write(&part, b"{}").unwrap();
+        let file = File::open(&part).unwrap();
+        rename_preset(&selected._selected, &part, &target).unwrap();
+        fs::rename(&parent, &moved).unwrap();
+        fs::create_dir(&parent).unwrap();
+        assert_eq!(published_location(&selected, &file, &target), PresetLocation::Changed(Some(moved.join("plan.json"))));
+        assert_eq!(fs::read(moved.join("plan.json")).unwrap(), b"{}");
+        assert!(!parent.join("plan.json").exists());
+        fs::remove_file(moved.join("plan.json")).unwrap();
+        fs::write(moved.join("plan.json"), b"other").unwrap();
+        assert_eq!(published_location(&selected, &file, &target), PresetLocation::Changed(None));
     }
 }

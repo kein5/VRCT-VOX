@@ -3,9 +3,9 @@
 mod destination;
 
 use destination::create_part;
-pub use destination::{Destination, Recovery, export_parent, unfinished};
+pub use destination::{Destination, PresetLocation, Recovery, export_parent, unfinished};
 
-pub(super) fn export_json(path: &Path, destination: &Destination, bytes: &[u8]) -> io::Result<()> {
+pub(super) fn export_json(path: &Path, destination: &Destination, bytes: &[u8]) -> io::Result<PresetLocation> {
     destination::export_to(path, destination, |file| file.write_all(bytes))
 }
 

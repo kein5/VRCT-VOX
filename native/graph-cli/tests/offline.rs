@@ -159,7 +159,7 @@ fn broken_and_future_files_are_read_only() {
 
 #[cfg(unix)]
 #[test]
-fn warns_only_while_the_instance_lock_is_held() {
+fn only_confirms_a_running_instance_while_the_lock_is_held() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();
     let lock = fs::File::create(d.join(".io.github.kein5.astarot.instance.lock")).unwrap();
@@ -172,7 +172,7 @@ fn warns_only_while_the_instance_lock_is_held() {
     };
     assert!(String::from_utf8(save().stderr).unwrap().contains("reapply"));
     drop(lock);
-    assert!(save().stderr.is_empty());
+    assert!(String::from_utf8(save().stderr).unwrap().contains("If ASTAROT"));
 }
 
 #[test]
@@ -415,4 +415,37 @@ fn a_held_lock_is_distinct_from_a_stale_revision_and_other_io_errors() {
     fs::remove_file(&path).unwrap();
     fs::create_dir(&path).unwrap();
     assert_eq!(run(d, &["graph", "set", "1", "plan.name=three"], 6)["code"], "Io");
+}
+
+#[test]
+fn unknown_engine_only_resets_its_own_tab() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    let config = br#"{"SELECTED_TRANSLATION_ENGINES":{"1":"gone","2":"DeepL_API","3":false}}"#;
+    fs::write(d.join("config.json"), config).unwrap();
+    for args in [&["plan", "show", "default"][..], &["plan", "save", "default", "--name", "copy"]] {
+        let plan = run(d, args, 0);
+        assert_eq!(plan["engines"]["1"], "CTranslate2");
+        assert_eq!(plan["engines"]["2"], "DeepL_API");
+        assert_eq!(plan["engines"]["3"], "CTranslate2");
+    }
+    assert_eq!(fs::read(d.join("config.json")).unwrap(), config);
+}
+
+#[test]
+fn saves_without_an_instance_lock_give_conditional_advice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save =
+        |extra: &[&str]| command(tmp.path()).args(["--json", "plan", "save", "default", "--name", "copy"]).args(extra).output().unwrap();
+    assert!(save(&["--dry-run"]).stderr.is_empty());
+    let out = save(&[]);
+    assert!(serde_json::from_slice::<Value>(&out.stdout).unwrap()["ok"] == true);
+    let advice = String::from_utf8(out.stderr).unwrap();
+    assert!(advice.contains("If ASTAROT") && advice.contains("reapply"), "{advice}");
+}
+
+#[test]
+fn repeated_modes_are_usage_errors() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert_eq!(run(tmp.path(), &["--mode", "file", "--mode", "file", "plan", "list"], 2)["code"], "Usage");
 }

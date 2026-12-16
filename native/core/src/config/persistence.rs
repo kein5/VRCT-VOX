@@ -1265,16 +1265,26 @@ pub(crate) fn write_config(path: &Path, value: &Value) -> io::Result<()> {
 
 /// Compare and replace under the same cross-process lock as the temporary file.
 pub(crate) fn write_project(path: &Path, expected: Option<&Value>, value: &Value) -> io::Result<()> {
+    write_project_checked(path, expected, value, || Ok(()))
+}
+
+pub(crate) fn write_project_checked<E: From<io::Error>>(
+    path: &Path,
+    expected: Option<&Value>,
+    value: &Value,
+    check: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
     let _lock = lock::FileLock::for_save(&path.with_file_name("config.json.lock"))?;
     let actual = match super::project_file::read(path) {
         Ok(data) => Some(data),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
     };
     if actual.as_ref() != expected {
-        return Err(io::ErrorKind::AlreadyExists.into());
+        return Err(io::Error::from(io::ErrorKind::AlreadyExists).into());
     }
-    replace_locked(path, value)
+    check()?;
+    Ok(replace_locked(path, value)?)
 }
 
 fn replace_locked(path: &Path, value: &Value) -> io::Result<()> {
