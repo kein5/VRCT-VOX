@@ -11,14 +11,18 @@ How to install the tools and how to set up their connections differ from one wor
 
 ## Recommended
 
+For skills installed separately, the links below identify reference versions. Copy the linked skill directory, including its supporting files, into your agent's skills directory. Keep UI and prose skills with the same name in separate locations. For tsuzuri, follow its installation instructions below.
+
 ### impeccable for UI audits
 
+- Get [pbakaus/impeccable 4.13.11](https://github.com/pbakaus/impeccable/tree/d1820ca390ed5b71e9368bedfff946e2848848dd/.agents/skills/impeccable) for UI work.
 - What it does: audits and critiques the UI. It finds problems in the look, the operation and the accessibility.
 - When to use it: when you build, fix or finish screens (`native/ui/`) or the user-facing site. Audit the current state before a change, and critique the result after it.
 - Source: [DESIGN.md](../DESIGN.md) and `.impeccable/design.json`.
 
 ### unslop for removing an AI-made look
 
+- Get [heydamir/unslop at `1d13095`](https://github.com/heydamir/unslop/tree/1d13095e4bef6ad6c74f1dd828d84c4ba309a4dc/skills/unslop) for UI work. Keep its CC BY 4.0 credit. The [bundled pstack skill](../skills/unslop/SKILL.md) edits prose.
 - What it does: finds and removes a look that seems AI-made. Targets include purple gradients, glows, gradient text, emoji labels and uneven spacing.
 - When to use it: to finish UI work, together with the impeccable audit.
 - Source: [DESIGN.md](../DESIGN.md). When unslop's suggestions and DESIGN.md disagree, follow DESIGN.md.
@@ -38,6 +42,8 @@ How to install the tools and how to set up their connections differ from one wor
 
 ### humanizer and yomiyasu
 
+- For English, use the root folder of [blader/humanizer 4.0.0](https://github.com/blader/humanizer/tree/71aef30c9260c0404c5292473a198af81af4c535) as the `humanizer` skill directory.
+- For Japanese, get [nanaism/yomiyasu 3.3.0](https://github.com/nanaism/yomiyasu/tree/ddf365b5d5b36a7aa4ffab798dce1b694dbb1afd/skills/yomiyasu).
 - What they do: revise text. Use humanizer for English and yomiyasu for Japanese.
 - When to use them: when you finish writing text that people read, such as documents, UI text, release notes and pull request descriptions.
 - Source: [docs/writing/english-guideline.md](writing/english-guideline.md) for English and [docs/writing/japanese-guideline.md](writing/japanese-guideline.md) for Japanese. When a tool's findings and the writing rules disagree, follow the writing rules.
@@ -60,9 +66,20 @@ How to install the tools and how to set up their connections differ from one wor
 - Run `mise run mutation:changed` for changes to Rust crates.
 - See [Mutation testing for changed code](development.md#mutation-testing-for-changed-code).
 
+### External skills bundled from pstack
+
+A checkout of this repository includes the following skills in [skills/](../skills/). Both agent directories point there. Read the local copy of each skill. Its source is [backnotprop/pstack at `94ebba6275c36a116d99b2057deb94ae8123bcd4`](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) ([MIT license](pstack-LICENSE)).
+
+- Task planning and review: `poteto-mode`, `architect`, `arena`, `interrogate`, `blast-radius`.
+- Understanding and refining requests: `how`, `why`, `in-your-own-words`, `reframe`, `sharpen`.
+- Writing and maintaining verification steps: `create-verification-skill`, `maintain-verification-skill`.
+- Editing prose: `unslop`.
+
+The local poteto-mode guide links to the Antigravity instructions at the pinned source.
+
 ### External pstack skills for poteto-mode
 
-At the start of each task that uses [poteto-mode](../skills/poteto-mode/SKILL.md), fetch commit `94ebba6275c36a116d99b2057deb94ae8123bcd4` of [backnotprop/pstack](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) into a separate directory. The repository owner decides when to change the pinned commit.
+At the start of each [poteto-mode](../skills/poteto-mode/SKILL.md) task, fetch the pinned pstack commit above into a separate directory. Check out that commit before reading the skills. The repository owner decides when to change the pinned commit.
 
 This repository does not bundle the following principle skills. Read each applicable `skills/<name>/SKILL.md` in full from that checkout. Use the `benchmark-checklist` skill from the same checkout when checking performance measurements.
 
@@ -90,6 +107,19 @@ This repository does not bundle the following principle skills. Read each applic
 - `principle-subtract-before-you-add`
 - `principle-test-behavior-not-implementation`
 - `principle-type-system-discipline`
+
+### Other skills that poteto-mode can call
+
+Use the following skills from the same pstack checkout when a playbook calls for them. They are separate from the bundled copies.
+
+- Planning, implementation and review: `figure-it-out`, `swarm`, `tdd`, `no-comments`, `typescript-best-practices`.
+- Writing and reporting: `technical-writing`, `show-me-your-work`, `ketchup`.
+- Setup and optional formal verification: `setup-pstack`, `create-formal-verification-skill`, `maintain-formal-verification-skill`.
+
+The [poteto-mode guide](../skills/poteto-mode/SKILL.md) also describes optional tools for specific hosts. These reference versions identify where to get them. The guide gives alternatives when they are absent.
+
+- Cursor Team Kit 1.2.0 provides `deslop`, `control-ui` and `control-cli`. Open the [cursor/plugins snapshot](https://github.com/cursor/plugins/tree/ddb8f8d2a0ba1b73f23431b5f03c80a3dfc6a108/cursor-team-kit) and load the `cursor-team-kit` plugin from that checkout.
+- For [skill authoring](../skills/poteto-mode/playbooks/authoring-a-skill.md), copy the linked [Anthropic skill-creator directory at `c82f95b`](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator) into your agent's skills directory. Cursor also has a built-in `create-skill` command.
 
 ## On trial
 
