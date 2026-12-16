@@ -3,6 +3,7 @@ mod projection;
 use super::{Project, RouteSwitches, SettingValue, TABS, TabEngines, TargetLanguages, YourLanguages, files, share};
 use crate::config::project_file;
 use PlanError::*;
+pub use files::PresetLocation;
 pub use projection::{Edge, Graph};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -32,6 +33,7 @@ impl From<io::Error> for PlanError {
         match err.kind() {
             io::ErrorKind::InvalidData => invalid("invalid document or non-regular file"),
             io::ErrorKind::AlreadyExists => RevisionConflict,
+            io::ErrorKind::WouldBlock => LockTimeout,
             // Document limits are checked before writing. OS file limits are I/O failures.
             _ => Io,
         }
@@ -147,7 +149,7 @@ pub fn read_document(path: &Path) -> Result<Vec<u8>> {
     Ok(project_file::read_bytes(path)?)
 }
 
-pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<()> {
+pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<PresetLocation> {
     check_document_path(path, true)?;
     if path.extension().is_none_or(|ext| ext != "json") {
         return Err(invalid("use a .json file"));
@@ -161,16 +163,14 @@ pub fn write_preset(path: &Path, preset: &Value, dry_run: bool) -> Result<()> {
     }
     share::decode_preset(preset, String::new(), &engines())?;
     let destination = files::Destination::prepare(files::export_parent(path))?;
-    if !dry_run {
-        files::export_json(path, &destination, &bytes).map_err(|e| {
-            if e.kind() == io::ErrorKind::AlreadyExists {
-                OutputExists
-            } else {
-                e.into()
-            }
-        })?;
+    if dry_run {
+        return Ok(PresetLocation::Requested);
     }
-    Ok(())
+    files::export_json(path, &destination, &bytes).map_err(
+        |e| {
+            if e.kind() == io::ErrorKind::AlreadyExists { OutputExists } else { e.into() }
+        },
+    )
 }
 
 // Deserialize only the five delivery settings. Opening Config would migrate
@@ -205,6 +205,14 @@ impl Library<'_> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Settings::default(),
             Err(e) => return Err(e.into()),
         };
+        // Match the loading branch of translation_engines_check, without opening Config.
+        let available = crate::languages::translation_engines();
+        let mut engines = TabEngines::default();
+        for (tab, engine) in setting::<TabEngines>(s.selected_translation_engines).iter() {
+            if available.iter().any(|known| known == engine) {
+                engines.set(tab, engine);
+            }
+        }
         Project {
             id: 0,
             revision: 0,
@@ -220,7 +228,7 @@ impl Library<'_> {
             routes: setting(s.route_switches),
             own: setting(s.selected_your_languages),
             targets: setting(s.selected_target_languages),
-            engines: setting(s.selected_translation_engines),
+            engines,
         }
         .checked()
     }
@@ -322,7 +330,7 @@ impl Library<'_> {
         Some(p.provider_matches(&self.default_plan().ok()?))
     }
 
-    fn save(&self, mut p: Project, previous: Option<Value>, dry_run: bool) -> Result<Response> {
+    fn save(&self, mut p: Project, previous: Option<Value>, dry_run: bool, check: impl FnOnce() -> Result<()>) -> Result<Response> {
         p.name = p.name.trim().into();
         if previous.is_none() {
             let last = self
@@ -341,14 +349,7 @@ impl Library<'_> {
         }
         if !dry_run {
             fs::create_dir_all(self.directory)?;
-            crate::config::write_project(&path, previous.as_ref(), &data).map_err(|error| {
-                // The bounded settings lock returns WouldBlock at its deadline.
-                if error.kind() == io::ErrorKind::WouldBlock {
-                    LockTimeout
-                } else {
-                    error.into()
-                }
-            })?;
+            crate::config::write_project_checked(&path, previous.as_ref(), &data, check)?;
         }
         if dry_run {
             Ok(Response::Document(json!({"before":previous,"after":data,"valid":true})))
@@ -358,6 +359,18 @@ impl Library<'_> {
     }
 
     pub fn execute(&self, request: Request, expected_revision: Option<u64>, dry_run: bool) -> Result<Response> {
+        self.execute_checked(request, expected_revision, dry_run, || Ok(()))
+    }
+
+    /// Recheck the caller's selector under the same lock as the compare and replace.
+    /// The check must only read the library. It runs only for a real plan write.
+    pub fn execute_checked(
+        &self,
+        request: Request,
+        expected_revision: Option<u64>,
+        dry_run: bool,
+        check: impl FnOnce() -> Result<()>,
+    ) -> Result<Response> {
         use Request::*;
         let read = |id| {
             let (p, data) = self.load(id)?;
@@ -422,11 +435,11 @@ impl Library<'_> {
                 for op in ops {
                     p.edit(op)?;
                 }
-                self.save(p, Some(old), dry_run)
+                self.save(p, Some(old), dry_run, check)
             }
-            SavePlan { id, name } => self.save(read(id)?.0.duplicate(name), None, dry_run),
+            SavePlan { id, name } => self.save(read(id)?.0.duplicate(name), None, dry_run, check),
             ExportPreset(id) => Ok(Response::Document(read(id)?.0.share())),
-            ImportPreset { bytes, name } => self.save(share::decode_preset(&parse(&bytes)?, name, &engines())?, None, dry_run),
+            ImportPreset { bytes, name } => self.save(share::decode_preset(&parse(&bytes)?, name, &engines())?, None, dry_run, check),
         }
     }
 }

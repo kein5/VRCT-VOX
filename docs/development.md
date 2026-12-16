@@ -218,6 +218,10 @@ Use `--config-dir DIR` to override `ASTAROT_CONFIG_DIR`, then `VRCT_CONFIG_DIR`.
 
 If an ID and a name refer to different plans, use `id:2` or `name:2`. Use `id:0` for the default plan and `name:default` for a copy named `default`. The command `plan validate demo.json` looks for a saved plan first. Use `plan validate file:demo.json` to check the file even when a plan has that name.
 
+With `--json`, read the result from stdout and keep stderr for advice. Exit code 0 means success, 2 means incorrect arguments and 3 means a missing or invalid plan or input. Code 4 means a conflict. Run `plan list` again before retrying an edit, or choose a new filename if the preset already exists. Code 5 means live mode is unavailable. Code 6 means the settings lock timed out or a file operation failed.
+
+On Linux, if the destination moves after publication, the export still exits with 0. Check `warning.code` for `PresetPublished` and `warning.path` for the verified path. If the path is `null`, locate the file before exporting again. Without `--json`, the warning goes to stderr.
+
 ## Repository checks
 
 Apart from the tests of the product code, some scopes check the repository itself. Every tool they use has its version pinned in `mise.toml`. Locally, install the tools with `mise install` before you run these scopes. If a tool is missing, `check` points to `mise install` and stops. In CI, one job in `repo-checks.yml` runs them, one step per scope. The later steps run even if an earlier step fails. The job also runs on the default branch (`main`) every day at 21:37 UTC (06:37 JST), so that an advisory published since the last push shows there.
@@ -757,6 +761,10 @@ target/debug/astarot-graph plan apply --preset "$ASTAROT_CONFIG_DIR/demo.json"
 保存先は`--config-dir DIR`、`ASTAROT_CONFIG_DIR`、`VRCT_CONFIG_DIR`の順で決まります。どれも指定しないときは実行ファイルと同じフォルダーを使います。コマンドの一覧は`--help`で表示します。`--dry-run`で保存前に変更内容を確認できます。`--expected-rev N`を付けると、版が異なる場合は保存を中止します。ASTAROTの起動中に保存した場合は、計画の一覧を開き直してください。複製を適用するには、選択したタブの翻訳エンジンをアプリの同じタブの設定に合わせてください。
 
 IDと名前が別の計画を指すときは、`id:2`や`name:2`のように指定します。既定の計画は`id:0`、`default`という名前の複製は`name:default`で選べます。`plan validate demo.json`は保存済みの計画を先に探します。同名の計画があってもファイルを検証するには`plan validate file:demo.json`を使います。
+
+`--json`を付けると、標準出力に結果が、標準エラー出力に操作の案内が出ます。終了コード0は成功、2は引数の誤り、3は計画が見つからないか、計画や入力に誤りがあることを示します。4は競合です。編集をやり直す前に`plan list`で一覧を確認し、同名のプリセットがある場合は別のファイル名を選んでください。5はライブ接続が使えない場合に、6は設定のロック待ちが時間切れになった場合やファイル操作に失敗した場合に返ります。
+
+Linuxでプリセットの公開後に保存先が移動しても、終了コードは0です。`warning.code`が`PresetPublished`なら、`warning.path`に確認できた保存先が入ります。値が`null`なら、再出力の前にファイルの場所を確認してください。`--json`を省くと標準エラー出力に警告が出ます。
 
 ## リポジトリの検査
 

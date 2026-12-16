@@ -48,7 +48,10 @@ impl Core {
         if self.shared_plan(project)? != preview || path.extension().is_none_or(|s| s != "json") {
             return Err(InvalidData.into());
         }
-        files::export_json(path, destination, preview.as_bytes())
+        match files::export_json(path, destination, preview.as_bytes())? {
+            files::PresetLocation::Requested => Ok(()),
+            files::PresetLocation::Changed(_) => Err(InvalidData.into()),
+        }
     }
 
     pub fn import_plan(&self, path: &Path, name: String) -> io::Result<Project> {
