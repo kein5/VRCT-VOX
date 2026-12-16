@@ -21,7 +21,26 @@ const failures = [];
 const htmlFor = (path) => (path.endsWith("/") ? `${path}index.html` : `${path}.html`).replace(/^\//, "");
 const built = (path) => existsSync(join(dist, path));
 
-if (MANUAL_REDIRECTS.length !== 11) failures.push(`${MANUAL_REDIRECTS.length} manual pages, the manual had 11`);
+// Keep the published URLs independent of the table that generates the redirects.
+const manualPaths = [
+    "/manual/",
+    "/manual/introduction",
+    "/manual/install",
+    "/manual/screens",
+    "/manual/translation",
+    "/manual/speech",
+    "/manual/voice",
+    "/manual/chat-reading",
+    "/manual/audio-and-vr",
+    "/manual/models",
+    "/manual/help",
+];
+if (MANUAL_REDIRECTS.length !== manualPaths.length)
+    failures.push(`${MANUAL_REDIRECTS.length} manual pages, the manual had ${manualPaths.length}`);
+for (const path of manualPaths) {
+    if (!MANUAL_REDIRECTS.some((redirect) => redirect.path === path)) failures.push(`${path} has no redirect`);
+}
+
 for (const { path, to } of MANUAL_REDIRECTS) {
     const file = htmlFor(path);
     if (!built(file)) {
