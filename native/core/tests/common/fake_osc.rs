@@ -13,6 +13,7 @@ pub struct FakeOsc {
     sender: Mutex<(String, u16, OscHandler)>,
     /// Receiving and OSCQuery cannot start (mDNS unavailable, for example).
     pub receive_fails: AtomicBool,
+    pub fail_chatbox: AtomicBool,
     /// The user lets OSCQuery run (`OSC_QUERY`); off, nothing starts.
     pub allowed: AtomicBool,
     enabled: AtomicBool,
@@ -37,6 +38,7 @@ impl FakeOsc {
         Ok(Self {
             sender: Mutex::new((ip.to_string(), port, OscHandler::new(ip, port)?)),
             receive_fails: AtomicBool::new(receive_fails),
+            fail_chatbox: AtomicBool::new(false),
             allowed: AtomicBool::new(true),
             enabled: AtomicBool::new(false),
             shut: AtomicBool::new(false),
@@ -134,6 +136,7 @@ impl Osc for FakeOsc {
 
     fn send_message_with(&self, notification: bool, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
         self.wait_for_send();
+        if self.fail_chatbox.load(Ordering::SeqCst) { return Err(io::ErrorKind::BrokenPipe.into()); }
         self.sender.lock().unwrap().2.send_message_with(notification, message)
     }
 

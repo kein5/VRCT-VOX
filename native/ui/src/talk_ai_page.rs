@@ -22,6 +22,7 @@ mod transcript;
 use proxy::Proxy;
 
 mod avatar;
+mod replies;
 
 const PROVIDER: &str = "talk_ai_provider";
 const VOICE: &str = "talk_ai_voice";
@@ -80,10 +81,13 @@ pub struct TalkAiPage {
     acknowledged: bool,
     source: Option<String>,
     screen_review: Option<ScreenReview>,
+    silent: bool,
+    replies: replies::Panel,
 }
 
 #[derive(PartialEq)]
 struct ScreenReview {
+    model: String,
     generation: astarot_platform::TalkTarget,
     destination: String,
     source: String,
@@ -308,6 +312,7 @@ impl TalkAiPage {
         self.proxy = Proxy::default();
         self.screen_review = None;
         self.transcript = Default::default();
+        self.replies = Default::default();
     }
 
     fn poll(&mut self, link: &CoreLink) {
@@ -765,6 +770,7 @@ impl TalkAiPage {
     fn screen_controls(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: &CoreLink) {
         use text::screen;
         let live = link.talk_ai();
+        if live.phase != Phase::Ready || live.screen_source.is_none() { self.replies = Default::default(); }
         if !live.can_share() {
             self.screen_review = None;
             if live.phase == Phase::Ready && live.screen_source.is_some() {
@@ -772,6 +778,9 @@ impl TalkAiPage {
                 page.tab_stop(&stop);
                 if stop.clicked() {
                     link.control_talk_ai(astarot_platform::TalkAction::Stop, live.generation);
+                }
+                if let Some(id) = live.session_id {
+                    self.replies.show(ui, page, link, id);
                 }
             } else if live.phase == Phase::Failed {
                 use astarot_core::errors::UiErrorCode;
@@ -806,6 +815,7 @@ impl TalkAiPage {
         let ms = config.read(keys::TALK_AI_SCREEN_INTERVAL_MS);
         let px = config.read(keys::TALK_AI_SCREEN_LONG_EDGE);
         let review = ScreenReview {
+            model: config.read(keys::TALK_AI_GEMINI_MODEL),
             generation: live.generation, destination, source: source.clone(), interval: ms, edge: px,
             detail: config.read(keys::TALK_AI_SCREEN_DETAIL),
         };
@@ -819,6 +829,7 @@ impl TalkAiPage {
             let start = ui.button(screen::START.to_string()).outline().response();
             page.tab_stop(&start);
             if !start.clicked() { return; }
+            self.silent = false;
             self.screen_review = Some(review);
         }
         let Some(review) = &self.screen_review else { return };
@@ -827,7 +838,18 @@ impl TalkAiPage {
         ui.text(tr!(consent::WHAT, name = entry["name"].as_str().unwrap_or_default()).to_string()).w_fill();
         ui.text(review.destination.clone()).w_fill();
         ui.text(format!("{} · {label}", consent::SOURCE)).w_fill();
-        ui.text(tr!(consent::PICTURES, seconds = (ms as f64 / 1000.).to_string(), px = px.to_string()).to_string()).w_fill();
+        let selected = provider == "gemini" && source == "window";
+        let model = &review.model;
+        if selected {
+            use text::reply;
+            ui.text(model.clone()).w_fill();
+            ui.text(tr!(reply::FRAMES, seconds = (ms.max(1000) as f64 / 1000.).to_string())).w_fill();
+            let toggle = ui.button(if self.silent {reply::REVOKE} else {reply::SILENT}.to_string()).outline().response();
+            page.tab_stop(&toggle);
+            if toggle.clicked() { self.silent = !self.silent; }
+        } else {
+            ui.text(tr!(consent::PICTURES, seconds = (ms as f64 / 1000.).to_string(), px = px.to_string()).to_string()).w_fill();
+        }
         if source == "monitor" {
             ui.text(consent::MONITOR.to_string()).w_fill();
         }
@@ -850,7 +872,9 @@ impl TalkAiPage {
         let agree = ui.key("share_screen", |ui| ui.button(consent::AGREE.to_string()).primary().response());
         page.tab_stop(&agree);
         if !opening && agree.clicked() {
-            link.confirm_screen(review.generation, &review.destination, source);
+            let grant = selected.then(|| json!({"model":model,"node":"talk.screen","protocol":"gemini-live-v1beta",
+                "version":config.environment().version,"silent":self.silent}));
+            link.confirm_screen(review.generation, &review.destination, source, grant);
             self.screen_review = None;
         }
     }

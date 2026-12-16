@@ -80,6 +80,7 @@ impl Adapters {
             let code = if data.is_u64() { UiErrorCode::ValidationCannotSetIp } else { UiErrorCode::ValidationInvalidIp };
             return error(code, self.config.read_json(keys::OSC_IP_ADDRESS));
         };
+        self.osc_revision.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let changed = self.change_destination(|osc| osc.set_ip_address(&ip), &ip, None);
         let reply = match changed {
             Ok(()) => {
@@ -100,6 +101,7 @@ impl Adapters {
         let port = port_of(data);
         let _control = self.osc_control.lock().unwrap();
         let ip = self.config.read(keys::OSC_IP_ADDRESS);
+        self.osc_revision.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let reply = match self.change_destination(|osc| osc.set_port(port), &ip, Some(port)) {
             Ok(()) => {
                 let _ = self.config.write_json(keys::OSC_PORT, json!(port));
@@ -438,12 +440,12 @@ impl Adapters {
 
     /// Sends chatbox text with the notification sound as set (`model.oscSendMessage`). `false`
     /// when `current` said no or nothing could be opened.
-    pub(crate) fn send_chatbox(&self, message: &dyn Fn() -> Option<String>) -> std::io::Result<bool> {
+    pub(crate) fn send_chatbox(&self, reviewed_sound: Option<bool>, message: &dyn Fn() -> Option<String>) -> std::io::Result<bool> {
         if self.shutting_down() {
             return Ok(false);
         }
         let Some(osc) = self.osc() else { return Ok(false) };
-        osc.send_message_with(self.config.read(keys::NOTIFICATION_VRC_SFX), message)
+        osc.send_message_with(reviewed_sound.unwrap_or_else(|| self.config.read(keys::NOTIFICATION_VRC_SFX)), message)
     }
 
     fn held_back(&self, state: &MuteState) -> bool {

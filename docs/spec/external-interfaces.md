@@ -8,6 +8,12 @@ The points where ASTAROT exchanges data with other programs. The interface betwe
 
 ## OSC to VRChat
 
+In a direct Gemini Live conversation, CPUI can request reviewed replies when the user shares the VRChat window. The screen request binds the source, destination, model, node, protocol and app version to the session. Silent scene changes need a separate opt-in. The first frame waits for speech. The core compares a 160-pixel-wide grayscale image with the last successful write. During silence, two consecutive samples must each differ by more than 24 levels in at least 15% of pixels. The minimum interval is the configured interval or one second, whichever is longer, and at least three seconds during silence. JPEGs keep their aspect ratio and have a maximum long side of 768 pixels.
+
+The in-process review API in `native/core/src/controller/talk_ai/review.rs` holds grants only for this session. It binds OSC consent to the loopback address, port, destination revision, notification setting, node, purpose, protocol and app version. A request covers one utterance. Only a complete transcribed answer can become a draft. Editing replaces its revision. Approval consumes that exact draft once. The chatbox checks consent again before writing. An OSC error stops reply delivery for that session. Ending sharing ends the conversation.
+
+The `talk-review` records in the process log use microseconds since the capture source opened. They contain event names, counts and numeric IDs. The reference context fraction uses 131,072 tokens. Check the model limit and recalculate from the prompt count when it differs. UDP success does not confirm display.
+
 `native/adapters/src/osc/` (up to 0.5, Python's [`osc.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/osc/osc.py), using python-osc, with the optional tinyoscquery for OSCQuery).
 
 | Direction | Address | Arguments | When it is sent |
@@ -522,6 +528,12 @@ When SteamVR starts, it starts the applications in its list whose auto-launch fl
 ASTAROTが他のプログラムとやり取りする口。UIと中核の間は[IPCプロトコル](ipc-protocol.md)にある。
 
 ## VRChatへのOSC
+
+Gemini Liveとの通常の対話でVRChatウィンドウを共有すると、返事の文案を頼める。画面共有の許可は、取得元、送信先、モデル、ノード、通信の版、アプリの版を対話ごとに照合する。無音時に場面の変化を送るには別に同意が要る。初回は発話まで待つ。幅160ピクセルのグレー画像を最後に送信できた画像と比べる。無音時は輝度差が24を超える画素が15%以上の状態が2回続いたときだけ送る。送信間隔は設定値と1秒の長い方を下限とし、無音時はさらに3秒以上空ける。JPEGは縦横比を保ち、長辺を最大768ピクセルにする。
+
+中核の確認用API（`native/core/src/controller/talk_ai/review.rs`）は対話中だけ許可を保持する。OSCの許可には、ループバックアドレス、ポート、宛先の変更回数、通知音、ノード、用途、通信の版、アプリの版を使う。本人が頼んだ1回の発話に対して、文字起こしがそろった返答だけを文案とする。編集すると版が変わる。承認した版は一度だけ使い、送信直前にも許可を確かめる。OSCのエラー時はその対話での文案の送信を止める。共有を終えると対話も終わる。
+
+プロセスログの`talk-review`には、取得元を開いてからのマイクロ秒数と事象名、件数、数値のIDを記録する。文脈の占有率は131,072トークンを基準とする。モデルの上限が違うときは入力トークン数から計算し直す。UDP送信の成功だけでは表示を確認できない。
 
 `native/adapters/src/osc/`（0.5まではPythonの[`osc.py`](https://github.com/kein5/astarot/blob/v0.5.2/src-python/models/osc/osc.py)。python-osc、OSCQueryは任意のtinyoscquery）。
 

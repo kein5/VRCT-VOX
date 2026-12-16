@@ -25,6 +25,7 @@ use astarot_net_transport::Cancel;
 use serde_json::Value;
 use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
@@ -107,7 +108,16 @@ pub(crate) enum Media {
     Image(Vec<u8>),
 }
 
+/// Only the latest selected image waits. The producer checks consent again on the socket thread.
+pub struct SelectedImage {
+    pub jpeg: Vec<u8>,
+    pub current: Box<dyn FnOnce() -> bool + Send>,
+    pub sent: Box<dyn FnOnce() + Send>,
+}
+type PendingImage = Arc<Mutex<Option<SelectedImage>>>;
+
 pub(crate) enum Control {
+    Image(PendingImage),
     Played { item_id: String, ms: u64 },
     Interrupt(Box<dyn FnOnce() + Send>),
     EndTurn,
@@ -124,6 +134,7 @@ impl Stop {
 
 /// A conversation with a service. [`crate::openai::start`] and [`crate::gemini::start`] open one.
 pub struct Talk {
+    latest: PendingImage,
     media: SyncSender<Media>,
     control: Sender<Control>,
     stop: Stop,
@@ -141,7 +152,7 @@ impl Talk {
             .name("talk-ai".into())
             .spawn(move || run(media_inbox, control_inbox, cancel))
             .ok();
-        Talk { media, control, stop, worker }
+        Talk { latest: Default::default(), media, control, stop, worker }
     }
 
     /// The user's audio: 16-bit PCM, mono, little-endian, 24 kHz. `false` when it was dropped (a
@@ -154,6 +165,16 @@ impl Talk {
     /// answer. `false` when it was dropped.
     pub fn send_image(&self, jpeg: Vec<u8>) -> bool {
         self.media.try_send(Media::Image(jpeg)).is_ok()
+    }
+
+    pub fn select_image(&self, image: SelectedImage) -> bool {
+        if self.stop.0.is_cancelled() { return false; }
+        let mut slot = self.latest.lock().unwrap();
+        if slot.replace(image).is_none() && self.control.send(Control::Image(self.latest.clone())).is_err() {
+            slot.take();
+            return false;
+        }
+        true
     }
 
     /// How far the app played an item's audio, from its start.
@@ -355,6 +376,20 @@ impl<S: Read + Write> Session<S> {
                 break;
             }
             let input = match command {
+                Control::Image(slot) => {
+                    let image = slot.lock().unwrap().take();
+                    if let Some(image) = image.filter(|_| self.conversation.ready()) {
+                        let messages = self.provider.write(ProviderCommand::SendImage(image.jpeg));
+                        if !self.stopped(cancel) && (image.current)() {
+                            for message in messages {
+                                if self.stopped(cancel) { return Ok(()); }
+                                self.send(&message)?;
+                            }
+                            (image.sent)();
+                        }
+                    }
+                    continue;
+                }
                 Control::Played { item_id, ms } => Input::Played { item_id, ms },
                 Control::Interrupt(done) => {
                     let effects = self.conversation.step(Input::Interrupt);

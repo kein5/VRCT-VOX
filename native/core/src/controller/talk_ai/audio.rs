@@ -35,6 +35,7 @@ struct Chunk {
 pub(super) struct Audio {
     stopped: AtomicBool,
     sending: AtomicBool,
+    review: Option<Arc<Mutex<super::review::Review>>>,
     /// The answer is played into the virtual microphone, where others hear it.
     shares_output: bool,
     epoch: Option<u64>,
@@ -216,6 +217,7 @@ pub(super) fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let audio = Arc::new(Audio {
         stopped: AtomicBool::new(false),
         sending: AtomicBool::new(false),
+        review: Some(state.lock().unwrap().review.clone()),
         planned_return: handover.is_some(),
         shares_output: destination.iter().any(|d| matches!(d, Destination::Virtual(_))),
         epoch,
@@ -283,6 +285,7 @@ pub(super) fn control(core: &Core, data: &Value, end_turn: bool) -> Reply {
         // The user's turn is over: the avatar thinks until the answer plays (#977).
         state.cues.hear(super::avatar_cues::Happening::TurnEnded);
     } else {
+        state.review.lock().unwrap().discard();
         talk.interrupt_then(audio.begin_interrupt());
         // The user stopped the answer: the avatar listens again, whether or not audio played.
         state.cues.hear(super::avatar_cues::Happening::Stopped);
@@ -437,6 +440,7 @@ fn run(
                         return false;
                     }
                     if app.mic_held_back() {
+                        if let Some(review) = &audio.review { review.lock().unwrap().silence(); }
                         resample = None;
                         pending.clear();
                         return true;
@@ -463,7 +467,10 @@ fn run(
                         if audio.stopped.load(Ordering::Acquire) || audio.epoch.is_some_and(|e| app.delivery_epoch() != e) {
                             return false;
                         }
-                        talk.send_audio(pcm::bytes(block));
+                        let sent = talk.send_audio(pcm::bytes(block));
+                        if let Some(review) = &audio.review {
+                            review.lock().unwrap().samples(block, sent);
+                        }
                     }
                     let consumed = pending.len() / FRAME * FRAME;
                     pending.drain(..consumed);
@@ -598,6 +605,9 @@ fn play(
             _ if token.is_set() || audio.stopped.load(Ordering::Acquire) => continue,
             _ => return Err(UiErrorCode::TalkOutputFailed.as_str()),
         };
+        if bytes == 0 && !muted && let Some(review) = &audio.review {
+            review.lock().unwrap().mark("play");
+        }
         // A muted chunk counts as played for the avatar too, without a tone: it speaks with its
         // mouth shut and listens again once the answer is over, rather than thinking on.
         audio.cues.played(chunk.generation, || audio.generation(), if muted { &[] } else { &chunk.bytes }, RATE);
@@ -618,6 +628,7 @@ mod tests {
         let audio = Arc::new(Audio {
             stopped: AtomicBool::new(false),
             sending: AtomicBool::new(false),
+            review: None,
             shares_output: false,
             epoch: None,
             planned_return: false,

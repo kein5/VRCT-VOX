@@ -93,7 +93,9 @@ impl astarot_ocr_runtime::failure::Log for Quiet {
     fn error(&self, _: &str) {}
 }
 
+mod selection;
 struct Settings {
+    selection: Option<selection::Selection>,
     interval: Duration,
     edge: usize,
 }
@@ -101,6 +103,7 @@ struct Settings {
 impl Settings {
     fn load(core: &Core) -> Self {
         Self {
+            selection: None,
             interval: Duration::from_millis(
                 core.config()
                     .read_json(keys::TALK_AI_SCREEN_INTERVAL_MS)
@@ -173,6 +176,20 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
         Some(MONITOR) => MONITOR,
         _ => return invalid(UiErrorCode::TalkScreenSourceInvalid.as_str()),
     };
+    let mut settings = Settings::load(core);
+    if let Some(grant) = data.get("review") {
+        let model = core.config().read(keys::TALK_AI_GEMINI_MODEL);
+        if source != WINDOW || current.provider.id != super::GEMINI.id
+            || current.audio.as_ref().is_none_or(|a| a.shares_output())
+            || grant["model"] != model || grant["node"] != "talk.screen"
+            || grant["protocol"] != "gemini-live-v1beta" || grant["version"] != core.config().environment().version
+            || !grant["silent"].is_boolean() {
+            return invalid(UiErrorCode::TalkConsentRequired.as_str());
+        }
+        settings.interval = settings.interval.max(Duration::from_secs(1));
+        settings.edge = 768;
+        settings.selection = Some(selection::Selection::new(current.review.clone(), grant["silent"] == true, settings.interval));
+    }
     let screen = Arc::new(Screen {
         source,
         stopped: AtomicBool::new(false),
@@ -183,7 +200,7 @@ fn start(core: &Arc<Core>, data: &Value) -> Reply {
     let weak_talk = Arc::downgrade(talk);
     let worker_state = Arc::clone(state);
     let factory = Arc::clone(&core.services().talk_ai.screen);
-    let settings = Settings::load(core);
+
     let worker = std::thread::Builder::new()
         .name("talk-ai-screen".into())
         .spawn(move || {
@@ -252,6 +269,10 @@ fn send_frames(
         return Ok(());
     }
     let mut capture = factory(screen.source, &screen.stopped)?;
+    if let Some(selection) = &settings.selection {
+        if screen.stopped.load(Ordering::Acquire) { return Ok(()); }
+        selection.begin();
+    }
     let mut next = Instant::now();
     while !screen.stopped.load(Ordering::Acquire) {
         let now = Instant::now();
@@ -259,8 +280,15 @@ fn send_frames(
             std::thread::sleep((next - now).min(Duration::from_millis(50)));
             continue;
         }
-        next = now + settings.interval;
+        next = now + if settings.selection.is_some() { Duration::from_millis(200) } else { settings.interval };
         let frame = capture.frame()?;
+        if let Some(selection) = &settings.selection {
+            let Some(talk) = talk.upgrade() else { break };
+            if let Some(sent) = selection.capture(frame, &talk)? {
+                screen.sending.store(sent, Ordering::Release);
+            }
+            continue;
+        }
         let Some(frame) = frame.filter(|frame| !frame.is_empty()) else {
             screen.sending.store(false, Ordering::Release);
             continue;

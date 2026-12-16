@@ -767,6 +767,20 @@ impl Core {
         self.process_message_stamped(spec, message, language, id, asr_ms, guard, None, None, None, None, None, None, None)
     }
 
+    /// A reviewed line has no translation, history, speech or other outputs.
+    pub(super) fn reviewed_chatbox(&self, text: &str, sound: bool, current: impl Fn() -> bool) -> std::io::Result<bool> {
+        let sequence = self.messages().admitted.fetch_add(1, Ordering::Relaxed) + 1;
+        let result = self.messages().chatbox.lock().unwrap().send(sequence, || {
+            let Some(adapters) = self.adapters() else { return Ok(false) };
+            let _destination = adapters.osc_control.lock().unwrap();
+            adapters.send_chatbox(Some(sound), &|| {
+                (current() && self.config().read(keys::SEND_MESSAGE_TO_VRC)
+                    && self.output_route(Some("chat_chatbox")).on).then(|| text.to_owned())
+            })
+        })?;
+        Ok(result == Chatbox::Sent)
+    }
+
     /// Takes the settings of a message and its place in the chatbox order. `chatbox` false
     /// leaves the order alone (a realtime partial, which is only shown).
     pub(crate) fn admit_message(&self, spec: &Spec, language: Option<&str>, chatbox: bool) -> Admitted {

@@ -186,7 +186,8 @@ pub(crate) struct Adapters {
     /// The saved destination could not be opened at start-up: told to the UI after the start.
     osc_unopened: AtomicBool,
     /// `_OSC_CONTROL_LOCK`: the destination, receive start-up and enabling mute sync.
-    osc_control: Mutex<()>,
+    pub(crate) osc_revision: std::sync::atomic::AtomicU64,
+    pub(crate) osc_control: Mutex<()>,
     osc_shutdown: AtomicBool,
     /// `_typing_lock` with `_typing_active`.
     typing: Mutex<bool>,
@@ -236,6 +237,7 @@ impl Adapters {
             mic_mute,
             osc: Mutex::new(osc),
             osc_unopened: AtomicBool::new(osc_unopened),
+            osc_revision: Default::default(),
             osc_control: Mutex::new(()),
             osc_shutdown: AtomicBool::new(false),
             typing: Mutex::new(false),
@@ -316,7 +318,7 @@ impl Core {
     /// The message pipeline's outputs: the chatbox, the WebSocket clients, mic mute sync.
     pub(crate) fn chatbox_send(&self, message: &dyn Fn() -> Option<String>) -> io::Result<bool> {
         match self.adapters() {
-            Some(adapters) => adapters.send_chatbox(message),
+            Some(adapters) => adapters.send_chatbox(None, message),
             None => Ok(false),
         }
     }

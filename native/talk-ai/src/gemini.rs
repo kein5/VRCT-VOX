@@ -48,9 +48,27 @@ fn start_at(url: String, network: Network, wait: Duration, key: Key, settings: S
     session::start(Box::new(Gemini::new(settings)), wait, move |cancel| connection::open_gemini(&url, key, network, wait, POLL, cancel), on_update)
 }
 
-/// Gemini Live's side of a conversation.
-#[derive(Clone, Debug)]
+/// Private input to the review controller. Never forward these values to avatar or status events.
+pub enum Observation<'a> {
+    Audio(u64),
+    Text(u64, &'a str),
+    Generated(u64),
+    Complete(u64),
+    Discard,
+    Usage(u64, &'a Value),
+    GoAway,
+}
+pub type Observer = Box<dyn FnMut(Observation<'_>) + Send>;
+
+pub fn start_observed(url: String, network: Network, key: Key, settings: Settings, observer: Observer, on_update: OnUpdate) -> Talk {
+    let wait = Duration::from_secs(10);
+    let mut provider = Gemini::new(settings);
+    provider.observer = Some(observer);
+    session::start(Box::new(provider), wait, move |cancel| connection::open_gemini(&url, key, network, wait, POLL, cancel), on_update)
+}
+
 pub(crate) struct Gemini {
+    observer: Option<Observer>,
     settings: Settings,
     /// The number of the answer being made, or to be made next.
     turn: u64,
@@ -67,7 +85,13 @@ fn answer_id(turn: u64) -> String {
 
 impl Gemini {
     pub(crate) fn new(settings: Settings) -> Gemini {
-        Gemini { settings, turn: 0, cancelled: false, cut: None }
+        Gemini { observer: None, settings, turn: 0, cancelled: false, cut: None }
+    }
+
+    fn observe(&mut self, event: Observation<'_>) {
+        if let Some(observer) = &mut self.observer {
+            observer(event);
+        }
     }
 
     /// The end of a turn: the cut answer's, when its end did not come yet, or the one being made.
@@ -94,12 +118,18 @@ impl TalkProvider for Gemini {
     }
 
     fn read(&mut self, text: &str) -> Result<Vec<ProviderEvent>, Failure> {
-        let Ok(message) = serde_json::from_str::<Value>(text) else { return Ok(Vec::new()) };
+        let Ok(message) = serde_json::from_str::<Value>(text) else {
+            self.observe(Observation::Discard);
+            return Ok(Vec::new());
+        };
+        if let Some(usage) = message.get("usageMetadata") { self.observe(Observation::Usage(self.turn, usage)); }
         if message.get("goAway").is_some() {
+            self.observe(Observation::GoAway);
             return Err(Failure::ServerClosed);
         }
         let mut events = Vec::new();
         if message.get("error").is_some() {
+            self.observe(Observation::Discard);
             events.push(ProviderEvent::Error { code: None });
         }
         if message.get("setupComplete").is_some() {
@@ -109,6 +139,7 @@ impl TalkProvider for Gemini {
         if content["interrupted"].as_bool() == Some(true) {
             // The service dropped the rest of the answer: what comes next is another one. The audio
             // of a message that tells the cut belongs to the cut answer, and is left.
+            self.observe(Observation::Discard);
             events.push(ProviderEvent::Interrupted);
             self.cut = Some(self.turn);
             self.turn += 1;
@@ -117,10 +148,24 @@ impl TalkProvider for Gemini {
             for pcm in parts.iter().filter_map(|part| decode_audio(&part["inlineData"])) {
                 // The next answer began: the cut one's end is not waited for any more.
                 self.cut = None;
+                self.observe(Observation::Audio(self.turn));
                 events.push(ProviderEvent::AudioDelta { response_id: answer_id(self.turn), item_id: answer_id(self.turn), pcm });
             }
         }
+        if let Some(part) = content.get("outputTranscription") {
+            if self.cut.is_some() || self.cancelled || part["text"].as_str().is_none() {
+                self.observe(Observation::Discard);
+            } else {
+                self.observe(Observation::Text(self.turn, part["text"].as_str().unwrap_or_default()));
+            }
+        }
+        if content["generationComplete"] == true && self.cut.is_none() && !self.cancelled {
+            self.observe(Observation::Generated(self.turn));
+        }
         if content["turnComplete"].as_bool() == Some(true) {
+            if self.cut.is_none() && !self.cancelled && content["interactionStatus"] != "IN_PROGRESS" && content.get("turnCompleteReason").is_none_or(|r| r == "TURN_COMPLETE" || r == "NORMAL") {
+                self.observe(Observation::Complete(self.turn));
+            } else { self.observe(Observation::Discard); }
             events.push(self.turn_complete());
         }
         Ok(events)
@@ -138,6 +183,7 @@ impl TalkProvider for Gemini {
             // Nothing stops an answer on the service's side: the rest of it is dropped as it comes.
             ProviderCommand::CancelResponse { response_id } => {
                 if response_id == answer_id(self.turn) {
+                    self.observe(Observation::Discard);
                     self.cancelled = true;
                 }
                 Vec::new()
@@ -152,6 +198,8 @@ fn setup(settings: &Settings) -> Value {
     let model = if settings.model.starts_with("models/") { settings.model.clone() } else { format!("models/{}", settings.model) };
     let mut setup = json!({
         "model": model,
+        "outputAudioTranscription": {},
+        "contextWindowCompression": {"slidingWindow": {}},
         "generationConfig": { "responseModalities": ["AUDIO"] }
     });
     if !settings.instructions.is_empty() {

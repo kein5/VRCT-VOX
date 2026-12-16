@@ -1421,6 +1421,7 @@ impl Voice {
     fn mute(&self, core: &Core) -> Reply {
         // Before the route: a mute that fails to reach the OS still silences the audition.
         self.audition.stop();
+        core.cancel_reply();
         if self.route.mute().is_err() {
             // Python let a closed route raise.
             return Reply::status(500, "Internal error");

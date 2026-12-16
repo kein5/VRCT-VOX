@@ -1,4 +1,4 @@
-//! One Talk AI session per core run. Screens can come and go between any two lines.
+//! One Talk AI session per core run. UI pages may close and reopen. Stopping screen sharing ends the session.
 //! Consume notifications as they arrive, before the bounded push history can lose them.
 //! No status transition starts a microphone, shares a screen or grants consent.
 
@@ -144,6 +144,7 @@ pub(super) struct Session {
     // No IPC until the main window has drawn this generation's band.
     consent: Option<(&'static str, Value)>,
     screen_consent: Option<String>,
+    review: Option<Value>,
     screen_reply: Option<RequestId>,
     audio_requested: bool,
     audio_reply: Option<RequestId>,
@@ -318,6 +319,7 @@ impl State {
     pub(super) fn clear_inactive_control(&mut self) {
         if !self.talk.view.active() {
             self.talk.screen_consent = None;
+            self.talk.review = None;
             if let Some(id) = self.talk.screen_reply.take() {
                 self.pending.remove(&id);
             }
@@ -435,9 +437,10 @@ impl State {
                 && view.phase == Phase::Ready && view.screen_source.as_ref() == Some(&source) => {
                 let destination = self.talk.screen_consent.take()?;
                 let endpoint = "/set/enable/talk_ai_screen";
-                let data = json!({"session_id": view.session_id?, "destination": destination,
+                let mut data = json!({"session_id": view.session_id?, "destination": destination,
                     "source": source, "consent": {"screen": true}, "indicator_visible": true});
                 let id = self.allocate_id();
+                if let Some(grant) = self.talk.review.take() { data["review"] = grant; }
                 self.talk.screen_reply = Some(id);
                 self.pending.insert(id, endpoint.to_owned());
                 return Some((id, endpoint, data));
@@ -516,9 +519,11 @@ impl CoreLink {
         }
     }
 
-    pub(crate) fn confirm_screen(&self, generation: TalkTarget, destination: &str, source: &str) {
-        let accepted = self.shared.lock().talk.confirm_screen(generation, destination, source);
-        if accepted {
+    pub(crate) fn confirm_screen(&self, generation: TalkTarget, destination: &str, source: &str, review: Option<Value>) {
+        let mut shared = self.shared.lock();
+        if shared.talk.confirm_screen(generation, destination, source) {
+            shared.talk.review = review;
+            drop(shared);
             self.shared.wake();
         }
     }
