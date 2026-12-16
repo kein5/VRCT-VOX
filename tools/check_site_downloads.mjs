@@ -265,12 +265,17 @@ for (const test of CASES) {
     if (recommend(read.downloads, "macos") && !read.downloads.some((item) => item.os === "macos"))
         fail(test.title, "macOS is offered a file");
     if (read.skipped !== test.skipped) fail(test.title, `${read.skipped} files left out, expected ${test.skipped}`);
+    if (read.page !== test.release.html_url)
+        fail(test.title, `release page is ${read.page}, expected ${test.release.html_url}`);
     if (read.tag !== test.release.tag_name) fail(test.title, `version reads as ${read.tag}`);
 }
 
 // Files outside this repository's releases never become links.
 if (classify({ name: "VRCT-VOX_setup.exe", browser_download_url: "https://example.com/VRCT-VOX_setup.exe" })) {
     failures.push("a file outside the repository's releases is listed");
+}
+if (readRelease({ html_url: "https://example.com/releases/tag/v1" }).page !== `${REPO_URL}/releases`) {
+    failures.push("an external release page did not fall back to the repository's releases");
 }
 if (readRelease(null).downloads.length !== 0 || readRelease({ assets: "x" }).downloads.length !== 0) {
     failures.push("a broken API answer is not read as an empty release");
