@@ -4222,6 +4222,7 @@ talk_ai:
         sound_on: "Notification sound on"
         sound_off: "Notification sound off"
         allow: "Allow OSC for this conversation. Review each message before sending"
+        muted: "Unmute your microphone and voice output to request a draft."
         ask: "Request a draft for my next question"
         hint: "After pressing the button, ask for a short reply in one sentence. Check for private information before sending."
         waiting: "Waiting for speech or the end of the answer."

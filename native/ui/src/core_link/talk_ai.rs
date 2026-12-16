@@ -146,7 +146,7 @@ pub(super) struct Session {
     screen_consent: Option<String>,
     review: Option<Value>,
     screen_reply: Option<RequestId>,
-    audio_requested: bool,
+    audio_started: bool,
     audio_reply: Option<RequestId>,
     start_failed: bool,
     pending: Option<RequestId>,
@@ -222,15 +222,23 @@ impl Session {
         }
         if self.audio_reply == Some(id) {
             self.audio_reply = None;
+            if self.view.phase == Phase::Stopping {
+                return true;
+            }
             // The first microphone block can beat this reply. Never overwrite a
             // newer sending notification with the initial snapshot.
             let next = outcome.as_ref().ok().and_then(Snapshot::read).filter(|s| {
                 s.session_id == self.view.session_id && s.mode == self.view.mode && s.provider_id == self.view.provider_id
             });
             match next {
-                None => self.start_failed = true,
-                Some(next) if !next.active() || next.sending_audio || !self.view.sending_audio => self.update(next),
-                _ => {}
+                Some(next) if next.phase == Phase::Ready => {
+                    self.audio_started = true;
+                    if next.sending_audio || !self.view.sending_audio {
+                        self.update(next);
+                    }
+                }
+                Some(next) if !next.active() => self.update(next),
+                _ => self.start_failed = true,
             }
             return true;
         }
@@ -421,11 +429,11 @@ impl State {
                         data["indicator_visible"] = true.into();
                         (endpoint, data)
                     }
-                    Phase::Ready if view.mode == Some(Mode::Direct) && !self.talk.audio_requested => {
+                    Phase::Ready if view.mode == Some(Mode::Direct) && !self.talk.audio_started
+                        && self.talk.audio_reply.is_none() && !self.talk.start_failed => {
                         let endpoint = "/set/enable/talk_ai_audio";
                         let data = json!({"session_id": view.session_id?, "indicator_visible": true});
                         let id = self.allocate_id();
-                        self.talk.audio_requested = true;
                         self.talk.audio_reply = Some(id);
                         self.pending.insert(id, endpoint.to_owned());
                         return Some((id, endpoint, data));
@@ -435,6 +443,9 @@ impl State {
             }
             Command::ScreenBand(generation, source) if generation == view.generation
                 && view.phase == Phase::Ready && view.screen_source.as_ref() == Some(&source) => {
+                // A later visible frame retries after the microphone handover. Preserve
+                // both consents until the matching audio start has succeeded.
+                if !self.talk.audio_started || self.talk.start_failed { return None; }
                 let destination = self.talk.screen_consent.take()?;
                 let endpoint = "/set/enable/talk_ai_screen";
                 let mut data = json!({"session_id": view.session_id?, "destination": destination,
@@ -704,6 +715,8 @@ mod tests {
         let mut previous = TalkTarget::default();
         for (id, source) in [(1, "window"), (2, "vr"), (3, "monitor")] {
             run.reply(run.start(), status(id, "ready"));
+            let audio = run.band().unwrap().0;
+            run.reply(audio, status(id, "ready"));
             let generation = run.view().generation;
             let shown = |target, source: &str| run.send(Command::ScreenBand(target, source.into()));
             assert!(shown(generation, source).is_none());
@@ -726,6 +739,43 @@ mod tests {
             run.reply(request, status(id, "ready"));
             assert_eq!(run.view(), Snapshot::default());
             previous = generation;
+        }
+    }
+
+    #[test]
+    fn sharing_waits_for_the_audio_reply_even_after_a_microphone_notification() {
+        for success in [true, false] {
+            let run = Run::ready();
+            let consent = Consent::Audio { provider: "gemini", destination: "test" };
+            let start = run.begin(consent).unwrap().0;
+            let mut ready = status(1, "ready");
+            ready["provider_id"] = "gemini".into();
+            run.reply(start, ready.clone());
+            let generation = run.view().generation;
+            let shown = || run.send(Command::ScreenBand(generation, "window".into()));
+            let grant = json!({"model":"example","silent":false});
+            {
+                let mut state = run.0.lock();
+                assert!(state.talk.confirm_screen(generation, "test", "window"));
+                state.talk.review = Some(grant.clone());
+            }
+            assert!(shown().is_none());
+            let audio = run.band().unwrap().0;
+            let mut sending = ready.clone();
+            sending["sending_audio"] = true.into();
+            run.push(sending);
+            assert!(shown().is_none());
+            if success {
+                run.reply(audio, ready);
+                let (_, endpoint, data) = shown().unwrap();
+                assert_eq!(endpoint, "/set/enable/talk_ai_screen");
+                assert_eq!(data["destination"], "test");
+                assert_eq!(data["review"], grant);
+                assert!(run.view().sending_audio);
+            } else {
+                run.receive(Some(audio), 409, json!({"error_code":"talk_not_ready"}));
+            }
+            assert!(shown().is_none());
         }
     }
 

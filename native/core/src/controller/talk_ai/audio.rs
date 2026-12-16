@@ -48,6 +48,18 @@ pub(super) struct Audio {
 }
 
 impl Audio {
+    fn enqueue(&self, block: &[i16], send: impl FnOnce() -> bool) {
+        // The nonblocking queue write and speech detection must be on the same side
+        // of request_reply's lock. A failed write must not count as speech.
+        if let Some(review) = &self.review {
+            let mut review = review.lock().unwrap();
+            let sent = send();
+            review.samples(block, sent);
+        } else {
+            send();
+        }
+    }
+
     fn playback_result(&self) -> Result<(), &'static str> {
         if self.overrun.load(Ordering::Acquire) {
             Err(UiErrorCode::TalkPlaybackOverrun.as_str())
@@ -467,10 +479,8 @@ fn run(
                         if audio.stopped.load(Ordering::Acquire) || audio.epoch.is_some_and(|e| app.delivery_epoch() != e) {
                             return false;
                         }
-                        let sent = talk.send_audio(pcm::bytes(block));
-                        if let Some(review) = &audio.review {
-                            review.lock().unwrap().samples(block, sent);
-                        }
+                        let bytes = pcm::bytes(block);
+                        audio.enqueue(block, || talk.send_audio(bytes));
                     }
                     let consumed = pending.len() / FRAME * FRAME;
                     pending.drain(..consumed);
@@ -638,6 +648,25 @@ mod tests {
             cues: Arc::new(super::super::avatar_cues::Cues::new(1, Weak::new())),
         });
         (audio, chunks)
+    }
+
+    #[test]
+    fn a_request_cannot_split_enqueue_from_speech_detection() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = super::super::tests::core(dir.path());
+        core.config()
+            .write_json(crate::config::keys::EXPERIMENTAL_FEATURES, json!({"talk_ai_conversation":true})).unwrap();
+        let review = Arc::new(Mutex::new(super::super::review::Review::new(&core, 1)));
+        review.lock().unwrap().begin();
+        let (mut audio, _chunks) = waiting();
+        Arc::get_mut(&mut audio).unwrap().review = Some(review.clone());
+        for sent in [false, true] {
+            audio.enqueue(&[3000; 480], || {
+                assert!(matches!(review.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+                sent
+            });
+            assert_eq!(review.lock().unwrap().speaking(), sent);
+        }
     }
 
     #[test]

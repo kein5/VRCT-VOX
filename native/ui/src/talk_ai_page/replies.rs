@@ -19,6 +19,12 @@ fn button(ui: &mut Ui<'_>, page: &mut PageUi<'_>, label: Key) -> bool {
     response.clicked()
 }
 
+fn muted_request(ui: &mut Ui<'_>) {
+    let reason = words::MUTED.to_string();
+    ui.text(reason.clone()).w_fill();
+    ui.button(words::ASK.to_string()).outline().disabled(true).aria_description(reason).response();
+}
+
 fn address(ui: &mut Ui<'_>, target: &OscTarget) {
     let sound = if target.sound {
         words::SOUND_ON
@@ -73,6 +79,7 @@ impl Panel {
                     self.result = None;
                 }
             }
+            ReviewView::Muted => muted_request(ui),
             ReviewView::Waiting => {
                 ui.text(words::WAITING.to_string()).w_fill();
             }
@@ -123,6 +130,40 @@ impl Panel {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cpui::{App, Context, Offscreen};
+
+    struct Muted;
+
+    impl App for Muted {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            muted_request(ui);
+        }
+    }
+
+    #[test]
+    fn muted_request_is_disabled_and_explains_how_to_resume() {
+        for locale in ["en", "ja"] {
+            let _language = astarot_i18n::testing::use_language(locale);
+            let mut ctx = Context::new(SegalTheme::dark_studio().to_cpui_theme());
+            let mut target = Offscreen::new(320., 180., 1.).unwrap();
+            let _ = ctx.frame(&mut target, &mut Muted);
+            let nodes = ctx.accessibility().nodes;
+            let ask = words::ASK.to_string();
+            let reason = words::MUTED.to_string();
+            let (_, button) = nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(&ask))
+                .unwrap();
+            assert!(button.is_disabled());
+            assert_eq!(button.description(), Some(reason.as_str()));
+            assert!(nodes.iter().any(|(_, node)| node.value() == Some(&reason) || node.label() == Some(&reason)));
         }
     }
 }

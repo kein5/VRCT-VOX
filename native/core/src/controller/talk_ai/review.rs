@@ -36,6 +36,7 @@ pub struct Candidate {
 pub enum ReviewView {
     Consent(OscTarget),
     Ready,
+    Muted,
     Waiting,
     Draft(Candidate),
     Failed,
@@ -225,9 +226,10 @@ impl Review {
             Observation::Text(turn, text) => {
                 self.busy = true;
                 if let Some(r) = &mut self.request {
+                    // Generation ends the audio. Transcript fragments still belong to this
+                    // answer until turn completion consumes the request.
                     if !r.spoke
                         || *r.answer.get_or_insert(turn) != turn
-                        || r.finished
                         || r.text.len() + text.len() > 1024
                     {
                         self.discard();
@@ -271,6 +273,27 @@ impl Review {
                 self.measure("draft", json!(turn));
             }
         }
+    }
+
+    fn view(&mut self, core: &Core, target: OscTarget) -> Option<ReviewView> {
+        self.start?;
+        self.refresh(core, &target);
+        if core.shutdown_requested() || !core.config().read(keys::EXPERIMENTAL_FEATURES).talk_ai_enabled() {
+            return None;
+        }
+        Some(if self.failed {
+            ReviewView::Failed
+        } else if core.reply_muted() {
+            ReviewView::Muted
+        } else if self.grant.is_none() {
+            ReviewView::Consent(target)
+        } else if let Some(c) = &self.candidate {
+            ReviewView::Draft(c.clone())
+        } else if self.request.is_some() || self.busy || self.last_voice.is_some() {
+            ReviewView::Waiting
+        } else {
+            ReviewView::Ready
+        })
     }
 
     fn refresh(&mut self, core: &Core, target: &OscTarget) {
@@ -321,10 +344,13 @@ fn usage_counts(turn: u64, usage: &Value) -> Value {
 }
 
 impl Core {
+    fn reply_muted(&self) -> bool {
+        self.mic_held_back() || self.voice().is_some_and(|v| v.muted())
+    }
+
     fn reply_enabled(&self) -> bool {
         !self.shutdown_requested()
-            && !self.mic_held_back()
-            && !self.voice().is_some_and(|v| v.muted())
+            && !self.reply_muted()
             && self.config().read(keys::EXPERIMENTAL_FEATURES).talk_ai_enabled()
     }
 
@@ -363,22 +389,7 @@ impl Core {
     pub fn reply_view(&self, id: u64) -> Option<ReviewView> {
         let review = self.review_for(id)?;
         let mut r = review.lock().unwrap();
-        if r.start.is_none() {
-            return None;
-        }
-        let target = self.reply_target(id)?;
-        r.refresh(self, &target);
-        Some(if r.failed {
-            ReviewView::Failed
-        } else if r.grant.is_none() {
-            ReviewView::Consent(target)
-        } else if let Some(c) = &r.candidate {
-            ReviewView::Draft(c.clone())
-        } else if r.request.is_some() || r.busy || r.speaking() {
-            ReviewView::Waiting
-        } else {
-            ReviewView::Ready
-        })
+        r.view(self, self.reply_target(id)?)
     }
 
     pub fn allow_replies(&self, target: &OscTarget) {
@@ -398,15 +409,7 @@ impl Core {
         let Some(target) = self.reply_target(id) else {
             return false;
         };
-        r.refresh(self, &target);
-        if !r.active()
-            || r.grant.is_none()
-            || r.failed
-            || r.busy
-            || r.last_voice.is_some()
-            || r.request.is_some()
-            || r.candidate.is_some()
-        {
+        if !matches!(r.view(self, target), Some(ReviewView::Ready)) {
             return false;
         }
         r.request = Some(Request {
@@ -517,6 +520,8 @@ mod tests {
             "interrupt",
             "missing",
             "ambiguous",
+            "late-other",
+            "late-only",
             "incomplete",
             "expired",
             "ok",
@@ -534,7 +539,7 @@ mod tests {
                 });
             }
             r.observe(Observation::Audio(3));
-            if case != "missing" {
+            if !matches!(case, "missing" | "late-only") {
                 r.observe(Observation::Text(3, "draft"));
             }
             if case == "ambiguous" {
@@ -546,12 +551,30 @@ mod tests {
             if case != "incomplete" {
                 r.observe(Observation::Generated(3));
             }
+            if case == "late-other" {
+                r.observe(Observation::Text(4, "other"));
+            } else if case == "late-only" {
+                r.observe(Observation::Text(3, "late"));
+                assert!(r.candidate.is_none());
+            }
             r.observe(Observation::Complete(3));
             if case == "expired" {
                 r.candidate.as_mut().unwrap().expires = Instant::now();
                 r.refresh(&core, &target);
             }
-            assert_eq!(r.candidate.is_some(), case == "ok", "{case}");
+            let expected = match case {
+                "ok" => Some("draft"),
+                "late-only" => Some("late"),
+                _ => None,
+            };
+            assert_eq!(
+                r.candidate.as_ref().map(|c| c.text.as_str()),
+                expected,
+                "{case}"
+            );
+            if case == "late-only" {
+                r.candidate.take();
+            }
         }
         r.stop();
         assert!(r.candidate.is_none());

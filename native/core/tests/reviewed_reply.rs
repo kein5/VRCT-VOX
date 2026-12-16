@@ -1,6 +1,6 @@
 mod common;
 
-use astarot_adapters::osc::{OscArg, decode_packet};
+use astarot_adapters::osc::{OscArg, PARAMETER_MUTE_SELF, decode_packet};
 use astarot_core::controller::talk_ai::{BgrImage, ReviewView, ScreenReader};
 use astarot_transcription::capture::Source;
 use common::{
@@ -27,6 +27,10 @@ impl ScreenReader for Window {
 #[test]
 fn only_the_reviewed_revision_reaches_the_loopback_chatbox() {
     run("stop");
+}
+#[test]
+fn microphone_mute_blocks_requests_until_vrchat_confirms_the_unmute() {
+    run("mic-mute");
 }
 #[test]
 fn mute_revokes_a_draft() {
@@ -62,8 +66,9 @@ fn run(scenario: &str) {
                 for content in [
                     json!({"outputTranscription":{"text":"private-"}}),
                     json!({"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AQACAA=="}}]}}),
-                    json!({"outputTranscription":{"text":"reply"}}),
+                    // The last transcript fragment can arrive after generation, before turn completion.
                     json!({"generationComplete":true}),
+                    json!({"outputTranscription":{"text":"reply"}}),
                     json!({"turnComplete":true}),
                 ] {
                     socket
@@ -147,11 +152,22 @@ fn run(scenario: &str) {
         assert_eq!(draft.text, "private-reply");
         draft
     };
-    if scenario == "mute" {
+    if scenario == "mic-mute" {
+        ui.wait_endpoint(0, "/run/enable_osc_query");
+        ui.ok("/set/enable/vrc_mic_mute_sync", None);
+        let osc = opened.last();
+        osc.vrchat_sends(PARAMETER_MUTE_SELF, vec![OscArg::Bool(true)]);
+        assert!(matches!(core.reply_view(id), Some(ReviewView::Muted)));
+        assert!(!core.request_reply(id));
+        osc.vrchat_sends(PARAMETER_MUTE_SELF, vec![OscArg::Bool(false)]);
+        eventually("confirmed unmute", || matches!(core.reply_view(id), Some(ReviewView::Ready)));
+        assert!(core.request_reply(id));
+    } else if scenario == "mute" {
         let muted = ask();
         ui.ok("/run/mute_voice", None);
         assert!(!core.approve_reply(&muted));
-        assert!(!matches!(core.reply_view(id), Some(ReviewView::Draft(_))));
+        assert!(matches!(core.reply_view(id), Some(ReviewView::Muted)));
+        assert!(!core.request_reply(id));
     } else if scenario == "failure" {
         let draft = ask();
         opened.last().fail_chatbox.store(true, Ordering::SeqCst);
