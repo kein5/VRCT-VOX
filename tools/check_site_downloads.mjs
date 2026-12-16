@@ -308,6 +308,7 @@ const PLATFORMS = [
         "other x64",
     ],
     [{ userAgent: "Mozilla/5.0", userAgentData: { platform: "Windows", mobile: false } }, "windows x64"],
+    [{ userAgent: "Mozilla/5.0", userAgentData: { platform: "Windows", mobile: true } }, "other x64"],
     [{ userAgent: "Mozilla/5.0 (X11; Linux)", platform: "Linux aarch64" }, "linux arm64"],
 ];
 for (const [nav, want] of PLATFORMS) {
