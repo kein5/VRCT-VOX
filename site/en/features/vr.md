@@ -1,6 +1,8 @@
 # Captions and VR
 
-> **0.9.0** Open Settings → Captions and VR. The wrist launcher can toggle or recall the log. Desktop captions work on Windows, X11 and Wayland with layer shell (including KDE Plasma 6). No GDK setting is needed. Ctrl shortcuts, dragging, route displays, other VR windows and the desktop log are unavailable.
+> **0.9.0** Open Settings → "Captions and VR". If "Where" is set to "VR" and desktop captions are off, expand "More settings" to find "Show captions on the desktop".
+>
+> The wrist launcher can toggle or recall the log. Desktop captions work on Windows, X11 and Wayland with layer shell (including KDE Plasma 6). No GDK setting is needed. Ctrl shortcuts, dragging, route displays, other VR windows and the desktop log are unavailable.
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 
