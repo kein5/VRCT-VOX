@@ -64,7 +64,7 @@ How to install the tools and how to set up their connections differ from one wor
 
 At the start of each task that uses [poteto-mode](../skills/poteto-mode/SKILL.md), fetch commit `94ebba6275c36a116d99b2057deb94ae8123bcd4` of [backnotprop/pstack](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) into a separate directory. The repository owner decides when to change the pinned commit.
 
-This repository does not bundle the following principle skills. Read each applicable `skills/<name>/SKILL.md` in full from that checkout. Use `skills/benchmark-checklist/SKILL.md` from the same checkout when checking performance measurements.
+This repository does not bundle the following principle skills. Read each applicable `skills/<name>/SKILL.md` in full from that checkout. Use the `benchmark-checklist` skill from the same checkout when checking performance measurements.
 
 - `principle-attack-the-premise`
 - `principle-boundary-discipline`
