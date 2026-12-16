@@ -22,7 +22,7 @@ For skills installed separately, the links below identify reference versions. Co
 
 ### unslop for removing an AI-made look
 
-- Get [heydamir/unslop at `1d13095`](https://github.com/heydamir/unslop/tree/1d13095e4bef6ad6c74f1dd828d84c4ba309a4dc/skills/unslop) for UI work. Keep its CC BY 4.0 credit. The [bundled pstack skill](../skills/unslop/SKILL.md) edits prose.
+- Get [heydamir/unslop at `1d13095`](https://github.com/heydamir/unslop/tree/1d13095e4bef6ad6c74f1dd828d84c4ba309a4dc/skills/unslop) for UI work. Keep its CC BY 4.0 credit. The [pstack skill of the same name](https://github.com/backnotprop/pstack/blob/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills/unslop/SKILL.md) edits prose.
 - What it does: finds and removes a look that seems AI-made. Targets include purple gradients, glows, gradient text, emoji labels and uneven spacing.
 - When to use it: to finish UI work, together with the impeccable audit.
 - Source: [DESIGN.md](../DESIGN.md). When unslop's suggestions and DESIGN.md disagree, follow DESIGN.md.
@@ -66,22 +66,18 @@ For skills installed separately, the links below identify reference versions. Co
 - Run `mise run mutation:changed` for changes to Rust crates.
 - See [Mutation testing for changed code](development.md#mutation-testing-for-changed-code).
 
-### External skills bundled from pstack
+### External pstack skills
 
-A checkout of this repository includes the following skills in [skills/](../skills/). Both agent directories point there. Read the local copy of each skill. Its source is [backnotprop/pstack at `94ebba6275c36a116d99b2057deb94ae8123bcd4`](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) ([MIT license](pstack-LICENSE)).
+This repository does not bundle any pstack skills, including [poteto-mode](https://github.com/backnotprop/pstack/blob/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills/poteto-mode/SKILL.md). At the start of every task that uses one, fetch [backnotprop/pstack](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) into a separate directory and check out commit `94ebba6275c36a116d99b2057deb94ae8123bcd4`. Read the applicable `skills/<name>/SKILL.md` files there. The repository owner decides when to change the pinned commit.
 
 - Task planning and review: `poteto-mode`, `architect`, `arena`, `interrogate`, `blast-radius`.
 - Understanding and refining requests: `how`, `why`, `in-your-own-words`, `reframe`, `sharpen`.
 - Writing and maintaining verification steps: `create-verification-skill`, `maintain-verification-skill`.
 - Editing prose: `unslop`.
 
-The local poteto-mode guide links to the Antigravity instructions at the pinned source.
+### Principles for poteto-mode
 
-### External pstack skills for poteto-mode
-
-At the start of each [poteto-mode](../skills/poteto-mode/SKILL.md) task, fetch the pinned pstack commit above into a separate directory. Check out that commit before reading the skills. The repository owner decides when to change the pinned commit.
-
-This repository does not bundle the following principle skills. Read each applicable `skills/<name>/SKILL.md` in full from that checkout. Use the `benchmark-checklist` skill from the same checkout when checking performance measurements.
+Read each applicable `skills/<name>/SKILL.md` in full from that checkout. Use the `benchmark-checklist` skill from the same checkout when checking performance measurements.
 
 - `principle-attack-the-premise`
 - `principle-boundary-discipline`
@@ -110,16 +106,16 @@ This repository does not bundle the following principle skills. Read each applic
 
 ### Other skills that poteto-mode can call
 
-Use the following skills from the same pstack checkout when a playbook calls for them. They are separate from the bundled copies.
+Use the following skills from the same pstack checkout when a playbook calls for them.
 
 - Planning, implementation and review: `figure-it-out`, `swarm`, `tdd`, `no-comments`, `typescript-best-practices`.
 - Writing and reporting: `technical-writing`, `show-me-your-work`, `ketchup`.
 - Setup and optional formal verification: `setup-pstack`, `create-formal-verification-skill`, `maintain-formal-verification-skill`.
 
-The [poteto-mode guide](../skills/poteto-mode/SKILL.md) also describes optional tools for specific hosts. These reference versions identify where to get them. The guide gives alternatives when they are absent.
+The [poteto-mode guide](https://github.com/backnotprop/pstack/blob/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills/poteto-mode/SKILL.md) also describes optional tools for specific hosts. These reference versions identify where to get them. The guide gives alternatives when they are absent.
 
 - Cursor Team Kit 1.2.0 provides `deslop`, `control-ui` and `control-cli`. Open the [cursor/plugins snapshot](https://github.com/cursor/plugins/tree/ddb8f8d2a0ba1b73f23431b5f03c80a3dfc6a108/cursor-team-kit) and load the `cursor-team-kit` plugin from that checkout.
-- For [skill authoring](../skills/poteto-mode/playbooks/authoring-a-skill.md), copy the linked [Anthropic skill-creator directory at `c82f95b`](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator) into your agent's skills directory. Cursor also has a built-in `create-skill` command.
+- For [skill authoring](https://github.com/backnotprop/pstack/blob/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills/poteto-mode/playbooks/authoring-a-skill.md), copy the linked [Anthropic skill-creator directory at `c82f95b`](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator) into your agent's skills directory. Cursor also has a built-in `create-skill` command.
 
 ## On trial
 
