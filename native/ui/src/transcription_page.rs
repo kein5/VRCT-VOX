@@ -46,6 +46,8 @@ use crate::settings_frame::{PageUi, sections};
 /// The rows of the page, by their ids among the settings the search finds.
 pub mod rows {
     pub const ENGINE: &str = "transcription.engine";
+    pub const CAPTION_ADDRESS: &str = "transcription.caption_address";
+    pub const CAPTION_MODEL: &str = "transcription.caption_model";
     pub const SERVER: &str = "transcription.server";
     pub const MIC_MODEL: &str = "transcription.mic_model";
     pub const LISTENING_MODEL: &str = "transcription.listening_model";
@@ -312,6 +314,7 @@ pub struct TranscriptionPage {
     pressed: RowAction,
     /// A link that could not be opened, said with its address.
     link_failed: Option<String>,
+    permission_failed: bool,
     was_ready: bool,
 }
 
@@ -336,6 +339,7 @@ impl Default for TranscriptionPage {
             count_problem: None,
             pressed: RowAction::default(),
             link_failed: None,
+            permission_failed: false,
             was_ready: false,
         }
     }
@@ -439,6 +443,13 @@ impl TranscriptionPage {
     /// Sends what was typed into a key's field or into the address of one's own server.
     fn save_text(&mut self, id: &'static str, typed: &str, config: &Config, link: Option<&CoreLink>) {
         let Some(link) = link else { return };
+        if matches!(id, rows::CAPTION_ADDRESS | rows::CAPTION_MODEL) {
+            let key = if id == rows::CAPTION_ADDRESS { "base_url" } else { "model" };
+            if self.writes.send(link, id, &endpoint::set_data("realtime_asr_settings"), Some(&json!({(key): typed.trim()}))) {
+                self.texts.sent(id);
+            }
+            return;
+        }
         if id == rows::CUSTOM_URL {
             let typed = typed.trim();
             if typed == config.transcription().custom_url {
@@ -599,6 +610,59 @@ impl TranscriptionPage {
         self.downloads.after_rows(ui, theme, Some(config), link, urls, now, pressed);
     }
 
+    fn caption_access(&mut self, ui: &mut Ui<'_>, theme: &SegalTheme, page: &mut PageUi<'_>, config: &Config, link: &CoreLink) {
+        let core = link.backend().core();
+        let grant = core.caption_permission();
+        let mut pending = self.writes.is_pending(rows::SERVER);
+        if config.get("REALTIME_ASR_SETTINGS")["server"] == "external" {
+            for (id, label, saved) in [
+                (rows::CAPTION_ADDRESS, own_text::CAPTION_ADDRESS, grant.address.as_str()),
+                (rows::CAPTION_MODEL, own_text::CAPTION_MODEL, grant.model.as_str()),
+            ] {
+                let name = label.to_string();
+                let (mut focused, mut submitted) = (false, false);
+                setting_row_with_focus(ui, theme, &name, None, |ui| {
+                    let spec = TextSpec { id, name: &name, description: None, saved, width: None, disabled: false, pending: self.writes.is_pending(id) };
+                    (focused, submitted) = text_field(ui, page, &mut self.texts, spec);
+                    focused
+                });
+                said_under(ui, theme, None, self.writes.refusal(id));
+                if let Some(typed) = self.texts.settle(id, saved, focused, submitted) {
+                    self.save_text(id, &typed, config, Some(link));
+                }
+                pending |= self.writes.is_pending(id) || self.texts.is_changed(id);
+            }
+        } else if !grant.selected {
+            return;
+        }
+        let description = if grant.available {
+            tr!(own_text::CAPTION_SCOPE, address = &grant.address, model = &grant.model).to_string()
+        } else {
+            own_text::CAPTION_UNAVAILABLE.to_string()
+        };
+        describe(ui, theme, &description);
+        if grant.selected && !grant.approved {
+            note(ui, theme, &astarot_i18n::keys::cpui::realtime::CAPTION_PERMISSION_REQUIRED.to_string(), true);
+        }
+        for (allow, label) in [(true, own_text::CAPTION_ALLOW), (false, own_text::CAPTION_REVOKE)] {
+            if (allow && (!grant.available || grant.approved)) || (!allow && !grant.selected) {
+                continue;
+            }
+            let off = pending && allow;
+            let button = ui.button(&label.to_string()).small().outline().disabled(off).aria_description(&description).response();
+            if !off {
+                page.tab_stop(&button);
+                if button.clicked() {
+                    self.permission_failed = !core.set_caption_permission(&grant, allow);
+                    ui.request_repaint();
+                }
+            }
+        }
+        if self.permission_failed {
+            note(ui, theme, &own_text::CAPTION_SAVE_FAILED.to_string(), true);
+        }
+    }
+
     /// The downloaded speech.cpp models chosen for Mic input and Listening, and a warning while
     /// Silero VAD is still unset.
     #[allow(clippy::too_many_arguments)]
@@ -620,6 +684,9 @@ impl TranscriptionPage {
             && let Some(link) = link
         {
             self.writes.send(link, rows::SERVER, &endpoint::set_data("realtime_asr_settings"), Some(&json!({ "server": chosen })));
+        }
+        if let Some(link) = link.filter(|_| ready) {
+            self.caption_access(ui, theme, page, config, link);
         }
         let speech = config.get("SPEECH_SERVER_SETTINGS");
         let asr = &speech["profiles"]["asr"];

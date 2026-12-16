@@ -100,6 +100,8 @@ struct Prepared {
 }
 
 struct State {
+    grant: Option<Value>,
+    manual_mic_start: bool,
     settings: RealtimeAsrSettings,
     generation: [u64; 2],
     /// Ends the model list request of a start when its source's generation moves on
@@ -198,6 +200,8 @@ impl Drop for VadUser {
 }
 
 mod caption_plan;
+mod permission;
+pub use permission::CaptionPermission;
 use caption_plan::Resume;
 
 pub(crate) struct Realtime {
@@ -214,6 +218,8 @@ impl Realtime {
         let settings = config.read(SETTINGS_KEY);
         Realtime {
             state: Mutex::new(State {
+                grant: permission::load(config.environment()),
+                manual_mic_start: false,
                 settings,
                 generation: [0; 2],
                 cancels: Default::default(),
@@ -672,6 +678,9 @@ impl Core {
                 return refused(400, UiErrorCode::RealtimeSettingsInvalid.as_str());
             };
             let settings = RealtimeAsrSettings::from_stored(&settings);
+            if !self.expire_caption_permission(&settings) {
+                return refused(409, UiErrorCode::RealtimeSettingsInvalid.as_str());
+            }
             {
                 let mut state = self.realtime().state();
                 let old = &state.settings;
@@ -885,9 +894,12 @@ impl Core {
         }
         let i = index(source);
         let (wanted, code) = {
-            let state = self.realtime().state();
+            let mut state = self.realtime().state();
             let wanted = state.generation[i] == generation && state.requested[i];
-            let code = state.errors[i].clone().or_else(|| state.owners[i].as_ref().and_then(|o| o.session.error()).map(|code| code.to_string()));
+            if wanted && state.owners[i].as_ref().is_some_and(|o| o.session.uses_caption_child()) {
+                state.manual_mic_start = true;
+            }
+            let code = state.failure_reason(i);
             (wanted, code)
         };
         if wanted {
@@ -1155,6 +1167,7 @@ impl Core {
             if state.closed || state.generation[i] != expected {
                 return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
             }
+            state.external(self.config().environment(), source)?;
             let running = state.owners[i].as_ref().is_none_or(|o| !matches!(o.session.state(), "closed" | "failed"));
             if starter == Starter::Page && state.requested[i] && running {
                 return Err(UiErrorCode::RealtimeAlreadyStarted.as_str().into());
@@ -1278,6 +1291,13 @@ impl Core {
         let blocked = {
             let mut state = self.realtime().state();
             state.paused[i] = false;
+            if source == Source::Mic && state.manual_mic_start {
+                if on.settings_resume {
+                    drop(state);
+                    return ok(json!(self.publish_realtime_toggle_shown(source, None)));
+                }
+                state.manual_mic_start = false;
+            }
             let stopped = std::mem::take(&mut state.refused[i]);
             if on.settings_resume { stopped } else { [false; 2] }
         };
@@ -1324,7 +1344,7 @@ impl Core {
         }
         let (active, code) = {
             let state = self.realtime().state();
-            let code = state.errors[i].clone().or_else(|| state.owners[i].as_ref().and_then(|o| o.session.error()).map(|code| code.to_string()));
+            let code = state.failure_reason(i);
             (Self::realtime_active(&state, source), code)
         };
         self.publish_realtime_toggle(source, None);
@@ -1546,7 +1566,7 @@ impl Core {
         if bundled.as_ref().is_some_and(|choice| self.asr_selection(source) != *choice) {
             return Err(UiErrorCode::RealtimeStaleStart.as_str().into());
         }
-        let (generation, options, endpoint, detect, language) = {
+        let (generation, options, endpoint, detect, language, external) = {
             let mut state = self.realtime().state();
             precheck(&state)?;
             if *input(&state.settings, source) != settings {
@@ -1574,6 +1594,11 @@ impl Core {
             if speechcpp::local_url(&options.base_url).is_none() {
                 return Err(UiErrorCode::RealtimeBaseUrlInvalid.as_str().into());
             }
+            let external = state.external(self.config().environment(), source)?;
+            if external && (!self.services().transcription.caption_plan || resume.is_some()
+                || options.base_url != state.settings.base_url || options.model.id != state.settings.model) {
+                return Err(permission::REQUIRED.into());
+            }
             let detect = options.language == "auto";
             let language = if detect {
                 self.realtime_fallback_language(source)
@@ -1593,7 +1618,7 @@ impl Core {
             state.requested[i] = true;
             state.server_runs[i] = server_run.map(|(profile, run)| (generation, profile, run));
             state.errors[i] = None;
-            (generation, options, endpoint, detect, language)
+            (generation, options, endpoint, detect, language, external)
         };
         let fail_start = |code: &str| -> String {
             let mut state = self.realtime().state();
@@ -1654,7 +1679,9 @@ impl Core {
             core.run(200, "/get/data/realtime_asr_state", core.realtime_state());
         };
         let session = Session::with_boundary(source, options, endpoint, platform, boundary, replaced);
-        let session = if let Some(returning) = &resume {
+        let session = if external {
+            session.with_caption_child(self.services().transcription.caption_worker)
+        } else if let Some(returning) = &resume {
             let core = Arc::downgrade(self);
             let guard = returning.guard;
             session.with_start_guard(move || core.upgrade().is_some_and(|core| core.check_mic_return(generation, guard)))
@@ -1738,7 +1765,7 @@ impl Core {
                 // a final's place in the chatbox order: its caption rows, its translation and its
                 // outputs all use them, whatever changes while it waits (decision 80).
                 let arrival = core.as_ref().map(|core| {
-                    let mut arrival = core.admit_message(spec(source), spoken.as_deref(), update.is_final);
+                    let mut arrival = core.admit_message(spec(source), spoken.as_deref(), update.is_final && !session.uses_caption_child());
                     arrival.interval = update.interval;
                     arrival
                 });
@@ -1755,6 +1782,11 @@ impl Core {
                         core.publish_caption(source, generation, payload, current.clone(), admitted.clone(), &session, &arrival.snapshot, caption.clone())
                     })
                 };
+                if session.uses_caption_child() {
+                    // Caption-only admission never holds a line in Quick Chat or reserves
+                    // an output, and the delivery worker skips the final queue.
+                    return Admission { publish, process: Arc::new(|_, _, _| Ok(None)), admitted, quiet: false, held: false };
+                }
                 // The voice settings when the final arrived (`snapshot_voice`): its speech is
                 // refused if they change before the translation is done.
                 let voice_snapshot = if source == Source::Mic { core.as_ref().and_then(|core| core.mic_voice_snapshot()) } else { None };
@@ -1895,7 +1927,7 @@ impl Core {
         if !valid() {
             return false;
         }
-        if source == Source::Mic && payload["state"] == "partial" {
+        if source == Source::Mic && !session.uses_caption_child() && payload["state"] == "partial" {
             self.proxy_user_spoke();
         }
         // Switching the route off clears pending partials separately (#1077). Skipping a

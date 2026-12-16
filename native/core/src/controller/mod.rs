@@ -53,7 +53,7 @@ pub mod updates;
 pub mod voice;
 
 pub use adapters::Osc;
-pub use realtime_asr::RealtimeLimits;
+pub use realtime_asr::{CaptionPermission, RealtimeLimits};
 pub use routes::routes;
 pub use services::{
     AdapterPorts, MessagePorts, OcrPorts, OpsPorts, Services, TalkAiPorts, TranscriptionCapture, TranscriptionPorts, TranslationPorts,

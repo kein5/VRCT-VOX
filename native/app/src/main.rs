@@ -38,6 +38,10 @@ fn main() -> Result<(), cpui::Error> {
     // SAFETY: invoked at process start before any threads or ONNX Runtime initialization,
     // so ONNX Runtime never sends usage telemetry.
     unsafe { astarot_core::shipped_libraries::disable_onnx_runtime_telemetry() };
+    use astarot_transcription::realtime::session::{CHILD_ARG, child};
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(CHILD_ARG)) {
+        std::process::exit(if child().is_ok() { 0 } else { 1 });
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--talk-avatar")) {
         std::process::exit(avatar::run().err().map_or(0, |e| e as i32));
     }

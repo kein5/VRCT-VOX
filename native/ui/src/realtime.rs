@@ -1592,6 +1592,11 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
 fn extract_error_text(status: u16, result: &Value) -> String {
     if let Some(obj) = result.as_object() {
         let code = obj.get("error_code").and_then(Value::as_str);
+        match result["details"]["reason"].as_str().or(code) {
+            Some("mic_caption_permission_required") => return text::CAPTION_PERMISSION_REQUIRED.to_string(),
+            Some("mic_caption_worker_failed") => return text::CAPTION_WORKER_FAILED.to_string(),
+            _ => {}
+        }
         let msg = obj.get("message").and_then(Value::as_str);
         match (code, msg) {
             (Some(c), Some(m)) if !m.is_empty() => return format!("{c}: {m}"),
@@ -2806,6 +2811,17 @@ mod tests {
         // The words are the notice's: the voice route is not put into an error by it.
         assert_eq!(guard.snapshot.phase, RealtimePhase::Listening);
         assert_eq!(guard.snapshot.last_error, None);
+    }
+
+    #[test]
+    fn microphone_caption_failures_tell_the_user_what_to_do() {
+        for (reason, message) in [
+            ("mic_caption_permission_required", text::CAPTION_PERMISSION_REQUIRED),
+            ("mic_caption_worker_failed", text::CAPTION_WORKER_FAILED),
+        ] {
+            let result = json!({"error_code":"TRANSCRIPTION_SEND_NOT_READY", "details":{"reason":reason}});
+            assert_eq!(extract_error_text(400, &result), message.to_string());
+        }
     }
 
     #[test]

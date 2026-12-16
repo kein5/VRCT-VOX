@@ -2719,3 +2719,31 @@ fn the_window_name_saves_on_blur_and_a_refused_edit_does_not_survive_leaving() {
     stage.frames_until("the saved value is on screen", |stage| stage.node(Role::TextInput, name).value() == Some("VRChat Beta"));
     assert!(!stage.says("The window name is empty."));
 }
+
+#[test]
+fn microphone_caption_permission_is_local_and_keyboard_operable() {
+    let _language = astarot_i18n::testing::use_language("en");
+    let run = Run::start_with(|settings, _| {
+        settings["REALTIME_ASR_SETTINGS"] = serde_json::json!({
+            "server":"external", "base_url":"http://127.0.0.1:8080", "model":"local-test"
+        });
+    });
+    run.ready();
+    let mut stage = stage_on(&run, PageId::Transcription);
+    let core = run.link.backend().core();
+    assert!(!core.caption_permission().selected);
+    stage.tab_to(Role::Button, "Allow for captions only");
+    stage.key(Key::Space);
+    stage.frames_until("permission saved", |_| core.caption_permission().approved);
+    assert_eq!(run.read("realtime_asr_state")["mic"]["requested"], false);
+    drop(stage);
+    let run = run.restart();
+    let mut stage = stage_on(&run, PageId::Transcription);
+    let core = run.link.backend().core();
+    assert!(core.caption_permission().approved);
+    stage.tab_to(Role::Button, "Revoke and use direct recognition");
+    stage.key(Key::Space);
+    stage.frames_until("permission revoked", |_| !core.caption_permission().selected);
+    assert_eq!(run.read("realtime_asr_state")["mic"]["requested"], false);
+    assert!(run.link.shutdown(TIMEOUT));
+}

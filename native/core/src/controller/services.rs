@@ -115,6 +115,8 @@ pub struct TranslationPorts {
 pub struct TranscriptionPorts {
     /// Use the built-in microphone, message and direct voice plans. False selects the old routes for comparison. This never starts capture.
     pub caption_plan: bool,
+    /// The app itself. Tests supply the worker entry point of a fixture binary.
+    pub caption_worker: astarot_transcription::realtime::session::CaptionWorker,
     /// The microphone and speaker captures (WASAPI, or the PipeWire capture of
     /// `astarot-audio-routing` on Linux); tests feed PCM of their own. Talk AI's microphone opens
     /// through it too.
@@ -211,6 +213,12 @@ pub struct TalkAiPorts {
 pub type TranscriptionCapture =
     Arc<dyn Fn(&crate::config::Environment) -> Arc<dyn astarot_transcription::capture::CapturePlatform> + Send + Sync>;
 
+fn caption_worker() -> std::io::Result<std::process::Command> {
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    astarot_app_identity::appimage::restore_host_environment(&mut command);
+    Ok(command)
+}
+
 /// This computer's devices: WASAPI on Windows, the PipeWire capture of `astarot-audio-routing` on
 /// Linux (the `vrct-asr-capture` helper of 0.5.x is gone; decision 2 of #733).
 fn default_transcription_capture(_env: &crate::config::Environment) -> Arc<dyn astarot_transcription::capture::CapturePlatform> {
@@ -251,6 +259,7 @@ impl Default for Services {
             },
             transcription: TranscriptionPorts {
                 caption_plan: true,
+                caption_worker,
                 capture: Arc::new(default_transcription_capture),
                 transport: astarot_translation::http::system_proxy(),
                 endpoints: astarot_transcription::providers::Endpoints::default(),

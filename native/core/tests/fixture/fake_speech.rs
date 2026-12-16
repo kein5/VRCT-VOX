@@ -207,6 +207,10 @@ fn json_string(text: &str) -> String {
 }
 
 fn main() {
+    use astarot_transcription::realtime::session::{CHILD_ARG, child};
+    if std::env::args().nth(1).as_deref() == Some(CHILD_ARG) {
+        std::process::exit(if child().is_ok() { 0 } else { 1 });
+    }
     let args: Vec<String> = std::env::args().collect();
     if matches!(args.get(1).map(String::as_str), Some("info" | "tts" | "asr")) {
         command_line(&args);

@@ -12,6 +12,8 @@ name = "astarot_transcription"
 # The versions the crates share come from the workspace (the root Cargo.toml). The others are
 # pinned to versions Cargo.lock already holds, so this crate adds no second copy of any of them.
 [dependencies]
+# The microphone caption worker shares the other local workers’ process lifetime rules.
+astarot-ops = { path = "../ops" }
 serde_json = { workspace = true, features = ["preserve_order"] }
 # The realtime transport of speech.cpp (a WebSocket on this PC). The core already locks it
 # through the WebSocket server of astarot-adapters.

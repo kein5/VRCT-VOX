@@ -1958,3 +1958,112 @@ fn check_second_device_lookup(stop: bool) {
     }
     run.ui.stop();
 }
+
+fn caption_child_run() -> Run {
+    let run = start_changed(Platform::Linux, json!({}), true, None, None, RealtimeLimits::default(), |services| {
+        services.transcription.caption_worker = || Ok(std::process::Command::new(env!("CARGO_BIN_EXE_fake-speech-core")));
+    });
+    let core = run.ui.backend.core();
+    let shown = core.caption_permission();
+    assert!(shown.available && !shown.selected);
+    assert!(core.set_caption_permission(&shown, true));
+    assert!(!core.set_caption_permission(&shown, true));
+    assert!(core.caption_permission().approved);
+    assert!(run.capture.opened().is_empty());
+    run
+}
+
+#[test]
+fn caption_child_publishes_only_captions_and_revocation_stops_capture() {
+    let run = caption_child_run();
+    let mark = run.ui.lines().len();
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", None), true);
+    eventually("mic ready", || run.capture.running(Source::Mic) == 1);
+    run.capture.hear(Source::Mic, &[speech(2000)]);
+    run.caption(mark, "partial");
+    run.caption(mark, "final");
+    assert_eq!(run.caption(mark, "outcome")["reason"], "captions_only");
+    let core = run.ui.backend.core();
+    assert!(core.set_caption_permission(&core.caption_permission(), false));
+    eventually("revoked", || run.capture.running(Source::Mic) == 0);
+    assert!(!core.caption_permission().selected);
+    assert_eq!(run.asr.requested("GET /v1/realtime?model=haas-ja"), 1);
+    assert!(run.chatbox_text(Duration::from_millis(50)).is_none());
+    run.ui.stop();
+}
+
+#[test]
+fn caption_child_failure_leaves_listening_on_and_requires_manual_restart() {
+    let run = caption_child_run();
+    run.ui.ok("/set/enable/transcription_receive", None);
+    eventually("listening ready", || run.capture.running(Source::Speaker) == 1);
+    *run.asr.behaviour.realtime_fault.lock().unwrap() = RealtimeFault::Drop;
+    let mark = run.ui.send("/set/enable/transcription_send", None);
+    assert_eq!(switch_failure(&run, mark), "mic_caption_worker_failed");
+    eventually("mic stopped", || run.capture.running(Source::Mic) == 0);
+    assert_eq!(run.ui.ok("/set/enable/transcription_send", Some(json!({"reason":"settings_resume"}))), false);
+    assert_eq!(run.asr.requested("GET /v1/realtime?model=haas-ja"), 2);
+    assert_eq!(run.capture.running(Source::Speaker), 1);
+    run.ui.stop();
+}
+
+#[test]
+fn caption_child_changing_target_and_back_requires_a_fresh_decision() {
+    let run = caption_child_run();
+    let core = run.ui.backend.core();
+    let old = core.caption_permission();
+    for address in ["http://127.0.0.1:1", old.address.as_str()] {
+        run.ui.ok("/set/data/realtime_asr_settings", Some(json!({"base_url":address})));
+        assert!(!core.caption_permission().approved);
+        assert!(!core.set_caption_permission(&old, true));
+        let mark = run.ui.send("/set/enable/transcription_send", None);
+        assert_eq!(switch_failure(&run, mark), "mic_caption_permission_required");
+    }
+    assert_eq!(run.asr.requested("GET /v1/models"), 0);
+    assert!(run.capture.opened().is_empty());
+    assert!(core.set_caption_permission(&core.caption_permission(), true));
+    assert!(core.caption_permission().approved);
+    run.ui.stop();
+}
+
+#[test]
+fn caption_child_stopping_the_only_sink_is_a_normal_stop() {
+    let run = caption_child_run();
+    let mark = run.ui.lines().len();
+    run.ui.ok("/set/enable/transcription_send", None);
+    eventually("mic ready", || run.capture.running(Source::Mic) == 1);
+    assert!(run.ui.backend.core().stop_planned_mic_captions());
+    eventually("mic stopped", || run.capture.running(Source::Mic) == 0);
+    assert_eq!(run.ui.ok("/get/data/realtime_asr_state", None)["mic"]["requested"], false);
+    assert!(run.ui.on(mark, "/set/enable/transcription_send").iter().all(|line| line["status"] == 200));
+    run.ui.stop();
+}
+
+#[test]
+fn caption_child_rejects_invalid_setup_and_oversized_events_without_retry() {
+    for fault in [RealtimeFault::OtherModel, RealtimeFault::Oversized] {
+        let run = caption_child_run();
+        *run.asr.behaviour.realtime_fault.lock().unwrap() = fault;
+        let mark = run.ui.send("/set/enable/transcription_send", None);
+        assert_eq!(switch_failure(&run, mark), "mic_caption_worker_failed");
+        assert_eq!(run.asr.requested("GET /v1/realtime?model=haas-ja"), 1);
+        assert!(run.ui.on(mark, "/run/realtime_caption").is_empty());
+        run.ui.stop();
+    }
+}
+
+#[test]
+fn caption_child_stop_interrupts_handshake_and_a_manual_start_gets_a_new_worker() {
+    let run = caption_child_run();
+    run.asr.behaviour.realtime_silent.store(true, Ordering::SeqCst);
+    run.ui.ok("/set/enable/transcription_send", None);
+    let connections = || run.asr.requested("GET /v1/realtime?model=haas-ja");
+    eventually("worker connected", || connections() == 1);
+    run.ui.ok("/set/disable/transcription_send", None);
+    assert!(run.capture.opened().is_empty());
+    run.asr.behaviour.realtime_silent.store(false, Ordering::SeqCst);
+    run.ui.ok("/set/enable/transcription_send", None);
+    eventually("fresh mic ready", || run.capture.running(Source::Mic) == 1);
+    assert_eq!(connections(), 2);
+    run.ui.stop();
+}

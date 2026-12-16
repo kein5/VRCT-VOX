@@ -313,9 +313,13 @@ struct Inner {
     recent: Mutex<VecDeque<(Instant, u16)>>,
 }
 
+/// The host supplies its own executable with the platform's child environment.
+pub type CaptionWorker = fn() -> std::io::Result<std::process::Command>;
+
 /// A single-use session. Clone it to share.
 #[derive(Clone)]
 pub struct Session {
+    caption_worker: Option<CaptionWorker>,
     inner: Arc<Inner>,
     start_guard: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
@@ -385,6 +389,9 @@ fn percent(text: &str) -> String {
         .collect()
 }
 
+mod wire;
+pub use wire::{CHILD_ARG, caption_address, child};
+use wire::Link;
 pub(crate) type Socket = WebSocket<astarot_net_transport::Socket>;
 
 /// Opens `/v1/realtime` of a speech.cpp server on this computer, with `model` as the query when
@@ -424,6 +431,7 @@ impl Session {
     /// Odd values send silence. A new capture also starts with an empty frame builder.
     pub fn with_boundary(source: Source, options: Options, endpoint: Endpoint, platform: Arc<dyn CapturePlatform>, boundary: Arc<MuteBoundary>, replaced: impl Fn(&str) + Send + Sync + 'static) -> Session {
         Session {
+            caption_worker: None,
             start_guard: None,
             inner: Arc::new(Inner {
                 boundary,
@@ -443,6 +451,16 @@ impl Session {
                 recent: Mutex::new(VecDeque::new()),
             }),
         }
+    }
+
+    /// Use the app's private PCM child only for the microphone caption plan.
+    pub fn with_caption_child(mut self, worker: CaptionWorker) -> Self {
+        self.caption_worker = (self.source() == Source::Mic).then_some(worker);
+        self
+    }
+
+    pub fn uses_caption_child(&self) -> bool {
+        self.caption_worker.is_some()
     }
 
     /// Recheck permission to start before and after opening the first device.
@@ -736,7 +754,7 @@ impl Session {
         Ok(Some(value))
     }
 
-    fn receive(socket: &mut Socket) -> Result<Option<Value>, Failure> {
+    fn receive(socket: &mut Link) -> Result<Option<Value>, Failure> {
         match socket.read() {
             Ok(message) => Self::decode(message),
             Err(tungstenite::Error::Io(error))
@@ -748,9 +766,9 @@ impl Session {
         }
     }
 
-    fn connect(&self) -> Result<Socket, Failure> {
+    fn connect(&self) -> Result<Link, Failure> {
         let options = &self.inner.options;
-        let socket = open_socket(&options.base_url, Some(&options.model.id), options.limits.setup, Some(&self.inner.cancel));
+        let socket = Link::open(self.caption_worker, &options.base_url, &options.model.id, options.limits.setup, &self.inner.cancel);
         match socket {
             Some(socket) => Ok(socket),
             None if self.stopped() => Err(Failure::Stopped),
@@ -759,7 +777,7 @@ impl Session {
     }
 
     /// The next event of the setup. A stop ends the wait within 20 ms.
-    fn recv_setup(&self, socket: &mut Socket, deadline: Instant) -> Result<Value, Failure> {
+    fn recv_setup(&self, socket: &mut Link, deadline: Instant) -> Result<Value, Failure> {
         loop {
             if self.stopped() {
                 return Err(Failure::Stopped);
@@ -815,16 +833,15 @@ impl Session {
         let answer = self.recv_setup(&mut socket, deadline)?;
         self.check_config(&answer, options, diarization)?;
         if self.stopped() {
-            let _ = socket.close(None);
+            socket.close();
             return Err(Failure::Stopped);
         }
         // From here the stream looks at the stop itself every 10 ms, and closes the socket
         // with a close frame: the session's cancel no longer ends its reads and writes.
-        socket.get_mut().set_cancel(Cancel::new());
+        socket.streaming();
         let result = self.stream(&mut socket, &mut events, options, diarization, boundary);
         events.close();
-        let _ = socket.close(None);
-        let _ = socket.flush();
+        socket.close();
         result
     }
 
@@ -864,13 +881,12 @@ impl Session {
 
     fn stream(
         &self,
-        socket: &mut Socket,
+        socket: &mut Link,
         events: &mut Events,
         options: &serde_json::Map<String, Value>,
         diarization: bool,
         boundary: u64,
     ) -> Result<(), Failure> {
-        socket.get_mut().set_read_wait(Some(Duration::from_millis(10)));
         // The vocabulary also puts right what the model wrote (#446): partials and finals alike.
         let terms = Dictionary::new(&self.inner.options.vocabulary);
         let allowed = || self.start_guard.as_ref().is_none_or(|check| self.state() != "starting" || check());
@@ -948,8 +964,7 @@ impl Session {
                             gated(block)
                         };
                         self.heard(sent.push(&block, heard));
-                        let message = json!({ "type": "input_audio_buffer.append", "audio": base64(&pcm::bytes(&block)) });
-                        socket.send(Message::text(message.to_string())).map_err(|_| Failure::session("send_failed"))?;
+                        socket.audio(&pcm::bytes(&block)).map_err(|_| Failure::session("send_failed"))?;
                     }
                 }
                 let limits = self.inner.options.limits;

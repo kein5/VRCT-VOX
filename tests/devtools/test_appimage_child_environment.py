@@ -27,6 +27,7 @@ SITES = {
     # The CPUI app starting itself again for a setting that applies from the next start.
     "native/app/src/restart.rs": "appimage::restore_host_environment(",
     "native/ui/src/settings/avatar.rs": "appimage::restore_host_environment(",
+    "native/core/src/controller/services.rs": "appimage::restore_host_environment(",
     "native/core/src/controller/files.rs": "appimage::restore_host_environment(",
     "native/core/src/gpu_memory/linux.rs": "appimage::restore_host_environment(",
     "native/ops/src/downloads/hardware.rs": "appimage::restore_host_environment(",

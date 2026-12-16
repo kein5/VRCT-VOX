@@ -12,6 +12,14 @@ route: transcription
 
 The steps and screenshots below are for 0.8.0 unless marked otherwise.
 
+### Microphone captions in a separate process
+
+If you run your own speech.cpp server with a recognition model and Silero VAD, select “External server” in Speech recognition settings. Enter its local URL, such as `http://127.0.0.1:8080`, and the model ID. These settings also apply to Listening.
+
+Choose “Allow for captions only” to pass microphone audio through a separate ASTAROT process. Turn on Mic input to start. The captions stay out of chat, speech playback and Talk AI. If the process stops, check the server and turn Mic input on again.
+
+Review access again after an app update or a change of server or model. Choose “Revoke and use direct recognition” to restore the usual message outputs the next time you start Mic input.
+
 
 
 Turns your voice and other players' voices into text. The settings are under Settings → "Speech recognition (ASR)".
